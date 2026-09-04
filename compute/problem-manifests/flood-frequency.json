@@ -1,0 +1,60 @@
+{
+  "id": "flood-frequency",
+  "name": "Flood Frequency Analysis",
+  "description": "Statistical analysis of flood return periods using annual maximum series or peaks-over-threshold. Fits flood frequency distributions (LP3, GEV, Gumbel) and computes design flows for various return periods.",
+  "triggers": {
+    "conditions": ["streamflow_p90plus", "active_flood_alert", "flood_event_recent"],
+    "keywords": ["flood", "return period", "recurrence", "100-year", "design flow", "peak flow", "frequency", "LP3", "GEV", "Bulletin 17C"]
+  },
+  "required_data": [
+    {
+      "type": "streamflow_daily",
+      "rationale": "Annual maximum series extraction requires at least 10 years of daily flow",
+      "preferred": ["USGS_NWIS"],
+      "min_record_years": 10,
+      "file_patterns": ["*usgs*.csv", "*streamflow*.csv", "*discharge*.csv", "*flow*.csv"]
+    }
+  ],
+  "optional_data": [
+    {
+      "type": "peak_flow_annual",
+      "rationale": "USGS peak flow file (annual instantaneous peaks) preferred over daily data for B17C"
+    },
+    {
+      "type": "historical_flood_records",
+      "rationale": "Historic/paleoflood data can extend the record beyond the gauged period"
+    }
+  ],
+  "key_questions": [
+    "What is the 2-year (median), 10-year, 25-year, 50-year, and 100-year flood?",
+    "Which distribution (LP3, GEV, Gumbel) fits best?",
+    "How do confidence intervals grow with return period?",
+    "Is there evidence of non-stationarity (trend) in the flood series?"
+  ],
+  "analysis_pipeline": [
+    {
+      "id": "t1", "skill": "hydro-qaqc-streamflow",
+      "params_from_data": "streamflow_daily",
+      "dependsOn": [],
+      "claimChecks": ["no_negative_flow", "record_gt_10yr"]
+    },
+    {
+      "id": "t2", "skill": "hydro-flood-frequency",
+      "params": { "method": "LP3", "series": "AMS", "confidence": 0.9 },
+      "dependsOn": ["t1"],
+      "claimChecks": ["distribution_fit_pass", "at_least_10_peaks"]
+    },
+    {
+      "id": "t3", "skill": "hydro-plot-frequency",
+      "dependsOn": ["t2"],
+      "claimChecks": []
+    }
+  ],
+  "claim_checks_library": {
+    "record_gt_10yr": "Record spans >= 10 years",
+    "at_least_10_peaks": "At least 10 annual peaks available",
+    "distribution_fit_pass": "Selected distribution passes Anderson-Darling test (p > 0.05)"
+  },
+  "outcome_artifacts": ["frequency_results.csv", "probability_plot.png", "return_period_table.md"],
+  "estimated_runtime_min": 5
+}

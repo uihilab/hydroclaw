@@ -1,0 +1,30 @@
+{
+  "id": "hydro-baseflow-separation",
+  "name": "Baseflow Separation",
+  "description": "Separates baseflow from total streamflow using the Lyne-Hollick recursive digital filter. Computes the Baseflow Index (BFI) for each year and for the full record. Optionally constructs a Master Recession Curve.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": ["numpy", "pandas"],
+  "singleton": false,
+  "timeoutMs": 60000,
+  "params": {
+    "required": ["file"],
+    "optional": ["date_col", "flow_col", "alpha", "passes", "output_dir"],
+    "defaults": {
+      "date_col": "date",
+      "flow_col": "flow_cfs",
+      "alpha": 0.925,
+      "passes": 3,
+      "output_dir": "Analysis/outputs"
+    }
+  },
+  "outputs": {
+    "baseflow_separation.csv": "Daily baseflow, quickflow, and BFI values",
+    "bfi_annual.json": "Annual baseflow index values + trend",
+    "claim_result.json": "Claim checks: bfi_in_range, record_years"
+  },
+  "tags": ["baseflow", "BFI", "recession", "hydrograph-separation"],
+  "domain": "hydrology",
+  "intent": "hydrologic-analysis"
+}

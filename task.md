@@ -1,0 +1,5 @@
+- `[x]` Add `GET /api/hydro-data/local/file` endpoint to `hydro-data.js` to serve raw files safely
+- `[x]` Update `HydroMap.tsx` to import `sciwrid-toolkit` and Leaflet's `ImageOverlay`
+- `[x]` Add logic in `HydroMap.tsx` to `scan()`, `extractGrid()`, and `gridToImageData()` for raster layers
+- `[x]` Ensure Leaflet updates the bounds and overlays the generated image on the map
+- `[x]` Create `walkthrough.md` to summarize the changes

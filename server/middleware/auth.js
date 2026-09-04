@@ -1,0 +1,100 @@
+import jwt from 'jsonwebtoken';
+import { userDb } from '../database/db.js';
+import { IS_PLATFORM } from '../constants/config.js';
+
+// Get JWT secret from environment or use default (for development)
+const JWT_SECRET = process.env.JWT_SECRET || 'claude-ui-dev-secret-change-in-production';
+
+// Optional API key middleware
+const validateApiKey = (req, res, next) => {
+  // Skip API key validation if not configured
+  if (!process.env.API_KEY) {
+    return next();
+  }
+  
+  const apiKey = req.headers['x-api-key'];
+  if (apiKey !== process.env.API_KEY) {
+    return res.status(401).json({ error: 'Invalid API key' });
+  }
+  next();
+};
+
+// JWT authentication middleware
+const authenticateToken = async (req, res, next) => {
+  try {
+    if (IS_PLATFORM) {
+      const user = userDb.getFirstUser();
+      if (!user) {
+        return res.status(401).json({ error: 'No authenticated user found' });
+      }
+      req.user = user;
+      return next();
+    }
+
+    const authHeader = req.headers.authorization;
+    const token = authHeader && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7)
+      : null;
+
+    if (!token) {
+      return res.status(401).json({ error: 'Access token required' });
+    }
+
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const user = userDb.getUserById(decoded.userId);
+    if (!user) {
+      return res.status(401).json({ error: 'User not found or inactive' });
+    }
+
+    req.user = user;
+    return next();
+  } catch (error) {
+    console.error('Auth middleware error:', error);
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+};
+
+// Generate JWT token (never expires)
+const generateToken = (user) => {
+  return jwt.sign(
+    { 
+      userId: user.id, 
+      username: user.username 
+    },
+    JWT_SECRET
+    // No expiration - token lasts forever
+  );
+};
+
+// WebSocket authentication function
+const authenticateWebSocket = (token) => {
+  try {
+    if (IS_PLATFORM) {
+      const user = userDb.getFirstUser();
+      return user ? { userId: user.id, username: user.username } : null;
+    }
+
+    if (!token) {
+      return null;
+    }
+
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const user = userDb.getUserById(decoded.userId);
+    if (!user) {
+      return null;
+    }
+
+    return { userId: user.id, username: user.username };
+  } catch (error) {
+    console.error('WebSocket auth error:', error);
+    return null;
+  }
+};
+
+export {
+  validateApiKey,
+  authenticateToken,
+  generateToken,
+  authenticateWebSocket,
+  JWT_SECRET
+};

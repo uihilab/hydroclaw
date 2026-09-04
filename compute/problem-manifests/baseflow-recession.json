@@ -1,0 +1,41 @@
+{
+  "id": "baseflow-recession",
+  "name": "Baseflow & Recession Analysis",
+  "description": "Separates baseflow from quickflow components of streamflow hydrographs. Constructs a master recession curve (MRC) and estimates aquifer storage coefficients and recession constants. Identifies trends in baseflow contribution over time.",
+  "triggers": {
+    "conditions": ["streamflow_daily_available", "groundwater_declining"],
+    "keywords": ["baseflow", "recession", "groundwater contribution", "BFI", "baseflow index", "quickflow", "interflow", "aquifer", "MRC"]
+  },
+  "required_data": [
+    {
+      "type": "streamflow_daily",
+      "rationale": "Daily time step required for hydrograph separation methods",
+      "preferred": ["USGS_NWIS"],
+      "min_record_years": 5,
+      "file_patterns": ["*usgs*.csv","*streamflow*.csv","*discharge*.csv"]
+    }
+  ],
+  "optional_data": [
+    { "type": "groundwater_monthly", "rationale": "Validates baseflow estimates against independent GW data" },
+    { "type": "precip_daily", "rationale": "Needed to separate event-driven quickflow from pre-event baseflow" }
+  ],
+  "key_questions": [
+    "What fraction of streamflow is baseflow (BFI)?",
+    "What is the dominant recession constant (alpha)?",
+    "Has the baseflow fraction changed over time (trend in BFI)?",
+    "How long does it take for the aquifer to drain after a storm event?"
+  ],
+  "analysis_pipeline": [
+    { "id": "t1", "skill": "hydro-qaqc-streamflow", "dependsOn": [], "claimChecks": ["no_negative_flow", "record_gt_5yr"] },
+    { "id": "t2", "skill": "hydro-baseflow-separation", "params": { "method": "lyne-hollick", "alpha": 0.925 }, "dependsOn": ["t1"], "claimChecks": ["bfi_in_range"] },
+    { "id": "t3", "skill": "hydro-recession-analysis", "params": { "min_recession_days": 10 }, "dependsOn": ["t2"], "claimChecks": ["min_recession_segments"] },
+    { "id": "t4", "skill": "hydro-plot-baseflow", "dependsOn": ["t2","t3"], "claimChecks": [] }
+  ],
+  "claim_checks_library": {
+    "record_gt_5yr": "Record spans >= 5 years",
+    "bfi_in_range": "Baseflow Index in [0.05, 0.95]",
+    "min_recession_segments": "At least 5 recession segments identified for MRC"
+  },
+  "outcome_artifacts": ["baseflow_separation.csv", "recession_constants.json", "bfi_trend.png", "mrc_plot.png"],
+  "estimated_runtime_min": 8
+}

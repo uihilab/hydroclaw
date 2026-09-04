@@ -1,0 +1,31 @@
+{
+  "id": "hydro-fetch-aorc",
+  "version": "1.1",
+  "description": "Fetch NOAA AORC v1.1 1-km daily forcing from S3 Zarr, clip to bounding box, save NetCDF. Requires s3fs, xarray.",
+  "runtime": "python",
+  "entrypoint": "fetch.py",
+  "payloadMode": "argv",
+  "timeoutMs": 14400000,
+  "maxMemoryMB": 8192,
+  "singleton": true,
+  "outputMode": "json-lines",
+  "requiredRuntimePackages": ["s3fs", "xarray", "numpy", "pandas"],
+  "params": {
+    "type": "object",
+    "required": ["dataDir", "yearStart", "yearEnd"],
+    "properties": {
+      "dataDir":   { "type": "string" },
+      "yearStart": { "type": "integer", "minimum": 1979, "maximum": 2024 },
+      "yearEnd":   { "type": "integer", "minimum": 1979, "maximum": 2024 },
+      "bbox": {
+        "type": "object",
+        "properties": {
+          "lonMin": { "type": "number" }, "lonMax": { "type": "number" },
+          "latMin": { "type": "number" }, "latMax": { "type": "number" }
+        }
+      },
+      "skipRaw":  { "type": "boolean" },
+      "skipClip": { "type": "boolean" }
+    }
+  }
+}

@@ -1,0 +1,3 @@
+date,flow_cfs,qa_flag
+2020-01-01,,negative_zeroed
+2020-01-02,100.0000,raw

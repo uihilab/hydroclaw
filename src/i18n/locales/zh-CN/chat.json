@@ -1,0 +1,353 @@
+{
+  "codeBlock": {
+    "copy": "复制",
+    "copied": "已复制",
+    "copyCode": "复制代码"
+  },
+  "messageTypes": {
+    "user": "U",
+    "error": "错误",
+    "tool": "工具",
+    "claude": "Claude",
+    "cursor": "Cursor",
+    "codex": "Codex",
+    "gemini": "Gemini"
+  },
+  "tools": {
+    "settings": "工具设置",
+    "error": "工具错误",
+    "result": "工具结果",
+    "viewParams": "查看输入参数",
+    "viewRawParams": "查看原始参数",
+    "viewDiff": "查看编辑差异",
+    "creatingFile": "创建新文件：",
+    "updatingTodo": "更新待办事项",
+    "read": "读取",
+    "readFile": "读取文件",
+    "updateTodo": "更新待办列表",
+    "readTodo": "读取待办列表",
+    "searchResults": "结果"
+  },
+  "search": {
+    "found": "找到 {{count}} 个{{type}}",
+    "file": "文件",
+    "files": "文件",
+    "pattern": "模式：",
+    "in": "在："
+  },
+  "fileOperations": {
+    "updated": "文件更新成功",
+    "created": "文件创建成功",
+    "written": "文件写入成功",
+    "diff": "差异",
+    "newFile": "新文件",
+    "viewContent": "查看文件内容",
+    "viewFullOutput": "查看完整输出（{{count}} 个字符）",
+    "contentDisplayed": "文件内容显示在上面的差异视图中"
+  },
+  "interactive": {
+    "title": "交互式提示",
+    "waiting": "等待您在 CLI 中响应",
+    "instruction": "请在 Claude 运行的终端中选择一个选项。",
+    "selectedOption": "✓ Claude 选择了选项 {{number}}",
+    "instructionDetail": "在 CLI 中，您可以使用方向键或输入数字来交互式地选择此选项。"
+  },
+  "thinking": {
+    "title": "思考中...",
+    "emoji": "💭 思考中..."
+  },
+  "agentTurn": {
+    "thought": "思考",
+    "usedTools": "使用了 {{count}} 个工具",
+    "steps": "执行步骤"
+  },
+  "skill": {
+    "contentLoaded": "技能内容已加载"
+  },
+  "json": {
+    "response": "JSON 响应"
+  },
+  "permissions": {
+    "grant": "授予 {{tool}} 权限",
+    "added": "权限已添加",
+    "addTo": "将 {{entry}} 添加到允许的工具。",
+    "retry": "权限已保存。重试请求以使用该工具。",
+    "error": "无法更新权限。请重试。",
+    "openSettings": "打开设置"
+  },
+  "todo": {
+    "updated": "待办列表已成功更新",
+    "current": "当前待办列表"
+  },
+  "plan": {
+    "viewPlan": "📋 查看实施计划",
+    "title": "实施计划"
+  },
+  "usageLimit": {
+    "resetAt": "Claude 使用限制已达到。您的限制将在 **{{time}} {{timezone}}** - {{date}} 重置"
+  },
+  "codex": {
+    "permissionMode": "权限模式",
+    "modes": {
+      "default": "默认模式",
+      "acceptEdits": "编辑模式",
+      "bypassPermissions": "无限制模式",
+      "plan": "计划模式"
+    },
+    "descriptions": {
+      "default": "只有受信任的命令（ls、cat、grep、git status 等）自动运行。其他命令将被跳过。可以写入工作区。",
+      "acceptEdits": "工作区内的所有命令自动运行。完全自动模式，具有沙盒执行功能。",
+      "bypassPermissions": "完全的系统访问，无限制。所有命令自动运行，具有完整的磁盘和网络访问权限。请谨慎使用。",
+      "plan": "计划模式 - 不执行任何命令"
+    },
+    "technicalDetails": "技术细节"
+  },
+  "input": {
+    "placeholder": "输入 / 调用命令，@ 选择文件，或向 {{provider}} 提问...",
+    "placeholderDefault": "输入您的消息...",
+    "disabled": "输入已禁用",
+    "attachFiles": "附加文件",
+    "attachImages": "附加图片",
+    "dropFilesHere": "拖放文件到此处",
+    "send": "发送",
+    "stop": "停止",
+    "hintText": {
+      "ctrlEnter": "Ctrl+Enter 发送 • Shift+Enter 换行 • Tab 切换模式 • / 斜杠命令",
+      "enter": "Enter 发送 • Shift+Enter 换行 • Tab 切换模式 • / 斜杠命令"
+    },
+    "clickToChangeMode": "点击更改权限模式（或在输入框中按 Tab）",
+    "showAllCommands": "显示所有命令",
+    "clearInput": "清空输入",
+    "scrollToBottom": "滚动到底部"
+  },
+  "thinkingMode": {
+    "selector": {
+      "title": "思考模式",
+      "description": "扩展思考给 Claude 更多时间来评估替代方案",
+      "active": "激活",
+      "tip": "更高的思考模式需要更多时间，但提供更彻底的分析"
+    },
+    "modes": {
+      "none": {
+        "name": "标准",
+        "description": "常规 Claude 响应",
+        "prefix": ""
+      },
+      "think": {
+        "name": "思考",
+        "description": "基本扩展思考",
+        "prefix": "思考"
+      },
+      "thinkHard": {
+        "name": "深入思考",
+        "description": "更彻底的评估",
+        "prefix": "深入思考"
+      },
+      "thinkHarder": {
+        "name": "更深入思考",
+        "description": "考虑替代方案的深度分析",
+        "prefix": "更深入思考"
+      },
+      "ultrathink": {
+        "name": "超级思考",
+        "description": "最大思考预算",
+        "prefix": "超级思考"
+      }
+    },
+    "buttonTitle": "思考模式：{{mode}}"
+  },
+  "providerSelection": {
+    "title": "选择您的 AI 助手",
+    "description": "选择一个供应商以开始新对话",
+    "selectModel": "选择模型",
+    "notInstalled": "未安装",
+    "installRequired": "{{provider}} CLI 未安装",
+    "unavailableHint": "当前机器上有些 CLI 后端不可用。请先在 Settings 中安装缺失工具，再使用这些选项。",
+    "providerInfo": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI",
+      "google": "Google",
+      "cursorEditor": "AI 代码编辑器"
+    },
+    "readyPrompt": {
+      "claude": "已准备好使用 Claude {{model}}。在下方输入您的消息。",
+      "cursor": "已准备好使用 Cursor {{model}}。在下方输入您的消息。",
+      "gemini": "已准备好使用 Gemini {{model}}。在下方输入您的消息。",
+      "codex": "已准备好使用 Codex {{model}}。在下方输入您的消息。",
+      "default": "请在上方选择一个供应商以开始"
+    },
+    "workflowPending": {
+      "title": "正在准备您的工作流…",
+      "description": "工作流提示词已加载到下方的消息框中。请检查后点击发送。"
+    }
+  },
+  "session": {
+    "mode": {
+      "title": "选择会话类型",
+      "subtitle": "决定这个会话是用于研究流程，还是仅用于项目文件问答。",
+      "research": "研究",
+      "workspaceQa": "文件问答",
+      "researchTitle": "Research Session",
+      "researchDescription": "使用研究工作流、onboarding 提示和 pipeline 引导。",
+      "workspaceQaTitle": "Workspace Q&A",
+      "workspaceQaDescription": "只询问文件、模块和实现细节，不触发研究流程。",
+      "workspaceQaHint": "这个会话会聚焦仓库问题，除非你明确要求开始研究规划。"
+    },
+    "continue": {
+      "title": "继续您的对话",
+      "description": "询问有关代码的问题、请求更改或获取开发任务的帮助"
+    },
+    "loading": {
+      "olderMessages": "正在加载更早的消息...",
+      "sessionMessages": "正在加载会话消息..."
+    },
+    "messages": {
+      "showingOf": "显示 {{shown}} / {{total}} 条消息",
+      "scrollToLoad": "向上滚动以加载更多",
+      "showingLast": "显示最近 {{count}} 条消息（共 {{total}} 条）",
+      "loadEarlier": "加载更早的消息",
+      "loadAll": "加载全部消息",
+      "loadingAll": "正在加载全部消息...",
+      "allLoaded": "全部消息已加载",
+      "perfWarning": "已加载全部消息 - 滚动可能变慢。点击「滚动到底部」恢复性能。"
+    }
+  },
+  "shell": {
+    "selectProject": {
+      "title": "选择项目",
+      "description": "选择一个项目以在该目录中打开交互式 Shell"
+    },
+    "status": {
+      "newSession": "新会话",
+      "initializing": "初始化中...",
+      "restarting": "重启中..."
+    },
+    "actions": {
+      "disconnect": "断开连接",
+      "disconnectTitle": "断开 Shell 连接",
+      "restart": "重启",
+      "restartTitle": "重启 Shell（请先断开连接）",
+      "connect": "在 Shell 中继续",
+      "connectTitle": "连接到 Shell"
+    },
+    "loading": "正在加载终端...",
+    "connecting": "正在连接到 Shell...",
+    "startSession": "启动新的 Claude 会话",
+    "resumeSession": "恢复会话：{{displayName}}...",
+    "runCommand": "在 {{projectName}} 中运行 {{command}}",
+    "openTerminal": "在 {{projectName}} 中打开终端",
+    "startCli": "在 {{projectName}} 中启动 HydroClaw",
+    "workspace": {
+      "newShell": "新建 Shell",
+      "tabTitle": "Shell {{index}}",
+      "closeShell": "关闭 {{title}}"
+    }
+  },
+  "projectSelection": {
+    "startChatWithProvider": "选择一个项目以开始与 {{provider}} 聊天"
+  },
+  "tasks": {
+    "nextTaskPrompt": "开始下一个任务",
+    "compact": {
+      "progress": "已完成 {{done}}/{{total}} · 待处理 {{pending}}",
+      "useInChat": "在聊天中使用",
+      "allTasks": "全部任务",
+      "allDone": "所有任务已完成",
+      "done": "已完成",
+      "inProgress": "进行中",
+      "pending": "待处理",
+      "expand": "展开任务进度",
+      "collapse": "收起任务进度",
+      "noTasks": "暂无任务。请先与 Agent 对话。",
+      "emptyTitle": "任务进度不可用",
+      "emptyHint": "与 Agent 对话以生成和配置研究流水线。"
+    },
+    "loading": "正在加载任务..."
+  },
+  "skillShortcuts": {
+    "title": "技能快捷方式",
+    "useAll": "全部使用",
+    "categories": {
+      "pipeline": "流程规划",
+      "deepResearch": "深度调研",
+      "ideation": "研究构思",
+      "experiment": "实验开发",
+      "paperWriting": "论文写作",
+      "paperReview": "论文审阅",
+      "grantWriting": "基金撰写",
+      "promotion": "成果推广"
+    },
+    "promptSingle": "请使用 {{skill}} 技能来帮助我完成这个任务。\n\n在此描述你的任务：",
+    "promptMulti": "请使用以下技能完成这个任务：{{skills}}。\n\n在此描述你的任务："
+  },
+  "guidedStarter": {
+    "greeting": "Hi {{username}}",
+    "title": "接下来我们做什么？",
+    "description": "选择一个方向，快速填充提问内容。",
+    "refresh": "随机换一组",
+    "recommendedSkills": "该方向推荐 Skills",
+    "loadingSkills": "正在检测可用 Skills...",
+    "noAvailableSkills": "当前环境中暂无匹配的已安装 Skills。",
+    "noAvailableSkillsFallback": "未找到已安装匹配项，已回退显示该方向默认推荐 Skills。",
+    "useAllSkills": "使用全部 Skills",
+    "template": {
+      "intro": "请协助我完成“{{scenario}}”，并在需要时使用这些 Skills：{{skills}}。",
+      "background": "研究背景：",
+      "goal": "目标与预期产出：",
+      "inputs": "已有数据/代码/资源：",
+      "constraints": "约束条件（时间/算力/投稿等）：",
+      "output": "请先给出分步执行计划，并从第一个可落地任务开始。"
+    },
+    "scenarios": {
+      "startFullProject": {
+        "title": "启动项目",
+        "description": "从头搭建完整研究项目，明确流程，并把想法转成可执行计划。"
+      },
+      "paperReproduction": {
+        "title": "复现论文",
+        "description": "先读懂论文与关键实现细节，再制定可执行的复现计划。"
+      },
+      "literatureSurvey": {
+        "title": "文献调研",
+        "description": "收集近期代表工作，整理研究脉络并识别空白点。"
+      },
+      "researchIdea": {
+        "title": "打磨想法",
+        "description": "把模糊方向变成清晰假设、创新点和评估标准。"
+      },
+      "experimentPlan": {
+        "title": "制定实验",
+        "description": "在实现前设计基线、指标、消融实验与风险控制。"
+      },
+      "paperWriting": {
+        "title": "论文初稿",
+        "description": "梳理章节结构、论点表达，并贴合目标会议写作风格。"
+      },
+      "manuscriptReview": {
+        "title": "审阅稿件",
+        "description": "以审稿视角检查方法、证据、引用与写作质量。"
+      },
+      "presentationPromotion": {
+        "title": "汇报材料",
+        "description": "基于论文内容生成演示文稿、旁白脚本、音频与演示视频。"
+      }
+    }
+  },
+  "pipelineOnboarding": {
+    "noBrief": {
+      "title": "设置研究流水线",
+      "description": "在下方描述您的研究想法，Agent 将通过对话帮您构建流水线，生成研究简报和任务列表。",
+      "stepsLabel": "建议包含以下信息",
+      "step1": "您的研究主题和总体目标",
+      "step2": "范围、边界和目标会议/期刊（如有）",
+      "step3": "偏好的方法和评估方案",
+      "buttonLabel": "使用模板"
+    },
+    "noTasks": {
+      "title": "从研究简报生成任务",
+      "description": "检测到研究简报，但尚未生成任务。让 Agent 读取简报并创建任务列表。",
+      "briefExists": "已检测到 research_brief.json",
+      "buttonLabel": "使用模板"
+    }
+  }
+}

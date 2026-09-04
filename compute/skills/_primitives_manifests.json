@@ -1,0 +1,88 @@
+[
+  {
+    "id": "hydro-resample",
+    "name": "Temporal Resampler",
+    "description": "Resamples any date+value CSV from daily/hourly to monthly/annual/weekly. The universal adapter between skills.",
+    "version": "1.0.0",
+    "runtime": "python",
+    "entrypoint": "run.py",
+    "timeoutMs": 60000,
+    "params": {
+      "required": ["file"],
+      "optional": ["date_col", "value_cols", "target_freq", "agg", "output_dir"],
+      "defaults": { "date_col": "date", "target_freq": "monthly", "agg": "sum", "output_dir": "Data/processed" }
+    },
+    "tags": ["resampling", "aggregation", "temporal", "utility"],
+    "domain": "hydrology",
+    "intent": "preprocessing"
+  },
+  {
+    "id": "hydro-mann-kendall",
+    "name": "Mann-Kendall Trend Test",
+    "description": "Monotonic trend detection: original MK, modified MK (Hamed-Rao autocorrelation correction), Pettitt change-point, Sen's slope. Zero dependencies.",
+    "version": "1.0.0",
+    "runtime": "python",
+    "entrypoint": "run.py",
+    "timeoutMs": 300000,
+    "params": {
+      "required": ["file"],
+      "optional": ["date_col", "value_col", "alpha", "output_dir"],
+      "defaults": { "date_col": "date", "alpha": "0.05", "output_dir": "Analysis/outputs" }
+    },
+    "tags": ["trend", "Mann-Kendall", "Sen-slope", "Pettitt", "change-point"],
+    "domain": "hydrology",
+    "intent": "analysis"
+  },
+  {
+    "id": "hydro-plot-timeseries",
+    "name": "Timeseries Plot Generator",
+    "description": "Publication-quality multi-series timeseries plots. Dual axis, threshold lines, color palettes. Requires matplotlib.",
+    "version": "1.0.0",
+    "runtime": "python",
+    "entrypoint": "run.py",
+    "requiredRuntimePackages": ["matplotlib"],
+    "timeoutMs": 60000,
+    "params": {
+      "required": ["files"],
+      "optional": ["title", "ylabel", "y2label", "date_col", "threshold", "output_name", "output_dir", "style"],
+      "defaults": { "date_col": "date", "output_dir": "Figures", "output_name": "timeseries_plot", "style": "hydro" }
+    },
+    "tags": ["plot", "figure", "visualization", "timeseries"],
+    "domain": "hydrology",
+    "intent": "visualization"
+  },
+  {
+    "id": "hydro-water-balance",
+    "name": "Water Balance Analysis",
+    "description": "Monthly P - ET - ΔS = Q closure. Handles unit conversion (cfs→mm), GRACE TWS integration, annual summaries.",
+    "version": "1.0.0",
+    "runtime": "python",
+    "entrypoint": "run.py",
+    "timeoutMs": 120000,
+    "params": {
+      "required": ["precip_file", "streamflow_file"],
+      "optional": ["et_file", "grace_file", "basin_area_km2", "date_col", "output_dir"],
+      "defaults": { "date_col": "date", "output_dir": "Analysis/outputs" }
+    },
+    "tags": ["water-balance", "P-ET-Q", "closure", "GRACE"],
+    "domain": "hydrology",
+    "intent": "analysis"
+  },
+  {
+    "id": "hydro-percentile-rank",
+    "name": "Percentile Rank",
+    "description": "Ranks a current observed value against the historical record. Returns percentile, return period, and status (critically_low to critically_high).",
+    "version": "1.0.0",
+    "runtime": "python",
+    "entrypoint": "run.py",
+    "timeoutMs": 30000,
+    "params": {
+      "required": ["file", "current_value"],
+      "optional": ["value_col", "date_col", "output_dir"],
+      "defaults": { "date_col": "date", "output_dir": "Analysis/outputs" }
+    },
+    "tags": ["percentile", "rank", "exceedance", "return-period"],
+    "domain": "hydrology",
+    "intent": "analysis"
+  }
+]

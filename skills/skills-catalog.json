@@ -1,0 +1,16 @@
+{
+  "skills": [
+    {
+      "name": "precip-intercomparison",
+      "description": "Heavy compute for processing, analyzing, and statistically comparing massive spatial precipitation datasets (e.g., NetCDF, Zarr) using Xarray and Dask.",
+      "path": "precip-intercomparison/SKILL.md",
+      "tags": ["Hydrology", "Heavy Compute", "Xarray", "Dask"]
+    },
+    {
+      "name": "piml-forecasting",
+      "description": "Scaffolding and execution of Physics-Informed Machine Learning (PIML) and Physics-Informed Neural Networks (PINN) for hydrological and streamflow forecasting.",
+      "path": "piml-forecasting/SKILL.md",
+      "tags": ["Hydrology", "PIML", "Machine Learning", "PyTorch"]
+    }
+  ]
+}

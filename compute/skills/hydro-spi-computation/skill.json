@@ -1,0 +1,36 @@
+{
+  "id": "hydro-spi-computation",
+  "name": "SPI / SPEI Computation",
+  "description": "Computes Standardized Precipitation Index (SPI) and Standardized Precipitation-Evapotranspiration Index (SPEI) at multiple timescales from a monthly precipitation (and optionally PET) time series.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": ["numpy", "scipy", "pandas"],
+  "singleton": false,
+  "timeoutMs": 120000,
+  "params": {
+    "required": ["precip_file"],
+    "optional": ["pet_file", "scales", "date_col", "precip_col", "output_dir"],
+    "defaults": {
+      "scales": [3, 6, 12],
+      "date_col": "date",
+      "precip_col": "precip_mm",
+      "output_dir": "Analysis/outputs"
+    }
+  },
+  "inputs": {
+    "precip_file": "Path to CSV with monthly precipitation (mm). Must have date and precip columns.",
+    "pet_file": "(Optional) Path to CSV with monthly PET (mm). Required for SPEI.",
+    "scales": "List of SPI timescales in months (e.g. [3, 6, 12])",
+    "date_col": "Name of the date column (default: date)",
+    "precip_col": "Name of the precipitation column (default: precip_mm)"
+  },
+  "outputs": {
+    "spi_timeseries.csv": "Monthly SPI values at each requested scale",
+    "spi_summary.json": "Record length, min/max SPI, current drought status per scale",
+    "claim_result.json": "Claim check results: record_years, gamma_fit_pvalue"
+  },
+  "tags": ["drought", "SPI", "SPEI", "precipitation", "climate-indices"],
+  "domain": "hydrology",
+  "intent": "drought-analysis"
+}

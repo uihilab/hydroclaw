@@ -1,0 +1,28 @@
+{
+  "id": "hydro-qaqc-streamflow",
+  "name": "Streamflow QA/QC",
+  "description": "Quality-assures a daily streamflow CSV: detects negative values, identifies gaps, flags statistical outliers, fills short gaps by linear interpolation, and reports a data quality score.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": ["numpy", "pandas"],
+  "singleton": false,
+  "timeoutMs": 60000,
+  "params": {
+    "required": ["file"],
+    "optional": ["date_col", "flow_col", "max_gap_days", "output_dir"],
+    "defaults": {
+      "date_col": "date",
+      "flow_col": "flow_cfs",
+      "max_gap_days": 7,
+      "output_dir": "Data/processed"
+    }
+  },
+  "outputs": {
+    "qaqc_clean.csv": "Cleaned streamflow with gap-filled values and QA flags",
+    "qaqc_report.json": "Quality report with claim_result fields"
+  },
+  "tags": ["QA/QC", "streamflow", "data-quality", "preprocessing"],
+  "domain": "hydrology",
+  "intent": "data-acquisition"
+}

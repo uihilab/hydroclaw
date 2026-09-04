@@ -1,0 +1,27 @@
+{
+  "id": "hydro-open-meteo-fetch",
+  "name": "Open-Meteo Climate Fetch",
+  "description": "Fetches historical climate data (ERA5-based) from the free Open-Meteo archive API. No authentication required. Global coverage, daily resolution, 1940-present. Outputs a CSV compatible with SPI, LSTM, trend, and water-balance skills.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": [],
+  "singleton": false,
+  "timeoutMs": 120000,
+  "params": {
+    "required": ["lat", "lon"],
+    "optional": ["start", "end", "variables", "output_dir", "output_name"],
+    "defaults": {
+      "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration,soil_moisture_0_to_10cm",
+      "output_dir": "Data/raw",
+      "output_name": ""
+    }
+  },
+  "outputs": {
+    "open_meteo_{lat}_{lon}.csv": "Daily climate variables: date, precip_mm, temp_c, et_mm, soil_moisture",
+    "fetch_summary.json": "Record dates, variable list, claim results"
+  },
+  "tags": ["ERA5", "climate", "precipitation", "temperature", "ET", "global", "free", "open-meteo"],
+  "domain": "hydrology",
+  "intent": "data-acquisition"
+}

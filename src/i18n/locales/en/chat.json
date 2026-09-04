@@ -1,0 +1,345 @@
+{
+  "codeBlock": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyCode": "Copy code"
+  },
+  "messageTypes": {
+    "user": "U",
+    "error": "Error",
+    "tool": "Tool",
+    "claude": "Claude",
+    "cursor": "Cursor",
+    "codex": "Codex",
+    "gemini": "Gemini"
+  },
+  "tools": {
+    "settings": "Tool Settings",
+    "error": "Tool Error",
+    "result": "Tool Result",
+    "viewParams": "View input parameters",
+    "viewRawParams": "View raw parameters",
+    "viewDiff": "View edit diff for",
+    "creatingFile": "Creating new file:",
+    "updatingTodo": "Updating Todo List",
+    "read": "Read",
+    "readFile": "Read file",
+    "updateTodo": "Update todo list",
+    "readTodo": "Read todo list",
+    "searchResults": "results"
+  },
+  "search": {
+    "found": "Found {{count}} {{type}}",
+    "file": "file",
+    "files": "files",
+    "pattern": "pattern:",
+    "in": "in:"
+  },
+  "fileOperations": {
+    "updated": "File updated successfully",
+    "created": "File created successfully",
+    "written": "File written successfully",
+    "diff": "Diff",
+    "newFile": "New File",
+    "viewContent": "View file content",
+    "viewFullOutput": "View full output ({{count}} chars)",
+    "contentDisplayed": "The file content is displayed in the diff view above"
+  },
+  "interactive": {
+    "title": "Interactive Prompt",
+    "waiting": "Waiting for your response in the CLI",
+    "instruction": "Please select an option in your terminal where Claude is running.",
+    "selectedOption": "✓ Claude selected option {{number}}",
+    "instructionDetail": "In the CLI, you would select this option interactively using arrow keys or by typing the number."
+  },
+  "thinking": {
+    "title": "Thinking...",
+    "emoji": "💭 Thinking..."
+  },
+  "agentTurn": {
+    "thought": "Thought",
+    "usedTools": "Used {{count}} tools",
+    "steps": "Agent steps"
+  },
+  "skill": {
+    "contentLoaded": "Skill Content Loaded"
+  },
+  "json": {
+    "response": "JSON Response"
+  },
+  "permissions": {
+    "grant": "Grant permission for {{tool}}",
+    "added": "Permission added",
+    "addTo": "Adds {{entry}} to Allowed Tools.",
+    "retry": "Permission saved. Retry the request to use the tool.",
+    "error": "Unable to update permissions. Please try again.",
+    "openSettings": "Open settings"
+  },
+  "todo": {
+    "updated": "Todo list has been updated successfully",
+    "current": "Current Todo List"
+  },
+  "plan": {
+    "viewPlan": "📋 View implementation plan",
+    "title": "Implementation Plan"
+  },
+  "usageLimit": {
+    "resetAt": "Claude usage limit reached. Your limit will reset at **{{time}} {{timezone}}** - {{date}}"
+  },
+  "codex": {
+    "permissionMode": "Permission Mode",
+    "modes": {
+      "default": "Default Mode",
+      "acceptEdits": "Accept Edits",
+      "bypassPermissions": "Bypass Permissions",
+      "plan": "Plan Mode"
+    },
+    "descriptions": {
+      "default": "Only trusted commands (ls, cat, grep, git status, etc.) run automatically. Other commands are skipped. Can write to workspace.",
+      "acceptEdits": "All commands run automatically within the workspace. Full auto mode with sandboxed execution.",
+      "bypassPermissions": "Full system access with no restrictions. All commands run automatically with full disk and network access. Use with caution.",
+      "plan": "Planning mode - no commands are executed"
+    },
+    "technicalDetails": "Technical details"
+  },
+  "input": {
+    "placeholder": "Type / for commands, @ for files, or ask {{provider}} anything...",
+    "placeholderDefault": "Type your message...",
+    "disabled": "Input disabled",
+    "attachFiles": "Attach files",
+    "attachImages": "Attach images",
+    "dropFilesHere": "Drop files here",
+    "send": "Send",
+    "stop": "Stop",
+    "hintText": {
+      "ctrlEnter": "Ctrl+Enter to send • Shift+Enter for new line • Tab to change modes • / for slash commands",
+      "enter": "Enter to send • Shift+Enter for new line • Tab to change modes • / for slash commands"
+    },
+    "clickToChangeMode": "Click to change permission mode (or press Tab in input)",
+    "showAllCommands": "Show all commands",
+    "clearInput": "Clear input",
+    "scrollToBottom": "Scroll to bottom"
+  },
+  "thinkingMode": {
+    "selector": {
+      "title": "Thinking Mode",
+      "description": "Extended thinking gives Claude more time to evaluate alternatives",
+      "active": "Active",
+      "tip": "Higher thinking modes take more time but provide more thorough analysis"
+    },
+    "modes": {
+      "none": {
+        "name": "Standard",
+        "description": "Regular Claude response",
+        "prefix": ""
+      },
+      "think": {
+        "name": "Think",
+        "description": "Basic extended thinking",
+        "prefix": "think"
+      },
+      "thinkHard": {
+        "name": "Think Hard",
+        "description": "More thorough evaluation",
+        "prefix": "think hard"
+      },
+      "thinkHarder": {
+        "name": "Think Harder",
+        "description": "Deep analysis with alternatives",
+        "prefix": "think harder"
+      },
+      "ultrathink": {
+        "name": "Ultrathink",
+        "description": "Maximum thinking budget",
+        "prefix": "ultrathink"
+      }
+    },
+    "buttonTitle": "Thinking mode: {{mode}}"
+  },
+  "providerSelection": {
+    "title": "Choose Your AI Assistant",
+    "description": "Select a provider to start a new conversation",
+    "selectModel": "Select Model",
+    "notInstalled": "Not installed",
+    "installRequired": "{{provider}} CLI is not installed",
+    "unavailableHint": "Some CLI backends are unavailable on this machine. Install the missing tools in Settings before using them.",
+    "providerInfo": {
+      "anthropic": "by Anthropic",
+      "openai": "by OpenAI",
+      "google": "by Google",
+      "cursorEditor": "AI Code Editor"
+    },
+    "readyPrompt": {
+      "claude": "Ready to use Claude with {{model}}. Start typing your message below.",
+      "cursor": "Ready to use Cursor with {{model}}. Start typing your message below.",
+      "gemini": "Ready to use Gemini with {{model}}. Start typing your message below.",
+      "codex": "Ready to use Codex with {{model}}. Start typing your message below.",
+      "default": "Select a provider above to begin"
+    },
+    "workflowPending": {
+      "title": "Preparing your workflow...",
+      "description": "Your workflow prompt has been loaded into the message box below. Review it and press send when ready."
+    }
+  },
+  "session": {
+    "mode": {
+      "title": "Choose Session Type",
+      "subtitle": "Decide whether this session should drive research planning or stay focused on workspace questions.",
+      "research": "Research",
+      "workspaceQa": "Files Q&A",
+      "researchTitle": "Research Session",
+      "researchDescription": "Use the project research workflow, onboarding prompts, and pipeline guidance.",
+      "workspaceQaTitle": "Workspace Q&A",
+      "workspaceQaDescription": "Ask about files, modules, and implementation details without triggering the research workflow.",
+      "workspaceQaHint": "This session stays focused on repository questions unless you explicitly ask to start research planning."
+    },
+    "continue": {
+      "title": "Continue your conversation",
+      "description": "Ask questions about your code, request changes, or get help with development tasks"
+    },
+    "loading": {
+      "olderMessages": "Loading older messages...",
+      "sessionMessages": "Loading session messages..."
+    },
+    "messages": {
+      "showingOf": "Showing {{shown}} of {{total}} messages",
+      "scrollToLoad": "Scroll up to load more",
+      "showingLast": "Showing last {{count}} messages ({{total}} total)",
+      "loadEarlier": "Load earlier messages",
+      "loadAll": "Load all messages",
+      "loadingAll": "Loading all messages...",
+      "allLoaded": "All messages loaded",
+      "perfWarning": "All messages loaded — scrolling may be slower. Click \"Scroll to bottom\" to restore performance."
+    }
+  },
+  "shell": {
+    "selectProject": {
+      "title": "Select a Project",
+      "description": "Choose a project to open an interactive shell in that directory"
+    },
+    "status": {
+      "newSession": "New Session",
+      "initializing": "Initializing...",
+      "restarting": "Restarting..."
+    },
+    "actions": {
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect from shell",
+      "restart": "Restart",
+      "restartTitle": "Restart Shell (disconnect first)",
+      "connect": "Continue in Shell",
+      "connectTitle": "Connect to shell"
+    },
+    "loading": "Loading terminal...",
+    "connecting": "Connecting to shell...",
+    "startSession": "Start a new Claude session",
+    "resumeSession": "Resume session: {{displayName}}...",
+    "runCommand": "Run {{command}} in {{projectName}}",
+    "openTerminal": "Open terminal in {{projectName}}",
+    "startCli": "Starting HydroClaw in {{projectName}}",
+    "workspace": {
+      "newShell": "New shell",
+      "tabTitle": "Shell {{index}}",
+      "closeShell": "Close {{title}}"
+    }
+  },
+  "projectSelection": {
+    "startChatWithProvider": "Select a project to start chatting with {{provider}}"
+  },
+  "tasks": {
+    "nextTaskPrompt": "Start the next task",
+    "compact": {
+      "progress": "{{done}}/{{total}} done · {{pending}} pending",
+      "useInChat": "Use in Chat",
+      "allTasks": "All Tasks",
+      "allDone": "All tasks completed",
+      "done": "Done",
+      "inProgress": "In Progress",
+      "pending": "Pending",
+      "expand": "Expand task progress",
+      "collapse": "Collapse task progress",
+      "noTasks": "No tasks yet. Start by chatting with the Agent.",
+      "emptyTitle": "Task progress unavailable",
+      "emptyHint": "Talk to the Agent to generate and configure a research pipeline."
+    },
+    "loading": "Loading tasks..."
+  },
+  "skillShortcuts": {
+    "title": "Skill Shortcuts",
+    "useAll": "Use All",
+    "categories": {
+      "pipeline": "Pipeline Planning",
+      "deepResearch": "Deep Research",
+      "ideation": "Research Ideation",
+      "experiment": "Experiment Dev",
+      "paperWriting": "Paper Writing",
+      "paperReview": "Paper Review",
+      "grantWriting": "Grant Writing",
+      "promotion": "Promotion"
+    },
+    "promptSingle": "Please use the {{skill}} skill to help me with this task.\n\nDescribe your task here:",
+    "promptMulti": "Please use the following skills for this task: {{skills}}.\n\nDescribe your research task here:"
+  },
+  "guidedStarter": {
+    "greeting": "Hi {{username}}",
+    "title": "What do you want to work on?",
+    "description": "Select a workflow to pre-load a structured prompt with the relevant skills.",
+    "refresh": "Randomize",
+    "recommendedSkills": "Recommended skills for this option",
+    "loadingSkills": "Checking available skills...",
+    "noAvailableSkills": "No matched installed skills for this option yet.",
+    "noAvailableSkillsFallback": "No installed match found, showing the default recommended skills for this option.",
+    "useAllSkills": "Use all skills",
+    "template": {
+      "intro": "Please help me with \"{{scenario}}\" and use these skills when needed: {{skills}}.",
+      "background": "Research background:",
+      "goal": "Goal and expected outcome:",
+      "inputs": "Current data/code/resources:",
+      "constraints": "Constraints (time/compute/venue/etc.):",
+      "output": "Please provide a step-by-step plan and start with the first actionable task."
+    },
+    "scenarios": {
+      "precipAnalysis": {
+        "title": "Precipitation analysis",
+        "description": "Evaluate, bias-correct, or intercompare precipitation datasets over a study region."
+      },
+      "droughtAssessment": {
+        "title": "Drought assessment",
+        "description": "Compute SPI, SPEI, or PDSI from precipitation and temperature data to characterize drought events."
+      },
+      "hydroModeling": {
+        "title": "Hydrological modeling",
+        "description": "Set up, calibrate, and validate a rainfall-runoff or land surface model against observed streamflow."
+      },
+      "paperReproduction": {
+        "title": "Reproduce a study",
+        "description": "Read a published hydrology paper, identify key implementation details, and build a reproducibility plan."
+      },
+      "literatureSurvey": {
+        "title": "Literature survey",
+        "description": "Collect recent hydrology papers, synthesize findings, and map open research gaps."
+      },
+      "paperWriting": {
+        "title": "Draft a manuscript",
+        "description": "Structure sections, write with precision, and align with target journal requirements."
+      }
+    }
+  },
+  "pipelineOnboarding": {
+    "noBrief": {
+      "title": "Set Up Your Research Pipeline",
+      "description": "Describe your research idea below and the agent will interactively build your pipeline, generating a research brief and task list.",
+      "stepsLabel": "What to include",
+      "step1": "Your research topic and high-level goal",
+      "step2": "Scope, boundaries, and target venue (if any)",
+      "step3": "Preferred methods and evaluation approach",
+      "buttonLabel": "Use in Chat"
+    },
+    "noTasks": {
+      "title": "Generate Tasks from Your Brief",
+      "description": "A research brief exists but no tasks have been generated yet. Let the agent read your brief and create a task list.",
+      "briefExists": "research_brief.json detected",
+      "buttonLabel": "Use in Chat"
+    }
+  }
+}

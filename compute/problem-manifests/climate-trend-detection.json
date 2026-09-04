@@ -1,0 +1,53 @@
+{
+  "id": "climate-trend-detection",
+  "name": "Climate Trend Detection & Attribution",
+  "description": "Detects statistically significant monotonic trends in hydrological and climate variables using the Mann-Kendall test (with autocorrelation correction), computes Sen's slope estimator, and identifies change points. Attribution to climate change vs. land use change vs. natural variability.",
+  "triggers": {
+    "conditions": ["long_record_available", "user_asks_about_change"],
+    "keywords": ["trend", "change", "increasing", "decreasing", "climate change", "non-stationary", "Mann-Kendall", "shift", "long-term"]
+  },
+  "required_data": [
+    {
+      "type": "any_timeseries",
+      "rationale": "Trend analysis requires >= 20 years of data at any temporal resolution",
+      "min_record_years": 20,
+      "file_patterns": ["*.csv", "*.nc"]
+    }
+  ],
+  "optional_data": [
+    {
+      "type": "climate_index",
+      "rationale": "ENSO/PDO/AMO indices help separate natural variability from forced trend"
+    }
+  ],
+  "key_questions": [
+    "Is there a statistically significant trend (after correcting for serial autocorrelation)?",
+    "What is the magnitude of change per decade (Sen's slope)?",
+    "When did the change begin (change point detection)?",
+    "Is the trend consistent across all seasons or season-specific?"
+  ],
+  "analysis_pipeline": [
+    {
+      "id": "t1", "skill": "hydro-qaqc-streamflow",
+      "dependsOn": [],
+      "claimChecks": ["record_gt_20yr"]
+    },
+    {
+      "id": "t2", "skill": "hydro-trend-statistics",
+      "params": { "tests": ["mann-kendall", "sens-slope", "pettitt"], "deseasonalize": true },
+      "dependsOn": ["t1"],
+      "claimChecks": ["autocorr_checked"]
+    },
+    {
+      "id": "t3", "skill": "hydro-plot-trend",
+      "dependsOn": ["t2"],
+      "claimChecks": []
+    }
+  ],
+  "claim_checks_library": {
+    "record_gt_20yr": "Record spans >= 20 years",
+    "autocorr_checked": "Serial autocorrelation tested; if present, Modified Mann-Kendall applied"
+  },
+  "outcome_artifacts": ["trend_results.json", "trend_plot.png", "trend_summary.md"],
+  "estimated_runtime_min": 5
+}

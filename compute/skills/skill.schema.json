@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HydroClaw Compute Skill Manifest",
+  "description": "Every skill directory must contain a skill.json conforming to this schema.",
+  "type": "object",
+  "required": ["id", "runtime", "entrypoint"],
+  "properties": {
+    "id": { "type": "string" },
+    "runtime": { "type": "string", "enum": ["node", "python", "shell"] },
+    "entrypoint": { "type": "string" },
+    "payloadMode": { "type": "string", "enum": ["argv", "stdin", "env"], "default": "argv" },
+    "timeoutMs": { "type": "integer", "default": 3600000 },
+    "maxMemoryMB": { "type": "integer", "default": 4096 },
+    "singleton": { "type": "boolean", "default": false },
+    "outputMode": { "type": "string", "enum": ["json-lines", "raw"], "default": "json-lines" },
+    "params": { "type": "object" },
+    "requiredRuntimePackages": { "type": "array", "items": { "type": "string" } },
+    "description": { "type": "string" },
+    "version": { "type": "string" }
+  }
+}

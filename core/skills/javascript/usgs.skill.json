@@ -1,0 +1,12 @@
+{
+  "namespace": "hydrolang.usgs.retrieval",
+  "runtime": "javascript",
+  "description": "Fetch real streamflow data from the USGS API using the HydroLang library.",
+  "entrypoint": "./usgs.js",
+  "parametersSchema": {
+    "type": "object",
+    "properties": {
+      "site": { "type": "string", "description": "The USGS site number, e.g., '05454500'" }
+    }
+  }
+}
