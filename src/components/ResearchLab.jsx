@@ -89,50 +89,59 @@ function collectFiles(nodes, projectRoot, predicate) {
 }
 
 /** Classify a log JSON file into a pipeline stage based on its name and relative path.
- *  Uses the new semantic directory layout (Ideation/, Experiment/) for primary
- *  classification, with filename-based fallback for legacy cache/ layout. */
+ *  Uses the semantic directory layout (ModelDevelopment/, Simulation/, etc.) for primary
+ *  classification, with filename-based fallback for legacy cache/ layout. Both the current
+ *  hydrology-native folder names AND the old generic Survey/Ideation/Experiment/Publication/
+ *  Promotion names are matched, since a project created before this rename still uses the
+ *  old folder names on disk. */
 function classifyArtifact(name, relativePath) {
   const rp = (relativePath || '').replace(/\\/g, '/');
 
-  // ---- Directory-based classification (new layout) ----
-  if (rp.startsWith('Survey/') || rp.startsWith('Research/')) {
+  // ---- Directory-based classification ----
+  if (rp.startsWith('DataAcquisition/') || rp.startsWith('Survey/') || rp.startsWith('Research/')) {
     if (rp.includes('/references/')) return { stage: 'Literature Survey', icon: BookOpen, color: 'sky' };
     if (rp.includes('/reports/')) return { stage: 'Gap Analysis', icon: BookOpen, color: 'sky' };
     return { stage: 'Literature Survey', icon: BookOpen, color: 'sky' };
   }
-  if (rp.startsWith('Ideation/references/')) {
+  if (name.endsWith('.tif') || name.endsWith('.tiff') || name.endsWith('.nc')) {
+    return { stage: 'Dataset', icon: FolderOpen, color: 'blue' };
+  }
+  if (rp.startsWith('ModelDevelopment/references/') || rp.startsWith('Ideation/references/')) {
     if (name === 'load_instance.json') return { stage: 'Data Loading', icon: FolderOpen, color: 'blue' };
     if (name === 'github_search.json') return { stage: 'Data Loading', icon: FolderOpen, color: 'blue' };
     if (name.includes('download_arxiv')) return { stage: 'Data Loading', icon: FolderOpen, color: 'blue' };
     if (name === 'prepare_agent.json') return { stage: 'Prepare', icon: Settings2, color: 'blue' };
     return { stage: 'Prepare', icon: Settings2, color: 'blue' };
   }
-  if (rp.startsWith('Ideation/ideas/')) {
-    if (name.startsWith('idea_generation')) return { stage: 'Idea Generation', icon: Lightbulb, color: 'amber' };
+  if (rp.startsWith('ModelDevelopment/design/') || rp.startsWith('Ideation/ideas/')) {
+    if (name.startsWith('idea_generation')) return { stage: 'Study Design', icon: Lightbulb, color: 'amber' };
     if (name.includes('medical_evidence') || name.includes('medical_expert'))
       return { stage: 'Medical Expert', icon: Brain, color: 'rose' };
     if (name.includes('engineering_evidence') || name.includes('engineering_expert'))
       return { stage: 'Engineering Expert', icon: Brain, color: 'indigo' };
-    return { stage: 'Idea Generation', icon: Lightbulb, color: 'amber' };
+    return { stage: 'Study Design', icon: Lightbulb, color: 'amber' };
   }
-  if (rp.startsWith('Experiment/code_references/')) {
+  if (rp.startsWith('Simulation/code_references/') || rp.startsWith('Experiment/code_references/')) {
     if (name === 'repo_acquisition_agent.json') return { stage: 'Repo Acquisition', icon: GitBranch, color: 'green' };
     if (name === 'code_survey_agent.json') return { stage: 'Code Survey', icon: FileCode, color: 'cyan' };
     return { stage: 'Code Survey', icon: FileCode, color: 'cyan' };
   }
-  if (rp.startsWith('Experiment/core_code/')) {
+  if (rp.startsWith('Simulation/core_code/') || rp.startsWith('Experiment/core_code/')) {
     if (name === 'coding_plan_agent.json') return { stage: 'Implementation Plan', icon: FileText, color: 'purple' };
     if (name.startsWith('machine_learning')) return { stage: 'ML Development', icon: Beaker, color: 'orange' };
     if (name.startsWith('judge_agent')) return { stage: 'Judge', icon: AlertCircle, color: 'yellow' };
-    return { stage: 'ML Development', icon: Beaker, color: 'orange' };
+    return { stage: 'Model Implementation', icon: Beaker, color: 'orange' };
   }
-  if (rp.startsWith('Experiment/analysis/')) {
-    if (name.startsWith('experiment_analysis')) return { stage: 'Experiment Analysis', icon: Beaker, color: 'teal' };
+  if (rp.startsWith('Simulation/analysis/') || rp.startsWith('Experiment/analysis/')) {
+    if (name === 'claim_result.json') return { stage: 'Validation Check', icon: AlertCircle, color: 'yellow' };
+    if (name.endsWith('.csv')) return { stage: 'Simulation Results', icon: Beaker, color: 'teal' };
+    if (name.startsWith('experiment_analysis')) return { stage: 'Simulation Results', icon: Beaker, color: 'teal' };
     if (name.startsWith('machine_learning')) return { stage: 'ML Development', icon: Beaker, color: 'orange' };
-    return { stage: 'Experiment Analysis', icon: Beaker, color: 'teal' };
+    return { stage: 'Simulation Results', icon: Beaker, color: 'teal' };
   }
   if (
-    rp.startsWith('Promotion/')
+    rp.startsWith('Dissemination/')
+    || rp.startsWith('Promotion/')
     || rp.startsWith('Presentation/')
     || rp.startsWith('Publication/homepage/')
     || rp.startsWith('Publication/slide/')
@@ -147,8 +156,8 @@ function classifyArtifact(name, relativePath) {
       return { stage: 'Video Assembly', icon: FileText, color: 'pink' };
     return { stage: 'Slide Generation', icon: FileText, color: 'pink' };
   }
-  if (rp.startsWith('Publication/')) {
-    return { stage: 'Paper Writing', icon: PenTool, color: 'purple' };
+  if (rp.startsWith('Reporting/') || rp.startsWith('Publication/')) {
+    return { stage: 'Report Writing', icon: PenTool, color: 'purple' };
   }
 
   // ---- Filename-based fallback (legacy cache/ layout) ----
@@ -157,7 +166,7 @@ function classifyArtifact(name, relativePath) {
   if (name === 'github_search.json') return { stage: 'Data Loading', icon: FolderOpen, color: 'blue' };
   if (name.includes('download_arxiv')) return { stage: 'Data Loading', icon: FolderOpen, color: 'blue' };
   if (name === 'prepare_agent.json') return { stage: 'Prepare', icon: Settings2, color: 'blue' };
-  if (name.startsWith('idea_generation')) return { stage: 'Idea Generation', icon: Lightbulb, color: 'amber' };
+  if (name.startsWith('idea_generation')) return { stage: 'Study Design', icon: Lightbulb, color: 'amber' };
   if (name.includes('medical_evidence') || name.includes('medical_expert'))
     return { stage: 'Medical Expert', icon: Brain, color: 'rose' };
   if (name.includes('engineering_evidence') || name.includes('engineering_expert'))
@@ -167,8 +176,8 @@ function classifyArtifact(name, relativePath) {
   if (name === 'coding_plan_agent.json') return { stage: 'Implementation Plan', icon: FileText, color: 'purple' };
   if (name.startsWith('machine_learning')) return { stage: 'ML Development', icon: Beaker, color: 'orange' };
   if (name.startsWith('judge_agent')) return { stage: 'Judge', icon: AlertCircle, color: 'yellow' };
-  if (name.startsWith('experiment_analysis')) return { stage: 'Experiment Analysis', icon: Beaker, color: 'teal' };
-  if (relativePath?.startsWith('Research/') || relativePath?.startsWith('Survey/'))
+  if (name.startsWith('experiment_analysis')) return { stage: 'Simulation Results', icon: Beaker, color: 'teal' };
+  if (relativePath?.startsWith('Research/') || relativePath?.startsWith('Survey/') || relativePath?.startsWith('DataAcquisition/'))
     return { stage: 'Literature Survey', icon: BookOpen, color: 'sky' };
   return { stage: 'Other', icon: FileText, color: 'gray' };
 }
@@ -189,36 +198,45 @@ const BADGE_COLORS = {
   pink: 'bg-pink-100 text-pink-800 dark:bg-pink-900/40 dark:text-pink-300',
 };
 
-const IDEATION_STAGES = new Set([
+// Sub-stage buckets feeding into the 5 top-level hydrology-native pipeline
+// stages. Most sub-stage names (Medical Expert, Judge, ML Development, etc.)
+// are inherited from Dr. Claw's original ML-paper-replication artifact
+// classifier and don't apply to hydro compute-skill output — they're kept as
+// inert fallback matches so nothing throws on old cached artifacts, but real
+// hydro runs land in Dataset/Study Design/Simulation Results/Report Writing.
+const MODEL_DEVELOPMENT_STAGES = new Set([
+  'Dataset',
   'Data Loading',
   'Prepare',
-  'Idea Generation',
+  'Study Design',
   'Medical Expert',
   'Engineering Expert',
 ]);
 
-const EXPERIMENT_STAGES = new Set([
+const SIMULATION_STAGES = new Set([
   'Repo Acquisition',
   'Code Survey',
   'Implementation Plan',
+  'Model Implementation',
   'ML Development',
   'Judge',
-  'Experiment Analysis',
+  'Simulation Results',
+  'Validation Check',
   'Other',
 ]);
 
-const PUBLICATION_STAGES = new Set(['Paper Writing']);
-const PRESENTATION_STAGES = new Set(['Homepage Delivery', 'Slide Generation', 'TTS Audio', 'Video Assembly']);
+const REPORTING_STAGES = new Set(['Report Writing']);
+const DISSEMINATION_STAGES = new Set(['Homepage Delivery', 'Slide Generation', 'TTS Audio', 'Video Assembly']);
 const DEFAULT_RESEARCH_BRIEF_FILENAME = 'research_brief.json';
 const DEFAULT_RESEARCH_BRIEF_PATH = '.pipeline/docs/research_brief.json';
 const DEFAULT_TASKS_FILENAME = 'tasks.json';
-const TASK_STAGE_ORDER = ['survey', 'ideation', 'experiment', 'publication', 'promotion', 'unassigned'];
+const TASK_STAGE_ORDER = ['dataAcquisition', 'modelDevelopment', 'simulation', 'reporting', 'dissemination', 'unassigned'];
 const TASK_STAGE_META = {
-  survey: { label: 'Survey', className: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300' },
-  ideation: { label: 'Ideation', className: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' },
-  experiment: { label: 'Experiment', className: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300' },
-  publication: { label: 'Publication', className: 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300' },
-  promotion: { label: 'Promotion', className: 'bg-pink-100 text-pink-800 dark:bg-pink-900/40 dark:text-pink-300' },
+  dataAcquisition: { label: 'Data Acquisition', className: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300' },
+  modelDevelopment: { label: 'Model Development', className: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' },
+  simulation: { label: 'Simulation', className: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300' },
+  reporting: { label: 'Reporting', className: 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300' },
+  dissemination: { label: 'Dissemination', className: 'bg-pink-100 text-pink-800 dark:bg-pink-900/40 dark:text-pink-300' },
   unassigned: { label: 'Unassigned', className: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
 };
 const TASK_STATUS_META = {
@@ -232,18 +250,21 @@ const TASK_STATUS_META = {
 const ARTIFACT_STAGE_ORDER = [
   'Literature Survey',
   'Gap Analysis',
+  'Dataset',
   'Data Loading',
   'Prepare',
-  'Idea Generation',
+  'Study Design',
   'Medical Expert',
   'Engineering Expert',
   'Repo Acquisition',
   'Code Survey',
   'Implementation Plan',
+  'Model Implementation',
   'ML Development',
   'Judge',
-  'Experiment Analysis',
-  'Paper Writing',
+  'Simulation Results',
+  'Validation Check',
+  'Report Writing',
   'Homepage Delivery',
   'Slide Generation',
   'TTS Audio',
@@ -292,15 +313,40 @@ function toMarkdownList(values) {
     .join('\n');
 }
 
+// Human-readable labels for the hydrology-native stage keys (also accepts the
+// old generic keys, so an un-migrated research_brief.json's startStage still
+// displays sensibly). Mirrors STAGE_LABELS in server/routes/taskmaster.js.
+const STAGE_LABELS = {
+  dataAcquisition: 'Data Acquisition',
+  modelDevelopment: 'Model Development',
+  simulation: 'Simulation',
+  reporting: 'Reporting',
+  dissemination: 'Dissemination',
+  survey: 'Data Acquisition',
+  ideation: 'Model Development',
+  experiment: 'Simulation',
+  publication: 'Reporting',
+  promotion: 'Dissemination',
+  presentation: 'Dissemination',
+  research: 'Data Acquisition',
+};
+
 function formatStageLabel(stage) {
   const normalized = normalizeString(stage);
   if (!normalized) return '';
-  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+  return STAGE_LABELS[normalized] || (normalized.charAt(0).toUpperCase() + normalized.slice(1));
 }
 
 function buildOverviewSections(researchBrief, instance) {
   const overviewSections = [];
   const briefSections = researchBrief?.sections || {};
+  // A section may be keyed by either the new hydro-native name or the old
+  // generic one, depending on when the research_brief.json was generated.
+  const section = (newKey, legacyKey) => briefSections[newKey] || briefSections[legacyKey] || {};
+  const dataAcquisition = section('dataAcquisition', 'survey');
+  const modelDevelopment = section('modelDevelopment', 'ideation');
+  const simulation = section('simulation', 'experiment');
+  const reporting = section('reporting', 'publication');
 
   const appendSection = (label, value) => {
     if (Array.isArray(value)) {
@@ -313,18 +359,19 @@ function buildOverviewSections(researchBrief, instance) {
     if (content) overviewSections.push({ label, content });
   };
 
-  appendSection('Research Goal', briefSections.ideation?.research_goal);
-  appendSection('Problem Framing', briefSections.ideation?.problem_framing);
-  appendSection('Survey Summary', briefSections.survey?.synthesis_summary);
-  appendSection('Open Gaps', briefSections.survey?.open_gaps);
-  appendSection('Evidence Plan', briefSections.ideation?.evidence_plan);
-  appendSection('Success Criteria', briefSections.ideation?.success_criteria);
-  appendSection('Hypothesis / Validation Goal', briefSections.experiment?.hypothesis_or_validation_goal);
-  appendSection('Method / Protocol', briefSections.experiment?.method_or_protocol);
-  appendSection('Evaluation Plan', briefSections.experiment?.evaluation_plan);
-  appendSection('Paper Outline', briefSections.publication?.paper_outline);
-  appendSection('Figures / Tables Plan', briefSections.publication?.figures_tables_plan);
-  appendSection('Artifact Plan', briefSections.publication?.artifact_plan);
+  appendSection('Research Goal', modelDevelopment.research_goal);
+  appendSection('Basin / Study Area', modelDevelopment.basin_or_study_area);
+  appendSection('Data Acquisition Summary', dataAcquisition.synthesis_summary);
+  appendSection('Open Gaps', dataAcquisition.open_gaps);
+  appendSection('Model / Method', modelDevelopment.model_or_method);
+  appendSection('Success Criteria', modelDevelopment.success_criteria);
+  appendSection('Hypothesis / Validation Goal', simulation.hypothesis_or_validation_goal);
+  appendSection('Method / Protocol', simulation.method_or_protocol);
+  appendSection('Evaluation Plan', simulation.evaluation_plan);
+  appendSection('Validation Against Observations', reporting.validation_against_observations);
+  appendSection('Report Outline', reporting.paper_outline);
+  appendSection('Figures / Tables Plan', reporting.figures_tables_plan);
+  appendSection('Artifact Plan', reporting.artifact_plan);
 
   if (overviewSections.length > 0) return overviewSections;
 
@@ -332,14 +379,27 @@ function buildOverviewSections(researchBrief, instance) {
   return legacyTask ? [{ label: 'Task Description', content: legacyTask, isLegacy: true }] : [];
 }
 
+// Old generic Dr. Claw stage keys -> new hydrology-native keys, so a project
+// created before this rename (research_brief.json/tasks.json with old keys)
+// still groups correctly on the kanban board. Mirrors LEGACY_STAGE_ALIASES
+// in server/routes/taskmaster.js.
+const LEGACY_STAGE_ALIASES = {
+  survey: 'dataAcquisition',
+  research: 'dataAcquisition',
+  ideation: 'modelDevelopment',
+  experiment: 'simulation',
+  publication: 'reporting',
+  promotion: 'dissemination',
+  presentation: 'dissemination',
+};
+
 function normalizeTask(task) {
+  const rawStage = task?.stage;
+  const resolvedStage = LEGACY_STAGE_ALIASES[rawStage]
+    || (TASK_STAGE_META[rawStage] ? rawStage : 'unassigned');
   return {
     ...task,
-    stage: task?.stage === 'presentation'
-      ? 'promotion'
-      : task?.stage === 'research'
-        ? 'survey'
-        : (TASK_STAGE_META[task?.stage] ? task.stage : 'unassigned'),
+    stage: resolvedStage,
     status: TASK_STATUS_META[task?.status] ? task.status : 'pending',
   };
 }
@@ -349,11 +409,11 @@ function normalizeTasks(tasks) {
 }
 
 function getArtifactPipelineStage(stage) {
-  if (stage === 'Literature Survey' || stage === 'Gap Analysis') return 'survey';
-  if (IDEATION_STAGES.has(stage)) return 'ideation';
-  if (EXPERIMENT_STAGES.has(stage)) return 'experiment';
-  if (PUBLICATION_STAGES.has(stage)) return 'publication';
-  if (PRESENTATION_STAGES.has(stage)) return 'promotion';
+  if (stage === 'Literature Survey' || stage === 'Gap Analysis' || stage === 'Dataset') return 'dataAcquisition';
+  if (MODEL_DEVELOPMENT_STAGES.has(stage)) return 'modelDevelopment';
+  if (SIMULATION_STAGES.has(stage)) return 'simulation';
+  if (REPORTING_STAGES.has(stage)) return 'reporting';
+  if (DISSEMINATION_STAGES.has(stage)) return 'dissemination';
   return 'unassigned';
 }
 
@@ -409,7 +469,7 @@ function getNextTask(tasks) {
 function getSourcePapers(instance, researchBrief) {
   const papers = Array.isArray(instance?.source_papers) && instance.source_papers.length > 0
     ? instance.source_papers
-    : normalizeStringList(researchBrief?.sections?.survey?.key_references);
+    : normalizeStringList(researchBrief?.sections?.dataAcquisition?.key_references ?? researchBrief?.sections?.survey?.key_references);
 
   if (!Array.isArray(papers) || papers.length === 0) {
     return [];
@@ -1491,7 +1551,7 @@ function IdeaCard({ projectName, config, projectFileSet }) {
     (async () => {
       try {
         // --- New layout or legacy path: prefer config.ideas_path_relative (compat with old projects) ---
-        const ideasDir = config?.ideas_path_relative || 'Ideation/ideas';
+        const ideasDir = config?.ideas_path_relative || 'ModelDevelopment/design';
 
         // 1. Primary: read selected_idea.txt from ideas dir (skip request if file not in tree to avoid 404)
         const selectedPath = `${ideasDir}/selected_idea.txt`;
@@ -1627,7 +1687,7 @@ function IdeaCard({ projectName, config, projectFileSet }) {
   );
 }
 
-/** Paper (main.pdf) viewer — shows Publication/paper/main.pdf when present */
+/** Paper (main.pdf) viewer — shows Reporting/paper/main.pdf (or the older Publication/paper/main.pdf) when present */
 function PaperCard({ projectName, projectRoot }) {
   const [pdfUrl, setPdfUrl] = useState(null);
   const [status, setStatus] = useState('loading'); // 'loading' | 'loaded' | 'not_found' | 'error'
@@ -1638,13 +1698,15 @@ function PaperCard({ projectName, projectRoot }) {
       setStatus('not_found');
       return;
     }
-    const absolutePath = `${projectRoot.replace(/\\/g, '/').replace(/\/+$/, '')}/Publication/paper/main.pdf`;
+    const root = projectRoot.replace(/\\/g, '/').replace(/\/+$/, '');
     setStatus('loading');
     setPdfUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
-    api.getFileContentBlob(projectName, absolutePath)
+    const tryPath = (relPath) => api.getFileContentBlob(projectName, `${root}/${relPath}`);
+    tryPath('Reporting/paper/main.pdf')
+      .catch(() => tryPath('Publication/paper/main.pdf'))
       .then((blob) => {
         setPdfUrl(URL.createObjectURL(blob));
         setStatus('loaded');
@@ -1704,12 +1766,12 @@ function PaperCard({ projectName, projectRoot }) {
           {status === 'not_found' && (
             <div className="p-6 text-center text-sm text-muted-foreground">
               <p>No <code className="bg-muted px-1 rounded">main.pdf</code> found.</p>
-              <p className="mt-1">Run the <strong>inno-paper-writing</strong> skill and output the paper to <code className="bg-muted px-1 rounded">Publication/paper/</code> to view it here.</p>
+              <p className="mt-1">Run the <strong>hydro-paper-writing</strong> skill and output the paper to <code className="bg-muted px-1 rounded">Reporting/paper/</code> to view it here.</p>
             </div>
           )}
           {status === 'error' && (
             <div className="p-6 text-center text-sm text-destructive">
-              Failed to load the paper. Check that <code className="bg-muted px-1 rounded">Publication/paper/main.pdf</code> exists and try again.
+              Failed to load the paper. Check that <code className="bg-muted px-1 rounded">Reporting/paper/main.pdf</code> exists and try again.
             </div>
           )}
         </div>
@@ -2237,42 +2299,44 @@ function ResearchLab({ selectedProject, onNavigateToChat }) {
             : null;
         setInstance(merged);
 
-        // Normalize for UI: support both new schema (Ideation.*, Experiment.*, instance) and old (*_path, task_level)
-        const ideasPath = merged?.Ideation?.ideas ?? merged?.ideas_path;
-        const referencesPath = merged?.Ideation?.references ?? merged?.references_path;
-        const surveyReferencesPath = merged?.Survey?.references ?? merged?.survey_references_path;
-        const surveyReportsPath = merged?.Survey?.reports ?? merged?.survey_reports_path ?? merged?.Research;
+        // Normalize for UI: support the hydro-native schema (ModelDevelopment.*,
+        // DataAcquisition.*, Simulation.*), the older generic one (Ideation.*,
+        // Experiment.*, Survey.*), and the oldest flat one (*_path, task_level).
+        const ideasPath = merged?.ModelDevelopment?.design ?? merged?.Ideation?.ideas ?? merged?.ideas_path;
+        const referencesPath = merged?.ModelDevelopment?.references ?? merged?.Ideation?.references ?? merged?.references_path;
+        const surveyReferencesPath = merged?.DataAcquisition?.references ?? merged?.Survey?.references ?? merged?.survey_references_path;
+        const surveyReportsPath = merged?.DataAcquisition?.reports ?? merged?.Survey?.reports ?? merged?.survey_reports_path ?? merged?.Research;
         const conf = merged
           ? {
               ...merged,
               instance: merged.instance ?? merged.instance_path,
-              dataset_path: merged.Experiment?.datasets ?? merged.datasets_path,
+              dataset_path: merged.Simulation?.datasets ?? merged.Experiment?.datasets ?? merged.datasets_path,
               task_level: merged.idea_maturity ?? merged.task_level ?? undefined,
               cache_path: merged.cache_path,
               ideas_path: ideasPath,
               references_path: referencesPath,
               survey_references_path: surveyReferencesPath,
               survey_reports_path: surveyReportsPath,
-              ideas_path_relative: toRelativePath(ideasPath, projectRoot) || 'Ideation/ideas',
-              references_path_relative: toRelativePath(referencesPath, projectRoot) || 'Ideation/references',
-              survey_references_path_relative: toRelativePath(surveyReferencesPath, projectRoot) || (surveyReferencesPath ? 'Survey/references' : undefined),
-              survey_reports_path_relative: toRelativePath(surveyReportsPath, projectRoot) || (surveyReportsPath ? 'Survey/reports' : undefined),
+              ideas_path_relative: toRelativePath(ideasPath, projectRoot) || 'ModelDevelopment/design',
+              references_path_relative: toRelativePath(referencesPath, projectRoot) || 'ModelDevelopment/references',
+              survey_references_path_relative: toRelativePath(surveyReferencesPath, projectRoot) || (surveyReferencesPath ? 'DataAcquisition/references' : undefined),
+              survey_reports_path_relative: toRelativePath(surveyReportsPath, projectRoot) || (surveyReportsPath ? 'DataAcquisition/reports' : undefined),
             }
           : null;
         setConfig(conf);
       }
 
       const logFiles = collectFiles(tree, projectRoot, (rel) => {
-        if (/^(Survey|Research)\//.test(rel)) return true;
-        // Promotion: collect all files under Promotion/ and legacy Presentation/.
-        if (/^(Promotion|Presentation)\//.test(rel)) return true;
-        // Legacy publication outputs that now belong to Promotion.
+        if (/^(DataAcquisition|Survey|Research)\//.test(rel)) return true;
+        // Dissemination: collect all files under Dissemination/ and the older Promotion//Presentation/.
+        if (/^(Dissemination|Promotion|Presentation)\//.test(rel)) return true;
+        // Legacy publication outputs that now belong to Dissemination.
         if (/^Publication\/(homepage|slide)\//.test(rel)) return true;
         if (!rel.endsWith('.json')) return false;
-        // New layout: JSON files inside logs/ dirs under Survey/, Ideation/, or Experiment/
-        if (/^(Survey|Ideation|Experiment)\/.*\/logs\//.test(rel)) return true;
-        // Publication: any JSON files under Publication/
-        if (/^Publication\//.test(rel)) return true;
+        // JSON files inside logs/ dirs under any pipeline stage folder (new or old names).
+        if (/^(DataAcquisition|ModelDevelopment|Simulation|Survey|Ideation|Experiment)\/.*\/logs\//.test(rel)) return true;
+        // Reporting: any JSON files under Reporting/ or the older Publication/.
+        if (/^(Reporting|Publication)\//.test(rel)) return true;
         // Legacy layout: JSON files inside cache/ directories
         if (/(?:^|\/)cache\//.test(rel)) return true;
         return false;
@@ -2318,14 +2382,15 @@ function ResearchLab({ selectedProject, onNavigateToChat }) {
     if (Array.isArray(instance?.source_papers) && instance.source_papers.length > 0) {
       return 'instance';
     }
-    if (Array.isArray(researchBrief?.sections?.survey?.key_references) && researchBrief.sections.survey.key_references.length > 0) {
+    const keyReferences = researchBrief?.sections?.dataAcquisition?.key_references ?? researchBrief?.sections?.survey?.key_references;
+    if (Array.isArray(keyReferences) && keyReferences.length > 0) {
       return 'brief';
     }
     return null;
   }, [instance, researchBrief]);
   const projectTitle = selectedProject?.displayName || selectedProject?.name || 'Research Project';
   const liveStageCount = pipelineStageOverview.filter((stage) => stage.total > 0 || stage.artifacts > 0).length;
-  const hasPaperPreview = projectFileSet?.has('Publication/paper/main.pdf');
+  const hasPaperPreview = projectFileSet?.has('Reporting/paper/main.pdf') || projectFileSet?.has('Publication/paper/main.pdf');
   const hasContent = instance || researchBrief || config || artifacts.length > 0 || tasks.length > 0;
   const sidebar = (
     <div className="space-y-4">

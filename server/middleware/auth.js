@@ -32,9 +32,12 @@ const authenticateToken = async (req, res, next) => {
     }
 
     const authHeader = req.headers.authorization;
+    // EventSource cannot set custom headers, so SSE endpoints (hydro-swarm's
+    // progress stream, Hydro Monitor's poller stream) authenticate via a
+    // ?token= query param instead. Header takes precedence when both are present.
     const token = authHeader && authHeader.startsWith('Bearer ')
       ? authHeader.slice(7)
-      : null;
+      : (typeof req.query.token === 'string' ? req.query.token : null);
 
     if (!token) {
       return res.status(401).json({ error: 'Access token required' });

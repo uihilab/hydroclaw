@@ -4,6 +4,8 @@ import { saveToCache, loadFromCache } from '../../../utils/indexedDB';
 import { HydroMap } from './HydroMap';
 import { HydroSignalFeed } from './HydroSignalFeed';
 import { IntelligencePanel } from './IntelligencePanel';
+import { MonitorChat } from './MonitorChat';
+import { MonitorDetailPanel } from './MonitorDetailPanel';
 
 /** Cached state for a single vertical tab — keyed by `vertical|sourceId` */
 interface VerticalState {
@@ -15,6 +17,7 @@ interface VerticalState {
   lastUpdated: string;
   activeDroughtAlerts: number;
   status: string;
+  dataVintage: string;
 }
 
 const VERTICALS = [
@@ -36,11 +39,11 @@ const VERTICALS = [
   },
   {
     id: 'surface',
-    label: 'US Surface Water',
+    label: 'Surface Water',
     icon: 'SW',
-    source: 'USGS WaterWatch · NWIS',
-    description: '8,785 stream gauges across the United States with real-time stage and discharge. Percentile-ranked against 30-year historical record.',
-    detail: 'Color = flow percentile · Blue = above normal · Red = critically low · Updated every 15 min',
+    source: 'USGS · ECCC',
+    description: 'Real-time discharge from USGS (United States) and Environment and Climate Change Canada (Canada) stream gauges, dynamically discovered — not a fixed sample. Percentile-ranked against each site\'s own recent record.',
+    detail: 'Color = flow percentile · Updated every 15 min · US + Canada, set a Region of Interest to focus',
   },
   {
     id: 'drought',
@@ -49,6 +52,30 @@ const VERTICALS = [
     source: 'NOAA CPC · ESRI · NDMC',
     description: 'Official US Drought Monitor polygons from the National Drought Mitigation Center. Covers D0 (Abnormally Dry) through D4 (Exceptional Drought).',
     detail: 'Updated weekly (Tuesday) · Combines streamflow, soil moisture, SPI & PDSI · Covers contiguous US',
+  },
+  {
+    id: 'groundwater',
+    label: 'US Groundwater',
+    icon: 'GW',
+    source: 'USGS NWIS',
+    description: 'Groundwater well levels from the USGS National Water Information System, dynamically discovered nationwide (not a fixed sample). Each well\'s latest reading is ranked against its own 90-day record.',
+    detail: 'Updated daily · Color = percentile vs. own 90-day record · Nationwide, dynamically discovered',
+  },
+  {
+    id: 'wildfire',
+    label: 'Active Wildfires',
+    icon: 'WF',
+    source: 'NASA FIRMS + EONET',
+    description: 'Global active-fire detections: NASA FIRMS (VIIRS thermal anomalies, needs a free server-side API key) plus NASA EONET wildfire events (no key needed, always on). Relevant for post-fire runoff and debris-flow risk.',
+    detail: 'Updated every ~3-4 hours (FIRMS) / continuously (EONET) · Worldwide coverage',
+  },
+  {
+    id: 'snow',
+    label: 'Snowpack (SNOTEL)',
+    icon: 'SN',
+    source: 'NRCS SNOTEL',
+    description: 'Snow water equivalent and snow depth from the USDA NRCS SNOTEL network, dynamically discovered across every state the network actually covers.',
+    detail: 'Updated daily · SWE (in) and snow depth per station · Mountain-west & Alaska — SNOTEL\'s real footprint, no stations elsewhere',
   },
 ];
 
@@ -79,10 +106,20 @@ const tabInactiveStyle: React.CSSProperties = {
 
 // 16 major USGS stream gauge sites distributed across the US
 const SURFACE_SITES = '01646500,09380000,08030500,14128895,07374000,06719505,05420500,02361000,01413500,12301933,03611500,06354000,09510200,08104900,06452000,01589300';
-// USGS groundwater monitoring sites — distributed across aquifer regions
-const GROUNDWATER_SITES = '434400121275801,355328089232401,334707117192001,410000105482302,290400099092201,391516085584501,452530121195001,345508096482401,320254097372701,470400104001901';
+// USGS groundwater monitoring sites — verified live (real recent depth-to-water
+// readings via parameterCd 72019 on the IV service), distributed across aquifer regions
+const GROUNDWATER_SITES = '272310098160200,312039110080101,323527117050001,360349115100001,374012105410401,421813115555801,450524112380701,461935118081501,373735113393801,430055121401501';
 // USGS vadose zone / shallow soil moisture monitoring sites
 const SUBSURFACE_SITES = '385831104185301,384234104114101,330018109381801,375721107433601,370818108024201,410502114374201,460538110595701,432019112301401,345124111392701,361538112084701,382107104335001,363540117304501';
+// NRCS SNOTEL station triplets (stationId:stateCode:networkCode), verified active — spans Rockies, Sierra Nevada, Cascades
+const SNOTEL_SITES = '303:CO:SNTL,322:CO:SNTL,327:CO:SNTL,330:UT:SNTL,907:UT:SNTL,312:ID:SNTL,315:MT:SNTL,1000:OR:SNTL,302:OR:SNTL,308:AZ:SNTL';
+// Global wildfire coverage — FIRMS accepts the literal string 'world' (not a bbox)
+const WILDFIRE_BBOX = 'world';
+
+// Verticals whose data now comes from the continuous server-side poller (see
+// server/pollers/) over SSE instead of a fetch on tab-switch. climatological
+// (and legacy subsurface) stay on the old on-demand raster path — see fetchVerticalData.
+const POLLED_VERTICALS = new Set(['global-hazards', 'surface', 'groundwater', 'drought', 'wildfire', 'snow']);
 
 export const HydroMonitor = () => {
   const [activeVertical, setActiveVertical] = useState('global-hazards');
@@ -105,9 +142,11 @@ export const HydroMonitor = () => {
 
   const [selectedBbox, setSelectedBbox] = useState<[number,number,number,number] | null>(null);
   const [pendingBbox, setPendingBbox] = useState<[number,number,number,number] | null>(null);
-  const [sidePanelMode, setSidePanelMode] = useState<'signals' | 'intelligence'>('signals');
+  const [sidePanelMode, setSidePanelMode] = useState<'signals' | 'intelligence' | 'chat' | 'detail'>('signals');
+  const [selectedPoint, setSelectedPoint] = useState<any>(null);
   const [globalBrief, setGlobalBrief] = useState<any>(null);
   const [projects, setProjects] = useState<any[]>([]);
+  const [dataVintage, setDataVintage] = useState<string>('');
 
   useEffect(() => {
     authenticatedFetch('/api/hydro-intelligence/global-brief')
@@ -136,11 +175,47 @@ export const HydroMonitor = () => {
     setSidePanelMode('signals');
   }, []);
 
+  const handlePointSelect = useCallback((point: any) => {
+    setSelectedPoint(point);
+    setSidePanelMode('detail');
+  }, []);
+
+  /**
+   * Region of Interest — narrows the polled Surface/Groundwater/Snow markers
+   * to wherever the user actually cares about, instead of always all of North
+   * America. Persisted so it survives a reload; reuses the same bbox-draw
+   * interaction as "Select Region"/"Analyze Region" via a "Set as my region"
+   * action rather than a separate drawing tool.
+   */
+  const [roiBbox, setRoiBboxState] = useState<[number, number, number, number] | null>(() => {
+    try {
+      const raw = localStorage.getItem('hydroclaw_roi_bbox');
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  });
+  const setRoiBbox = useCallback((bbox: [number, number, number, number] | null) => {
+    setRoiBboxState(bbox);
+    try {
+      if (bbox) localStorage.setItem('hydroclaw_roi_bbox', JSON.stringify(bbox));
+      else localStorage.removeItem('hydroclaw_roi_bbox');
+    } catch {}
+  }, []);
+  const handleSetRoi = useCallback(() => {
+    if (!pendingBbox) return;
+    setRoiBbox(pendingBbox);
+    setPendingBbox(null);
+  }, [pendingBbox, setRoiBbox]);
+
   /**
    * In-memory vertical cache — survives tab switches within the same session.
    * Key: `${vertical}|${sourceId}`. Cleared per-key on explicit Refresh.
    */
   const verticalCache = useRef<Map<string, VerticalState>>(new Map());
+
+  /** Latest snapshot per polled vertical, kept warm by the SSE stream regardless of which tab is active. */
+  const pollerCache = useRef<Map<string, VerticalState>>(new Map());
+  const activeVerticalRef = useRef(activeVertical);
+  useEffect(() => { activeVerticalRef.current = activeVertical; }, [activeVertical]);
 
   /** Apply a fully resolved VerticalState to all display atoms at once. */
   const applyState = useCallback((s: VerticalState) => {
@@ -152,7 +227,64 @@ export const HydroMonitor = () => {
     setLastUpdated(s.lastUpdated);
     setActiveDroughtAlerts(s.activeDroughtAlerts);
     setStatus(s.status);
+    setDataVintage(s.dataVintage);
   }, []);
+
+  /**
+   * Continuous polling — opened once, kept alive across tab switches.
+   * server/pollers/ runs a dedicated worker_thread per polled vertical and
+   * pushes fresh data here the moment it's fetched; switching tabs just reads
+   * from pollerCache below instead of firing a new network request.
+   */
+  useEffect(() => {
+    // A changed Region of Interest gets its own scoped poller server-side —
+    // drop anything cached under the previous scope so a tab switch can't
+    // briefly show stale-region data before the new snapshot arrives.
+    pollerCache.current.clear();
+    const token = localStorage.getItem('auth-token') || '';
+    const bboxParam = roiBbox ? `&bbox=${roiBbox.join(',')}` : '';
+    const es = new EventSource(`/api/hydro-monitor/stream?token=${encodeURIComponent(token)}${bboxParam}`);
+
+    es.onmessage = (evt) => {
+      if (!evt.data || evt.data.startsWith(':')) return; // heartbeat/comment lines
+      let payload: any;
+      try { payload = JSON.parse(evt.data); } catch { return; }
+      if (!payload?.vertical) return;
+
+      const prev = pollerCache.current.get(payload.vertical);
+      const next: VerticalState = payload.error
+        ? {
+            geoJSON: prev?.geoJSON ?? null,
+            pointData: prev?.pointData ?? [],
+            signals: prev?.signals ?? [],
+            rasterUrl: undefined,
+            errorBanner: { message: `Error loading ${payload.vertical} data: ${payload.error}`, dismissible: true },
+            lastUpdated: prev?.lastUpdated ?? '--:--:--',
+            activeDroughtAlerts: prev?.activeDroughtAlerts ?? 0,
+            status: 'Offline',
+            dataVintage: '',
+          }
+        : {
+            geoJSON: payload.geoJSON ?? null,
+            pointData: payload.pointData ?? [],
+            signals: payload.signals ?? [],
+            rasterUrl: undefined,
+            errorBanner: null,
+            lastUpdated: payload.fetchedAt ? new Date(payload.fetchedAt).toLocaleTimeString() : new Date().toLocaleTimeString(),
+            activeDroughtAlerts: payload.activeDroughtAlerts ?? 0,
+            status: 'Live',
+            dataVintage: '',
+          };
+
+      pollerCache.current.set(payload.vertical, next);
+      if (activeVerticalRef.current === payload.vertical) {
+        applyState(next);
+        setLoading(false);
+      }
+    };
+
+    return () => es.close();
+  }, [applyState, roiBbox]);
 
   const fetchSources = async () => {
     try {
@@ -198,7 +330,9 @@ export const HydroMonitor = () => {
       let desc = '';
 
       if (selectedSourceId === 'GFS') {
-        rasterUrlToUse = `https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.${dateStr}/00/atmos/gfs.t00z.pgrb2.0p25.f000`;
+        // Server-side cached (server/data/raster-cache/) so every browser/device
+        // doesn't independently re-download the same ~500MB file from NOAA S3.
+        rasterUrlToUse = `/api/hydro-data/gfs-raster?cycle=${dateStr}`;
         title = vertical === 'climatological'
           ? `NCEP GFS Atmospheric Variables (${dateStr})`
           : `NCEP GFS Land-Surface Variables (${dateStr})`;
@@ -210,31 +344,61 @@ export const HydroMonitor = () => {
         title = 'NCEP Stage IV 24h Accumulated Precipitation (CONUS)';
         desc = 'Polar Stereographic HRAP grid — extractGrid reprojects to WGS84 on the fly.';
       } else if (selectedSourceId === 'ERA5') {
-        rasterUrlToUse = 'error:auth';
-        title = 'ERA5 Reanalysis';
-        desc = 'CDS API credentials required. Configure in Settings.';
+        try {
+          const statusRes = await authenticatedFetch('/api/hydro-data/era5-raster/status');
+          const statusData = statusRes.ok ? await statusRes.json() : null;
+          if (statusData?.status === 'ready') {
+            rasterUrlToUse = '/api/hydro-data/era5-raster';
+            title = `ERA5 Reanalysis (${statusData.date || dateStr})`;
+            desc = 'Copernicus Climate Data Store — total precipitation & 2m temperature, North America extent.';
+          } else if (statusData?.status === 'processing') {
+            rasterUrlToUse = 'error:processing';
+            title = 'ERA5 Reanalysis';
+            desc = 'Preparing ERA5 grid from Copernicus CDS — this can take several minutes. Retrying automatically.';
+            setTimeout(() => fetchVerticalData('climatological', true), 20000);
+          } else if (statusData?.status === 'not_configured') {
+            rasterUrlToUse = 'error:auth';
+            title = 'ERA5 Reanalysis';
+            desc = 'CDS_API_KEY is not configured on this server. Ask your HydroClaw administrator to set it.';
+          } else {
+            // Idle — kick off a new CDS request, then poll.
+            await authenticatedFetch('/api/hydro-data/era5-raster/request', { method: 'POST' });
+            rasterUrlToUse = 'error:processing';
+            title = 'ERA5 Reanalysis';
+            desc = 'Requesting ERA5 grid from Copernicus CDS — this can take several minutes. Retrying automatically.';
+            setTimeout(() => fetchVerticalData('climatological', true), 20000);
+          }
+        } catch (e: any) {
+          rasterUrlToUse = 'error:auth';
+          title = 'ERA5 Reanalysis';
+          desc = `Could not reach the ERA5 status endpoint: ${e.message}`;
+        }
       } else if (selectedSourceId === 'CHIRPS') {
-        rasterUrlToUse = 'error:auth';
-        title = 'CHIRPS v2.0 Precipitation';
-        desc = 'UCSB CHIRPS server access required.';
+        const chirpsYear = new Date().getFullYear();
+        // Same server-side cache pattern as GFS above.
+        rasterUrlToUse = `/api/hydro-data/chirps-raster?year=${chirpsYear}`;
+        title = `CHIRPS v2.0 Monthly Precipitation (${chirpsYear})`;
+        desc = 'UCSB Climate Hazards Center — global monthly precipitation, 0.05° resolution, no credentials required.';
       } else {
-        rasterUrlToUse = `https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.${dateStr}/00/atmos/gfs.t00z.pgrb2.0p25.f000`;
+        rasterUrlToUse = `/api/hydro-data/gfs-raster?cycle=${dateStr}`;
         title = selectedSourceId;
         desc = 'Streaming from GFS default.';
       }
 
       if (vertical === 'climatological') {
-        const resolvedRaster = rasterUrlToUse === 'error:auth' ? undefined : rasterUrlToUse;
-        const resolvedError = rasterUrlToUse === 'error:auth'
-          ? { message: `${title}: credentials required. Configure in Settings.`, dismissible: true }
-          : null;
+        const hasError = rasterUrlToUse.startsWith('error:');
+        const resolvedRaster = hasError ? undefined : rasterUrlToUse;
+        const resolvedError = hasError ? { message: `${title}: ${desc}`, dismissible: true } : null;
+        const vintage = selectedSourceId === 'GFS' || selectedSourceId === 'STAGE4'
+          ? `${dateStr.slice(0,4)}-${dateStr.slice(4,6)}-${dateStr.slice(6,8)}`
+          : '';
         const resolved: VerticalState = {
           geoJSON: null,
           pointData: [],
           signals: [{
             id: 'sig-raster-clim',
             vertical: 'climatological',
-            severity: rasterUrlToUse === 'error:auth' ? 'warning' : 'none',
+            severity: hasError ? 'warning' : 'none',
             title,
             description: desc,
             timestamp: new Date().toISOString(),
@@ -244,6 +408,7 @@ export const HydroMonitor = () => {
           lastUpdated: new Date().toLocaleTimeString(),
           activeDroughtAlerts: 0,
           status: 'Live',
+          dataVintage: vintage,
         };
         verticalCache.current.set(memKey, resolved);
         applyState(resolved);
@@ -252,8 +417,8 @@ export const HydroMonitor = () => {
       }
 
       // Subsurface: apply raster portion now; then fall through to USGS fetch below
-      if (rasterUrlToUse === 'error:auth') {
-        setErrorBanner({ message: `${title}: credentials required. Configure in Settings.`, dismissible: true });
+      if (rasterUrlToUse.startsWith('error:')) {
+        setErrorBanner({ message: `${title}: ${desc}`, dismissible: true });
         setRasterUrl(undefined);
       } else {
         setRasterUrl(rasterUrlToUse);
@@ -277,6 +442,10 @@ export const HydroMonitor = () => {
       urls.push(`/api/hydro-data/usgs/groundwater?site=${SUBSURFACE_SITES}&period=30d`);
     } else if (vertical === 'groundwater') {
       urls.push(`/api/hydro-data/usgs/groundwater?site=${GROUNDWATER_SITES}&period=30d`);
+    } else if (vertical === 'wildfire') {
+      urls.push(`/api/hydro-data/firms?days=1&bbox=${WILDFIRE_BBOX}`);
+    } else if (vertical === 'snow') {
+      urls.push(`/api/hydro-data/snotel?stations=${SNOTEL_SITES}`);
     }
 
     try {
@@ -288,7 +457,12 @@ export const HydroMonitor = () => {
           if (cached) return cached.data;
         }
         const res = await authenticatedFetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+        if (!res.ok) {
+          // Surface the backend's own message (e.g. "FIRMS_MAP_KEY not configured
+          // on this server") instead of a bare status code where one is available.
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.error || `HTTP ${res.status} from ${url}`);
+        }
         const data = await res.json();
         saveToCache(idbKey, data).catch(() => {});
         return data;
@@ -506,6 +680,48 @@ export const HydroMonitor = () => {
             });
           });
         }
+
+        else if (url.includes('/firms')) {
+          const hotspots = data.data || [];
+          newPointData = hotspots
+            .filter((h: any) => h.lat && h.lon)
+            .map((h: any) => ({
+              lat: h.lat, lon: h.lon, name: h.name || 'Fire detection',
+              value: h.brightness, unit: 'K',
+              severity: h.confidence === 'high' || h.confidence >= 80 ? 'warning' : 'none',
+            }));
+
+          hotspots.forEach((h: any, i: number) => {
+            allSignals.push({
+              id: `sig-fire-${i}`,
+              vertical: 'wildfire',
+              severity: h.confidence === 'high' || h.confidence >= 80 ? 'warning' : 'none',
+              title: `Active fire detection${h.confidence ? ` — ${h.confidence} confidence` : ''}`,
+              description: `Brightness ${h.brightness ?? '—'} K · Detected ${h.acqDate || 'recently'} (${h.satellite || 'VIIRS'})`,
+              timestamp: new Date().toISOString(),
+            });
+          });
+        }
+
+        else if (url.includes('/snotel')) {
+          const stations = data.data || [];
+          newPointData = stations
+            .filter((s: any) => s.lat && s.lon)
+            .map((s: any) => ({ lat: s.lat, lon: s.lon, name: s.name, value: s.sweIn, unit: 'in SWE' }));
+
+          stations.forEach((s: any, i: number) => {
+            allSignals.push({
+              id: `sig-snotel-${i}`,
+              vertical: 'snow',
+              severity: 'none',
+              title: s.name || `SNOTEL ${s.stationTriplet}`,
+              description: s.sweIn != null
+                ? `SWE: ${s.sweIn.toFixed(1)} in${s.snowDepthIn != null ? ` · Snow depth: ${s.snowDepthIn.toFixed(0)} in` : ''}`
+                : 'No recent reading available.',
+              timestamp: new Date().toISOString(),
+            });
+          });
+        }
       });
 
       // Snapshot current rasterUrl for subsurface before writing to cache
@@ -522,6 +738,7 @@ export const HydroMonitor = () => {
         lastUpdated: new Date().toLocaleTimeString(),
         activeDroughtAlerts: newDroughtAlerts,
         status: 'Live',
+        dataVintage: '',
       };
 
       // Store in memory; next tab switch is instant
@@ -530,22 +747,53 @@ export const HydroMonitor = () => {
 
     } catch (e: any) {
       setStatus('Offline');
-      setErrorBanner({ message: `Error loading ${vertical} data: ${e.message}`, dismissible: true });
+      // A "not configured" message is a server setup notice, not a transient
+      // failure — show it plainly instead of wrapping it in "Error loading...".
+      const isConfigIssue = /not configured/i.test(e.message);
+      setErrorBanner({
+        message: isConfigIssue ? e.message : `Error loading ${vertical} data: ${e.message}`,
+        dismissible: true,
+      });
     } finally {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSourceId, applyState]);
 
-  /** Explicit refresh — busts in-memory cache for this vertical then re-fetches. */
+  /**
+   * Explicit refresh. Climatological/subsurface still own their raster fetch
+   * directly (unchanged); every other (polled) vertical just nudges its
+   * server-side poller worker to run a tick immediately instead of waiting.
+   */
   const refreshData = useCallback(() => {
-    const memKey = `${activeVertical}|${selectedSourceId}`;
-    verticalCache.current.delete(memKey);
-    fetchVerticalData(activeVertical, true);
-  }, [activeVertical, selectedSourceId, fetchVerticalData]);
+    if (activeVertical === 'climatological' || activeVertical === 'subsurface') {
+      const memKey = `${activeVertical}|${selectedSourceId}`;
+      verticalCache.current.delete(memKey);
+      fetchVerticalData(activeVertical, true);
+      return;
+    }
+    const bboxParam = roiBbox ? `?bbox=${roiBbox.join(',')}` : '';
+    authenticatedFetch(`/api/hydro-monitor/refresh/${activeVertical}${bboxParam}`, { method: 'POST' }).catch(() => {});
+  }, [activeVertical, selectedSourceId, fetchVerticalData, roiBbox]);
 
   useEffect(() => { fetchSources(); }, []);
-  useEffect(() => { fetchVerticalData(activeVertical); }, [activeVertical, selectedSourceId, fetchVerticalData]);
+
+  // Tab switch: climatological/subsurface still fetch their raster on demand;
+  // every polled vertical just reads whatever the SSE stream already has.
+  useEffect(() => {
+    if (activeVertical === 'climatological' || activeVertical === 'subsurface') {
+      fetchVerticalData(activeVertical);
+      return;
+    }
+    const cached = pollerCache.current.get(activeVertical);
+    if (cached) {
+      applyState(cached);
+    } else {
+      setGeoJSON(null); setPointData([]); setSignals([]); setRasterUrl(undefined);
+      setErrorBanner(null); setStatus('Connecting'); setLastUpdated('--:--:--'); setDataVintage('');
+      setLoading(true);
+    }
+  }, [activeVertical, selectedSourceId, fetchVerticalData, applyState]);
 
   const activeV = VERTICALS.find(v => v.id === activeVertical)!;
 
@@ -564,14 +812,35 @@ export const HydroMonitor = () => {
           { label: 'Climate Source', sub: 'Active layer', value: selectedSourceId, color: '#818cf8' },
           { label: 'Resolution', sub: 'Spatial grid', value: selectedSourceId === 'GFS' ? '0.25°' : selectedSourceId === 'ERA5' ? '0.28°' : selectedSourceId === 'CHIRPS' ? '0.05°' : '—', color: '#94a3b8' },
           { label: 'Coverage', sub: 'Spatial domain', value: ['GFS','ERA5','CHIRPS'].includes(selectedSourceId) ? 'Global' : 'CONUS', color: '#34d399' },
-          { label: 'Render Engine', sub: 'In-browser WASM', value: 'sciwrid', color: '#a78bfa' },
+          { label: 'Data Vintage', sub: selectedSourceId === 'CHIRPS' ? 'Monthly composite' : 'Forecast/analysis cycle', value: dataVintage || '—', color: '#a78bfa' },
+        ];
+      case 'groundwater':
+        return [
+          { label: 'Monitoring Wells', sub: 'USGS NWIS network (nationwide)', value: pointData.length > 0 ? pointData.length : '—', color: '#7c3aed' },
+          { label: 'Critically Deep', sub: '≥ 90th pctile (90d record)', value: pointData.filter((p: any) => p.percentile >= 90).length || '—', color: '#ef4444' },
+          { label: 'Below Normal', sub: '75th–90th pctile', value: pointData.filter((p: any) => p.percentile >= 75 && p.percentile < 90).length || '—', color: '#d97706' },
+          { label: 'Update Frequency', sub: 'Daily readings', value: 'Daily', color: '#94a3b8' },
+        ];
+      case 'wildfire':
+        return [
+          { label: 'Tracked Fires', sub: 'FIRMS + EONET (24h)', value: pointData.length > 0 ? pointData.length : '—', color: '#ea580c' },
+          { label: 'High Confidence', sub: '≥ 80% confidence', value: pointData.filter((p: any) => p.severity === 'warning').length || '—', color: '#ef4444' },
+          { label: 'Detection Source', sub: 'VIIRS + NASA EONET', value: 'Multi', color: '#94a3b8' },
+          { label: 'Coverage', sub: 'Spatial domain', value: 'Global', color: '#34d399' },
+        ];
+      case 'snow':
+        return [
+          { label: 'SNOTEL Stations', sub: 'NRCS network (mountain-west/AK)', value: pointData.length > 0 ? pointData.length : '—', color: '#0284c7' },
+          { label: 'Reporting SWE', sub: 'Stations with data', value: pointData.filter((p: any) => p.value != null).length || '—', color: '#38bdf8' },
+          { label: 'Data Provider', sub: 'Snow water equivalent', value: 'NRCS', color: '#94a3b8' },
+          { label: 'Update Frequency', sub: 'Daily readings', value: 'Daily', color: '#94a3b8' },
         ];
       case 'surface':
         return [
-          { label: 'Stream Gauges', sub: 'USGS NWIS network', value: pointData.length > 0 ? pointData.length.toLocaleString() : '8,785', color: '#38bdf8' },
+          { label: 'Stream Gauges', sub: 'USGS + ECCC, dynamic', value: pointData.length > 0 ? pointData.length.toLocaleString() : '—', color: '#38bdf8' },
           { label: 'Critically Low', sub: '< 10th percentile', value: pointData.filter((p: any) => p.percentile < 10).length || '—', color: '#ef4444' },
           { label: 'Above Normal', sub: '> 75th percentile', value: pointData.filter((p: any) => p.percentile > 75).length || '—', color: '#10b981' },
-          { label: 'Data Latency', sub: 'USGS real-time', value: '15 min', color: '#94a3b8' },
+          { label: 'Data Latency', sub: 'Real-time', value: '15 min', color: '#94a3b8' },
         ];
       case 'drought':
         return [
@@ -617,13 +886,35 @@ export const HydroMonitor = () => {
           {/* Right: controls */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
             <span style={{ fontSize: 11, color: '#94a3b8' }}>Updated {lastUpdated}</span>
-            {pendingBbox && sidePanelMode === 'signals' && (
-              <button
-                onClick={handleAnalyzeRegion}
-                style={{ padding: '7px 16px', borderRadius: 7, fontSize: 12, fontWeight: 700, background: '#0284c7', color: '#fff', border: 'none', cursor: 'pointer', boxShadow: '0 1px 6px rgba(2,132,199,0.35)' }}
+            {roiBbox && (
+              <span
+                title={`Region: ${roiBbox.map(n => n.toFixed(1)).join(', ')}`}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0' }}
               >
-                Analyze Region
-              </button>
+                My Region
+                <button
+                  onClick={() => setRoiBbox(null)}
+                  style={{ background: 'none', border: 'none', color: '#059669', cursor: 'pointer', fontWeight: 700, padding: 0, lineHeight: 1 }}
+                >
+                  ×
+                </button>
+              </span>
+            )}
+            {pendingBbox && sidePanelMode === 'signals' && (
+              <>
+                <button
+                  onClick={handleSetRoi}
+                  style={{ padding: '7px 16px', borderRadius: 7, fontSize: 12, fontWeight: 700, background: '#059669', color: '#fff', border: 'none', cursor: 'pointer', boxShadow: '0 1px 6px rgba(5,150,105,0.35)' }}
+                >
+                  Set as My Region
+                </button>
+                <button
+                  onClick={handleAnalyzeRegion}
+                  style={{ padding: '7px 16px', borderRadius: 7, fontSize: 12, fontWeight: 700, background: '#0284c7', color: '#fff', border: 'none', cursor: 'pointer', boxShadow: '0 1px 6px rgba(2,132,199,0.35)' }}
+                >
+                  Analyze Region
+                </button>
+              </>
             )}
             {(activeVertical === 'climatological' || activeVertical === 'subsurface') && (
               <select
@@ -631,14 +922,16 @@ export const HydroMonitor = () => {
                 onChange={(e) => setSelectedSourceId(e.target.value)}
                 style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid #e2e8f0', background: '#fff', color: '#0f172a', fontSize: 12, cursor: 'pointer' }}
               >
+                {/* Only sources actually wired to a real raster fetch in fetchVerticalData
+                    below belong here — this used to also dump in every unrelated catalog
+                    entry from /api/hydro-data/sources (USGS streamflow, drought monitor,
+                    GRACE-FO, an unimplemented PRISM/GLEAM/DAYMET that silently served GFS
+                    data under the wrong label). Add an option here only once its branch
+                    in fetchVerticalData actually fetches that source for real. */}
                 <option value="GFS">NOAA GFS (Global)</option>
                 <option value="STAGE4">NCEP Stage IV (CONUS)</option>
                 <option value="ERA5">ERA5 Reanalysis</option>
                 <option value="CHIRPS">CHIRPS Precipitation</option>
-                {sources.map(src =>
-                  !['GFS', 'STAGE4', 'ERA5', 'CHIRPS'].includes(src.id) &&
-                  <option key={src.id} value={src.id}>{src.name}</option>
-                )}
               </select>
             )}
             <button
@@ -675,7 +968,7 @@ export const HydroMonitor = () => {
           )}
           {loading && <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, zIndex: 30, background: 'linear-gradient(90deg, #0284c7, #38bdf8)', animation: 'pulse 1s infinite' }} />}
           <div style={{ flex: 1, position: 'relative', minHeight: 460 }}>
-            <HydroMap vertical={activeVertical} data={pointData} geoJSON={geoJSON} rasterUrl={rasterUrl} onBboxSelect={handleBboxDraw} />
+            <HydroMap vertical={activeVertical} data={pointData} geoJSON={geoJSON} rasterUrl={rasterUrl} onBboxSelect={handleBboxDraw} onPointSelect={handlePointSelect} />
           </div>
         </div>
 
@@ -686,14 +979,33 @@ export const HydroMonitor = () => {
           <div style={{ flexShrink: 0, padding: '12px 16px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>
-                {sidePanelMode === 'intelligence' ? 'Hydrological Context' : 'Live Signals'}
+                {sidePanelMode === 'intelligence' ? 'Hydrological Context' : sidePanelMode === 'chat' ? 'Monitor Chat' : sidePanelMode === 'detail' ? (selectedPoint?.name || 'Station Detail') : 'Live Signals'}
               </div>
               <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>
-                {sidePanelMode === 'intelligence' ? 'Selected region analysis' : `${signals.length} active signal${signals.length !== 1 ? 's' : ''} · GDACS · EONET · USGS`}
+                {sidePanelMode === 'intelligence'
+                  ? 'Selected region analysis'
+                  : sidePanelMode === 'chat'
+                    ? 'Ask about what\'s on screen · launch a real analysis'
+                    : sidePanelMode === 'detail'
+                      ? 'History, forecast, and context for this point'
+                      : `${signals.length} active signal${signals.length !== 1 ? 's' : ''} · GDACS · EONET · USGS`}
               </div>
             </div>
-            {sidePanelMode === 'intelligence' && (
-              <button onClick={handleClearRegion} style={{ fontSize: 11, color: '#94a3b8', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Clear</button>
+            {(sidePanelMode === 'intelligence' || sidePanelMode === 'detail') && (
+              <button
+                onClick={sidePanelMode === 'intelligence' ? handleClearRegion : () => setSidePanelMode('signals')}
+                style={{ fontSize: 11, color: '#94a3b8', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+              >
+                {sidePanelMode === 'intelligence' ? 'Clear' : 'Close'}
+              </button>
+            )}
+            {sidePanelMode !== 'intelligence' && sidePanelMode !== 'detail' && (
+              <button
+                onClick={() => setSidePanelMode(sidePanelMode === 'chat' ? 'signals' : 'chat')}
+                style={{ fontSize: 11, color: sidePanelMode === 'chat' ? '#0284c7' : '#94a3b8', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+              >
+                {sidePanelMode === 'chat' ? 'Signals' : 'Ask'}
+              </button>
             )}
           </div>
 
@@ -704,7 +1016,7 @@ export const HydroMonitor = () => {
                 {activeV.description}
               </div>
               <div style={{ marginTop: 6, fontSize: 10, color: '#94a3b8', fontStyle: 'italic' }}>
-                Click "Select Region" on the map, draw a zone, then "Analyze Region" for deep analysis.
+                Click "Select Region" on the map, draw a zone, then "Analyze Region" for deep analysis or "Set as My Region" to focus the live view there.
               </div>
             </div>
           )}
@@ -719,7 +1031,7 @@ export const HydroMonitor = () => {
                 projects={projects}
                 onLaunchPipeline={async (manifestId, projectPath, tasks) => {
                   try {
-                    const token = localStorage.getItem('auth_token') || '';
+                    const token = localStorage.getItem('auth-token') || '';
                     const resp = await fetch('/api/hydro-swarm/launch', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -728,6 +1040,27 @@ export const HydroMonitor = () => {
                     const data = await resp.json();
                     if (data.swarmId) alert(`Swarm launched: ${data.swarmId}`);
                   } catch (e) { console.error(e); }
+                }}
+              />
+            ) : sidePanelMode === 'detail' && selectedPoint ? (
+              <MonitorDetailPanel vertical={activeVertical} point={selectedPoint} />
+            ) : sidePanelMode === 'chat' ? (
+              <MonitorChat
+                // Remount on tab switch — each vertical gets its own fresh,
+                // clearly-scoped conversation instead of one thread whose
+                // answers silently drift as the underlying tab/context changes.
+                key={activeVertical}
+                context={{
+                  activeVertical,
+                  activeVerticalLabel: activeV.label,
+                  // The actual computed numbers already on screen (stream gauge
+                  // counts, percentile breakdowns, etc.) — without these the
+                  // assistant can only paraphrase signal titles, not reference
+                  // any real figure the user is actually looking at.
+                  statCards: statCards.map(c => ({ label: c.label, value: c.value, sub: c.sub })),
+                  signals: signals.slice(0, 15).map((s: any) => ({ title: s.title, severity: s.severity, description: s.description })),
+                  enso: globalBrief?.enso ?? null,
+                  selectedBbox,
                 }}
               />
             ) : (

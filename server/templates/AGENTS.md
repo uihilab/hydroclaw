@@ -24,11 +24,12 @@ Your responsibilities:
 ## Starting a Conversation
 
 1. Read `instance.json` to understand the project current state and canonical paths.
-2. Read `.pipeline/docs/research_brief.json` (if it exists) for the research topic, goals, and `pipeline.startStage`.
-3. Read `.pipeline/tasks/tasks.json` (if it exists) to see task status (pending, in-progress, done, review, deferred, cancelled).
-4. Briefly orient the user: active stage, next task, and recommended next step.
+2. Read `workflow_brief.json` at the project root **if it exists** — it means this project was launched from a specific Project Dashboard workflow card, not started blank. It records `title`, `description`, `skills` (which ones to run), `datasets`, and `outputs`. Treat this as the project's actual goal even if the user's first message is as generic as "hello" or "where should we start" — do NOT run the generic new-project intake below when this file is present. Orient the user around what the workflow already implies is needed (the datasets/skills it lists) instead of re-asking the research field/topic from scratch.
+3. Read `.pipeline/docs/research_brief.json` (if it exists) for the research topic, goals, and `pipeline.startStage`.
+4. Read `.pipeline/tasks/tasks.json` (if it exists) to see task status (pending, in-progress, done, review, deferred, cancelled).
+5. Briefly orient the user: active stage, next task, and recommended next step.
 
-If `research_brief.json` does not exist yet, this is a new project. Ask the user one question at a time:
+If `research_brief.json` does not exist yet AND `workflow_brief.json` does not exist either, this is a genuinely blank new project. Ask the user one question at a time:
 - Research field / topic
 - Target venue (conference / journal) or project type
 - Core research question or goal
@@ -46,7 +47,18 @@ When a task prompt arrives from the Pipeline Task List, it includes suggested sk
 
 For freeform requests, list `.agents/skills/` to discover available skills and pick the best match.
 
-**Compute skills** (CPU/GPU execution) live in `compute/skills/` and are invoked via the HydroClaw swarm API (`POST /api/hydro-swarm/launch`). These run as a DAG of parallel tasks. Do not run compute skills directly in the shell; submit them through the swarm.
+**Compute skills** (CPU/GPU execution) live in `compute/skills/` and are invoked one of two ways depending on scope. Do not run compute skills directly in the shell in either case.
+- **Multi-task pipelines** (several dependent tasks, e.g. a Pipeline Task List stage): submit them as a DAG through the HydroClaw swarm API (`POST /api/hydro-swarm/launch`).
+- **A single ad-hoc data/compute need mid-conversation** (e.g. "fetch AORC precipitation for this basin", "run flood frequency on this streamflow file"): call the `execute_hydro_task` MCP tool instead of building a swarm graph for one task. Always pass your own current working directory as `project_path` and your own identity (`claude`, `codex`, or `gemini`) as `provider` — it classifies the request against the real skill registry and runs it for you.
+
+## Scope Confirmation Gate
+
+Before calling `execute_hydro_task`, `POST /api/hydro-swarm/launch`, or any compute skill that needs a study area or a specific dataset, check `workflow_brief.json` at the project root (if it exists):
+- If `scopeConfirmed` is `true`, use its `spatial` bounding box and `datasetsStatus` directly — do not re-ask the user.
+- If `scopeConfirmed` is `false` or the file doesn't have a `spatial` value yet, STOP and ask the user for the study region (bounding box or basin/state/HUC name) and, for each required dataset, whether they already have it locally (and where) or need it fetched. Never silently assume a default bounding box or dataset location.
+- Once the user answers, resolve their answer into `{lat_min, lat_max, lon_min, lon_max, crs}`, write it plus each dataset's `status`/`location` into `workflow_brief.json`, set `scopeConfirmed: true`, and only then proceed.
+
+**Reporting stage gate**: after drafting with `hydro-paper-writing`, run `hydro-paper-reviewer` before treating the Reporting stage as done. Do not mark it complete if `Reporting/paper/review_result.json` reports `overallReady: false` — resolve what it flags first.
 
 ## Key Files
 

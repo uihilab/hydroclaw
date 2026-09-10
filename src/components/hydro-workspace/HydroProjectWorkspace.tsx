@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Download, X, Folder, File, Activity, MessageSquare, Play, Database, CheckCircle, Circle, AlertCircle, RefreshCw, BarChart2, BookOpen, Search } from 'lucide-react';
+import { Download, X, Folder, File, Activity, MessageSquare, Play, Database, CheckCircle, Circle, AlertCircle, RefreshCw, BarChart2, BookOpen, Search, Loader2 } from 'lucide-react';
 import type { Project } from '../../types/app';
 import { SwarmPanel } from './SwarmPanel';
 
@@ -107,7 +107,7 @@ const OverviewTab: React.FC<{ project: Project }> = ({ project }) => {
   const fetchData = async () => {
     setLoading(true); setError(false);
     try {
-      const auth = `Bearer ${localStorage.getItem('auth_token') || ''}`;
+      const auth = `Bearer ${localStorage.getItem('auth-token') || ''}`;
       const p1 = fetch(`/api/hydro-intelligence/knowledge-graph?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': auth } })
         .then(r => r.ok ? r.json() : null).catch(() => null);
       const p2 = fetch(`/api/hydro-data/workspace/scan?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': auth } })
@@ -237,14 +237,14 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
 
   const fetchSkills = async () => {
     try {
-      const res = await fetch('/api/hydro-fetch/skills', { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } });
+      const res = await fetch('/api/hydro-fetch/skills', { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}` } });
       if (res.ok) setSkills(await res.json());
     } catch {}
   };
 
   const fetchSwarms = async () => {
     try {
-      const res = await fetch(`/api/hydro-swarm/sessions?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } });
+      const res = await fetch(`/api/hydro-swarm/sessions?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}` } });
       if (res.ok) setSwarms(await res.json());
     } catch {}
   };
@@ -296,7 +296,7 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}`
+          'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}`
         },
         body: JSON.stringify({
           objective: objective || `Pipeline: ${nodes.map(n => n.skill).join(' -> ')}`,
@@ -499,7 +499,7 @@ const PipelineTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => voi
   useEffect(() => {
     const fetchPipelineData = async () => {
       try {
-        const auth = `Bearer ${localStorage.getItem('auth_token') || ''}`;
+        const auth = `Bearer ${localStorage.getItem('auth-token') || ''}`;
         const p1 = fetch(`/api/hydro-data/workspace/scan?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': auth } })
           .then(r => r.ok ? r.json() : null).catch(() => null);
         const p2 = fetch(`/api/hydro-intelligence/knowledge-graph?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': auth } })
@@ -586,7 +586,7 @@ const DataSourcesTab: React.FC<{ project: Project }> = ({ project }) => {
     if (!project.path) return;
     fetch('/api/hydro-data/init-workspace', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` },
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}` },
       body: JSON.stringify({ projectPath: project.path }),
     }).catch(() => {});
   }, [project.path]);
@@ -614,7 +614,7 @@ const DataSourcesTab: React.FC<{ project: Project }> = ({ project }) => {
     try {
       const resp = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}` },
         body: JSON.stringify(body),
       });
       const data = await resp.json();

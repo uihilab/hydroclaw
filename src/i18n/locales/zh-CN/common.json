@@ -36,7 +36,7 @@
     "step1": "前往 Chat，围绕你的研究主题、目标或论文构想，请求 Agent 使用 inno-pipeline-planner 技能。",
     "step2": "回答澄清性问题，让 Agent 能准确整理研究 Brief 与流水线。",
     "step3": "Agent 会生成研究 Brief 和按阶段组织的任务流水线。",
-    "step4": "回到 Research Lab，查看 5 个阶段的进度：Survey、Ideation、Experiment、Publication、Promotion。",
+    "step4": "回到 Research Lab，查看 5 个阶段的进度：Data Acquisition（数据获取）、Model Development（模型开发）、Simulation（模拟）、Reporting（报告）、Dissemination（成果传播）。",
     "step5": "点击任一任务上的 Go to Chat 执行任务，然后刷新此页查看最新产物并持续推进流水线。",
     "interfaceMap": "界面布局：左侧为任务流水线，右侧为 Artifacts Explorer 与文件预览。点击产物可查看内容，点击任务上的 Go to Chat 可执行任务。",
     "readmeHint": "完整流程请参考 README.md -> Usage Guide（使用指南）。",
@@ -102,7 +102,13 @@
       "workspaceTag": "调研工作区",
       "focusTag": "文献综述",
       "library": "调研资料库",
-      "preview": "预览"
+      "preview": "预览",
+      "ready": "已就绪",
+      "notReady": "未就绪",
+      "sections": "章节",
+      "citationIssues": "引用问题",
+      "claimsBacked": "结论验证情况",
+      "claimsBackedSuffix": "项结论有已通过的验证结果支持"
     },
     "actions": {
       "collapse": "收起",
@@ -113,17 +119,21 @@
       "reports": "调研报告",
       "graphs": "文献图谱",
       "notes": "调研笔记",
-      "tasks": "阶段任务"
+      "tasks": "阶段任务",
+      "simulationChecks": "模拟质量检查",
+      "manuscriptReview": "论文审阅"
     },
     "errors": {
       "loadFailed": "加载该项目的调研数据失败。"
     },
     "empty": {
-      "noSurveyFiles": "当前还没有在 Survey/ 或 Research/ 下发现调研相关文件。",
+      "noSurveyFiles": "当前还没有在 DataAcquisition/（或旧版 Survey/、Research/）下发现调研相关文件。",
       "noSectionFiles": "当前筛选条件下没有 {{section}} 文件。",
       "noTasks": "当前还没有调研阶段任务。",
       "noSelection": "选择论文、图谱、报告、笔记或任务后，可在此查看详情。",
-      "noTaskDescription": "该任务还没有描述。"
+      "noTaskDescription": "该任务还没有描述。",
+      "noSimulationChecks": "暂无模拟质量检查结果——当运行会自行验证输出的计算技能（如洪水频率分析、干旱SPI）后，结果会自动显示在这里。",
+      "noManuscriptReview": "尚未审阅——请让智能体在 Reporting/paper/ 中生成论文草稿后运行 hydro-paper-reviewer 技能。"
     },
     "preview": {
       "loading": "正在加载预览...",

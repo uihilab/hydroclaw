@@ -3,6 +3,7 @@ import fetch from 'node-fetch';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { runSingleTurn } from '../utils/llmSingleTurn.js';
 
 const router = express.Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -282,6 +283,80 @@ router.get('/gdacs', async (req, res) => {
     } catch (err) {
         console.error('GDACS route error:', err.message);
         res.status(503).json({ type: 'FeatureCollection', features: [], error: err.message });
+    }
+});
+
+// ─── Monitor Chat ──────────────────────────────────────────────────────────
+// Backs the Hydro Monitor dashboard's embedded chat widget (src/components/
+// hydro-monitor/view/MonitorChat.tsx). Unlike the main Agent chat, this is a
+// single non-tool turn (via ../utils/llmSingleTurn.js) grounded only in the
+// dashboard state the browser already has in hand — no session, no file access.
+const MONITOR_CHAT_SKILLS = [
+    { id: 'hydro-open-meteo-fetch', description: 'Fetch historical/forecast climate data (precip, temp, ET, soil moisture) for a lat/lon — no credentials needed.' },
+    { id: 'hydro-qaqc-streamflow', description: 'Quality-check a streamflow time series (gaps, flatlines, outliers).' },
+    { id: 'hydro-resample', description: 'Resample a time series to a different frequency (e.g. hourly -> daily).' },
+    { id: 'hydro-spi-computation', description: 'Compute the Standardized Precipitation Index (drought severity).' },
+    { id: 'hydro-baseflow-separation', description: 'Separate baseflow from a streamflow hydrograph.' },
+    { id: 'hydro-flood-frequency', description: 'Fit a flood-frequency distribution to annual peak flows and estimate return periods.' },
+    { id: 'hydro-mann-kendall', description: 'Mann-Kendall trend test on a time series.' },
+    { id: 'hydro-percentile-rank', description: 'Rank a current value against its historical percentile distribution.' },
+    { id: 'hydro-water-balance', description: 'Compute a simple water balance (P - ET - Q = dS) for a region.' },
+];
+
+function buildMonitorChatPrompt(question, context) {
+    return `You are a hydrology assistant embedded in a live situational-awareness dashboard called Hydro Monitor. Do not use any tools, do not explore files, do not ask clarifying questions — you only see what is provided below.
+
+## Current dashboard state
+${JSON.stringify(context, null, 2)}
+
+## Available compute skills you may propose (do not invent others)
+${JSON.stringify(MONITOR_CHAT_SKILLS, null, 2)}
+
+## User's question
+"${question}"
+
+Answer the question grounded ONLY in the dashboard state above — if it doesn't contain enough to answer, say so plainly rather than guessing.
+
+If (and only if) the question is asking you to run/launch/check/analyze something (not just asking a question), also propose a concrete task list using ONLY the skills listed above. Each task needs a unique "id", a "skill" id from the list, and a "params" object with whatever inputs that skill needs (e.g. lat/lon from the dashboard's selected region, if present). If nothing actionable is being asked, set "proposedSwarm" to null.
+
+Respond with ONLY a single JSON object, no other text, no markdown code fences:
+{"answer": "<your grounded answer, 2-4 sentences>", "proposedSwarm": {"objective": "<short label>", "tasks": [{"id": "task-1", "skill": "<skill id>", "params": {}, "dependsOn": [], "claimChecks": []}]} | null}`;
+}
+
+function parseMonitorChatText(text) {
+    if (!text) return { answer: 'No response from the model.', proposedSwarm: null };
+    const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+    const jsonText = jsonMatch ? jsonMatch[0] : cleaned;
+    try {
+        const parsed = JSON.parse(jsonText);
+        return {
+            answer: typeof parsed.answer === 'string' ? parsed.answer : 'Could not parse a response.',
+            proposedSwarm: parsed.proposedSwarm && Array.isArray(parsed.proposedSwarm.tasks) && parsed.proposedSwarm.tasks.length > 0
+                ? parsed.proposedSwarm
+                : null,
+        };
+    } catch (err) {
+        console.error('[monitor-chat] Failed to parse response as JSON:', err.message, '\nRaw text:', text);
+        return { answer: text.slice(0, 800), proposedSwarm: null };
+    }
+}
+
+// POST /api/hydro-intelligence/monitor-chat
+// Body: { question: string, context: object, provider?: 'claude'|'codex'|'gemini' }
+router.post('/monitor-chat', async (req, res) => {
+    const { question, context, provider = 'claude' } = req.body || {};
+    if (!question || typeof question !== 'string') {
+        return res.status(400).json({ error: 'question (string) is required' });
+    }
+
+    const prompt = buildMonitorChatPrompt(question, context || {});
+    try {
+        const text = await runSingleTurn(provider, prompt, process.cwd(), 45000);
+        res.json(parseMonitorChatText(text));
+    } catch (error) {
+        console.error('[monitor-chat] failed:', error.message);
+        res.status(502).json({ error: error.message, answer: 'Could not reach the assistant right now.', proposedSwarm: null });
     }
 });
 

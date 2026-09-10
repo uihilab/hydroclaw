@@ -14,9 +14,28 @@
  */
 
 import { Codex } from '@openai/codex-sdk';
+import { CODEX_MODELS } from '../shared/modelConstants.js';
 
 // Track active sessions
 const activeCodexSessions = new Map();
+
+// Verified directly against the installed Codex CLI (ChatGPT-account login,
+// no OPENAI_API_KEY set): every model except gpt-5.4-mini returns "model is
+// not supported when using Codex with a ChatGPT account" — see
+// shared/modelConstants.js's CODEX_MODELS comment. Those other options stay
+// selectable in the UI for API-key-authenticated installs, so this app can't
+// just remove them; it has to route around a bad selection here instead, at
+// the one place that actually knows which auth mode is in effect for this
+// process. Otherwise a stale saved preference (or picking "GPT-5.4" instead
+// of "GPT-5.4 Mini" in the dropdown) silently breaks every message.
+const CODEX_CHATGPT_AUTH_SAFE_MODEL = 'gpt-5.4-mini';
+
+function resolveCodexModel(requestedModel, hasApiKey) {
+  if (hasApiKey) return requestedModel; // API-key auth may genuinely support more models
+  if (!requestedModel || requestedModel === CODEX_CHATGPT_AUTH_SAFE_MODEL) return requestedModel || CODEX_MODELS.DEFAULT;
+  console.warn(`[openai-codex] '${requestedModel}' is not supported under ChatGPT-account auth — using '${CODEX_CHATGPT_AUTH_SAFE_MODEL}' instead.`);
+  return CODEX_CHATGPT_AUTH_SAFE_MODEL;
+}
 
 /**
  * Check if an agent_message item contains system prompt / instruction content
@@ -215,9 +234,14 @@ function mapPermissionModeToCodexOptions(permissionMode) {
       };
     case 'default':
     default:
+      // 'untrusted' was removed by the Codex CLI for non-interactive `exec` runs
+      // (it errors with "approval_policy = \"untrusted\" is no longer supported").
+      // 'on-failure' keeps the same restrictive-by-default intent — commands run
+      // in the sandbox and only surface if they fail — without requiring a prompt
+      // exec mode has no way to answer.
       return {
         sandboxMode: 'workspace-write',
-        approvalPolicy: 'untrusted'
+        approvalPolicy: 'on-failure'
       };
   }
 }
@@ -257,7 +281,7 @@ export async function queryCodex(command, options = {}, ws) {
       skipGitRepoCheck: true,
       sandboxMode,
       approvalPolicy,
-      model
+      model: resolveCodexModel(model, !!apiKey)
     };
 
     // Start or resume thread

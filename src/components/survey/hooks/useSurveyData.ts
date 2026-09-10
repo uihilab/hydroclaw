@@ -42,8 +42,12 @@ type UseSurveyDataResult = {
   refresh: () => void;
 };
 
-const SURVEY_ROOTS = ['Survey/', 'Research/'];
-const SURVEY_REFERENCE_ROOTS = ['Survey/references/', 'Research/references/', 'Ideation/references/'];
+// DataAcquisition/ModelDevelopment are the hydrology-native folder names;
+// Survey/Research/Ideation are the older generic Dr. Claw names still used by
+// projects created before that rename (see LEGACY_STAGE_ALIASES in
+// server/routes/taskmaster.js and src/components/ResearchLab.jsx).
+const SURVEY_ROOTS = ['DataAcquisition/', 'Survey/', 'Research/'];
+const SURVEY_REFERENCE_ROOTS = ['DataAcquisition/references/', 'Survey/references/', 'Research/references/', 'ModelDevelopment/references/', 'Ideation/references/'];
 const TEXT_EXTENSIONS = new Set(['.md', '.txt', '.yaml', '.yml', '.csv']);
 const JSON_EXTENSIONS = new Set(['.json', '.jsonl']);
 const HTML_EXTENSIONS = new Set(['.html', '.htm']);
@@ -137,6 +141,11 @@ function flattenFiles(nodes: ProjectFileNode[], projectRoot: string): SurveyFile
   return files.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
 }
 
+// 'dataAcquisition' is the current hydrology-native stage key; 'survey' is the
+// older generic one still used by tasks.json files written before that
+// rename (see LEGACY_STAGE_ALIASES in server/routes/taskmaster.js).
+const DATA_ACQUISITION_STAGE_KEYS = new Set(['dataacquisition', 'survey']);
+
 function normalizeTask(rawTask: Record<string, unknown>): SurveyTask | null {
   const rawStage = String(rawTask.stage ?? rawTask.section ?? rawTask.phase ?? '').trim().toLowerCase();
   const title = String(rawTask.title ?? rawTask.name ?? '').trim();
@@ -145,7 +154,7 @@ function normalizeTask(rawTask: Record<string, unknown>): SurveyTask | null {
   const inferredStage = rawStage
     || (/(survey|literature|reference|paper review|prior work)/i.test(`${title} ${description}`) ? 'survey' : '');
 
-  if (!title || inferredStage !== 'survey') {
+  if (!title || !DATA_ACQUISITION_STAGE_KEYS.has(inferredStage)) {
     return null;
   }
 

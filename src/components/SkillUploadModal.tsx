@@ -32,15 +32,15 @@ type SkillUploadModalProps = {
 
 const STAGE_OPTIONS: { label: string; value: LocalizedLabel }[] = [
   { label: 'Orchestration', value: { zh: '阶段: 编排', en: 'Stage: Orchestration', ko: '단계: 오케스트레이션' } },
-  { label: 'Resource Prep', value: { zh: '阶段: 资源准备', en: 'Stage: Resource Prep', ko: '단계: 리소스 준비' } },
-  { label: 'Idea Generation', value: { zh: '阶段: Idea生成', en: 'Stage: Idea Generation', ko: '단계: 아이디어 생성' } },
-  { label: 'Idea Evaluation', value: { zh: '阶段: Idea评估', en: 'Stage: Idea Evaluation', ko: '단계: 아이디어 평가' } },
-  { label: 'Survey', value: { zh: '阶段: 调研', en: 'Stage: Survey', ko: '단계: 조사' } },
-  { label: 'Experiment Dev', value: { zh: '阶段: 实验开发', en: 'Stage: Experiment Dev', ko: '단계: 실험 개발' } },
+  { label: 'Data Acquisition', value: { zh: '阶段: 资源准备', en: 'Stage: Data Acquisition', ko: '단계: 리소스 준비' } },
+  { label: 'Model Development', value: { zh: '阶段: Idea生成', en: 'Stage: Model Development', ko: '단계: 아이디어 생성' } },
+  { label: 'Model Development (Eval)', value: { zh: '阶段: Idea评估', en: 'Stage: Model Development', ko: '단계: 아이디어 평가' } },
+  { label: 'Data Acquisition (Literature)', value: { zh: '阶段: 调研', en: 'Stage: Data Acquisition', ko: '단계: 조사' } },
+  { label: 'Simulation', value: { zh: '阶段: 实验开发', en: 'Stage: Simulation', ko: '단계: 실험 개발' } },
   { label: 'Analysis', value: { zh: '阶段: 实验分析', en: 'Stage: Analysis', ko: '단계: 분석' } },
-  { label: 'Paper Writing', value: { zh: '阶段: 论文撰写', en: 'Stage: Paper Writing', ko: '단계: 논문 작성' } },
-  { label: 'Paper Review', value: { zh: '阶段: 论文评审', en: 'Stage: Paper Review', ko: '단계: 논문 심사' } },
-  { label: 'Publication Sync', value: { zh: '阶段: 发布同步', en: 'Stage: Publication Sync', ko: '단계: 배포 동기화' } },
+  { label: 'Reporting (Writing)', value: { zh: '阶段: 论文撰写', en: 'Stage: Reporting', ko: '단계: 논문 작성' } },
+  { label: 'Reporting (Review)', value: { zh: '阶段: 论文评审', en: 'Stage: Reporting', ko: '단계: 논문 심사' } },
+  { label: 'Reporting (Sync)', value: { zh: '阶段: 发布同步', en: 'Stage: Reporting', ko: '단계: 배포 동기화' } },
 ];
 
 const CATEGORY_OPTIONS: { label: string; value: LocalizedLabel }[] = [

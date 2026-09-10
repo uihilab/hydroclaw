@@ -14,13 +14,13 @@ inputs:
 outputs:
   - id: manuscript
     label: Manuscript Files
-    path: Manuscript/
+    path: Reporting/paper/
     format: PDF
     description: Publication-ready manuscript files including LaTeX, Markdown, and references.
 
 creates_directories:
-  - Manuscript/
-  - Manuscript/figures/
+  - Reporting/paper/
+  - Reporting/paper/figures/
 
 requires:
   skills: []
@@ -43,19 +43,20 @@ This skill produces publication-ready hydrology manuscripts by automatically rea
 4. Project context descriptions in README.md or CLAUDE.md.
 
 ### What this skill produces
-- Manuscript/main.tex (LaTeX format)
-- Manuscript/main.md (Markdown format)
-- Manuscript/references.bib (BibTeX format)
-- Manuscript/figures/ (PNG/PDF format)
+- Reporting/paper/main.tex (LaTeX format)
+- Reporting/paper/main.md (Markdown format)
+- Reporting/paper/references.bib (BibTeX format)
+- Reporting/paper/figures/ (PNG/PDF format)
 
 ### Directory structure created
 ```
-Manuscript/
-  figures/
+Reporting/
+  paper/
+    figures/
 ```
 
 ### Passing output to the next skill
-The final outputs are saved in the Manuscript/ directory, ready for final review or submission by the user.
+The final outputs are saved in the Reporting/paper/ directory, ready for final review or submission by the user.
 
 # Hydrology Scientific Paper Writing
 
@@ -73,13 +74,13 @@ Before writing a single word, read ALL of the following:
 
 ```
 Project/
-  Data/          <- source datasets used (record names and sources)
-  Scripts/       <- analysis code (understand methodology from code)
-  Results/       <- output NetCDF, CSV, figures (.png, .pdf)
-  Analysis/      <- any intermediate analysis outputs
-  Manuscript/    <- any existing draft sections
-  README.md      <- project description
-  CLAUDE.md      <- project context
+  Data/                    <- source datasets used (record names and sources)
+  Simulation/core_code/    <- analysis/model code (understand methodology from code)
+  Simulation/analysis/     <- output NetCDF, CSV, figures (.png, .pdf)
+  Analysis/                <- hydrographs, metrics, and other intermediate outputs
+  Reporting/paper/         <- any existing draft sections
+  README.md                <- project description
+  CLAUDE.md                <- project context
 ```
 
 Extract:
@@ -140,7 +141,7 @@ Sections:
 - Climate classification (Koppen-Geiger)
 - Hydrology: basin area, mean annual precipitation, runoff, major rivers
 - Land use and topography
-- **Figure 1**: Map of study area (mention if this figure exists in Results/)
+- **Figure 1**: Map of study area (mention if this figure exists in Simulation/analysis/)
 
 ### 3. Data and Methods (1000-1800 words)
 
@@ -194,7 +195,7 @@ Document each method with equations using LaTeX math notation:
 
 ### 4. Results (1000-2000 words)
 
-Structure results around the figures and tables in Results/:
+Structure results around the figures and tables in Simulation/analysis/:
 - Each major figure gets 2-4 paragraphs
 - Lead with what the figure shows, then quantify the key finding
 - Always state numbers with units and uncertainty where available
@@ -238,12 +239,12 @@ Gupta, H. V., et al. (2009). Decomposition of the mean squared error and NSE. J.
 
 ## Output Files
 
-Save the manuscript to `Manuscript/`:
-- `Manuscript/main.tex` — full LaTeX document
-- `Manuscript/main.md` — Markdown version (for review)
-- `Manuscript/references.bib` — BibTeX references
-- `Manuscript/figures/` — copy of figures from Results/ with publication-quality naming (Fig01_study_area.png, etc.)
-- `Manuscript/supplementary.tex` — supplementary material if needed
+Save the manuscript to `Reporting/paper/`:
+- `Reporting/paper/main.tex` — full LaTeX document
+- `Reporting/paper/main.md` — Markdown version (for review)
+- `Reporting/paper/references.bib` — BibTeX references
+- `Reporting/paper/figures/` — copy of figures from Simulation/analysis/ with publication-quality naming (Fig01_study_area.png, etc.)
+- `Reporting/paper/supplementary.tex` — supplementary material if needed
 
 ---
 

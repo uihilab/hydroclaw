@@ -12,50 +12,50 @@
     { "key": "target_venue", "label": "Target Venue", "path": "meta.target_venue", "placeholder": "Optional venue" }
   ],
   "sectionFields": {
-    "survey": [
-      { "key": "literature_scope", "label": "Literature Scope", "path": "sections.survey.literature_scope", "placeholder": "Communities, debates, and time window to cover" },
-      { "key": "key_references", "label": "Key References", "path": "sections.survey.key_references", "type": "array", "placeholder": "One foundational or contradictory source per line" },
-      { "key": "synthesis_summary", "label": "Synthesis Summary", "path": "sections.survey.synthesis_summary", "placeholder": "What positions exist, where they agree, and where they clash" },
-      { "key": "open_gaps", "label": "Open Gaps", "path": "sections.survey.open_gaps", "type": "array", "placeholder": "One unresolved debate or synthesis gap per line" }
+    "dataAcquisition": [
+      { "key": "literature_scope", "label": "Literature Scope", "path": "sections.dataAcquisition.literature_scope", "placeholder": "Communities, debates, and time window to cover" },
+      { "key": "key_references", "label": "Key References", "path": "sections.dataAcquisition.key_references", "type": "array", "placeholder": "One foundational or contradictory source per line" },
+      { "key": "synthesis_summary", "label": "Synthesis Summary", "path": "sections.dataAcquisition.synthesis_summary", "placeholder": "What positions exist, where they agree, and where they clash" },
+      { "key": "open_gaps", "label": "Open Gaps", "path": "sections.dataAcquisition.open_gaps", "type": "array", "placeholder": "One unresolved debate or synthesis gap per line" }
     ],
-    "ideation": [
-      { "key": "research_goal", "label": "Core Thesis", "path": "sections.ideation.research_goal", "placeholder": "State your central claim" },
-      { "key": "problem_framing", "label": "Problem Framing", "path": "sections.ideation.problem_framing", "placeholder": "Why now and for whom" },
-      { "key": "evidence_plan", "label": "Evidence Plan", "path": "sections.ideation.evidence_plan", "placeholder": "Canonical + contradictory evidence" },
-      { "key": "success_criteria", "label": "Success Criteria", "path": "sections.ideation.success_criteria", "type": "array", "placeholder": "One criterion per line" }
+    "modelDevelopment": [
+      { "key": "research_goal", "label": "Core Thesis", "path": "sections.modelDevelopment.research_goal", "placeholder": "State your central claim" },
+      { "key": "problem_framing", "label": "Problem Framing", "path": "sections.modelDevelopment.problem_framing", "placeholder": "Why now and for whom" },
+      { "key": "evidence_plan", "label": "Evidence Plan", "path": "sections.modelDevelopment.evidence_plan", "placeholder": "Canonical + contradictory evidence" },
+      { "key": "success_criteria", "label": "Success Criteria", "path": "sections.modelDevelopment.success_criteria", "type": "array", "placeholder": "One criterion per line" }
     ],
-    "experiment": [
-      { "key": "hypothesis_or_validation_goal", "label": "Validation Goal", "path": "sections.experiment.hypothesis_or_validation_goal", "placeholder": "What should empirical support validate?" },
-      { "key": "dataset_or_data_source", "label": "Data/Case Source", "path": "sections.experiment.dataset_or_data_source", "placeholder": "Case studies or datasets if needed" },
-      { "key": "method_or_protocol", "label": "Validation Protocol", "path": "sections.experiment.method_or_protocol", "placeholder": "Audit/survey/small-scale protocol" },
-      { "key": "evaluation_plan", "label": "Evaluation Plan", "path": "sections.experiment.evaluation_plan", "placeholder": "Internal/external validity checks" }
+    "simulation": [
+      { "key": "hypothesis_or_validation_goal", "label": "Validation Goal", "path": "sections.simulation.hypothesis_or_validation_goal", "placeholder": "What should empirical support validate?" },
+      { "key": "dataset_or_data_source", "label": "Data/Case Source", "path": "sections.simulation.dataset_or_data_source", "placeholder": "Case studies or datasets if needed" },
+      { "key": "method_or_protocol", "label": "Validation Protocol", "path": "sections.simulation.method_or_protocol", "placeholder": "Audit/survey/small-scale protocol" },
+      { "key": "evaluation_plan", "label": "Evaluation Plan", "path": "sections.simulation.evaluation_plan", "placeholder": "Internal/external validity checks" }
     ],
-    "publication": [
-      { "key": "paper_outline", "label": "Paper Outline", "path": "sections.publication.paper_outline", "placeholder": "Argument structure and sections" },
-      { "key": "figures_tables_plan", "label": "Figures/Tables Plan", "path": "sections.publication.figures_tables_plan", "placeholder": "Taxonomy/checklist/evidence tables" },
-      { "key": "artifact_plan", "label": "Artifact Plan", "path": "sections.publication.artifact_plan", "placeholder": "Appendix and reproducibility artifacts" },
-      { "key": "submission_checklist", "label": "Submission Checklist", "path": "sections.publication.submission_checklist", "type": "array", "placeholder": "One item per line" }
+    "reporting": [
+      { "key": "paper_outline", "label": "Paper Outline", "path": "sections.reporting.paper_outline", "placeholder": "Argument structure and sections" },
+      { "key": "figures_tables_plan", "label": "Figures/Tables Plan", "path": "sections.reporting.figures_tables_plan", "placeholder": "Taxonomy/checklist/evidence tables" },
+      { "key": "artifact_plan", "label": "Artifact Plan", "path": "sections.reporting.artifact_plan", "placeholder": "Appendix and reproducibility artifacts" },
+      { "key": "submission_checklist", "label": "Submission Checklist", "path": "sections.reporting.submission_checklist", "type": "array", "placeholder": "One item per line" }
     ],
-    "promotion": [
-      { "key": "slide_outline", "label": "Slide Outline", "path": "sections.promotion.slide_outline", "placeholder": "Talk track or slide-by-slide outline" },
-      { "key": "deck_style", "label": "Deck Style", "path": "sections.promotion.deck_style", "placeholder": "Visual tone, pace, and audience framing" },
-      { "key": "homepage_plan", "label": "Homepage Plan", "path": "sections.promotion.homepage_plan", "placeholder": "Landing page structure, visuals, and references" },
-      { "key": "tts_config", "label": "TTS Config", "path": "sections.promotion.tts_config", "placeholder": "Voice, pacing, and narration constraints" },
-      { "key": "video_assembly_plan", "label": "Video Assembly Plan", "path": "sections.promotion.video_assembly_plan", "placeholder": "How to combine slides, narration, and optional demo footage" }
+    "dissemination": [
+      { "key": "slide_outline", "label": "Slide Outline", "path": "sections.dissemination.slide_outline", "placeholder": "Talk track or slide-by-slide outline" },
+      { "key": "deck_style", "label": "Deck Style", "path": "sections.dissemination.deck_style", "placeholder": "Visual tone, pace, and audience framing" },
+      { "key": "homepage_plan", "label": "Homepage Plan", "path": "sections.dissemination.homepage_plan", "placeholder": "Landing page structure, visuals, and references" },
+      { "key": "tts_config", "label": "TTS Config", "path": "sections.dissemination.tts_config", "placeholder": "Voice, pacing, and narration constraints" },
+      { "key": "video_assembly_plan", "label": "Video Assembly Plan", "path": "sections.dissemination.video_assembly_plan", "placeholder": "How to combine slides, narration, and optional demo footage" }
     ]
   },
   "pipeline": {
     "version": "1.1",
     "mode": "idea",
     "stages": {
-      "survey": {
+      "dataAcquisition": {
         "required_elements": [
-          "sections.survey.literature_scope",
-          "sections.survey.synthesis_summary"
+          "sections.dataAcquisition.literature_scope",
+          "sections.dataAcquisition.synthesis_summary"
         ],
         "optional_elements": [
-          "sections.survey.key_references",
-          "sections.survey.open_gaps"
+          "sections.dataAcquisition.key_references",
+          "sections.dataAcquisition.open_gaps"
         ],
         "quality_gate": [
           "The surveyed debate space is explicit and balanced",
@@ -82,14 +82,14 @@
           "academic-researcher"
         ]
       },
-      "ideation": {
+      "modelDevelopment": {
         "required_elements": [
-          "sections.ideation.research_goal",
-          "sections.ideation.problem_framing"
+          "sections.modelDevelopment.research_goal",
+          "sections.modelDevelopment.problem_framing"
         ],
         "optional_elements": [
-          "sections.ideation.evidence_plan",
-          "sections.ideation.success_criteria"
+          "sections.modelDevelopment.evidence_plan",
+          "sections.modelDevelopment.success_criteria"
         ],
         "quality_gate": [
           "Core thesis and scope boundaries are testable and explicit",
@@ -116,14 +116,14 @@
           "inno-idea-generation"
         ]
       },
-      "experiment": {
+      "simulation": {
         "required_elements": [
-          "sections.experiment.hypothesis_or_validation_goal",
-          "sections.experiment.method_or_protocol",
-          "sections.experiment.evaluation_plan"
+          "sections.simulation.hypothesis_or_validation_goal",
+          "sections.simulation.method_or_protocol",
+          "sections.simulation.evaluation_plan"
         ],
         "optional_elements": [
-          "sections.experiment.dataset_or_data_source"
+          "sections.simulation.dataset_or_data_source"
         ],
         "quality_gate": [
           "Validation protocol is appropriate for argument claims",
@@ -150,14 +150,14 @@
           "inno-experiment-analysis"
         ]
       },
-      "publication": {
+      "reporting": {
         "required_elements": [
-          "sections.publication.paper_outline",
-          "sections.publication.submission_checklist"
+          "sections.reporting.paper_outline",
+          "sections.reporting.submission_checklist"
         ],
         "optional_elements": [
-          "sections.publication.figures_tables_plan",
-          "sections.publication.artifact_plan"
+          "sections.reporting.figures_tables_plan",
+          "sections.reporting.artifact_plan"
         ],
         "quality_gate": [
           "Argument flow is coherent end-to-end",
@@ -184,15 +184,15 @@
           "inno-reference-audit"
         ]
       },
-      "promotion": {
+      "dissemination": {
         "required_elements": [
-          "sections.promotion.slide_outline"
+          "sections.dissemination.slide_outline"
         ],
         "optional_elements": [
-          "sections.promotion.deck_style",
-          "sections.promotion.tts_config",
-          "sections.promotion.video_assembly_plan",
-          "sections.promotion.homepage_plan"
+          "sections.dissemination.deck_style",
+          "sections.dissemination.tts_config",
+          "sections.dissemination.video_assembly_plan",
+          "sections.dissemination.homepage_plan"
         ],
         "quality_gate": [
           "Deck and homepage communicate the thesis clearly to the target audience",

@@ -129,30 +129,29 @@ router.get('/mcp/cli/list', async (req, res) => {
   }
 });
 
-router.post('/mcp/cli/add', async (req, res) => {
-  try {
-    const { name, command, args = [], env = {} } = req.body;
+/**
+ * Add an MCP server via `codex mcp add`. Extracted from the POST /mcp/cli/add
+ * route so it can also be called directly (no HTTP round-trip) when
+ * auto-registering the HydroClaw MCP server at server startup.
+ * @returns {Promise<{success: boolean, output?: string, error?: string, details?: string, code?: string}>}
+ */
+function addCodexMcpServerViaCli({ name, command, args = [], env = {} }) {
+  if (!name || !command) {
+    return Promise.resolve({ success: false, httpStatus: 400, error: 'name and command are required' });
+  }
 
-    if (!name || !command) {
-      return res.status(400).json({ error: 'name and command are required' });
-    }
+  // Build: codex mcp add <name> [-e KEY=VAL]... -- <command> [args...]
+  let cliArgs = ['mcp', 'add', name];
+  Object.entries(env).forEach(([key, value]) => {
+    cliArgs.push('-e', `${key}=${value}`);
+  });
+  cliArgs.push('--', command);
+  if (args && args.length > 0) {
+    cliArgs.push(...args);
+  }
 
-    // Build: codex mcp add <name> [-e KEY=VAL]... -- <command> [args...]
-    let cliArgs = ['mcp', 'add', name];
-
-    Object.entries(env).forEach(([key, value]) => {
-      cliArgs.push('-e', `${key}=${value}`);
-    });
-
-    cliArgs.push('--', command);
-
-    if (args && args.length > 0) {
-      cliArgs.push(...args);
-    }
-
-    const respond = createCliResponder(res);
+  return new Promise((resolve) => {
     const proc = spawn('codex', cliArgs, { stdio: ['pipe', 'pipe', 'pipe'] });
-
     let stdout = '';
     let stderr = '';
 
@@ -161,20 +160,31 @@ router.post('/mcp/cli/add', async (req, res) => {
 
     proc.on('close', (code) => {
       if (code === 0) {
-        respond(200, { success: true, output: stdout, message: `MCP server "${name}" added successfully` });
+        resolve({ success: true, output: stdout, message: `MCP server "${name}" added successfully` });
       } else {
-        respond(400, { error: 'Codex CLI command failed', details: stderr || `Exited with code ${code}` });
+        resolve({ success: false, httpStatus: 400, error: 'Codex CLI command failed', details: stderr || `Exited with code ${code}` });
       }
     });
 
     proc.on('error', (error) => {
       const isMissing = error?.code === 'ENOENT';
-      respond(isMissing ? 503 : 500, {
+      resolve({
+        success: false,
+        httpStatus: isMissing ? 503 : 500,
         error: isMissing ? 'Codex CLI not installed' : 'Failed to run Codex CLI',
         details: error.message,
         code: error.code
       });
     });
+  });
+}
+
+router.post('/mcp/cli/add', async (req, res) => {
+  try {
+    const { name, command, args = [], env = {} } = req.body;
+    const { httpStatus, ...result } = await addCodexMcpServerViaCli({ name, command, args, env });
+    const respond = createCliResponder(res);
+    respond(httpStatus || (result.success ? 200 : 400), result);
   } catch (error) {
     res.status(500).json({ error: 'Failed to add MCP server', details: error.message });
   }
@@ -341,4 +351,5 @@ function parseCodexGetOutput(output) {
   }
 }
 
+export { addCodexMcpServerViaCli };
 export default router;

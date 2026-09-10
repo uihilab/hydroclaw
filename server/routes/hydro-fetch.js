@@ -125,6 +125,9 @@ async function _listSkills() {
         singleton:   !!manifest.singleton,
         timeoutMs:   manifest.timeoutMs || 3600000,
         params:      manifest.params || {},
+        tags:        manifest.tags || [],
+        domain:      manifest.domain || null,
+        intent:      manifest.intent || null,
       });
     }
     return skills;
@@ -140,6 +143,18 @@ function _validatePayload(manifest, payload) {
   const missing = schema.required.filter(k => payload[k] == null);
   if (missing.length) return { ok: false, error: `Missing required params: ${missing.join(', ')}` };
   return { ok: true };
+}
+
+// ── Persist a skill's claim_result so it survives past the live SSE stream ────
+// A fixed location regardless of each skill's own `output_dir` payload setting,
+// so the Evaluation tab has one place to scan across every skill/run.
+async function _persistClaimResult(projectPath, skillId, claimResult) {
+  const claimsDir = path.join(projectPath, 'Simulation', 'analysis', 'claims');
+  await fs.mkdir(claimsDir, { recursive: true });
+  const ranAt = new Date().toISOString();
+  const fileName = `${skillId}_${ranAt.replace(/[:.]/g, '-')}.json`;
+  const record = { skillId, ranAt, claimResult };
+  await fs.writeFile(path.join(claimsDir, fileName), JSON.stringify(record, null, 2), 'utf8');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -337,6 +352,13 @@ router.post('/run', async (req, res) => {
     pid: proc.pid, timeoutMs, memWarn });
 
   // ── 12. Stream stdout ───────────────────────────────────────────────────────
+  // Several real compute skills (hydro-flood-frequency, hydro-baseflow-separation,
+  // hydro-spi-computation, etc.) embed a `claim_result` object — pass/fail quality
+  // checks like distribution_fit_pass, at_least_10_peaks — in their final output
+  // line. Nothing has ever persisted it: it only ever existed in this SSE stream,
+  // gone the moment the live run ended. Track the last one seen so it can be
+  // written to disk once the process exits successfully (see step 13).
+  let lastClaimResult = null;
   let stdoutBuf = '';
   proc.stdout.on('data', chunk => {
     stdoutBuf += chunk.toString();
@@ -349,6 +371,9 @@ router.post('/run', async (req, res) => {
       if (manifest.outputMode === 'json-lines') {
         try {
           const parsed = JSON.parse(line);
+          if (parsed && typeof parsed === 'object' && parsed.claim_result) {
+            lastClaimResult = parsed.claim_result;
+          }
           _sseWrite(res, parsed);
         } catch {
           _sseWrite(res, { type: 'raw', line });
@@ -365,11 +390,18 @@ router.post('/run', async (req, res) => {
   });
 
   // ── 13. Process exit ────────────────────────────────────────────────────────
-  proc.on('close', (code, signal) => {
+  proc.on('close', async (code, signal) => {
     clearTimeout(timeoutHandle);
     _jobs.delete(jobId);
 
     if (code === 0) {
+      if (lastClaimResult && projectPath) {
+        try {
+          await _persistClaimResult(projectPath, skillId, lastClaimResult);
+        } catch (err) {
+          console.error(`[hydro-fetch] Failed to persist claim result for '${skillId}':`, err.message);
+        }
+      }
       _sseWrite(res, { type: 'job_complete', jobId, exitCode: 0 });
     } else {
       _sseWrite(res, { type: 'job_error', jobId, exitCode: code, signal,

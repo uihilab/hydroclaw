@@ -36,7 +36,7 @@
     "step1": "Chat으로 이동해 연구 주제, 목표 또는 논문 아이디어와 함께 inno-pipeline-planner 스킬을 사용해 달라고 요청하세요.",
     "step2": "에이전트가 연구 브리프와 파이프라인을 정확히 만들 수 있도록 명확화 질문에 답하세요.",
     "step3": "에이전트가 연구 브리프와 단계별 작업 파이프라인을 생성합니다.",
-    "step4": "Research Lab으로 돌아와 Survey, Ideation, Experiment, Publication, Promotion의 5단계 진행 상황을 검토하세요.",
+    "step4": "Research Lab으로 돌아와 Data Acquisition(데이터 수집), Model Development(모델 개발), Simulation(시뮬레이션), Reporting(보고), Dissemination(성과 공유)의 5단계 진행 상황을 검토하세요.",
     "step5": "작업의 Go to Chat을 눌러 실행하고, 이 페이지를 새로고침해 최신 산출물을 확인하며 파이프라인을 계속 진행하세요.",
     "interfaceMap": "인터페이스: 왼쪽에 작업 파이프라인, 오른쪽에 Artifacts Explorer와 미리보기가 표시됩니다. 산출물을 클릭해 확인하거나 작업의 Go to Chat을 눌러 실행하세요.",
     "readmeHint": "전체 절차는 README.md -> Usage Guide를 참고하세요.",
@@ -102,7 +102,13 @@
       "workspaceTag": "서베이 워크스페이스",
       "focusTag": "문헌 리뷰",
       "library": "서베이 라이브러리",
-      "preview": "미리보기"
+      "preview": "미리보기",
+      "ready": "준비 완료",
+      "notReady": "준비 안 됨",
+      "sections": "섹션",
+      "citationIssues": "인용 문제",
+      "claimsBacked": "검증된 결과로 뒷받침된 주장",
+      "claimsBackedSuffix": "개 주장이 통과된 검증 결과로 뒷받침됨"
     },
     "actions": {
       "collapse": "접기",
@@ -113,17 +119,21 @@
       "reports": "서베이 리포트",
       "graphs": "문헌 그래프",
       "notes": "서베이 노트",
-      "tasks": "단계 작업"
+      "tasks": "단계 작업",
+      "simulationChecks": "시뮬레이션 품질 검사",
+      "manuscriptReview": "원고 검토"
     },
     "errors": {
       "loadFailed": "이 프로젝트의 서베이 데이터를 불러오지 못했습니다."
     },
     "empty": {
-      "noSurveyFiles": "아직 Survey/ 또는 Research/ 아래에 서베이 관련 파일이 없습니다.",
+      "noSurveyFiles": "아직 DataAcquisition/ (또는 이전 Survey/, Research/) 아래에 서베이 관련 파일이 없습니다.",
       "noSectionFiles": "현재 필터와 일치하는 {{section}} 파일이 없습니다.",
       "noTasks": "서베이 단계 작업이 아직 없습니다.",
       "noSelection": "논문, 그래프, 리포트, 노트 또는 작업을 선택하면 여기에서 확인할 수 있습니다.",
-      "noTaskDescription": "이 작업에는 아직 설명이 없습니다."
+      "noTaskDescription": "이 작업에는 아직 설명이 없습니다.",
+      "noSimulationChecks": "아직 시뮬레이션 품질 검사 결과가 없습니다 — 결과를 스스로 검증하는 컴퓨트 스킬(예: 홍수 빈도 분석, 가뭄 SPI)이 실행되면 여기에 자동으로 표시됩니다.",
+      "noManuscriptReview": "아직 검토되지 않았습니다 — Reporting/paper/에 초안이 있으면 에이전트에게 hydro-paper-reviewer 스킬을 실행하도록 요청하세요."
     },
     "preview": {
       "loading": "미리보기를 불러오는 중...",

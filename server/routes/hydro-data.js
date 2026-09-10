@@ -1,9 +1,15 @@
 import express from 'express';
 import fetch from 'node-fetch';
 import fs from 'fs/promises';
+import fsSync from 'fs';
 import path from 'path';
+import { spawn } from 'child_process';
+import { fileURLToPath } from 'url';
 
 const router = express.Router();
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 // GET /api/hydro-data/sources
 router.get('/sources', (req, res) => {
@@ -234,6 +240,357 @@ router.get('/usgs/groundwater', async (req, res) => {
         console.error('USGS Groundwater error:', error);
         res.status(500).json({ error: 'Internal server error while fetching groundwater data' });
     }
+});
+
+// GET /api/hydro-data/firms?days=1&bbox=lon_min,lat_min,lon_max,lat_max
+// NASA FIRMS active-fire hotspot detections (VIIRS_SNPP_NRT). Requires FIRMS_MAP_KEY
+// (free, self-registered at firms.modaps.eosdis.nasa.gov/api/area/) configured as a
+// server env var — there is no per-user credential UI in this app.
+router.get('/firms', async (req, res) => {
+    const mapKey = process.env.FIRMS_MAP_KEY;
+    if (!mapKey) {
+        return res.status(503).json({ error: 'FIRMS_MAP_KEY not configured on this server', data: [] });
+    }
+    try {
+        const { days = '1', bbox = '-130,20,-60,55' } = req.query;
+        const dayRange = Math.max(1, Math.min(10, parseInt(days, 10) || 1));
+        const url = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${mapKey}/VIIRS_SNPP_NRT/${bbox}/${dayRange}`;
+        const resp = await fetch(url, { headers: HYDRO_HEADERS });
+        if (!resp.ok) {
+            return res.status(resp.status).json({ error: 'FIRMS API unavailable', data: [] });
+        }
+        const csv = await resp.text();
+        const lines = csv.trim().split('\n').filter(l => l.trim().length > 0);
+        if (lines.length < 2) return res.json({ data: [] });
+
+        const cols = lines[0].split(',').map(c => c.trim());
+        const idx = (name) => cols.indexOf(name);
+        const iLat = idx('latitude'), iLon = idx('longitude'), iBright = idx('bright_ti4'),
+              iConf = idx('confidence'), iDate = idx('acq_date'), iTime = idx('acq_time'), iSat = idx('satellite');
+
+        const data = lines.slice(1, 501).map(line => {
+            const cells = line.split(',');
+            const lat = parseFloat(cells[iLat]);
+            const lon = parseFloat(cells[iLon]);
+            const confRaw = iConf >= 0 ? cells[iConf]?.trim() : '';
+            const confidence = /^\d+$/.test(confRaw) ? parseInt(confRaw, 10) : confRaw; // VIIRS: l/n/h, MODIS: 0-100
+            return {
+                lat, lon,
+                brightness: iBright >= 0 ? parseFloat(cells[iBright]) : null,
+                confidence: confidence === 'h' ? 'high' : confidence === 'n' ? 'nominal' : confidence === 'l' ? 'low' : confidence,
+                acqDate: iDate >= 0 ? cells[iDate]?.trim() : '',
+                acqTime: iTime >= 0 ? cells[iTime]?.trim() : '',
+                satellite: iSat >= 0 ? cells[iSat]?.trim() : 'VIIRS',
+                name: 'Active fire detection',
+            };
+        }).filter(h => !isNaN(h.lat) && !isNaN(h.lon));
+
+        res.json({ data, total: data.length });
+    } catch (error) {
+        console.error('FIRMS error:', error);
+        res.status(503).json({ error: 'Internal server error while fetching FIRMS data', data: [] });
+    }
+});
+
+// GET /api/hydro-data/snotel?stations=triplet1,triplet2&elements=WTEQ,SNWD
+// NRCS SNOTEL station data via the public USDA NWCC AWDB REST API — no credentials required.
+router.get('/snotel', async (req, res) => {
+    try {
+        const { stations, elements = 'WTEQ,SNWD' } = req.query;
+        if (!stations) return res.status(400).json({ error: 'stations is required' });
+
+        const triplets = stations.split(',').map(s => s.trim()).filter(Boolean);
+        const tripletParam = triplets.join(',');
+
+        const today = new Date();
+        const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+        const fmt = (d) => d.toISOString().slice(0, 10);
+
+        // The AWDB REST API splits station metadata (lat/lon/name — /stations)
+        // from observations (/data); /data alone carries no coordinates.
+        const [metaResp, dataResp] = await Promise.all([
+            fetch(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/stations?stationTriplets=${encodeURIComponent(tripletParam)}`, { headers: HYDRO_HEADERS }),
+            fetch(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(tripletParam)}&elements=${encodeURIComponent(elements)}&duration=DAILY&beginDate=${fmt(weekAgo)}&endDate=${fmt(today)}`, { headers: HYDRO_HEADERS }),
+        ]);
+
+        if (!metaResp.ok || !dataResp.ok) {
+            return res.status(metaResp.ok ? dataResp.status : metaResp.status).json({ error: 'SNOTEL AWDB API unavailable', data: [] });
+        }
+
+        const metaJson = await metaResp.json();
+        const dataJson = await dataResp.json();
+
+        const metaByTriplet = new Map((Array.isArray(metaJson) ? metaJson : []).map(s => [s.stationTriplet, s]));
+
+        const data = (Array.isArray(dataJson) ? dataJson : []).map(station => {
+            const meta = metaByTriplet.get(station.stationTriplet);
+            const byElement = {};
+            for (const dataset of (station.data || [])) {
+                const values = dataset.values || [];
+                const latest = values[values.length - 1];
+                byElement[dataset.stationElement?.elementCode] = latest?.value ?? null;
+            }
+            return {
+                stationTriplet: station.stationTriplet,
+                name: meta?.name || station.stationTriplet,
+                lat: meta?.latitude ?? null,
+                lon: meta?.longitude ?? null,
+                sweIn: byElement['WTEQ'] ?? null,
+                snowDepthIn: byElement['SNWD'] ?? null,
+            };
+        }).filter(s => s.lat != null && s.lon != null);
+
+        res.json({ data, total: data.length });
+    } catch (error) {
+        console.error('SNOTEL error:', error);
+        res.status(503).json({ error: 'Internal server error while fetching SNOTEL data', data: [] });
+    }
+});
+
+// GET /api/hydro-data/snotel-detail?station=<triplet>&days=<n>
+// One station's history, plus the same day-range one year earlier for a real
+// year-over-year SWE comparison (Hydro Monitor's click-to-detail panel).
+router.get('/snotel-detail', async (req, res) => {
+    try {
+        const { station, days = '90' } = req.query;
+        if (!station) return res.status(400).json({ error: 'station is required' });
+        const dayCount = Math.min(730, Math.max(1, parseInt(days, 10) || 90));
+
+        const today = new Date();
+        const start = new Date(today.getTime() - dayCount * 24 * 60 * 60 * 1000);
+        const lastYearToday = new Date(today); lastYearToday.setFullYear(today.getFullYear() - 1);
+        const lastYearStart = new Date(start); lastYearStart.setFullYear(start.getFullYear() - 1);
+        const fmt = (d) => d.toISOString().slice(0, 10);
+
+        const dataUrl = (b, e) => `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${encodeURIComponent(station)}&elements=WTEQ,SNWD&duration=DAILY&beginDate=${fmt(b)}&endDate=${fmt(e)}`;
+
+        const [metaResp, currentResp, lastYearResp] = await Promise.all([
+            fetch(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/stations?stationTriplets=${encodeURIComponent(station)}`, { headers: HYDRO_HEADERS }),
+            fetch(dataUrl(start, today), { headers: HYDRO_HEADERS }),
+            fetch(dataUrl(lastYearStart, lastYearToday), { headers: HYDRO_HEADERS }),
+        ]);
+        if (!currentResp.ok) return res.status(currentResp.status).json({ error: 'SNOTEL AWDB API unavailable' });
+
+        const meta = (await metaResp.json().catch(() => []))[0];
+        const extractSwe = (json) => {
+            const station0 = (Array.isArray(json) ? json : [])[0];
+            const dataset = station0?.data?.find(d => d.stationElement?.elementCode === 'WTEQ');
+            return (dataset?.values || []).map(v => ({ date: v.date, sweIn: v.value }));
+        };
+
+        const current = extractSwe(await currentResp.json());
+        const lastYear = lastYearResp.ok ? extractSwe(await lastYearResp.json()) : [];
+
+        res.json({
+            stationTriplet: station,
+            name: meta?.name || station,
+            elevation: meta?.elevation ?? null,
+            current,
+            lastYear,
+        });
+    } catch (error) {
+        console.error('SNOTEL detail error:', error);
+        res.status(503).json({ error: 'Internal server error while fetching SNOTEL detail', detail: error.message });
+    }
+});
+
+// GET /api/hydro-data/nwps-forecast?usgsId=<site>
+// Real NOAA National Water Model forecast for a USGS gauge, via the National
+// Water Prediction Service (NWPS) public API — no key required. Not every
+// USGS site maps to a modeled NWM reach; returns { available: false } (not an
+// error) when it doesn't, so the frontend can fall back to observed-only.
+router.get('/nwps-forecast', async (req, res) => {
+    try {
+        const { usgsId } = req.query;
+        if (!usgsId) return res.status(400).json({ error: 'usgsId is required' });
+
+        const gaugeResp = await fetch(`https://api.water.noaa.gov/nwps/v1/gauges/${encodeURIComponent(usgsId)}`, { headers: HYDRO_HEADERS });
+        if (!gaugeResp.ok) {
+            return res.json({ available: false, reason: gaugeResp.status === 404 ? 'No NWM-modeled reach for this site' : `NWPS API returned HTTP ${gaugeResp.status}` });
+        }
+        const gauge = await gaugeResp.json();
+        const lid = gauge.lid;
+        if (!lid) return res.json({ available: false, reason: 'No NWM-modeled reach for this site' });
+
+        const [obsResp, fcResp] = await Promise.all([
+            fetch(`https://api.water.noaa.gov/nwps/v1/gauges/${lid}/stageflow`, { headers: HYDRO_HEADERS }),
+            fetch(`https://api.water.noaa.gov/nwps/v1/gauges/${lid}/stageflow/forecast`, { headers: HYDRO_HEADERS }),
+        ]);
+
+        const toSeries = (json) => (json?.data || []).map(d => ({ validTime: d.validTime, stageFt: d.primary, flowKcfs: d.secondary }));
+        const observed = obsResp.ok ? toSeries(await obsResp.json()) : [];
+        const forecast = fcResp.ok ? toSeries(await fcResp.json()) : [];
+
+        // Flood categories are defined per-site in whatever unit that gauge actually
+        // uses (often stage, sometimes flow, sometimes both) — -9999 means undefined
+        // for that unit specifically, not that the whole category is unavailable.
+        const flood = gauge.flood?.categories || {};
+        const floodCategories = Object.entries(flood)
+            .filter(([, v]) => v && (v.stage !== -9999 || v.flow !== -9999))
+            .map(([name, v]) => ({
+                name,
+                stageFt: v.stage !== -9999 ? v.stage : null,
+                flowKcfs: v.flow !== -9999 ? v.flow / 1000 : null,
+            }));
+
+        res.json({
+            available: true,
+            lid,
+            name: gauge.name,
+            floodCategories,
+            observed,
+            forecast,
+        });
+    } catch (error) {
+        console.error('NWPS forecast error:', error);
+        res.status(503).json({ available: false, reason: `Could not reach NWPS: ${error.message}` });
+    }
+});
+
+// ─── ERA5 (Copernicus CDS) raster cache-and-serve ─────────────────────────────
+// CDS is a real async submit-then-poll job queue (can take minutes), unlike the
+// instant GFS S3 / CHIRPS UCSB downloads. We run the fetch as a one-off child
+// process (hydro-fetch-era5-grib skill) into a fixed scratch cache dir, track a
+// single in-memory job flag, and serve the cached file once ready.
+const ERA5_CACHE_DIR = path.join(REPO_ROOT, 'server', 'data', 'era5-cache');
+let _era5Job = { status: 'idle', startedAt: null }; // 'idle' | 'processing' | 'failed'
+
+function _era5TodayFile() {
+    const today = new Date().toISOString().slice(0, 10);
+    return path.join(ERA5_CACHE_DIR, `era5_${today}.grib`);
+}
+
+// GET /api/hydro-data/era5-raster/status
+router.get('/era5-raster/status', async (req, res) => {
+    if (!process.env.CDS_API_KEY) {
+        return res.json({ status: 'not_configured' });
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+        await fs.access(_era5TodayFile());
+        return res.json({ status: 'ready', date: today });
+    } catch {
+        if (_era5Job.status === 'processing') return res.json({ status: 'processing' });
+        return res.json({ status: 'idle' });
+    }
+});
+
+// POST /api/hydro-data/era5-raster/request
+router.post('/era5-raster/request', async (req, res) => {
+    if (!process.env.CDS_API_KEY) {
+        return res.status(503).json({ error: 'CDS_API_KEY not configured on this server' });
+    }
+    if (_era5Job.status === 'processing') {
+        return res.status(202).json({ status: 'processing' });
+    }
+    try {
+        await fs.access(_era5TodayFile());
+        return res.json({ status: 'ready' });
+    } catch {}
+
+    _era5Job = { status: 'processing', startedAt: Date.now() };
+    await fs.mkdir(ERA5_CACHE_DIR, { recursive: true });
+
+    const skillDir = path.join(REPO_ROOT, 'compute', 'skills', 'hydro-fetch-era5-grib');
+    const env = {
+        ...process.env,
+        SKILL_PARAM_OUTPUT_FILE: _era5TodayFile(),
+    };
+    const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
+    const proc = spawn(pythonBin, ['run.py'], { cwd: skillDir, env });
+    let stderrBuf = '';
+    proc.stderr.on('data', (d) => { stderrBuf += d.toString(); });
+    proc.on('close', (code) => {
+        if (code !== 0) {
+            console.error('[era5-raster] skill failed:', stderrBuf.slice(-2000));
+            _era5Job = { status: 'failed', startedAt: null };
+        } else {
+            _era5Job = { status: 'idle', startedAt: null };
+        }
+    });
+    proc.on('error', (err) => {
+        console.error('[era5-raster] failed to spawn skill:', err.message);
+        _era5Job = { status: 'failed', startedAt: null };
+    });
+
+    res.status(202).json({ status: 'processing' });
+});
+
+// GET /api/hydro-data/era5-raster — serves today's cached GRIB, if ready
+router.get('/era5-raster', async (req, res) => {
+    const file = _era5TodayFile();
+    try {
+        const stat = await fs.stat(file);
+        res.writeHead(200, { 'Content-Length': stat.size, 'Content-Type': 'application/octet-stream' });
+        fsSync.createReadStream(file).pipe(res);
+    } catch {
+        res.status(404).json({ error: 'ERA5 raster not ready yet — call /era5-raster/request first' });
+    }
+});
+
+// ─── GFS / CHIRPS raster cache-and-serve ──────────────────────────────────────
+// Unlike ERA5's CDS queue, GFS (S3) and CHIRPS (UCSB) are instant public
+// downloads — no async job needed. But leaving the client to hit NOAA/UCSB
+// directly means EVERY browser, on EVERY visit (private window, different
+// device, cleared site data), re-downloads the same ~500MB file. This caches
+// the raw file once on our own disk and serves it to every client from there,
+// so the client's sciwrid decode pipeline (HydroMap.tsx) only ever talks to
+// this server, not to NOAA/UCSB repeatedly.
+const RASTER_CACHE_DIR = path.join(REPO_ROOT, 'server', 'data', 'raster-cache');
+const _rasterCacheLocks = new Map(); // path -> in-flight download Promise, so concurrent requests share one fetch
+
+async function serveCachedRaster(res, cacheFile, upstreamUrl) {
+    try {
+        const stat = await fs.stat(cacheFile);
+        res.writeHead(200, { 'Content-Length': stat.size, 'Content-Type': 'application/octet-stream' });
+        fsSync.createReadStream(cacheFile).pipe(res);
+        return;
+    } catch { /* not cached yet — fall through to download */ }
+
+    try {
+        let downloadPromise = _rasterCacheLocks.get(cacheFile);
+        if (!downloadPromise) {
+            downloadPromise = (async () => {
+                await fs.mkdir(path.dirname(cacheFile), { recursive: true });
+                const resp = await fetch(upstreamUrl, { headers: HYDRO_HEADERS });
+                if (!resp.ok) throw new Error(`Upstream returned HTTP ${resp.status}`);
+                const buf = Buffer.from(await resp.arrayBuffer());
+                await fs.writeFile(cacheFile, buf);
+            })();
+            _rasterCacheLocks.set(cacheFile, downloadPromise);
+            downloadPromise.finally(() => _rasterCacheLocks.delete(cacheFile));
+        }
+        await downloadPromise;
+        const stat = await fs.stat(cacheFile);
+        res.writeHead(200, { 'Content-Length': stat.size, 'Content-Type': 'application/octet-stream' });
+        fsSync.createReadStream(cacheFile).pipe(res);
+    } catch (err) {
+        console.error('[raster-cache] failed to fetch/cache', upstreamUrl, err.message);
+        res.status(502).json({ error: `Could not fetch upstream raster: ${err.message}` });
+    }
+}
+
+// GET /api/hydro-data/gfs-raster?cycle=YYYYMMDD — defaults to yesterday's 00Z cycle
+// &hour=f000|f003|f006|... selects a specific forecast hour from the same
+// cycle (real NOAA GFS forecast steps — used for the progression/animation
+// control in HydroMap.tsx's RasterOverlay). Defaults to f000 (today's behavior).
+router.get('/gfs-raster', async (req, res) => {
+    const cycle = /^\d{8}$/.test(req.query.cycle || '') ? req.query.cycle : (() => {
+        const d = new Date(); d.setDate(d.getDate() - 1);
+        return d.toISOString().slice(0, 10).replace(/-/g, '');
+    })();
+    const hour = /^f\d{3}$/.test(req.query.hour || '') ? req.query.hour : 'f000';
+    const upstreamUrl = `https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.${cycle}/00/atmos/gfs.t00z.pgrb2.0p25.${hour}`;
+    const cacheFile = path.join(RASTER_CACHE_DIR, `gfs_${cycle}_${hour}.grib2`);
+    await serveCachedRaster(res, cacheFile, upstreamUrl);
+});
+
+// GET /api/hydro-data/chirps-raster?year=YYYY — defaults to current year
+router.get('/chirps-raster', async (req, res) => {
+    const year = /^\d{4}$/.test(req.query.year || '') ? req.query.year : String(new Date().getFullYear());
+    const upstreamUrl = `https://data.chc.ucsb.edu/products/CHIRPS-2.0/global_monthly/netcdf/chirps-v2.0.${year}.months_p05.nc`;
+    const cacheFile = path.join(RASTER_CACHE_DIR, `chirps_${year}.nc`);
+    await serveCachedRaster(res, cacheFile, upstreamUrl);
 });
 
 // GET /api/hydro-data/gdacs

@@ -1,115 +1,114 @@
 {
-  "survey": {
+  "dataAcquisition": {
     "base": [
+      "dataset-discovery",
+      "hydro-fetch-usgs",
+      "hydro-fetch-nldas",
       "inno-deep-research",
       "gemini-deep-research",
       "academic-researcher",
-      "dataset-discovery",
       "biorxiv-database"
     ],
     "byTaskType": {
       "analysis": [
+        "hydro-fetch-usgs",
+        "hydro-fetch-nldas",
+        "dataset-discovery",
         "inno-deep-research",
-        "gemini-deep-research",
         "academic-researcher"
       ],
       "exploration": [
+        "dataset-discovery",
         "inno-deep-research",
         "gemini-deep-research",
-        "dataset-discovery",
         "biorxiv-database",
         "academic-researcher"
       ]
     }
   },
-  "ideation": {
+  "modelDevelopment": {
     "base": [
-      "inno-pipeline-planner",
+      "hydro-spatial-domain",
+      "hydro-pipeline-planner",
       "inno-prepare-resources",
       "inno-deep-research",
-      "dataset-discovery",
-      "inno-idea-generation",
-      "inno-idea-eval",
-      "biorxiv-database",
       "academic-researcher"
     ],
     "byTaskType": {
       "analysis": [
-        "inno-idea-generation",
-        "inno-idea-eval",
-        "inno-deep-research",
+        "hydro-spatial-domain",
         "academic-researcher"
       ],
       "exploration": [
-        "inno-idea-generation",
+        "hydro-pipeline-planner",
         "inno-code-survey",
-        "inno-deep-research",
-        "dataset-discovery",
-        "biorxiv-database",
-        "academic-researcher"
+        "inno-deep-research"
       ],
       "implementation": [
         "inno-prepare-resources"
       ]
     }
   },
-  "experiment": {
+  "simulation": {
     "base": [
       "inno-code-survey",
-      "dataset-discovery",
-      "inno-experiment-dev",
+      "hydro-analysis-replication",
       "inno-experiment-analysis",
+      "hydro-trend-statistics",
       "bioinformatics-init-analysis"
     ],
     "byTaskType": {
       "implementation": [
-        "inno-experiment-dev",
+        "hydro-analysis-replication",
         "bioinformatics-init-analysis"
       ],
       "analysis": [
         "inno-experiment-analysis",
+        "hydro-trend-statistics",
         "bioinformatics-init-analysis"
       ],
       "exploration": [
         "inno-code-survey",
-        "dataset-discovery",
-        "inno-deep-research",
-        "biorxiv-database"
+        "dataset-discovery"
       ]
     }
   },
-  "publication": {
+  "reporting": {
     "base": [
-      "inno-paper-writing",
+      "hydro-paper-writing",
+      "hydro-paper-reviewer",
+      "hydro-precip-evaluation",
       "inno-figure-gen",
       "inno-paper-reviewer",
       "inno-humanizer",
       "inno-reference-audit",
       "inno-rclone-to-overleaf",
       "scientific-writing",
-      "ml-paper-writing",
       "research-grants"
     ],
     "byTaskType": {
       "writing": [
-        "inno-paper-writing",
+        "hydro-paper-writing",
         "inno-figure-gen",
         "inno-humanizer",
         "scientific-writing",
-        "ml-paper-writing",
         "research-grants"
       ],
+      "review": [
+        "hydro-paper-reviewer",
+        "inno-reference-audit"
+      ],
       "analysis": [
+        "hydro-precip-evaluation",
         "inno-paper-reviewer",
-        "inno-reference-audit",
-        "inno-deep-research"
+        "inno-reference-audit"
       ],
       "delivery": [
         "inno-rclone-to-overleaf"
       ]
     }
   },
-  "promotion": {
+  "dissemination": {
     "base": [
       "making-academic-presentations"
     ],

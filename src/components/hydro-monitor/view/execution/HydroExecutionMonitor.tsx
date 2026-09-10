@@ -71,7 +71,7 @@ export const HydroExecutionMonitor = () => {
     fetchJobs();
 
     try {
-      const token = localStorage.getItem('auth_token') || '';
+      const token = localStorage.getItem('auth-token') || '';
       const response = await fetch('/api/hydro-fetch/run', {
         method: 'POST',
         headers: {

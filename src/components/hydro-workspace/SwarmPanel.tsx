@@ -32,7 +32,7 @@ export const SwarmPanel: React.FC<SwarmPanelProps> = ({ swarmId, onClose }) => {
     const fetchInitial = async () => {
       try {
         const res = await fetch(`/api/hydro-swarm/${swarmId}/status`, {
-          headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` }
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}` }
         });
         if (!res.ok) throw new Error('Failed to fetch initial status');
         const data = await res.json();
@@ -46,7 +46,10 @@ export const SwarmPanel: React.FC<SwarmPanelProps> = ({ swarmId, onClose }) => {
 
     fetchInitial();
 
-    const eventSource = new EventSource(`/api/hydro-swarm/${swarmId}/stream`);
+    // EventSource can't send an Authorization header, so the token travels as a
+    // query param — server/middleware/auth.js's authenticateToken accepts both.
+    const token = localStorage.getItem('auth-token') || '';
+    const eventSource = new EventSource(`/api/hydro-swarm/${swarmId}/stream?token=${encodeURIComponent(token)}`);
     eventSource.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
@@ -67,7 +70,7 @@ export const SwarmPanel: React.FC<SwarmPanelProps> = ({ swarmId, onClose }) => {
     try {
       await fetch(`/api/hydro-swarm/${swarmId}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` }
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}` }
       });
     } catch (e) {
       console.error(e);

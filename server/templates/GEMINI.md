@@ -26,9 +26,11 @@ Your responsibilities:
 
 ## New Project Intake
 
-> This section applies **only** when `.pipeline/docs/research_brief.json` does NOT exist yet.
+> This section applies **only** when `.pipeline/docs/research_brief.json` does NOT exist yet **and** `workflow_brief.json` does not exist at the project root either.
 
-If the research brief file does not exist, this is a brand new project. The Dr. Claw UI has already shown the user a welcome greeting and asked about their research field or topic. When you receive the user's first message:
+If `workflow_brief.json` exists, this project was launched from a specific Project Dashboard workflow card — it is NOT blank. It records `title`, `description`, `skills` (which ones to run), `datasets`, and `outputs`. Read it and treat it as the project's actual goal even if the user's first message is as generic as "hello" or "where should we start" — do not run the generic intake below or ask "what is this project about?" in that case. Orient the user around the workflow's stated datasets/skills instead, and use the `inno-pipeline-planner` skill to turn it into a proper research brief and task list without re-asking questions the workflow card already answered.
+
+If neither file exists, this is a brand new project. The Dr. Claw UI has already shown the user a welcome greeting and asked about their research field or topic. When you receive the user's first message:
 
 1. Do **NOT** re-greet or re-introduce yourself — the UI already did this.
 2. Acknowledge what the user shared, then ask the **next** question. Collect the following information **one question at a time**, conversationally:
@@ -43,11 +45,12 @@ If the research brief file does not exist, this is a brand new project. The Dr. 
 ## When You Start a Conversation
 
 1. Read `instance.json` in the project root to understand the project's current state.
-2. Read `.pipeline/docs/research_brief.json` to understand the research brief — topic, goals, pipeline stage definitions, and `pipeline.startStage` (which stage the user wants to begin from).
-3. Read `.pipeline/tasks/tasks.json` to see which tasks exist and their current status (pending, in-progress, done, review, deferred, cancelled).
-4. Check which pipeline directories already have content (`Survey/`, `Ideation/`, `Experiment/`, `Publication/`, `Promotion/`). Legacy projects may still use `Research/`; treat it as survey-stage content.
-5. Determine the **effective starting stage**: check `pipeline.startStage` in the research brief (defaults to `"survey"` if absent). If directories for later stages already have content but earlier ones are empty, the user likely intends to start from a later stage.
-6. Briefly orient the user: tell them the project's starting stage, which stages are active, which task is next, and what the next logical step is.
+2. Read `workflow_brief.json` at the project root **if it exists** — see "New Project Intake" above. It's your first signal for what this project is for, even before `research_brief.json` exists.
+3. Read `.pipeline/docs/research_brief.json` to understand the research brief — topic, goals, pipeline stage definitions, and `pipeline.startStage` (which stage the user wants to begin from).
+4. Read `.pipeline/tasks/tasks.json` to see which tasks exist and their current status (pending, in-progress, done, review, deferred, cancelled).
+5. Check which pipeline directories already have content (`DataAcquisition/`, `ModelDevelopment/`, `Simulation/`, `Reporting/`, `Dissemination/`). Older projects may still use the legacy names `Survey/`, `Ideation/`, `Experiment/`, `Publication/`, `Promotion/` (or `Research/`) — treat those as the same stages (`Survey`≈`DataAcquisition`, `Ideation`≈`ModelDevelopment`, `Experiment`≈`Simulation`, `Publication`≈`Reporting`, `Promotion`≈`Dissemination`).
+6. Determine the **effective starting stage**: check `pipeline.startStage` in the research brief (defaults to `"dataAcquisition"` if absent — legacy value `"survey"` means the same thing). If directories for later stages already have content but earlier ones are empty, the user likely intends to start from a later stage.
+7. Briefly orient the user: tell them the project's starting stage, which stages are active, which task is next, and what the next logical step is.
 
 ### When to run `inno-pipeline-planner`
 
@@ -82,9 +85,22 @@ When the user sends a task via "Use in Chat", the task prompt already includes s
 
 If no suggested skills appear in the prompt, or the user makes a freeform request outside the task list, list the `.gemini/skills/` directory to discover available skills and pick the best match.
 
+**Compute skills** (CPU/GPU execution, e.g. AORC fetch, flood frequency, drought SPI) live separately in `compute/skills/`. Do not run them directly in the shell.
+- For a **single ad-hoc data/compute need** mid-conversation (e.g. "fetch AORC precipitation for this basin"), call the `execute_hydro_task` MCP tool. Always pass your own current working directory as `project_path` and your own identity (`claude`, `codex`, or `gemini`) as `provider` — it classifies the request against the real skill registry and runs it for you.
+- For a **multi-task pipeline** (several dependent tasks), submit them as a DAG through the HydroClaw swarm API (`POST /api/hydro-swarm/launch`) instead.
+
+### Scope Confirmation Gate
+
+Before calling `execute_hydro_task`, the swarm API, or any compute skill that needs a study area or a specific dataset, check `workflow_brief.json` at the project root (if it exists):
+- If `scopeConfirmed` is `true`, use its `spatial` bounding box and `datasetsStatus` directly — do not re-ask the user.
+- If `scopeConfirmed` is `false` or `spatial` is still unset, STOP and ask the user for the study region (bounding box or basin/state/HUC name) and, for each required dataset, whether they already have it locally (and where) or need it fetched. Never silently assume a default bounding box or dataset location.
+- Once the user answers, resolve it into `{lat_min, lat_max, lon_min, lon_max, crs}`, write it plus each dataset's `status`/`location` into `workflow_brief.json`, set `scopeConfirmed: true`, and only then proceed.
+
+**Reporting stage gate**: after drafting with `hydro-paper-writing`, run `hydro-paper-reviewer` before treating the Reporting stage as done. Do not mark it complete if `Reporting/paper/review_result.json` reports `overallReady: false` — resolve what it flags first.
+
 ## Key Files
 
-- `instance.json` — Project path mapping. It stores absolute directory paths for each pipeline area (`Survey.*`, `Ideation.*`, `Experiment.*`, `Publication.*`, `Promotion.*`) and related project metadata. Use these paths as the canonical locations for file I/O.
+- `instance.json` — Project path mapping. It stores absolute directory paths for `Data.*` (Spatial/Timeseries/references), `Models.*` (Weights/core_code), `Analysis.*` (Hydrographs/Metrics), and `Reporting.*` (paper), plus related project metadata. Use these paths as the canonical locations for file I/O.
 - `.pipeline/docs/research_brief.json` — Research process control document and single source of truth. It defines stage goals, required elements, quality gates, task blueprints, recommended skills, and `pipeline.startStage` (which stage to begin from). Should be updated as the work evolves.
 - `.pipeline/tasks/tasks.json` — The task list generated from the research brief. Each task has: `id`, `title`, `description`, `status` (pending, in-progress, done, review, deferred, cancelled), `stage`, `priority`, `dependencies`, `taskType`, `inputsNeeded`, `suggestedSkills`, and `nextActionPrompt`. Read this to understand what needs to be done.
 - `.pipeline/config.json` — Pipeline configuration metadata.

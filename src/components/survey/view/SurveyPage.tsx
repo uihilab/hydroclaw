@@ -14,6 +14,10 @@ import {
   ChevronDown,
   ChevronRight,
   Sparkles,
+  FlaskConical,
+  CheckCircle2,
+  XCircle,
+  ClipboardCheck,
 } from 'lucide-react';
 
 import { Button } from '../../ui/button';
@@ -23,6 +27,7 @@ import { cn } from '../../../lib/utils';
 import { api } from '../../../utils/api';
 import type { Project } from '../../../types/app';
 import { useSurveyData, type SurveyFile, type SurveyTask } from '../hooks/useSurveyData';
+import { useEvaluationData } from '../hooks/useEvaluationData';
 import MermaidDiagramViewer from './MermaidDiagramViewer';
 import { saveSurveyDiagramSource } from '../utils/diagramWindow';
 
@@ -111,6 +116,207 @@ function CollapsiblePanel({
         </div>
       </button>
       {!collapsed ? <div className="border-t border-border/40">{children}</div> : null}
+    </div>
+  );
+}
+
+function ClaimBadgeList({ claimResult }: { claimResult: Record<string, unknown> }) {
+  const entries = Object.entries(claimResult).filter(([, value]) => typeof value === 'boolean');
+  if (entries.length === 0) {
+    return <span className="text-xs text-muted-foreground">{JSON.stringify(claimResult)}</span>;
+  }
+  return (
+    <div className="flex flex-wrap gap-2">
+      {entries.map(([key, value]) => (
+        <span
+          key={key}
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
+            value
+              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+              : 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
+          )}
+        >
+          {value ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+          {key}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function SimulationChecksPanel({
+  claims,
+  swarmSessions,
+  loading,
+  error,
+  t,
+}: {
+  claims: import('../hooks/useEvaluationData').ClaimRecord[];
+  swarmSessions: import('../hooks/useEvaluationData').SwarmSessionSummary[];
+  loading: boolean;
+  error: string | null;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
+  if (loading) {
+    return <div className="p-4 text-sm text-muted-foreground">{t('surveyPage.loading')}</div>;
+  }
+  if (error) {
+    return <div className="p-4 text-sm text-destructive">{t('surveyPage.errors.loadFailed')}</div>;
+  }
+
+  const swarmTasks = swarmSessions.flatMap((session) =>
+    session.tasks
+      .filter((task) => task.claims)
+      .map((task) => ({ ...task, swarmId: session.swarmId, objective: session.objective })),
+  );
+
+  if (claims.length === 0 && swarmTasks.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-border/60 m-3 px-3 py-6 text-center text-sm text-muted-foreground">
+        {t('surveyPage.empty.noSimulationChecks')}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2 p-3">
+      {claims.map((claim) => (
+        <div key={claim.relativePath} className="rounded-xl border border-border/50 bg-background/55 p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <FlaskConical className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+              {claim.skillId}
+            </div>
+            <span className="text-xs text-muted-foreground">{new Date(claim.ranAt).toLocaleString()}</span>
+          </div>
+          <ClaimBadgeList claimResult={claim.claimResult} />
+        </div>
+      ))}
+      {swarmTasks.map((task) => (
+        <div key={`${task.swarmId}-${task.taskId}`} className="rounded-xl border border-border/50 bg-background/55 p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <FlaskConical className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+              {task.skill}
+              <Badge variant="outline" className="text-[10px]">{task.objective}</Badge>
+            </div>
+            <span
+              className={cn(
+                'text-xs font-medium',
+                task.claims?.valid ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400',
+              )}
+            >
+              {task.claims?.valid ? t('surveyPage.labels.ready') : t('surveyPage.labels.notReady')}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(task.claims?.passed || []).map((c) => (
+              <span key={c} className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
+                {c}
+              </span>
+            ))}
+            {(task.claims?.failed || []).map((c) => (
+              <span key={c} className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-800 dark:bg-red-900/40 dark:text-red-300">
+                <XCircle className="h-3 w-3" />
+                {c}
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ManuscriptReviewPanel({
+  review,
+  loading,
+  error,
+  t,
+}: {
+  review: import('../hooks/useEvaluationData').ManuscriptReview | null;
+  loading: boolean;
+  error: string | null;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
+  if (loading) {
+    return <div className="p-4 text-sm text-muted-foreground">{t('surveyPage.loading')}</div>;
+  }
+  if (error) {
+    return <div className="p-4 text-sm text-destructive">{t('surveyPage.errors.loadFailed')}</div>;
+  }
+  if (!review) {
+    return (
+      <div className="rounded-lg border border-dashed border-border/60 m-3 px-3 py-6 text-center text-sm text-muted-foreground">
+        {t('surveyPage.empty.noManuscriptReview')}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 p-3">
+      <div className="flex items-center gap-2">
+        <ClipboardCheck className={cn('h-4 w-4', review.overallReady ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')} />
+        <span className="text-sm font-medium text-foreground">
+          {review.overallReady ? t('surveyPage.labels.ready') : t('surveyPage.labels.notReady')}
+        </span>
+        {review.reviewedAt ? (
+          <span className="text-xs text-muted-foreground">{new Date(review.reviewedAt).toLocaleString()}</span>
+        ) : null}
+      </div>
+
+      {review.notes ? <p className="text-sm text-muted-foreground leading-relaxed">{review.notes}</p> : null}
+
+      {Array.isArray(review.sections) && review.sections.length > 0 ? (
+        <div>
+          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('surveyPage.labels.sections')}</h4>
+          <div className="flex flex-wrap gap-2">
+            {review.sections.map((section) => (
+              <span
+                key={section.name}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
+                  section.present
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                    : 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
+                )}
+              >
+                {section.present ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+                {section.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {Array.isArray(review.citationIssues) && review.citationIssues.length > 0 ? (
+        <div>
+          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('surveyPage.labels.citationIssues')}</h4>
+          <ul className="space-y-1">
+            {review.citationIssues.map((issue, idx) => (
+              <li key={idx} className="text-xs text-red-700 dark:text-red-400">
+                <span className="font-medium">{issue.citation}:</span> {issue.issue}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {review.claimsBacked ? (
+        <div>
+          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('surveyPage.labels.claimsBacked')}</h4>
+          <p className="text-xs text-muted-foreground">
+            {review.claimsBacked.backed}/{review.claimsBacked.checked} {t('surveyPage.labels.claimsBackedSuffix')}
+          </p>
+          {(review.claimsBacked.unbacked || []).map((item, idx) => (
+            <p key={idx} className="mt-1 text-xs text-red-700 dark:text-red-400">
+              <span className="font-medium">{item.claim}:</span> {item.reason}
+            </p>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -361,6 +567,18 @@ function PreviewContent({
 export default function SurveyPage({ selectedProject }: SurveyPageProps) {
   const { t } = useTranslation('common');
   const { papers, reports, graphs, notes, tasks, loading, error, refresh } = useSurveyData(selectedProject);
+  const {
+    claims,
+    swarmSessions,
+    manuscriptReview,
+    loading: evalLoading,
+    error: evalError,
+    refresh: refreshEval,
+  } = useEvaluationData(selectedProject);
+  const refreshAll = () => {
+    refresh();
+    refreshEval();
+  };
   const [selectedItem, setSelectedItem] = useState<SelectedItem>(null);
   const [preview, setPreview] = useState<PreviewState>({
     loading: false,
@@ -374,6 +592,8 @@ export default function SurveyPage({ selectedProject }: SurveyPageProps) {
     tasks: false,
     library: false,
     preview: false,
+    simulationChecks: false,
+    manuscriptReview: false,
   });
   const [collapsedSections, setCollapsedSections] = useState({
     papers: false,
@@ -575,7 +795,7 @@ export default function SurveyPage({ selectedProject }: SurveyPageProps) {
                 placeholder={t('surveyPage.filterPlaceholder')}
                 className="w-full min-w-[220px] bg-background xl:w-[280px]"
               />
-              <Button variant="outline" onClick={refresh}>
+              <Button variant="outline" onClick={refreshAll}>
                 <RefreshCw className="h-4 w-4" />
                 {t('buttons.refresh')}
               </Button>
@@ -675,6 +895,26 @@ export default function SurveyPage({ selectedProject }: SurveyPageProps) {
                   </div>
                 </CollapsiblePanel>
               </div>
+
+              <CollapsiblePanel
+                title={t('surveyPage.sections.simulationChecks')}
+                badge={claims.length + swarmSessions.reduce((sum, s) => sum + s.tasks.length, 0)}
+                collapsed={collapsedPanels.simulationChecks}
+                onToggle={() => togglePanel('simulationChecks')}
+                accentClassName="bg-teal-500/70"
+              >
+                <SimulationChecksPanel claims={claims} swarmSessions={swarmSessions} loading={evalLoading} error={evalError} t={t} />
+              </CollapsiblePanel>
+
+              <CollapsiblePanel
+                title={t('surveyPage.sections.manuscriptReview')}
+                badge={manuscriptReview ? (manuscriptReview.overallReady ? t('surveyPage.labels.ready') : t('surveyPage.labels.notReady')) : undefined}
+                collapsed={collapsedPanels.manuscriptReview}
+                onToggle={() => togglePanel('manuscriptReview')}
+                accentClassName="bg-fuchsia-500/70"
+              >
+                <ManuscriptReviewPanel review={manuscriptReview} loading={evalLoading} error={evalError} t={t} />
+              </CollapsiblePanel>
 
               <div ref={previewPaneRef}>
                 <PreviewPane

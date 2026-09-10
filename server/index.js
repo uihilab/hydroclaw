@@ -72,12 +72,15 @@ import hydroDataRoutes from './routes/hydro-data.js';
 import hydroFetchRoutes from './routes/hydro-fetch.js';
 import hydroIntelligenceRoutes from './routes/hydro-intelligence.js';
 import hydroSwarmRoutes from './routes/hydro-swarm.js';
+import hydroMonitorRoutes from './routes/hydro-monitor.js';
 import openaiCompatRoutes from './routes/openai-compatible-routes.js';
 import channelSessionsRoutes from './routes/channel-sessions.js';
 
 import notificationsRoutes from './routes/notifications.js';
-import { initializeDatabase } from './database/db.js';
-import { validateApiKey, authenticateToken, authenticateWebSocket } from './middleware/auth.js';
+import internalRoutes from './routes/internal.js';
+import { registerHydroclawMcpGlobalServers } from './mcp-registration.js';
+import { initializeDatabase, userDb } from './database/db.js';
+import { validateApiKey, authenticateToken, authenticateWebSocket, generateToken } from './middleware/auth.js';
 import { IS_PLATFORM } from './constants/config.js';
 import { enqueueTelemetryEvent } from './telemetry.js';
 import { resolveCursorCliCommand, isCursorLoginCommand, isGeminiLoginCommand, normalizeCursorLoginCommand } from './utils/cursorCommand.js';
@@ -442,8 +445,10 @@ app.use('/api/auto-research', authenticateToken, autoResearchRoutes);
 app.use('/api/hydro-data', authenticateToken, hydroDataRoutes);
 // Compute Skill Executor — language-agnostic, streams via SSE (protected)
 app.use('/api/hydro-fetch', authenticateToken, hydroFetchRoutes);
+app.use('/api/internal', authenticateToken, internalRoutes);
 app.use('/api/hydro-intelligence', authenticateToken, hydroIntelligenceRoutes);
 app.use('/api/hydro-swarm', authenticateToken, hydroSwarmRoutes);
+app.use('/api/hydro-monitor', authenticateToken, hydroMonitorRoutes);
 app.use('/api/openai-compat', authenticateToken, openaiCompatRoutes);
 
 
@@ -2837,6 +2842,38 @@ async function startServer() {
         // Initialize authentication database
         await initializeDatabase();
 
+        // Mint an internal service token so core/'s HydroClaw MCP server
+        // (spawned as a subprocess by whichever agent CLI calls it) can call
+        // back into this server's own API (/api/hydro-fetch, /api/internal)
+        // without a human ever needing to configure a separate credential.
+        // Scoped to this install's first user — see the single-local-user
+        // fallback already used elsewhere (IS_PLATFORM / userDb.getFirstUser()).
+        try {
+            const firstUser = userDb.getFirstUser();
+            if (firstUser) {
+                process.env.HYDROCLAW_INTERNAL_TOKEN = generateToken(firstUser);
+            } else {
+                console.warn(`${c.warn('[WARN]')} No user found yet — HydroClaw MCP tool calls will be unauthenticated until one is created and the server restarts.`);
+            }
+        } catch (error) {
+            console.warn(`${c.warn('[WARN]')} Failed to mint HydroClaw internal token:`, error.message);
+        }
+        process.env.HYDROCLAW_SERVER_URL = `http://localhost:${process.env.PORT || 3001}`;
+
+        // Optional Hydro Monitor data-source credentials — both features degrade
+        // gracefully (a clear "not configured" state) when unset, so neither is
+        // required to run the server. Set as real environment variables:
+        //   CDS_API_KEY / CDS_API_URL  — Copernicus Climate Data Store (ERA5 rasters).
+        //                                Free at cds.climate.copernicus.eu.
+        //   FIRMS_MAP_KEY              — NASA FIRMS active-fire hotspots (VIIRS).
+        //                                Free, self-service at firms.modaps.eosdis.nasa.gov/api/area/.
+        if (!process.env.CDS_API_KEY) {
+            console.log(`${c.info('[INFO]')} CDS_API_KEY not set — ERA5 raster (Hydro Monitor) will show "not configured" until it is.`);
+        }
+        if (!process.env.FIRMS_MAP_KEY) {
+            console.log(`${c.info('[INFO]')} FIRMS_MAP_KEY not set — Wildfire tab (Hydro Monitor) falls back to NASA EONET only until it is.`);
+        }
+
         // Check if running in production mode (dist folder exists)
         const distIndexPath = path.join(__dirname, '../dist/index.html');
         const isProduction = fs.existsSync(distIndexPath);
@@ -2876,6 +2913,13 @@ async function startServer() {
 
             // Start watching the projects folder for changes
             await setupProjectsWatcher();
+
+            // Register the HydroClaw MCP server (core/src/mcp_server.ts) with
+            // Codex/Gemini globally; Claude's per-project registration happens
+            // at project-creation time instead (see server/projects.js).
+            registerHydroclawMcpGlobalServers().catch((error) => {
+                console.warn(`${c.warn('[WARN]')} Failed to register HydroClaw MCP server:`, error.message);
+            });
         });
     } catch (error) {
         console.error('[ERROR] Failed to start server:', error);

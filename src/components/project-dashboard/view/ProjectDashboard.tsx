@@ -3,7 +3,9 @@ import {
   FolderOpen, MessageSquare, Terminal, CloudRain, Droplets, Layers, Zap, Hash,
   Plus, Loader, Thermometer, Wind, BarChart2, BookOpen, Globe, FlaskConical,
   Waves, Mountain, Activity, TrendingUp, FileText, Database, Map, Satellite,
-  AlertTriangle, Calculator, Clock, Grid, ArrowRight
+  AlertTriangle, Calculator, Clock, Grid, ArrowRight,
+  Beaker, Building2, Anchor, Flame, Gauge, Recycle, Compass, LineChart,
+  Wheat, Route, Snowflake, Boxes, Sparkles as SparklesIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AppTab, Project } from '../../../types/app';
@@ -19,7 +21,7 @@ type ProjectDashboardProps = {
 // Auto-Research Workflow Registry
 // A workflow = a research objective + the datasets needed + how to present
 // -----------------------------------------------------------------------
-const WORKFLOWS: {
+export type Workflow = {
   id: string;
   category: string;
   title: string;
@@ -30,7 +32,9 @@ const WORKFLOWS: {
   icon: React.ElementType;
   color: string;
   bg: string;
-}[] = [
+};
+
+const WORKFLOWS: Workflow[] = [
   // ---- Precipitation & Climatology ----
   {
     id: 'clim-precip',
@@ -296,6 +300,174 @@ const WORKFLOWS: {
     color: '#0891b2',
     bg: '#ecfeff',
   },
+
+  // ---- Water Quality ----
+  {
+    id: 'water-quality-loads',
+    category: 'Water Quality',
+    title: 'Water Quality Constituent Loads',
+    description: 'Compute pollutant loads (TSS, TN, TP, nitrate) from USGS water-quality samples paired with continuous discharge using a LOADEST/WRTDS-style regression. Estimate annual loads and long-term trends.',
+    datasets: ['USGS NWIS water quality', 'USGS NWIS discharge', 'EPA Water Quality Portal'],
+    outputs: ['Load-discharge rating curve', 'Annual load time series', 'Trend significance table'],
+    skills: ['hydro-fetch-usgs', 'hydro-trend-statistics', 'hydro-analysis-replication', 'hydro-time-series-plots'],
+    icon: Beaker,
+    color: '#0d9488',
+    bg: '#ccfbf1',
+  },
+
+  // ---- Urban Hydrology ----
+  {
+    id: 'urban-stormwater-design',
+    category: 'Urban Hydrology',
+    title: 'Urban Stormwater Design Storms',
+    description: 'Derive SCS Type II design storms from IDF curves and route them through a unit-hydrograph/rational-method model to size stormwater infrastructure for a target return period, accounting for basin imperviousness.',
+    datasets: ['NOAA Atlas 14 IDF', 'USGS 3DEP DEM', 'NLCD imperviousness/land cover'],
+    outputs: ['Design storm hyetographs', 'Peak discharge estimates by return period', 'Unit hydrograph plots'],
+    skills: ['hydro-fetch-usgs', 'hydro-frequency-analysis', 'hydro-spatial-analysis', 'hydro-time-series-plots'],
+    icon: Building2,
+    color: '#475569',
+    bg: '#f1f5f9',
+  },
+
+  // ---- Coastal Hydrology ----
+  {
+    id: 'coastal-storm-surge',
+    category: 'Coastal Hydrology',
+    title: 'Coastal Storm Surge & Compound Flooding',
+    description: 'Analyze NOAA tide-gauge records for storm-surge extremes and assess compound flooding risk where elevated river discharge and surge peaks coincide during tropical or extratropical storms.',
+    datasets: ['NOAA CO-OPS tide gauges', 'USGS NWIS discharge', 'NOAA HURDAT2 storm tracks'],
+    outputs: ['Surge extreme value analysis', 'Compound-event timeline', 'Joint probability plot'],
+    skills: ['hydro-fetch-noaa', 'hydro-fetch-usgs', 'hydro-frequency-analysis', 'hydro-time-series-plots'],
+    icon: Anchor,
+    color: '#0e7490',
+    bg: '#cffafe',
+  },
+
+  // ---- Wildfire Hydrology ----
+  {
+    id: 'wildfire-runoff-response',
+    category: 'Wildfire Hydrology',
+    title: 'Post-Fire Runoff & Debris-Flow Risk',
+    description: 'Compare pre- and post-fire rainfall-runoff response using MTBS burn-severity perimeters and USGS discharge records to flag debris-flow-prone sub-basins in the years following a wildfire.',
+    datasets: ['MTBS burn severity', 'USGS NWIS discharge', 'NOAA Atlas 14 IDF'],
+    outputs: ['Pre/post-fire hydrograph comparison', 'Burn severity map overlay', 'Debris-flow susceptibility flags'],
+    skills: ['hydro-fetch-usgs', 'hydro-spatial-analysis', 'hydro-maps-output', 'hydro-frequency-analysis'],
+    icon: Flame,
+    color: '#ea580c',
+    bg: '#ffedd5',
+  },
+
+  // ---- Reservoir Operations ----
+  {
+    id: 'reservoir-operations',
+    category: 'Reservoir Operations',
+    title: 'Reservoir Storage & Release Rule Curves',
+    description: 'Reconstruct reservoir storage-elevation-release relationships from USACE/USBR and NID records, and evaluate operations against inflow variability, drawdown targets, and flood-control storage requirements.',
+    datasets: ['USACE reservoir data', 'USGS NWIS inflow/outflow', 'National Inventory of Dams (NID)'],
+    outputs: ['Rule curve plot', 'Storage-inflow mass balance', 'Drawdown exceedance analysis'],
+    skills: ['hydro-fetch-usgs', 'hydro-streamflow-analysis', 'hydro-time-series-plots', 'hydro-analysis-replication'],
+    icon: Gauge,
+    color: '#1e40af',
+    bg: '#dbeafe',
+  },
+
+  // ---- Sediment Transport ----
+  {
+    id: 'sediment-yield-analysis',
+    category: 'Sediment Transport',
+    title: 'Suspended Sediment Yield & Transport',
+    description: 'Build sediment rating curves from USGS suspended-sediment samples paired with discharge, estimate annual sediment yield, and compare against SSURGO-informed upland erosion potential.',
+    datasets: ['USGS NWIS suspended sediment', 'USGS NWIS discharge', 'SSURGO/STATSGO soils'],
+    outputs: ['Sediment rating curve', 'Annual sediment yield estimate', 'Yield vs. erosion potential comparison'],
+    skills: ['hydro-fetch-usgs', 'hydro-analysis-replication', 'hydro-time-series-plots', 'hydro-spatial-analysis'],
+    icon: Recycle,
+    color: '#92400e',
+    bg: '#fef3c7',
+  },
+
+  // ---- Climate Teleconnections ----
+  {
+    id: 'climate-teleconnections',
+    category: 'Teleconnections',
+    title: 'ENSO / PDO Streamflow Teleconnections',
+    description: 'Correlate ONI (ENSO) and PDO climate indices against seasonal streamflow and precipitation anomalies to identify predictable large-scale climate drivers and lead times for a basin.',
+    datasets: ['NOAA ONI/PDO indices', 'USGS NWIS streamflow', 'CHIRPS precipitation'],
+    outputs: ['Composite anomaly plots by ENSO phase', 'Correlation/lag analysis', 'Predictive skill table'],
+    skills: ['hydro-fetch-noaa', 'hydro-fetch-usgs', 'hydro-fetch-chirps', 'hydro-trend-statistics', 'hydro-time-series-plots'],
+    icon: Compass,
+    color: '#4338ca',
+    bg: '#e0e7ff',
+  },
+
+  // ---- Extreme Value Analysis ----
+  {
+    id: 'nonstationary-flood-frequency',
+    category: 'Extreme Value Analysis',
+    title: 'Non-Stationary Flood Frequency Analysis',
+    description: 'Fit time-varying GEV/LP3 distributions (covariate = year or temperature) to test for non-stationarity in annual flood peaks, contrasting results against the stationary Bulletin 17C assumption.',
+    datasets: ['USGS NWIS annual peak flows', 'ERA5 temperature (as covariate)'],
+    outputs: ['Stationary vs. non-stationary fit comparison', 'Time-varying return level plot', 'Likelihood ratio test results'],
+    skills: ['hydro-fetch-usgs', 'hydro-fetch-era5', 'hydro-frequency-analysis', 'hydro-trend-statistics'],
+    icon: LineChart,
+    color: '#be123c',
+    bg: '#ffe4e6',
+  },
+
+  // ---- Agricultural Water ----
+  {
+    id: 'agricultural-water-demand',
+    category: 'Agricultural Water',
+    title: 'Irrigation Water Demand & Crop ET',
+    description: 'Estimate crop water demand using FAO-56 dual crop coefficients over USDA CropScape fields, and compare against surface-water allocations and groundwater withdrawal records.',
+    datasets: ['USDA CropScape (CDL)', 'ERA5/GFS meteorology', 'USGS NWIS irrigation withdrawal'],
+    outputs: ['Crop water demand raster', 'Irrigation deficit time series', 'Allocation vs. demand comparison'],
+    skills: ['hydro-fetch-era5', 'hydro-et-estimation', 'hydro-spatial-analysis', 'hydro-maps-output'],
+    icon: Wheat,
+    color: '#65a30d',
+    bg: '#ecfccb',
+  },
+
+  // ---- Terrain Analysis ----
+  {
+    id: 'watershed-delineation',
+    category: 'Terrain Analysis',
+    title: 'Watershed Delineation & Morphometry',
+    description: 'Delineate watershed boundaries and stream networks from DEM-derived flow direction/accumulation, then compute morphometric parameters (relief ratio, drainage density, time of concentration).',
+    datasets: ['USGS 3DEP DEM', 'NHDPlus flowlines'],
+    outputs: ['Delineated basin boundary', 'Stream network raster', 'Morphometric parameter table'],
+    skills: ['hydro-spatial-analysis', 'hydro-maps-output', 'hydro-analysis-replication'],
+    icon: Route,
+    color: '#0f766e',
+    bg: '#ccfbf1',
+  },
+
+  // ---- Cryosphere ----
+  {
+    id: 'glacier-meltwater-contribution',
+    category: 'Cryosphere',
+    title: 'Glacier Meltwater Contribution to Streamflow',
+    description: 'Separate glacial meltwater, snowmelt, and rain-driven components of streamflow using hydrograph separation informed by MODIS snow/ice cover extent trends.',
+    datasets: ['USGS NWIS discharge', 'MODIS snow/ice cover', 'RGI glacier outlines'],
+    outputs: ['Hydrograph component separation', 'Glacier cover trend map', 'Meltwater contribution fraction'],
+    skills: ['hydro-fetch-usgs', 'hydro-spatial-analysis', 'hydro-time-series-plots', 'hydro-analysis-replication'],
+    icon: Snowflake,
+    color: '#0284c7',
+    bg: '#e0f2fe',
+  },
+
+  // ---- Groundwater (interaction) ----
+  {
+    id: 'gw-sw-interaction',
+    category: 'Groundwater',
+    title: 'Groundwater–Surface Water Interaction',
+    description: 'Apply baseflow separation and hydraulic-gradient analysis between well records and adjacent stream gauges to characterize gaining/losing reach behavior across seasons.',
+    datasets: ['USGS NWIS groundwater levels', 'USGS NWIS streamflow'],
+    outputs: ['Baseflow index time series', 'Gaining/losing reach classification', 'Seasonal gradient plot'],
+    skills: ['hydro-fetch-usgs', 'hydro-streamflow-analysis', 'hydro-time-series-plots'],
+    icon: Boxes,
+    color: '#7c3aed',
+    bg: '#ede9fe',
+  },
 ];
 
 const CATEGORIES = [...new Set(WORKFLOWS.map(w => w.category))];
@@ -329,7 +501,7 @@ export default function ProjectDashboard({ projects, onProjectAction }: ProjectD
     'hydro-analysis-replication':    { packages: ['numpy', 'scipy', 'xarray', 'pandas'], createsDir: [] },
   };
 
-  const buildWorkflowPrompt = (wf: typeof WORKFLOWS[0]) => {
+  const buildWorkflowPrompt = (wf: Workflow) => {
     const allCreds = [...new Set(wf.skills.flatMap(s => SKILL_META[s]?.credentials ?? []))];
     const allPkgs = [...new Set(wf.skills.flatMap(s => SKILL_META[s]?.packages ?? []))];
     const allDirs = [...new Set(wf.skills.flatMap(s => SKILL_META[s]?.createsDir ?? []))];
@@ -398,13 +570,20 @@ ${skillPlan}
 
 ---
 
-Reply with your answers above. I will not fetch data, run code, or write files until you confirm.`;
+Reply with your answers above. I will not fetch data, run code, or write files until you confirm.
+
+---
+
+**Agent instructions — Scope Confirmation Gate (do this before running anything above):**
+1. Parse my reply above into a structured geographic scope: \`{lat_min, lat_max, lon_min, lon_max, crs}\` if I gave a bounding box, or resolve a named basin/state/HUC code to one yourself.
+2. For each dataset in section 1, record whether I said it's already available locally (and where) or needs fetching.
+3. Write both into this project's \`workflow_brief.json\` — set \`spatial\`, update each entry in \`datasetsStatus\` (\`status: "local"\` with \`location\`, or \`status: "needs_fetch"\`), and set \`scopeConfirmed: true\`.
+4. Only after that file is updated, proceed to fetch data / run compute skills. If I left the study region blank or ambiguous, ask me to clarify before writing \`scopeConfirmed: true\` — do not guess a default bounding box.`;
   };
 
-  const handleLaunchSkill = async (workflowId: string, projectName: string) => {
-    setScaffolding(workflowId);
+  const handleLaunchSkill = async (wf: Workflow, projectName: string) => {
+    setScaffolding(wf.id);
     setScaffoldError(null);
-    const wf = WORKFLOWS.find(w => w.id === workflowId)!;
     try {
       let project: Project | undefined = projects.find(p => p.name === projectName);
 
@@ -439,11 +618,156 @@ Reply with your answers above. I will not fetch data, run code, or write files u
         project = data.project || { name: projectName, path: absolutePath } as Project;
       }
 
+      // Persist what this project was launched for as a durable project file —
+      // the chat draft below only ever reaches the agent if this exact first
+      // session picks it up; any later "+ New Session" in this project, or a
+      // session where the draft silently failed to apply, previously had zero
+      // record of the workflow's goal, skills, or datasets. Best-effort: don't
+      // block launching the workflow if this write fails.
+      const projectPath = (project as any).path || (project as any).fullPath;
+      if (projectPath) {
+        authenticatedFetch('/api/projects/workflow-brief', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectPath,
+            workflow: { id: wf.id, title: wf.title, description: wf.description, skills: wf.skills, datasets: wf.datasets, outputs: wf.outputs },
+          }),
+        }).catch((err) => console.error('Failed to write workflow brief:', err));
+      }
+
       // Queue the workflow prompt as a chat draft — the Agent tab picks it up automatically
       queueWorkspaceQaDraft(project!.name, buildWorkflowPrompt(wf));
 
       // Route directly to the Agent (chat) tab — NOT the data catalog
       onProjectAction(project!, 'chat');
+    } catch (e: any) {
+      setScaffoldError(`Could not scaffold project: ${e.message}`);
+    } finally {
+      setScaffolding(null);
+    }
+  };
+
+  // -----------------------------------------------------------------------
+  // Build Your Own — a free-form workflow for research questions the
+  // preset registry above doesn't cover. Reuses the same intake/launch
+  // pipeline, but the agent is asked to plan its own skill sequence via
+  // execute_hydro_task instead of following a fixed skills list.
+  // -----------------------------------------------------------------------
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [customTitle, setCustomTitle] = useState('');
+  const [customGoal, setCustomGoal] = useState('');
+  const [customDatasets, setCustomDatasets] = useState('');
+  const [customOutputs, setCustomOutputs] = useState('');
+
+  const buildCustomWorkflowPrompt = (title: string, goal: string, datasets: string[], outputs: string[]) => {
+    const dataBlock = datasets.length > 0
+      ? datasets.map(d =>
+          `### ${d}\n- Already downloaded locally? Yes / No\n- If yes, path or mount point: _______________\n- Time range available: _______________`
+        ).join('\n\n')
+      : '_(No datasets listed yet — tell the agent what you have, or ask it to recommend sources for this goal.)_';
+
+    return `# ${title || 'Custom Workflow'} — Workflow Intake
+
+**Do not start executing until I reply to this form.**
+
+---
+
+## Research Goal
+
+${goal}
+
+## 1. Data Availability
+
+${dataBlock}
+
+## 2. Study Configuration
+
+- Study region: _______________
+  (bounding box lon_min,lat_min,lon_max,lat_max — OR — state, HUC code, basin name)
+- Time period: _______________ to _______________
+- Temporal resolution: Daily / Monthly / Annual
+- Any domain-specific parameters: _______________
+
+## 3. Environment
+
+- Python environment: _______________ (conda env name, venv path, or "system")
+
+## 4. Desired Output${outputs.length > 0 ? '' : ' (optional — tell me what final deliverables you want, or ask the agent to propose some)'}
+
+${outputs.length > 0 ? outputs.map(o => `- ${o}`).join('\n') : '- _______________'}
+- Write outputs to this project folder (default) — or specify another path: _______________
+
+---
+
+Reply with your answers above. I will not fetch data, run code, or write files until you confirm.
+
+---
+
+**Agent instructions — this is a custom workflow, not a preset:**
+1. This goal doesn't map to one of HydroClaw's predefined workflows. Before running anything, check the real skill registry (\`GET /api/hydro-fetch/skills\` via \`execute_hydro_task\`) and propose a concrete sequence of skills/scripts to me, explaining why each step is needed. Wait for my confirmation of that plan alongside the intake answers below.
+2. **Scope Confirmation Gate** — parse my reply into a structured geographic scope (\`{lat_min, lat_max, lon_min, lon_max, crs}\`, or resolve a named basin/state/HUC yourself), record each dataset's local/needs_fetch status, and persist both into this project's \`workflow_brief.json\` (\`spatial\`, \`datasetsStatus\`, \`scopeConfirmed: true\`). If I left the study region blank or ambiguous, ask me to clarify before writing \`scopeConfirmed: true\` — do not guess a default bounding box.
+3. Only after the plan is confirmed and the scope gate is satisfied, proceed to fetch data and run compute skills.`;
+  };
+
+  const handleLaunchCustom = async () => {
+    const title = customTitle.trim() || 'Custom Workflow';
+    const goal = customGoal.trim();
+    const datasets = customDatasets.split(',').map(s => s.trim()).filter(Boolean);
+    const outputs = customOutputs.split(',').map(s => s.trim()).filter(Boolean);
+    const workflowId = `custom-${Date.now()}`;
+    const projectName = `Hydro-${title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'custom'}`;
+
+    setScaffolding(workflowId);
+    setScaffoldError(null);
+    try {
+      let project: Project | undefined = projects.find(p => p.name === projectName);
+
+      if (!project) {
+        const rootRes = await authenticatedFetch('/api/projects/workspace-root');
+        let workspaceRoot = '';
+        if (rootRes.ok) {
+          const rootData = await rootRes.json();
+          workspaceRoot = rootData.root || rootData.workspaceRoot || rootData.path || '';
+        }
+        if (!workspaceRoot) {
+          throw new Error('Could not determine workspace root. Configure it in Settings.');
+        }
+        const sep = workspaceRoot.includes('\\\\') ? '\\\\' : '/';
+        const absolutePath = `${workspaceRoot}${sep}${projectName}`;
+
+        const res = await authenticatedFetch('/api/projects/create-workspace', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ workspaceType: 'new', path: absolutePath, displayName: projectName }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error || body.details || `HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        project = data.project || { name: projectName, path: absolutePath } as Project;
+      }
+
+      const projectPath = (project as any).path || (project as any).fullPath;
+      if (projectPath) {
+        authenticatedFetch('/api/projects/workflow-brief', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectPath,
+            workflow: { id: workflowId, title, description: goal, skills: [], datasets, outputs },
+          }),
+        }).catch((err) => console.error('Failed to write workflow brief:', err));
+      }
+
+      queueWorkspaceQaDraft(project!.name, buildCustomWorkflowPrompt(title, goal, datasets, outputs));
+      onProjectAction(project!, 'chat');
+      setShowCustomForm(false);
+      setCustomTitle('');
+      setCustomGoal('');
+      setCustomDatasets('');
+      setCustomOutputs('');
     } catch (e: any) {
       setScaffoldError(`Could not scaffold project: ${e.message}`);
     } finally {
@@ -565,7 +889,7 @@ Reply with your answers above. I will not fetch data, run code, or write files u
                           ))}
                         </div>
                         <button
-                          onClick={() => handleLaunchSkill(wf.id, projectName)}
+                          onClick={() => handleLaunchSkill(wf, projectName)}
                           disabled={!!scaffolding}
                           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white transition-all disabled:opacity-50"
                           style={{ background: wf.color }}
@@ -579,59 +903,84 @@ Reply with your answers above. I will not fetch data, run code, or write files u
                 </div>
               );
             })}
-          </div>
-        </div>
 
-        {/* Projects List */}
-        <div>
-          <h2 className="text-xl font-bold text-slate-800 mb-6">Your Projects</h2>
-          {projects.length === 0 ? (
-            <div className="p-12 text-center rounded-2xl border border-dashed border-slate-300 bg-slate-50">
-              <FolderOpen className="h-12 w-12 text-slate-400 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-slate-800 mb-2">No active projects found</h3>
-              <p className="text-slate-500 text-sm">Click any workflow above to scaffold a project automatically.</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4">
-              {projects.map((project) => (
-                <article key={project.name} className="flex flex-col md:flex-row gap-6 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-2">
-                      <FolderOpen className="h-5 w-5 text-slate-400" />
-                      <h3 className="text-xl font-bold text-slate-800">{project.name}</h3>
+            {/* Build Your Own — always visible, regardless of category filter */}
+            <div className="group rounded-2xl bg-white border-2 border-dashed border-slate-300 hover:border-violet-400 shadow-sm hover:shadow-md transition-all overflow-hidden">
+              <div className="p-5 cursor-pointer" onClick={() => setShowCustomForm(v => !v)}>
+                <div className="flex items-start gap-4">
+                  <div className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform" style={{ background: '#f3e8ff' }}>
+                    <SparklesIcon className="h-5 w-5" style={{ color: '#9333ea' }} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: '#9333ea' }}>Custom</span>
+                      <ArrowRight className={`h-3 w-3 text-slate-400 transition-transform shrink-0 ${showCustomForm ? 'rotate-90' : ''}`} />
                     </div>
-                    <p className="text-sm text-slate-500 truncate" title={project.path}>{project.path}</p>
+                    <h3 className="text-sm font-bold text-slate-800 mt-0.5 leading-tight">Build Your Own</h3>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                      Not one of these? Describe your own research goal — the agent plans the skill sequence itself.
+                    </p>
                   </div>
-                  <div className="flex items-center gap-3 flex-wrap">
+                </div>
+              </div>
+
+              {showCustomForm && (
+                <div className="px-5 pb-5 border-t border-slate-100 pt-4 space-y-3" onClick={e => e.stopPropagation()}>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Title</label>
+                    <input
+                      type="text"
+                      value={customTitle}
+                      onChange={e => setCustomTitle(e.target.value)}
+                      placeholder="e.g. Karst Spring Discharge Recession Analysis"
+                      className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-violet-400 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Research goal</label>
+                    <textarea
+                      value={customGoal}
+                      onChange={e => setCustomGoal(e.target.value)}
+                      placeholder="What question are you trying to answer? What method or hypothesis do you have in mind?"
+                      rows={3}
+                      className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-violet-400 focus:outline-none resize-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Datasets (optional, comma-separated)</label>
+                    <input
+                      type="text"
+                      value={customDatasets}
+                      onChange={e => setCustomDatasets(e.target.value)}
+                      placeholder="e.g. USGS NWIS discharge, local logger CSV"
+                      className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-violet-400 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Desired outputs (optional, comma-separated)</label>
+                    <input
+                      type="text"
+                      value={customOutputs}
+                      onChange={e => setCustomOutputs(e.target.value)}
+                      placeholder="e.g. Recession curve plot, master recession constant"
+                      className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-violet-400 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex justify-end pt-1">
                     <button
-                      className="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold bg-sky-600 text-white hover:bg-sky-700 transition-colors shadow-sm"
-                      onClick={() => onProjectAction(project, 'hydroworkspace' as AppTab)}
+                      onClick={handleLaunchCustom}
+                      disabled={!!scaffolding || !customGoal.trim()}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white transition-all disabled:opacity-50"
+                      style={{ background: '#9333ea' }}
                     >
-                      <Layers className="h-4 w-4" /> Open Workspace
-                    </button>
-                    <button
-                      className="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
-                      onClick={() => onProjectAction(project, 'chat')}
-                    >
-                      <MessageSquare className="h-4 w-4" /> Agent Chat
-                    </button>
-                    <button
-                      className="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
-                      onClick={() => onProjectAction(project, 'files')}
-                    >
-                      <FolderOpen className="h-4 w-4" /> Files
-                    </button>
-                    <button
-                      className="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
-                      onClick={() => onProjectAction(project, 'shell')}
-                    >
-                      <Terminal className="h-4 w-4" /> Shell
+                      {scaffolding?.startsWith('custom-') ? <Loader className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
+                      {scaffolding?.startsWith('custom-') ? 'Scaffolding...' : 'Launch'}
                     </button>
                   </div>
-                </article>
-              ))}
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
       </div>

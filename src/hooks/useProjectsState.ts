@@ -90,6 +90,23 @@ const projectsHaveChanges = (
   });
 };
 
+// A background refresh (server broadcast or manual poll) can race the server
+// registering a just-created project — e.g. one scaffolded from a Project
+// Dashboard workflow via /api/projects/create-workspace. If that snapshot is
+// momentarily stale, don't let it silently drop the project the user
+// currently has open out of the sidebar; legitimate deletions go through
+// handleProjectDelete instead, which removes the project locally itself.
+const withSelectedProjectPreserved = (
+  nextProjects: Project[],
+  selectedProject: Project | null,
+): Project[] => {
+  if (!selectedProject || nextProjects.some((project) => project.name === selectedProject.name)) {
+    return nextProjects;
+  }
+
+  return [...nextProjects, selectedProject];
+};
+
 const getProjectSessions = (project: Project): ProjectSession[] => {
   return [
     ...(project.sessions ?? []),
@@ -217,45 +234,85 @@ export function useProjectsState({
       const modeValue = typeof rawMode === 'string' ? rawMode : null;
       const sessionMode: SessionMode = isSessionMode(modeValue) ? modeValue : 'research';
 
-      setProjects((prevProjects) => prevProjects.map((project) => {
-        const updateSessionList = (
-          sessions: ProjectSession[] | undefined,
-          provider: ProjectSession['__provider'],
-        ): ProjectSession[] | undefined => {
-          if (!Array.isArray(sessions)) {
-            return sessions;
-          }
+      setProjects((prevProjects) => {
+        // IMPORTANT: this effect has `projects` in its own dependency array
+        // (see the end of this effect). Returning a brand-new array/object
+        // identity here on every run — even when nothing actually changed for
+        // a given project — makes `projects` "change" on every render, which
+        // re-triggers this same effect, which changes `projects` again: an
+        // infinite render loop ("Maximum update depth exceeded"). Only touch
+        // the specific project/session that actually matched sessionId, and
+        // bail out to the exact previous references otherwise so setState
+        // is a true no-op when nothing changed.
+        let anyProjectChanged = false;
 
-          let changed = false;
-          const nextSessions = sessions.map((session) => {
-            if (session.id !== latestMessage.sessionId) {
-              return session;
+        const nextProjects = prevProjects.map((project) => {
+          const updateSessionList = (
+            sessions: ProjectSession[] | undefined,
+            provider: ProjectSession['__provider'],
+          ): ProjectSession[] | undefined => {
+            if (!Array.isArray(sessions)) {
+              return sessions;
             }
 
-            changed = true;
-            return {
-              ...session,
-              mode: sessionMode,
-              __provider: session.__provider || provider,
-            };
-          });
+            let changed = false;
+            const nextSessions = sessions.map((session) => {
+              if (session.id !== latestMessage.sessionId) {
+                return session;
+              }
 
-          return changed ? nextSessions : sessions;
-        };
+              // Only actually replace this session if something is really
+              // different — matching by id alone (regardless of whether mode/
+              // __provider already hold these exact values) made this run
+              // "changed" on every re-render for the one project holding the
+              // live session, which fed right back into this effect's own
+              // `projects` dependency and looped forever.
+              const nextProvider = session.__provider || provider;
+              if (session.mode === sessionMode && session.__provider === nextProvider) {
+                return session;
+              }
 
-        const nextProject = {
-          ...project,
-          sessions: updateSessionList(project.sessions, 'claude'),
-          cursorSessions: updateSessionList(project.cursorSessions, 'cursor'),
-          codexSessions: updateSessionList(project.codexSessions, 'codex'),
-          geminiSessions: updateSessionList(project.geminiSessions, 'gemini'),
-        };
+              changed = true;
+              return {
+                ...session,
+                mode: sessionMode,
+                __provider: nextProvider,
+              };
+            });
 
-        return nextProject;
-      }));
+            return changed ? nextSessions : sessions;
+          };
+
+          const nextSessions = updateSessionList(project.sessions, 'claude');
+          const nextCursorSessions = updateSessionList(project.cursorSessions, 'cursor');
+          const nextCodexSessions = updateSessionList(project.codexSessions, 'codex');
+          const nextGeminiSessions = updateSessionList(project.geminiSessions, 'gemini');
+
+          const projectChanged =
+            nextSessions !== project.sessions ||
+            nextCursorSessions !== project.cursorSessions ||
+            nextCodexSessions !== project.codexSessions ||
+            nextGeminiSessions !== project.geminiSessions;
+
+          if (!projectChanged) {
+            return project;
+          }
+
+          anyProjectChanged = true;
+          return {
+            ...project,
+            sessions: nextSessions,
+            cursorSessions: nextCursorSessions,
+            codexSessions: nextCodexSessions,
+            geminiSessions: nextGeminiSessions,
+          };
+        });
+
+        return anyProjectChanged ? nextProjects : prevProjects;
+      });
 
       setSelectedSession((previous) => {
-        if (!previous || previous.id !== latestMessage.sessionId) {
+        if (!previous || previous.id !== latestMessage.sessionId || previous.mode === sessionMode) {
           return previous;
         }
 
@@ -334,7 +391,7 @@ export function useProjectsState({
         return;
       }
 
-      setProjects(updatedProjects);
+      setProjects(withSelectedProjectPreserved(updatedProjects, selectedProject));
 
       if (!selectedProject) {
         return;
@@ -461,6 +518,12 @@ export function useProjectsState({
   const handleProjectSelect = useCallback(
     (project: Project) => {
       setSelectedProject(project);
+      // A project can be selected before it's ever landed in `projects` (e.g.
+      // one just scaffolded from a Project Dashboard workflow) — add it now
+      // instead of waiting on the next refresh/broadcast to notice it.
+      setProjects((prevProjects) =>
+        prevProjects.some((p) => p.name === project.name) ? prevProjects : [...prevProjects, project],
+      );
       setSelectedSession(null);
       setActiveTab((currentTab) =>
         currentTab === 'dashboard' || currentTab === 'news' || currentTab === 'skills'
@@ -628,7 +691,9 @@ export function useProjectsState({
       const freshProjects = (await response.json()) as Project[];
 
       setProjects((prevProjects) =>
-        projectsHaveChanges(prevProjects, freshProjects, true) ? freshProjects : prevProjects,
+        projectsHaveChanges(prevProjects, freshProjects, true)
+          ? withSelectedProjectPreserved(freshProjects, selectedProject)
+          : prevProjects,
       );
 
       if (!selectedProject) {

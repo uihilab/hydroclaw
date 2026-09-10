@@ -1,12 +1,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { AgentEnvironment } from './AgentEnvironment';
-import { LLMOrchestrator } from './LLMOrchestrator';
+import { AgentEnvironment } from './AgentEnvironment.js';
+import { LLMOrchestrator } from './LLMOrchestrator.js';
 
-// Initialize HydroClaw Core
 const llm = new LLMOrchestrator();
-const env = new AgentEnvironment({ basin: 'Global', context: 'MCP Server' }, llm);
 
 // Initialize MCP Server
 const server = new McpServer({
@@ -17,23 +15,28 @@ const server = new McpServer({
 // Register the primary HydroClaw execution tool
 server.tool(
   "execute_hydro_task",
-  "Execute a natural language task on the HydroClaw dual-runtime engine (JavaScript + Python).",
+  "Execute a natural language hydrology task (data fetch, statistical analysis, etc.) against HydroClaw's registered compute skills for the current project. Always pass your own current working directory as project_path and your own identity as provider so the task runs with the right project context.",
   {
     task_description: z.string().describe("The natural language description of the hydrological task to perform."),
+    project_path: z.string().describe("Absolute path of the current project/workspace directory (your cwd)."),
+    provider: z.enum(["claude", "codex", "gemini"]).describe("Your own identity — which agent is calling this tool."),
   },
-  async ({ task_description }) => {
-    console.error(`[MCP] Received task: ${task_description}`);
+  async ({ task_description, project_path, provider }) => {
+    console.error(`[MCP] Received task: ${task_description} (project=${project_path}, provider=${provider})`);
+    const env = new AgentEnvironment(project_path, llm);
     try {
-      const result = await env.evaluateTask(task_description);
+      const result = await env.evaluateTask(task_description, provider);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
       };
-    } catch (e) {
+    } catch (e: any) {
       console.error(`[MCP] Error executing task:`, e);
       return {
         content: [{ type: "text", text: `Error: ${e.message}` }],
         isError: true
       };
+    } finally {
+      env.cleanup();
     }
   }
 );
@@ -47,6 +50,5 @@ async function run() {
 
 run().catch((error) => {
   console.error("Fatal error running MCP server:", error);
-  env.cleanup();
   process.exit(1);
 });

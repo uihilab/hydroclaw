@@ -56,6 +56,7 @@ export const CURSOR_MODELS = {
  */
 export const CODEX_MODELS = {
   OPTIONS: [
+    { value: 'gpt-5.4-mini', label: 'GPT-5.4 Mini' },
     { value: 'gpt-5.4', label: 'GPT-5.4' },
     { value: 'gpt-5.3-codex', label: 'GPT-5.3 Codex' },
     { value: 'gpt-5.2-codex', label: 'GPT-5.2 Codex' },
@@ -65,7 +66,13 @@ export const CODEX_MODELS = {
     { value: 'o4-mini', label: 'O4-mini' }
   ],
 
-  DEFAULT: 'gpt-5.4'
+  // Verified directly against the installed Codex CLI (v0.153.1, ChatGPT-account
+  // login): every other option above (including the -codex suffixed ones)
+  // returns "model is not supported when using Codex with a ChatGPT account" —
+  // gpt-5.4-mini is the only one that actually runs. Non-mini/non-default
+  // models may still work for API-key-authenticated installs, so they're left
+  // in the list rather than removed.
+  DEFAULT: 'gpt-5.4-mini'
 };
 
 /**

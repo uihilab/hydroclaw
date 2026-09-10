@@ -70,7 +70,9 @@ import os from 'os';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const VIBELAB_SKILLS_DIR = path.join(__dirname, '..', 'skills');
 const PROJECT_SKILL_FOLDERS = ['.claude', '.agents', '.cursor', '.gemini'];
-const PROJECT_PIPELINE_FOLDERS = ['Survey', 'Ideation', 'Experiment', 'Publication', 'Promotion'];
+// Hydrology-native pipeline stages, replacing Dr. Claw's generic
+// Survey/Ideation/Experiment/Publication/Promotion academic-research folders.
+const PROJECT_PIPELINE_FOLDERS = ['DataAcquisition', 'ModelDevelopment', 'Simulation', 'Reporting', 'Dissemination'];
 const LEGACY_DEFAULT_WORKSPACES_ROOT = path.join(os.homedir(), 'vibelab');
 const CURRENT_DEFAULT_WORKSPACES_ROOT = path.join(os.homedir(), 'dr-claw');
 
@@ -1736,7 +1738,7 @@ async function ensureProjectSkillLinks(projectPath) {
       'Models/core_code',
       'Analysis/Hydrographs',
       'Analysis/Metrics',
-      'Publication/paper'
+      'Reporting/paper'
     ];
     for (const rel of presetSubdirs) {
       await fs.mkdir(path.join(projectPath, rel), { recursive: true });
@@ -1770,8 +1772,8 @@ async function ensureProjectSkillLinks(projectPath) {
         Hydrographs: path.join(projectPath, 'Analysis', 'Hydrographs'),
         Metrics: path.join(projectPath, 'Analysis', 'Metrics')
       },
-      Publication: {
-        paper: path.join(projectPath, 'Publication', 'paper')
+      Reporting: {
+        paper: path.join(projectPath, 'Reporting', 'paper')
       }
     };
     const hasInstance = await fs.access(instancePath).then(() => true).catch(() => false);
@@ -1788,6 +1790,17 @@ async function ensureProjectSkillLinks(projectPath) {
     await writeProjectTemplates(projectPath);
   } catch (err) {
     console.error('[projects] Failed to write agent templates:', err.message);
+  }
+
+  // Register the HydroClaw MCP server (execute_hydro_task) for this project
+  // with Claude Code so it's reachable from a live chat session, not just
+  // sitting unused. Dynamic import to avoid a circular dependency
+  // (mcp-registration -> routes/codex.js -> this file).
+  try {
+    const { registerHydroclawMcpForProject } = await import('./mcp-registration.js');
+    await registerHydroclawMcpForProject(projectPath);
+  } catch (err) {
+    console.error('[projects] Failed to register HydroClaw MCP server:', err.message);
   }
 
   try {

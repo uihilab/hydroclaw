@@ -41,7 +41,7 @@
     "step1": "Go to Chat and ask the agent to use the inno-pipeline-planner skill for your research topic, goal, or paper idea.",
     "step2": "Answer the clarifying questions so the agent can define your research brief and pipeline correctly.",
     "step3": "The agent creates your research brief and stage-based task pipeline.",
-    "step4": "Return to Research Lab to review progress across the 5 stages: Survey, Ideation, Experiment, Publication, and Promotion.",
+    "step4": "Return to Research Lab to review progress across the 5 stages: Data Acquisition, Model Development, Simulation, Reporting, and Dissemination.",
     "step5": "Click Go to Chat on any task to execute it, then refresh this page to inspect the latest artifacts and keep the pipeline moving.",
     "interfaceMap": "Interface: Task pipeline on the left, Artifacts Explorer and preview on the right. Click an artifact to inspect it or Go to Chat on any task to execute it.",
     "readmeHint": "For full process details, see README.md -> Usage Guide.",
@@ -107,7 +107,13 @@
       "workspaceTag": "Survey Workspace",
       "focusTag": "Literature Review",
       "library": "Survey Library",
-      "preview": "Preview"
+      "preview": "Preview",
+      "ready": "Ready",
+      "notReady": "Not Ready",
+      "sections": "Sections",
+      "citationIssues": "Citation Issues",
+      "claimsBacked": "Claims Backed by Validated Results",
+      "claimsBackedSuffix": "claims backed by a passing persisted result"
     },
     "actions": {
       "collapse": "Collapse",
@@ -118,17 +124,21 @@
       "reports": "Survey Reports",
       "graphs": "Literature Graphs",
       "notes": "Survey Notes",
-      "tasks": "Stage Tasks"
+      "tasks": "Stage Tasks",
+      "simulationChecks": "Simulation Checks",
+      "manuscriptReview": "Manuscript Review"
     },
     "errors": {
       "loadFailed": "Failed to load survey data for this project."
     },
     "empty": {
-      "noSurveyFiles": "No survey-related files were found under Survey/ or Research/ yet.",
+      "noSurveyFiles": "No survey-related files were found under DataAcquisition/ (or the older Survey/, Research/) yet.",
       "noSectionFiles": "No {{section}} files match the current filter.",
       "noTasks": "No survey-stage tasks are available yet.",
       "noSelection": "Select a paper, graph, report, note, or task to inspect it here.",
-      "noTaskDescription": "This task does not have a description yet."
+      "noTaskDescription": "This task does not have a description yet.",
+      "noSimulationChecks": "No simulation quality checks yet — results appear here automatically once a compute skill that validates its own output (e.g. flood frequency, drought SPI) runs for this project.",
+      "noManuscriptReview": "Not reviewed yet — ask the agent to run the hydro-paper-reviewer skill once a draft manuscript exists in Reporting/paper/."
     },
     "preview": {
       "loading": "Loading preview...",

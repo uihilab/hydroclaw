@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import { MapContainer, GeoJSON, CircleMarker, Popup, useMap, ImageOverlay } from "react-leaflet";
+import { MapContainer, GeoJSON, CircleMarker, Popup, useMap, useMapEvents, ImageOverlay } from "react-leaflet";
 import { saveToCache, loadFromCache } from "../../../utils/indexedDB";
 import "leaflet/dist/leaflet.css";
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -32,6 +32,8 @@ interface HydroMapProps {
   geoJSON?: any;
   rasterUrl?: string;
   onBboxSelect?: (bbox: [number, number, number, number] | null) => void;
+  /** Opens the click-to-drill-down detail panel for a clicked point (Surface/Groundwater/Wildfire/Snow). */
+  onPointSelect?: (point: any) => void;
   nwsAlerts?: any[];
   rasterOpacity?: number;
 }
@@ -78,11 +80,50 @@ const _varCache = new Map<string, { display: string[]; canonical: string[] }>();
 async function _fetchOnce(url: string): Promise<ArrayBuffer> {
   const existing = _fetchLocks.get(url);
   if (existing) return existing;
-  const p = fetch(url)
+  // Same-origin API routes (e.g. the ERA5 raster cache) sit behind this app's
+  // own auth middleware — external raster sources (S3, UCSB) don't need this.
+  const isOwnApi = url.startsWith('/api/');
+  const headers = isOwnApi ? { Authorization: `Bearer ${localStorage.getItem('auth-token') || ''}` } : undefined;
+  const p = fetch(url, { headers })
     .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
     .finally(() => _fetchLocks.delete(url));
   _fetchLocks.set(url, p);
   return p;
+}
+
+// GRIB2/NetCDF short names are cryptic on their own ("TMP", "APCP") — map the
+// common ones to something a scientist can read at a glance in the variable
+// dropdown. Falls back to the raw name for anything not in this table.
+const FRIENDLY_VAR_NAMES: Record<string, string> = {
+  TMP: 'Temperature',
+  TMAX: 'Max Temperature',
+  TMIN: 'Min Temperature',
+  APCP: 'Precipitation (accumulated)',
+  PRATE: 'Precipitation Rate',
+  tp: 'Total Precipitation',
+  precip: 'Precipitation',
+  RH: 'Relative Humidity',
+  UGRD: 'Wind (east-west component)',
+  VGRD: 'Wind (north-south component)',
+  SOILW: 'Soil Moisture',
+  TSOIL: 'Soil Temperature',
+  LHTFL: 'Latent Heat Flux (evaporation)',
+  SHTFL: 'Sensible Heat Flux',
+  PWAT: 'Precipitable Water',
+  CAPE: 'Convective Available Potential Energy',
+  HGT: 'Geopotential Height',
+  PRES: 'Surface Pressure',
+  SNOD: 'Snow Depth',
+  WEASD: 'Snow Water Equivalent',
+};
+
+function friendlyVarLabel(rawName: string): string {
+  // Strip a "(1)"/"(2)" dedup suffix before lookup, then re-append it.
+  const m = rawName.match(/^(.*?)( \(\d+\))?$/);
+  const base = m?.[1] ?? rawName;
+  const suffix = m?.[2] ?? '';
+  const friendly = FRIENDLY_VAR_NAMES[base];
+  return friendly ? `${friendly}${suffix}` : rawName;
 }
 
 function _dedupVars(raw: string[]): { display: string[]; canonical: string[] } {
@@ -114,6 +155,12 @@ function _dedupVars(raw: string[]): { display: string[]; canonical: string[] } {
 // Fast path (variable already rendered this session):
 //   _renderCache.get(url::var) -> set state, return
 // =====================================================================
+// Real NOAA GFS forecast-hour steps for the progression/animation control —
+// verified live to exist for the same cycle before building this (f000
+// through f024 in 3-hour steps). Only offered for /gfs-raster URLs; other
+// raster sources (CHIRPS, ERA5) are a single timestep, no progression to show.
+const GFS_HOUR_STEPS = ['f000', 'f003', 'f006', 'f009', 'f012', 'f015', 'f018', 'f021', 'f024'];
+
 const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number }) => {
   const [imgUrl,        setImgUrl]        = useState<string | null>(null);
   const [bounds,        setBounds]        = useState<[[number,number],[number,number]] | null>(null);
@@ -123,6 +170,31 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
   const [selectedVar,   setSelectedVar]   = useState<string>("");
   const [minMax,        setMinMax]        = useState<[number,number] | null>(null);
   const [varUnits,      setVarUnits]      = useState<string>("");
+  const [inspectValue,  setInspectValue]  = useState<{ lat: number; lon: number; value: number | null } | null>(null);
+
+  // Progression/animation — only meaningful for GFS, which publishes real
+  // multi-hour forecast files per cycle (verified live: f000/f003/.../f024
+  // all exist for the same cycle).
+  const isGfsRaster = url.includes('/api/hydro-data/gfs-raster');
+  const [selectedHour, setSelectedHour] = useState(GFS_HOUR_STEPS[0]);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const effectiveUrl = isGfsRaster ? `${url}&hour=${selectedHour}` : url;
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    const t = setInterval(() => {
+      setSelectedHour(h => {
+        const idx = GFS_HOUR_STEPS.indexOf(h);
+        return GFS_HOUR_STEPS[(idx + 1) % GFS_HOUR_STEPS.length];
+      });
+    }, 1500);
+    return () => clearInterval(t);
+  }, [isPlaying]);
+
+  // Kept alongside the rendered PNG so the click-to-inspect handler below can
+  // look up the exact decoded value under a click — turns "read a color off
+  // the legend" into "read the actual number," without re-decoding anything.
+  const gridRef = useRef<{ data: Float32Array | number[]; bbox: [number, number, number, number]; width: number; height: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -134,9 +206,9 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
         // ------------------------------------------------------------------
         // FAST PATH: PNG already rendered this session for this url+variable
         // ------------------------------------------------------------------
-        const knownVars    = _varCache.get(url);
+        const knownVars    = _varCache.get(effectiveUrl);
         const targetDisplay = selectedVar || knownVars?.display[0] || null;
-        const fastKey      = targetDisplay ? `${url}::${targetDisplay}` : null;
+        const fastKey      = targetDisplay ? `${effectiveUrl}::${targetDisplay}` : null;
 
         if (fastKey && _renderCache.has(fastKey)) {
           const c = _renderCache.get(fastKey)!;
@@ -154,11 +226,11 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
         // ACQUIRE TRIMMED BLOB URL
         // Priority: (a) session memory  (b) IndexedDB  (c) download+trim
         // ------------------------------------------------------------------
-        let trimmedBlobUrl = _trimmedBlobUrls.get(url) ?? null;
+        let trimmedBlobUrl = _trimmedBlobUrls.get(effectiveUrl) ?? null;
 
         if (!trimmedBlobUrl) {
           const today        = new Date().toISOString().slice(0, 10);
-          const trimCacheKey = `raster-trim-${encodeURIComponent(url).slice(-60)}-${today}`;
+          const trimCacheKey = `raster-trim-${encodeURIComponent(effectiveUrl).slice(-60)}-${today}`;
           const cached       = await loadFromCache(trimCacheKey);
 
           if (cached?.data) {
@@ -167,11 +239,11 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
             const rawData = cached.data as Uint8Array;
             const blob = new Blob([rawData.buffer.slice(0) as ArrayBuffer]);
             trimmedBlobUrl = URL.createObjectURL(blob);
-            _trimmedBlobUrls.set(url, trimmedBlobUrl);
+            _trimmedBlobUrls.set(effectiveUrl, trimmedBlobUrl);
           } else {
             // Cold path — download once
             setLoadingLabel("Downloading dataset (once)...");
-            const rawBuf     = await _fetchOnce(url);
+            const rawBuf     = await _fetchOnce(effectiveUrl);
             if (cancelled) return;
 
             const rawBlob    = new Blob([rawBuf]);
@@ -186,8 +258,8 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
               if (cancelled) return;
               const rawNames: string[] = rawMeta.variable_names ||
                 (rawMeta.variables ? rawMeta.variables.map((v: any) => v.name) : []);
-              if (!_varCache.get(url)) {
-                _varCache.set(url, _dedupVars(rawNames));
+              if (!_varCache.get(effectiveUrl)) {
+                _varCache.set(effectiveUrl, _dedupVars(rawNames));
               }
 
               setLoadingLabel("Trimming to North America...");
@@ -205,12 +277,12 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
             }
 
             // Persist to IndexedDB for future page loads
-            saveToCache(trimCacheKey, trimmedBytes, { url, date: today }).catch(() => {});
+            saveToCache(trimCacheKey, trimmedBytes, { url: effectiveUrl, date: today }).catch(() => {});
 
             // Keep the trimmed blob URL alive for the rest of this session
             const trimmedBlob = new Blob([trimmedBytes.buffer.slice(0) as ArrayBuffer]);
             trimmedBlobUrl = URL.createObjectURL(trimmedBlob);
-            _trimmedBlobUrls.set(url, trimmedBlobUrl);
+            _trimmedBlobUrls.set(effectiveUrl, trimmedBlobUrl);
           }
         }
 
@@ -219,7 +291,7 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
         // ------------------------------------------------------------------
         // SCAN variable list (once per url per session)
         // ------------------------------------------------------------------
-        let vars = _varCache.get(url);
+        let vars = _varCache.get(effectiveUrl);
         if (!vars) {
           setLoadingLabel("Reading variable list...");
           const meta = await scan(trimmedBlobUrl);
@@ -227,7 +299,7 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
           const rawNames: string[] = meta.variable_names ||
             (meta.variables ? meta.variables.map((v: any) => v.name) : []);
           vars = _dedupVars(rawNames);
-          _varCache.set(url, vars);
+          _varCache.set(effectiveUrl, vars);
         }
 
         if (cancelled) return;
@@ -247,7 +319,7 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
         }
 
         // Check render cache with the resolved variable name
-        const resolvedKey = `${url}::${activeDisplay}`;
+        const resolvedKey = `${effectiveUrl}::${activeDisplay}`;
         if (_renderCache.has(resolvedKey)) {
           const c = _renderCache.get(resolvedKey)!;
           if (!cancelled) {
@@ -268,6 +340,7 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
           height: RASTER_HEIGHT,
         });
         if (cancelled) return;
+        gridRef.current = { data: grid.data, bbox: grid.bbox as [number, number, number, number], width: RASTER_WIDTH, height: RASTER_HEIGHT };
 
         // ------------------------------------------------------------------
         // RENDER to PNG
@@ -315,7 +388,25 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
 
     run();
     return () => { cancelled = true; };
-  }, [url, selectedVar]);
+  }, [effectiveUrl, selectedVar]);
+
+  useMapEvents({
+    click(e) {
+      const grid = gridRef.current;
+      if (!grid) return;
+      const { lat, lng: lon } = e.latlng;
+      const [lonMin, latMin, lonMax, latMax] = grid.bbox;
+      if (lon < lonMin || lon > lonMax || lat < latMin || lat > latMax) {
+        setInspectValue({ lat, lon, value: null });
+        return;
+      }
+      const col = Math.floor(((lon - lonMin) / (lonMax - lonMin)) * grid.width);
+      const row = Math.floor(((latMax - lat) / (latMax - latMin)) * grid.height); // row 0 = north, matches the rendered PNG
+      const idx = row * grid.width + col;
+      const raw = grid.data[idx];
+      setInspectValue({ lat, lon, value: (raw != null && !isNaN(raw) && raw > -9999) ? raw : null });
+    },
+  });
 
   return (
     <>
@@ -334,7 +425,7 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
         <div style={{ position: "absolute", bottom: "24px", right: "16px", zIndex: 1000, background: "rgba(15,20,35,0.9)", border: "1px solid rgba(255,255,255,0.1)", color: "#94a3b8", borderRadius: "12px", padding: "14px 16px", boxShadow: "0 4px 12px rgba(0,0,0,0.1)", width: "260px", pointerEvents: "auto" }}>
           <div style={{ fontSize: "10px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "8px" }}>Raster Layer</div>
           <select value={selectedVar} onChange={e => setSelectedVar(e.target.value)} style={{ width: "100%", marginBottom: "10px", padding: "5px 8px", border: "1px solid #cbd5e1", borderRadius: "6px", fontSize: "13px", background: "#f8fafc", outline: "none", color: "#1e293b" }}>
-            {availableVars.map((v, i) => <option key={i} value={v}>{v}</option>)}
+            {availableVars.map((v, i) => <option key={i} value={v}>{friendlyVarLabel(v)}</option>)}
           </select>
           {minMax && (
             <>
@@ -346,6 +437,41 @@ const RasterOverlay = ({ url, opacity = 0.75 }: { url: string; opacity?: number 
               <div style={{ height: "10px", width: "100%", borderRadius: "4px", background: "linear-gradient(to right, #440154, #482878, #3e4989, #31688e, #26828e, #1f9e89, #35b779, #6ece58, #b5de2b, #fde725)" }} />
             </>
           )}
+
+          {isGfsRaster && (
+            <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "6px" }}>
+                Forecast Progression
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button
+                  onClick={() => setIsPlaying(p => !p)}
+                  style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 700, background: isPlaying ? "#ef4444" : "#0284c7", color: "#fff", border: "none", cursor: "pointer", flexShrink: 0 }}
+                >
+                  {isPlaying ? "Stop" : "Play"}
+                </button>
+                <input
+                  type="range" min={0} max={GFS_HOUR_STEPS.length - 1} step={1}
+                  value={GFS_HOUR_STEPS.indexOf(selectedHour)}
+                  onChange={e => { setIsPlaying(false); setSelectedHour(GFS_HOUR_STEPS[Number(e.target.value)]); }}
+                  style={{ flex: 1 }}
+                />
+                <span style={{ fontSize: 11, fontFamily: "monospace", color: "#94a3b8", flexShrink: 0, width: 46, textAlign: "right" }}>
+                  +{parseInt(selectedHour.slice(1), 10)}h
+                </span>
+              </div>
+              <div style={{ fontSize: 9, color: "#64748b", marginTop: 4 }}>Real NOAA GFS forecast hours for this cycle (0–24h, 3h steps)</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {inspectValue && (
+        <div style={{ position: "absolute", top: 12, left: 12, zIndex: 1000, background: "rgba(15,20,35,0.92)", border: "1px solid rgba(255,255,255,0.1)", color: "#e2e8f0", borderRadius: 10, padding: "8px 12px", fontSize: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}>
+          <div style={{ fontFamily: "monospace", fontSize: 10, color: "#94a3b8" }}>{inspectValue.lat.toFixed(3)}, {inspectValue.lon.toFixed(3)}</div>
+          <div style={{ fontWeight: 700, marginTop: 2 }}>
+            {inspectValue.value != null ? `${inspectValue.value.toFixed(2)} ${varUnits}` : "No data at this point"}
+          </div>
         </div>
       )}
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -361,12 +487,20 @@ const getDroughtColor = (dm: number) => {
   return colors[dm] ?? "#cbd5e1";
 };
 
-const getGDACSColor = (severity: string) => {
-  const s = (severity || '').toLowerCase();
+const getGDACSColor = (alertLevel: string) => {
+  const s = (alertLevel || '').toLowerCase();
   if (s === 'red') return '#ef4444';
   if (s === 'orange') return '#f97316';
   if (s === 'green') return '#22c55e';
   return '#94a3b8';
+};
+
+const GDACS_EVENT_TYPE_LABELS: Record<string, string> = {
+  FL: 'Flood',
+  TC: 'Tropical Cyclone',
+  EQ: 'Earthquake',
+  VO: 'Volcano',
+  DR: 'Drought',
 };
 
 const getFeatureStyle = (vertical: string, feature: any) => {
@@ -496,7 +630,7 @@ const MapLibreLayer = ({ style }: { style: string }) => {
 // =====================================================================
 // Main HydroMap component
 // =====================================================================
-export const HydroMap: React.FC<HydroMapProps> = ({ vertical, data, geoJSON, rasterUrl, onBboxSelect, rasterOpacity }) => {
+export const HydroMap: React.FC<HydroMapProps> = ({ vertical, data, geoJSON, rasterUrl, onBboxSelect, onPointSelect, rasterOpacity }) => {
   const hasFeatures = geoJSON?.features?.length > 0;
   const [selectingBbox, setSelectingBbox] = useState(false);
 
@@ -544,9 +678,27 @@ export const HydroMap: React.FC<HydroMapProps> = ({ vertical, data, geoJSON, ras
               const lat = props.lat ?? feature.geometry?.coordinates?.[1];
               const lon = props.lon ?? feature.geometry?.coordinates?.[0];
               if (!lat || !lon) return null;
-              const color = getGDACSColor(props.severity);
-              const alertScore = props.alertscore || props.alertScore || 0;
-              const radius = Math.max(6, Math.min(18, 6 + alertScore / 20));
+              // The live GDACS API (geteventlist/SEARCH) uses `alertlevel` (Green/Orange/Red)
+              // — there is no top-level `severity` field, only a numeric `severitydata.severity`
+              // magnitude that isn't a color. Reading `severity` here always fell through to
+              // the gray default regardless of actual alert level.
+              const color = getGDACSColor(props.alertlevel || props.severity);
+              const alertScore = props.alertscore ?? props.alertScore ?? 0;
+              // GDACS alertscore typically ranges ~0-4 (Green ~0-1, Orange ~1-2, Red ~2-4);
+              // dividing by 20 made every marker collapse to the same minimum radius.
+              const radius = Math.max(6, Math.min(18, 6 + alertScore * 3));
+              const eventTypeCode = props.eventtype || props.eventType || '';
+              const eventLabel = GDACS_EVENT_TYPE_LABELS[eventTypeCode] || eventTypeCode || 'Hazard Event';
+              // Prefer the live API's rich fields (name/description/fromdate/url.report);
+              // fall back to the RSS-fallback shape (title/pubDate) when that's what the
+              // server ended up returning instead.
+              const title = props.name || props.title || '';
+              const description = props.description || props.htmldescription || '';
+              const eventDate = props.fromdate || props.pubDate;
+              const reportUrl = props.url?.report;
+              const affectedCountries = Array.isArray(props.affectedcountries) && props.affectedcountries.length
+                ? props.affectedcountries.map((c: any) => c.countryname).filter(Boolean).join(', ')
+                : (props.country || 'Unknown location');
               return (
                 <CircleMarker
                   key={`gdacs-${i}`}
@@ -555,22 +707,39 @@ export const HydroMap: React.FC<HydroMapProps> = ({ vertical, data, geoJSON, ras
                   pathOptions={{ fillColor: color, color: '#fff', weight: 2, fillOpacity: 0.85 }}
                 >
                   <Popup>
-                    <div style={{ minWidth: 200 }}>
-                      <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4, color: '#38bdf8' }}>
-                        {props.eventtype || props.eventType || 'Hazard Event'}
+                    <div style={{ minWidth: 220 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                        <span style={{ width: 10, height: 10, borderRadius: '50%', background: color, display: 'inline-block', flexShrink: 0 }} />
+                        <span style={{ fontWeight: 700, fontSize: 13, color: '#38bdf8' }}>{eventLabel}</span>
+                        {props.alertlevel && (
+                          <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color, marginLeft: 'auto' }}>{props.alertlevel}</span>
+                        )}
                       </div>
-                      <div style={{ fontSize: 12, marginBottom: 2 }}>{props.country || 'Unknown location'}</div>
-                      {props.title && <div style={{ fontSize: 11, opacity: 0.8, marginBottom: 4, lineHeight: 1.4 }}>{props.title}</div>}
-                      {props.alertscore != null && (
+                      <div style={{ fontSize: 12, marginBottom: 2, fontWeight: 600 }}>{affectedCountries}</div>
+                      {title && <div style={{ fontSize: 12, marginBottom: 2 }}>{title}</div>}
+                      {description && description !== title && (
+                        <div style={{ fontSize: 11, opacity: 0.8, marginBottom: 4, lineHeight: 1.4 }}>{description}</div>
+                      )}
+                      {alertScore != null && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
                           <span style={{ fontSize: 10, opacity: 0.6 }}>ALERT SCORE</span>
-                          <span style={{ fontWeight: 700, color: '#f97316' }}>{props.alertscore}</span>
+                          <span style={{ fontWeight: 700, color: '#f97316' }}>{alertScore}</span>
                         </div>
                       )}
-                      {props.pubDate && (
-                        <div style={{ fontSize: 10, opacity: 0.5, marginTop: 4 }}>
-                          {new Date(props.pubDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      {props.population != null && (
+                        <div style={{ fontSize: 11, opacity: 0.7, marginTop: 4 }}>
+                          Population affected: {Number(props.population).toLocaleString()}
                         </div>
+                      )}
+                      {eventDate && (
+                        <div style={{ fontSize: 10, opacity: 0.5, marginTop: 4 }}>
+                          {new Date(eventDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </div>
+                      )}
+                      {reportUrl && (
+                        <a href={reportUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', fontSize: 11, color: '#38bdf8', marginTop: 6, textDecoration: 'underline' }}>
+                          Full GDACS report &rarr;
+                        </a>
                       )}
                     </div>
                   </Popup>
@@ -596,7 +765,19 @@ export const HydroMap: React.FC<HydroMapProps> = ({ vertical, data, geoJSON, ras
             radius={7}
             pathOptions={{ fillColor: pt.severity === "warning" ? "#ef4444" : "#0284c7", color: "#ffffff", weight: 2, fillOpacity: 0.85 }}
           >
-            <Popup><strong>{pt.name || "Data Point"}</strong>{pt.value && <><br />{pt.value} {pt.unit}</>}</Popup>
+            <Popup>
+              <strong>{pt.name || "Data Point"}</strong>{pt.value != null && <><br />{pt.value} {pt.unit}</>}
+              {onPointSelect && (
+                <div style={{ marginTop: 6 }}>
+                  <button
+                    onClick={() => onPointSelect(pt)}
+                    style={{ fontSize: 11, fontWeight: 700, color: '#38bdf8', background: 'none', border: 'none', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
+                  >
+                    View details &rarr;
+                  </button>
+                </div>
+              )}
+            </Popup>
           </CircleMarker>
         ))}
       </MapContainer>

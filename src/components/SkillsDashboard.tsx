@@ -147,15 +147,15 @@ type SkillTaxonomyRecord = {
 
 const STAGE_RULES: Array<{ test: RegExp; tag: LocalizedLabel }> = [
   { test: /(orchestrator|route|planning|planner)/i, tag: { zh: '阶段: 编排', en: 'Stage: Orchestration', ko: '단계: 오케스트레이션' } },
-  { test: /(prepare|resource|bootstrap|setup|collect)/i, tag: { zh: '阶段: 资源准备', en: 'Stage: Resource Prep', ko: '단계: 리소스 준비' } },
-  { test: /(idea|brainstorm|hypothesis)/i, tag: { zh: '阶段: Idea生成', en: 'Stage: Idea Generation', ko: '단계: 아이디어 생성' } },
-  { test: /(idea eval|evaluation|quality gate|meta-review)/i, tag: { zh: '阶段: Idea评估', en: 'Stage: Idea Evaluation', ko: '단계: 아이디어 평가' } },
-  { test: /(survey|reference|literature|search)/i, tag: { zh: '阶段: 调研', en: 'Stage: Survey', ko: '단계: 조사' } },
-  { test: /(experiment|develop|training|implementation|run)/i, tag: { zh: '阶段: 实验开发', en: 'Stage: Experiment Dev', ko: '단계: 실험 개발' } },
+  { test: /(prepare|resource|bootstrap|setup|collect)/i, tag: { zh: '阶段: 资源准备', en: 'Stage: Data Acquisition', ko: '단계: 리소스 준비' } },
+  { test: /(idea|brainstorm|hypothesis)/i, tag: { zh: '阶段: Idea生成', en: 'Stage: Model Development', ko: '단계: 아이디어 생성' } },
+  { test: /(idea eval|evaluation|quality gate|meta-review)/i, tag: { zh: '阶段: Idea评估', en: 'Stage: Model Development', ko: '단계: 아이디어 평가' } },
+  { test: /(survey|reference|literature|search)/i, tag: { zh: '阶段: 调研', en: 'Stage: Data Acquisition', ko: '단계: 조사' } },
+  { test: /(experiment|develop|training|implementation|run)/i, tag: { zh: '阶段: 实验开发', en: 'Stage: Simulation', ko: '단계: 실험 개발' } },
   { test: /(analysis|evaluate|benchmark|metric)/i, tag: { zh: '阶段: 实验分析', en: 'Stage: Analysis', ko: '단계: 분석' } },
-  { test: /(paper|write|publication|report)/i, tag: { zh: '阶段: 论文撰写', en: 'Stage: Paper Writing', ko: '단계: 논문 작성' } },
-  { test: /(reviewer|peer review|manuscript review)/i, tag: { zh: '阶段: 论文评审', en: 'Stage: Paper Review', ko: '단계: 논문 심사' } },
-  { test: /(overleaf|rclone|sync)/i, tag: { zh: '阶段: 发布同步', en: 'Stage: Publication Sync', ko: '단계: 배포 동기화' } },
+  { test: /(paper|write|publication|report)/i, tag: { zh: '阶段: 论文撰写', en: 'Stage: Reporting', ko: '단계: 논문 작성' } },
+  { test: /(reviewer|peer review|manuscript review)/i, tag: { zh: '阶段: 论文评审', en: 'Stage: Reporting', ko: '단계: 논문 심사' } },
+  { test: /(overleaf|rclone|sync)/i, tag: { zh: '阶段: 发布同步', en: 'Stage: Reporting', ko: '단계: 배포 동기화' } },
 ];
 
 const DOMAIN_RULES: Array<{ test: RegExp; tag: LocalizedLabel }> = [

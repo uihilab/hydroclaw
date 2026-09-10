@@ -283,7 +283,20 @@ export default function ProviderSelectionEmptyState({
       <div className="flex items-center justify-center min-h-[56vh] px-4 py-8">
         <div className="text-center max-w-md">
           <p className="text-sm font-medium text-foreground mb-1.5">{t('providerSelection.workflowPending.title')}</p>
-          <p className="text-xs text-muted-foreground leading-relaxed">{t('providerSelection.workflowPending.description')}</p>
+          <p className="text-xs text-muted-foreground leading-relaxed mb-3">{t('providerSelection.workflowPending.description')}</p>
+          <div className="flex items-center justify-center gap-2">
+            <SessionProviderLogo provider={provider} className="w-[14px] h-[14px] shrink-0" />
+            <span className="text-[11px] text-muted-foreground">{t('providerSelection.selectModel')}</span>
+            <select
+              value={currentModel}
+              onChange={(e) => handleModelChange(e.target.value)}
+              className="bg-transparent pl-3 pr-6 py-1 text-[11px] font-medium border border-border/60 rounded-lg text-foreground cursor-pointer hover:bg-muted/40 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20"
+            >
+              {modelConfig.OPTIONS.map(({ value, label }: { value: string; label: string }) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
     );

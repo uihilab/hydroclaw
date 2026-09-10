@@ -23,53 +23,74 @@ const LEGACY_TASKMASTER_DIR = '.taskmaster';
 const DEFAULT_TASKS_TAG = 'master';
 const DEFAULT_RESEARCH_BRIEF_FILENAME = 'research_brief.json';
 const DEFAULT_MAX_TASKS = 30;
-const STAGE_ORDER = ['survey', 'ideation', 'experiment', 'publication', 'promotion'];
+// Hydrology-native pipeline stages, replacing Dr. Claw's generic
+// survey/ideation/experiment/publication/promotion academic-research model.
+// Old keys are still recognized (see normalizeStageName) so pre-existing
+// projects created under the old model keep working.
+const STAGE_ORDER = ['dataAcquisition', 'modelDevelopment', 'simulation', 'reporting', 'dissemination'];
+// Old generic Dr. Claw stage keys -> new hydrology-native keys, so a project
+// created before this change (with old keys in its research_brief.json /
+// tasks.json / skills/stage-skill-map.json) keeps resolving correctly.
+const LEGACY_STAGE_ALIASES = {
+    survey: 'dataAcquisition',
+    research: 'dataAcquisition',
+    ideation: 'modelDevelopment',
+    experiment: 'simulation',
+    publication: 'reporting',
+    promotion: 'dissemination',
+    presentation: 'dissemination',
+};
+function legacyKeysFor(stage) {
+    return Object.entries(LEGACY_STAGE_ALIASES)
+        .filter(([, mapped]) => mapped === stage)
+        .map(([legacyKey]) => legacyKey);
+}
 const STAGE_LABELS = {
-    survey: 'Survey',
-    ideation: 'Ideation',
-    experiment: 'Experiment',
-    publication: 'Publication',
-    promotion: 'Promotion',
-    presentation: 'Promotion',
+    dataAcquisition: 'Data Acquisition',
+    modelDevelopment: 'Model Development',
+    simulation: 'Simulation',
+    reporting: 'Reporting',
+    dissemination: 'Dissemination',
 };
 const STAGE_PROMPT_HINTS = {
-    survey: 'Establish the literature baseline, collect evidence, and map open gaps before committing to a direction.',
-    ideation: 'Clarify thesis, scope boundaries, and evidence framing before execution.',
-    experiment: 'Turn assumptions into an executable protocol with measurable validation criteria.',
-    publication: 'Convert outcomes into a coherent manuscript narrative with concrete submission artifacts.',
-    promotion: 'Transform research outcomes into homepage assets, visual slides, narration scripts, and demo videos.',
+    dataAcquisition: 'Establish the literature and prior-work baseline, then acquire and QA the actual hydrologic datasets (DEM, precipitation, streamflow, climate) needed for the study area before committing to a modeling approach.',
+    modelDevelopment: 'Define the basin/watershed and study scope, then select and configure the model or statistical method the simulation will run.',
+    simulation: 'Turn the model/method into an executable compute run with measurable evaluation criteria — this is where compute skills actually execute.',
+    reporting: 'Validate simulated results against observed records, then convert the outcome into a coherent manuscript/report narrative with concrete submission artifacts.',
+    dissemination: 'Transform results into homepage assets, visual slides, narration scripts, and demo videos for stakeholders.',
 };
 const DEFAULT_STAGE_SKILL_MAP = {
-    survey: {
-        base: ['inno-deep-research', 'academic-researcher', 'dataset-discovery'],
+    dataAcquisition: {
+        base: ['dataset-discovery', 'hydro-fetch-usgs', 'hydro-fetch-nldas', 'academic-researcher'],
         byTaskType: {
-            exploration: ['inno-deep-research', 'academic-researcher', 'dataset-discovery'],
-            analysis: ['inno-deep-research', 'academic-researcher'],
+            exploration: ['dataset-discovery', 'academic-researcher'],
+            analysis: ['hydro-fetch-usgs', 'hydro-fetch-nldas', 'dataset-discovery'],
         },
     },
-    ideation: {
-        base: ['inno-pipeline-planner', 'inno-idea-generation', 'inno-prepare-resources'],
+    modelDevelopment: {
+        base: ['hydro-spatial-domain', 'hydro-pipeline-planner', 'inno-prepare-resources'],
         byTaskType: {
-            analysis: ['inno-idea-generation', 'academic-researcher'],
-            exploration: ['inno-idea-generation', 'inno-code-survey'],
+            analysis: ['hydro-spatial-domain', 'academic-researcher'],
+            exploration: ['hydro-pipeline-planner', 'inno-code-survey'],
         },
     },
-    experiment: {
-        base: ['inno-code-survey', 'inno-experiment-dev', 'inno-experiment-analysis'],
+    simulation: {
+        base: ['inno-code-survey', 'hydro-analysis-replication', 'inno-experiment-analysis'],
         byTaskType: {
-            implementation: ['inno-experiment-dev'],
-            analysis: ['inno-experiment-analysis'],
+            implementation: ['hydro-analysis-replication'],
+            analysis: ['inno-experiment-analysis', 'hydro-trend-statistics'],
             exploration: ['inno-code-survey'],
         },
     },
-    publication: {
-        base: ['inno-paper-writing', 'inno-reference-audit', 'inno-rclone-to-overleaf'],
+    reporting: {
+        base: ['hydro-paper-writing', 'hydro-paper-reviewer', 'inno-reference-audit', 'inno-rclone-to-overleaf'],
         byTaskType: {
-            writing: ['inno-paper-writing'],
-            analysis: ['inno-reference-audit'],
+            writing: ['hydro-paper-writing'],
+            review: ['hydro-paper-reviewer'],
+            analysis: ['inno-reference-audit', 'hydro-precip-evaluation'],
         },
     },
-    promotion: {
+    dissemination: {
         base: ['making-academic-presentations'],
         byTaskType: {
             scripting: ['making-academic-presentations'],
@@ -80,31 +101,33 @@ const DEFAULT_STAGE_SKILL_MAP = {
     },
 };
 const DEFAULT_BRIEF_SECTIONS = {
-    survey: {
+    dataAcquisition: {
         literature_scope: '',
         key_references: [],
+        study_area_datasets: [],
         synthesis_summary: '',
         open_gaps: [],
     },
-    ideation: {
+    modelDevelopment: {
         research_goal: '',
-        problem_framing: '',
-        evidence_plan: '',
+        basin_or_study_area: '',
+        model_or_method: '',
         success_criteria: [],
     },
-    experiment: {
+    simulation: {
         hypothesis_or_validation_goal: '',
         dataset_or_data_source: '',
         method_or_protocol: '',
         evaluation_plan: '',
     },
-    publication: {
+    reporting: {
         paper_outline: '',
+        validation_against_observations: '',
         figures_tables_plan: '',
         artifact_plan: '',
         submission_checklist: [],
     },
-    promotion: {
+    dissemination: {
         slide_outline: '',
         deck_style: '',
         tts_config: '',
@@ -120,9 +143,8 @@ let cachedStageSkillMapMtimeMs = null;
 function normalizeStageSkillMap(rawMap = {}) {
     const normalized = {};
     STAGE_ORDER.forEach((stage) => {
-        const source = rawMap?.[stage]
-            || (stage === 'promotion' ? rawMap?.presentation : null)
-            || {};
+        const legacySource = legacyKeysFor(stage).map((key) => rawMap?.[key]).find(Boolean);
+        const source = rawMap?.[stage] || legacySource || {};
         normalized[stage] = {
             base: Array.isArray(source.base) ? source.base.map((item) => String(item || '').trim()).filter(Boolean) : [],
             byTaskType: source.byTaskType && typeof source.byTaskType === 'object'
@@ -171,163 +193,178 @@ function buildDefaultBriefPipeline(stageSkillMap) {
         version: '1.1',
         mode: 'idea',
         stages: {
-            survey: {
+            dataAcquisition: {
                 required_elements: [
-                    'sections.survey.literature_scope',
-                    'sections.survey.synthesis_summary',
+                    'sections.dataAcquisition.literature_scope',
+                    'sections.dataAcquisition.synthesis_summary',
                 ],
                 optional_elements: [
-                    'sections.survey.key_references',
-                    'sections.survey.open_gaps',
+                    'sections.dataAcquisition.key_references',
+                    'sections.dataAcquisition.study_area_datasets',
+                    'sections.dataAcquisition.open_gaps',
                 ],
                 quality_gate: [
-                    'The literature scope is explicit and bounded',
-                    'The synthesis identifies concrete open gaps or unresolved tensions',
+                    'The literature scope and study area are explicit and bounded',
+                    'The required hydrologic datasets (DEM, precipitation, streamflow, climate) for the study area are identified and QA-checked',
                 ],
                 task_blueprints: [
                     {
-                        id: 'survey_collect_references',
-                        title: 'Collect and triage the core literature set',
-                        description: 'Assemble the most relevant references, group them by theme, and note inclusion boundaries.',
+                        id: 'dataAcquisition_collect_references',
+                        title: 'Collect and triage the core literature and prior-work set',
+                        description: 'Assemble the most relevant prior studies for this basin/method, group them by theme, and note inclusion boundaries.',
                         taskType: 'exploration',
                     },
                     {
-                        id: 'survey_summarize_gaps',
-                        title: 'Summarize trends, baselines, and open gaps',
-                        description: 'Write a compact synthesis of what is known, what is contested, and where the project can contribute.',
+                        id: 'dataAcquisition_acquire_datasets',
+                        title: 'Acquire and QA the hydrologic datasets for the study area',
+                        description: 'Fetch the datasets the study needs (DEM, precipitation, streamflow, climate) via the relevant hydro-fetch-* compute skill, and QA them for coverage/gaps.',
                         taskType: 'analysis',
                     },
                 ],
-                recommended_skills: map.survey.base,
+                recommended_skills: map.dataAcquisition.base,
             },
-            ideation: {
+            modelDevelopment: {
                 required_elements: [
-                    'sections.ideation.research_goal',
-                    'sections.ideation.problem_framing',
+                    'sections.modelDevelopment.research_goal',
+                    'sections.modelDevelopment.basin_or_study_area',
                 ],
                 optional_elements: [
-                    'sections.ideation.evidence_plan',
-                    'sections.ideation.success_criteria',
+                    'sections.modelDevelopment.model_or_method',
+                    'sections.modelDevelopment.success_criteria',
                 ],
                 quality_gate: [
-                    'At least one clear research direction is defined',
-                    'Problem framing and expected value are specific',
+                    'The basin/watershed or study area boundary is explicitly defined',
+                    'The model or statistical method to run is selected and its expected inputs/outputs are specific',
                 ],
                 task_blueprints: [
                     {
-                        id: 'ideation_generate_candidates',
-                        title: 'Generate and compare candidate research directions',
-                        description: 'Produce multiple candidate directions and compare novelty, feasibility, and expected impact.',
+                        id: 'modelDevelopment_define_scope',
+                        title: 'Define the basin/watershed boundary and study objective',
+                        description: 'Delineate the study area and state the specific hydrologic question the simulation needs to answer.',
                         taskType: 'exploration',
                     },
                     {
-                        id: 'ideation_select_direction',
-                        title: 'Select one direction with explicit rationale',
-                        description: 'Pick one direction and document tradeoffs and scope boundaries.',
+                        id: 'modelDevelopment_select_method',
+                        title: 'Select and configure the model or method with explicit rationale',
+                        description: 'Pick the model/statistical method, document parameter choices, and note tradeoffs and scope boundaries.',
                         taskType: 'analysis',
                     },
                 ],
-                recommended_skills: map.ideation.base,
+                recommended_skills: map.modelDevelopment.base,
             },
-            experiment: {
+            simulation: {
                 required_elements: [
-                    'sections.experiment.hypothesis_or_validation_goal',
-                    'sections.experiment.method_or_protocol',
-                    'sections.experiment.evaluation_plan',
+                    'sections.simulation.hypothesis_or_validation_goal',
+                    'sections.simulation.method_or_protocol',
+                    'sections.simulation.evaluation_plan',
                 ],
                 optional_elements: [
-                    'sections.experiment.dataset_or_data_source',
+                    'sections.simulation.dataset_or_data_source',
                 ],
                 quality_gate: [
-                    'Validation goal can be measured objectively',
-                    'Method and evaluation protocol are executable',
+                    'The evaluation goal can be measured objectively against observed data',
+                    'Method and evaluation protocol are executable via a real compute skill (execute_hydro_task)',
                 ],
                 task_blueprints: [
                     {
-                        id: 'experiment_define_protocol',
-                        title: 'Define executable experiment protocol',
-                        description: 'Translate method and evaluation plan into executable steps and checkpoints.',
+                        id: 'simulation_define_protocol',
+                        title: 'Define executable simulation protocol',
+                        description: 'Translate the model/method and evaluation plan into executable steps mapped to specific compute skills.',
                         taskType: 'implementation',
                     },
                     {
-                        id: 'experiment_run_analysis',
-                        title: 'Run baseline analysis and record outcomes',
-                        description: 'Execute baseline validation and summarize key findings and gaps.',
+                        id: 'simulation_run_analysis',
+                        title: 'Run the simulation/compute and record outcomes',
+                        description: 'Execute the simulation or statistical compute (via execute_hydro_task or the swarm API) and summarize key results.',
                         taskType: 'analysis',
                     },
                 ],
-                recommended_skills: map.experiment.base,
+                recommended_skills: map.simulation.base,
             },
-            publication: {
+            reporting: {
                 required_elements: [
-                    'sections.publication.paper_outline',
-                    'sections.publication.submission_checklist',
+                    'sections.reporting.paper_outline',
+                    'sections.reporting.validation_against_observations',
+                    'sections.reporting.submission_checklist',
                 ],
                 optional_elements: [
-                    'sections.publication.figures_tables_plan',
-                    'sections.publication.artifact_plan',
+                    'sections.reporting.figures_tables_plan',
+                    'sections.reporting.artifact_plan',
                 ],
                 quality_gate: [
-                    'Contribution narrative and structure are coherent',
-                    'Submission checklist and artifacts are complete',
+                    'Simulation results are validated against observed records with a concrete metric',
+                    'Contribution narrative and structure are coherent, and the submission checklist/artifacts are complete',
+                    'hydro-paper-reviewer has run against the draft and reports overallReady: true',
                 ],
                 task_blueprints: [
                     {
-                        id: 'publication_outline_to_draft',
-                        title: 'Expand outline into draft sections',
-                        description: 'Convert paper outline into structured draft sections with claim-evidence alignment.',
+                        id: 'reporting_validate_results',
+                        title: 'Validate simulation results against observed records',
+                        description: 'Compare simulated output against observed data (e.g. streamflow, precipitation) and quantify skill/error metrics.',
+                        taskType: 'analysis',
+                    },
+                    {
+                        id: 'reporting_outline_to_draft',
+                        title: 'Expand outline into draft manuscript/report sections',
+                        description: 'Convert the report outline into structured draft sections with claim-evidence alignment against the validation results.',
                         taskType: 'writing',
                     },
                     {
-                        id: 'publication_finalize_artifacts',
+                        id: 'reporting_finalize_artifacts',
                         title: 'Finalize figures, tables, and artifacts',
                         description: 'Prepare final visuals and reproducibility artifacts required for submission.',
                         taskType: 'writing',
                     },
+                    {
+                        id: 'reporting_review_manuscript',
+                        title: 'Review the draft manuscript for completeness, citations, and backed claims',
+                        description: 'Run hydro-paper-reviewer against the draft and resolve every flagged section, citation, or unbacked claim before considering the stage done.',
+                        taskType: 'review',
+                    },
                 ],
-                recommended_skills: map.publication.base,
+                recommended_skills: map.reporting.base,
             },
-            promotion: {
+            dissemination: {
                 required_elements: [
-                    'sections.promotion.slide_outline',
+                    'sections.dissemination.slide_outline',
                 ],
                 optional_elements: [
-                    'sections.promotion.deck_style',
-                    'sections.promotion.tts_config',
-                    'sections.promotion.video_assembly_plan',
-                    'sections.promotion.homepage_plan',
+                    'sections.dissemination.deck_style',
+                    'sections.dissemination.tts_config',
+                    'sections.dissemination.video_assembly_plan',
+                    'sections.dissemination.homepage_plan',
                 ],
                 quality_gate: [
-                    'Slide outline and homepage plan cover key paper contributions',
+                    'Slide outline and homepage plan cover key findings for stakeholders',
                     'Deck style defined for visual consistency',
                 ],
                 task_blueprints: [
                     {
-                        id: 'promotion_draft_outline',
+                        id: 'dissemination_draft_outline',
                         title: 'Draft slide outline and narration scripts',
-                        description: 'Create per-slide content plan with talking points based on paper contributions.',
+                        description: 'Create per-slide content plan with talking points based on the report contributions.',
                         taskType: 'scripting',
                     },
                     {
-                        id: 'promotion_prepare_homepage',
-                        title: 'Prepare research homepage content and assets',
-                        description: 'Organize homepage sections, key visuals, and links for project promotion.',
+                        id: 'dissemination_prepare_homepage',
+                        title: 'Prepare project homepage content and assets',
+                        description: 'Organize homepage sections, key visuals, and links for sharing the results.',
                         taskType: 'delivery',
                     },
                     {
-                        id: 'promotion_generate_slides',
-                        title: 'Generate slide images from outline and paper figures',
-                        description: 'Use nanobanana to render slide images, preferring /edit on existing HQ paper figures.',
+                        id: 'dissemination_generate_slides',
+                        title: 'Generate slide images from outline and report figures',
+                        description: 'Use nanobanana to render slide images, preferring /edit on existing HQ report figures.',
                         taskType: 'rendering',
                     },
                     {
-                        id: 'promotion_generate_narration',
+                        id: 'dissemination_generate_narration',
                         title: 'Generate TTS audio for slide narration',
                         description: 'Generate one audio file per slide using edge-tts (default), Kokoro (offline), or ElevenLabs (premium).',
                         taskType: 'narration',
                     },
                 ],
-                recommended_skills: map.promotion?.base || map.presentation?.base || ['making-academic-presentations'],
+                recommended_skills: map.dissemination?.base || ['making-academic-presentations'],
             },
         },
     };
@@ -556,11 +593,11 @@ function buildFallbackTaskCandidates(briefData = {}) {
     const title = String(briefData?.meta?.title || '').trim();
     const target = title ? ` for "${title}"` : '';
     return [
-        `Finalize Survey section${target}: define literature scope, summarize prior work, and record open gaps.`,
-        `Finalize Ideation section${target}: clarify research goal, framing, and evidence plan.`,
-        `Define Experiment section${target}: specify validation goal, protocol, and evaluation plan.`,
-        `Prepare Publication section${target}: draft paper outline, figures/tables plan, and submission checklist.`,
-        `Create Promotion section${target}: draft homepage plan, slide outline, deck style, TTS config, and video assembly plan.`,
+        `Finalize Data Acquisition section${target}: define literature scope, identify study-area datasets, and record open gaps.`,
+        `Finalize Model Development section${target}: clarify research goal, basin/study area, and modeling method.`,
+        `Define Simulation section${target}: specify validation goal, protocol, and evaluation plan.`,
+        `Prepare Reporting section${target}: validate against observations, draft report outline, figures/tables plan, and submission checklist.`,
+        `Create Dissemination section${target}: draft homepage plan, slide outline, deck style, TTS config, and video assembly plan.`,
     ];
 }
 
@@ -568,27 +605,30 @@ function buildPipelineSkeletonCandidates(briefData = {}) {
     const title = String(briefData?.meta?.title || '').trim();
     const target = title ? ` (${title})` : '';
     return [
-        `Survey: define literature scope and search boundary${target}.`,
-        `Survey: synthesize key baselines, trends, and open gaps${target}.`,
-        `Ideation: clarify problem framing and research goal${target}.`,
-        `Ideation: collect key evidence and references${target}.`,
-        `Ideation: define measurable success criteria${target}.`,
-        `Experiment: define validation hypothesis and evaluation criteria${target}.`,
-        `Experiment: prepare data source and method/protocol plan${target}.`,
-        `Experiment: execute baseline validation and analyze results${target}.`,
-        `Publication: draft paper outline and contribution boundaries${target}.`,
-        `Publication: prepare figures/tables and artifact appendix${target}.`,
-        `Publication: complete submission checklist and final review${target}.`,
-        `Promotion: prepare project homepage structure and assets${target}.`,
-        `Promotion: draft slide outline and narration scripts${target}.`,
-        `Promotion: generate slide images from paper figures${target}.`,
-        `Promotion: generate TTS audio and assemble demo video${target}.`,
+        `Data Acquisition: define literature scope and study-area boundary${target}.`,
+        `Data Acquisition: acquire and QA hydrologic datasets, synthesize baselines/open gaps${target}.`,
+        `Model Development: clarify research goal and basin/study area${target}.`,
+        `Model Development: select and configure the model or method${target}.`,
+        `Model Development: define measurable success criteria${target}.`,
+        `Simulation: define validation hypothesis and evaluation criteria${target}.`,
+        `Simulation: prepare data source and method/protocol plan${target}.`,
+        `Simulation: execute the simulation/compute and analyze results${target}.`,
+        `Reporting: validate simulation results against observed records${target}.`,
+        `Reporting: draft report outline and contribution boundaries${target}.`,
+        `Reporting: prepare figures/tables and artifact appendix${target}.`,
+        `Reporting: complete submission checklist and final review${target}.`,
+        `Dissemination: prepare project homepage structure and assets${target}.`,
+        `Dissemination: draft slide outline and narration scripts${target}.`,
+        `Dissemination: generate slide images from report figures${target}.`,
+        `Dissemination: generate TTS audio and assemble demo video${target}.`,
     ];
 }
 
 function parseBriefJsonToTaskCandidates(briefData = {}) {
     const candidates = [];
-    const sectionOrder = ['ideation', 'experiment', 'publication', 'promotion', 'presentation'];
+    // Covers both the new hydro-native keys and the legacy ones (a pre-existing
+    // project's research_brief.json may still use the old section names).
+    const sectionOrder = ['modelDevelopment', 'ideation', 'simulation', 'experiment', 'reporting', 'publication', 'dissemination', 'promotion', 'presentation'];
     const sectionData = briefData?.sections && typeof briefData.sections === 'object'
         ? briefData.sections
         : {};
@@ -617,27 +657,28 @@ function parseBriefJsonToTaskCandidates(briefData = {}) {
 
 function inferStageFromCandidate(text = '') {
     const value = String(text || '').toLowerCase();
-    if (value.includes('ideation')) return 'ideation';
-    if (value.includes('experiment') || value.includes('validation') || value.includes('baseline')) return 'experiment';
-    if (value.includes('publication') || value.includes('paper') || value.includes('submission')) return 'publication';
+    if (value.includes('ideation') || value.includes('model development') || value.includes('basin') || value.includes('watershed')) return 'modelDevelopment';
+    if (value.includes('experiment') || value.includes('simulation') || value.includes('baseline')) return 'simulation';
+    if (value.includes('publication') || value.includes('reporting') || value.includes('paper') || value.includes('submission') || value.includes('validation against')) return 'reporting';
     if (
         value.includes('promotion')
         || value.includes('presentation')
+        || value.includes('dissemination')
         || value.includes('slide')
         || value.includes('deck')
         || value.includes('demo video')
         || value.includes('homepage')
-    ) return 'promotion';
+    ) return 'dissemination';
+    if (value.includes('survey') || value.includes('data acquisition') || value.includes('dataset')) return 'dataAcquisition';
     return null;
 }
 
 function normalizeStageName(stage) {
-    const value = String(stage || '').trim().toLowerCase();
-    if (value === 'presentation') return 'promotion';
-    if (value === 'research') return 'survey';
-    if (value === 'survey' || value === 'ideation' || value === 'experiment' || value === 'publication' || value === 'promotion') {
-        return value;
-    }
+    const value = String(stage || '').trim();
+    // Accept any casing for legacy keys, but new keys are camelCase and must match exactly.
+    const lower = value.toLowerCase();
+    if (LEGACY_STAGE_ALIASES[lower]) return LEGACY_STAGE_ALIASES[lower];
+    if (STAGE_ORDER.includes(value)) return value;
     return null;
 }
 
@@ -800,13 +841,13 @@ function instantiatePipelineTasksFromBrief(briefData = {}, numTasks = DEFAULT_MA
     const maxTasks = Number.isFinite(Number(numTasks)) && Number(numTasks) > 0 ? Number(numTasks) : DEFAULT_MAX_TASKS;
 
     // Respect pipeline.startStage — only generate tasks for stages >= startStage
-    const startStage = normalizeStageName(briefData?.pipeline?.startStage) || 'survey';
+    const startStage = normalizeStageName(briefData?.pipeline?.startStage) || 'dataAcquisition';
     const startIdx = STAGE_ORDER.indexOf(startStage);
     const activeStages = startIdx > 0 ? STAGE_ORDER.slice(startIdx) : STAGE_ORDER;
 
     for (const stage of activeStages) {
-        const stageConfig = pipelineStages?.[stage]
-            || (stage === 'promotion' ? pipelineStages?.presentation : null);
+        const legacyStageConfig = legacyKeysFor(stage).map((key) => pipelineStages?.[key]).find(Boolean);
+        const stageConfig = pipelineStages?.[stage] || legacyStageConfig;
         if (!stageConfig || typeof stageConfig !== 'object') continue;
 
         const stageSkills = resolveTaskSkills(stage, '', stageConfig.recommended_skills, []);

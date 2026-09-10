@@ -392,6 +392,61 @@ router.post('/create-workspace', async (req, res) => {
 });
 
 /**
+ * Persist which Project Dashboard workflow a project was launched from, and
+ * what it needs (skills/datasets/outputs), as a durable project file —
+ * NOT just the one-shot chat draft queued for the very first session. That
+ * draft only ever reaches the agent if the user answers it in that exact
+ * first session; any later "+ New Session" in the same project, or a
+ * session where the draft silently failed to apply, previously had zero
+ * record of what the project was for. AGENTS.md/CLAUDE.md/GEMINI.md now
+ * read this file on every "Starting a Conversation" step.
+ *
+ * POST /api/projects/workflow-brief
+ * Body: { projectPath, workflow: { id, title, description, skills, datasets, outputs } }
+ */
+router.post('/workflow-brief', async (req, res) => {
+  try {
+    const { projectPath, workflow } = req.body;
+
+    if (!projectPath || !workflow?.id) {
+      return res.status(400).json({ error: 'projectPath and workflow.id are required' });
+    }
+
+    const validation = await validateWorkspacePath(projectPath);
+    if (!validation.valid) {
+      return res.status(400).json({ error: 'Invalid project path', details: validation.error });
+    }
+
+    const briefPath = path.join(validation.resolvedPath, 'workflow_brief.json');
+    const brief = {
+      workflowId: workflow.id,
+      title: workflow.title || '',
+      description: workflow.description || '',
+      skills: Array.isArray(workflow.skills) ? workflow.skills : [],
+      datasets: Array.isArray(workflow.datasets) ? workflow.datasets : [],
+      outputs: Array.isArray(workflow.outputs) ? workflow.outputs : [],
+      launchedAt: new Date().toISOString(),
+      // Filled in by the agent once the user answers the intake form's Study
+      // Region / dataset-availability questions (see AGENTS.md/CLAUDE.md/
+      // GEMINI.md "Scope Confirmation Gate"). Left null/empty/false until then
+      // so callers (e.g. the execute_hydro_task MCP tool) can tell a
+      // genuinely-confirmed scope apart from one nobody has set up yet.
+      spatial: null,
+      datasetsStatus: workflow.datasets && Array.isArray(workflow.datasets)
+        ? workflow.datasets.map((name) => ({ name, status: 'unknown', location: null }))
+        : [],
+      scopeConfirmed: false,
+    };
+
+    await fs.writeFile(briefPath, JSON.stringify(brief, null, 2), 'utf8');
+    res.json({ success: true, path: briefPath });
+  } catch (error) {
+    console.error('Error writing workflow brief:', error);
+    res.status(500).json({ error: error.message || 'Failed to write workflow brief' });
+  }
+});
+
+/**
  * Helper function to get GitHub token from database
  */
 async function getGithubTokenById(tokenId, userId) {
