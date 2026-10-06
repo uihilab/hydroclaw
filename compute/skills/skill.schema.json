@@ -107,6 +107,29 @@
         "type": "string"
       },
       "description": "Install names when they differ from requiredRuntimePackages import names"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "core",
+        "induced",
+        "validated",
+        "shared"
+      ],
+      "description": "core: shipped; induced: generated from a source, unvalidated; validated: reproduced reference values; shared: promoted to a library"
+    },
+    "source": {
+      "type": "object",
+      "description": "Where an induced skill's method comes from: {type: repo|local, repo, path, commit, module, function, license, doi}"
+    },
+    "capabilityParams": {
+      "type": "object"
+    },
+    "supportsCheckOnly": {
+      "type": "boolean"
+    },
+    "dynamicPackages": {
+      "type": "boolean"
     }
   }
 }

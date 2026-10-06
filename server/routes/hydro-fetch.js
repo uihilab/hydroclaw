@@ -27,6 +27,7 @@ import {
   SKILLS_DIR, loadSkillManifest, listSkills,
   prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult,
 } from '../utils/skillRunner.js';
+import { setStage } from '../utils/usage.js';
 
 const router = express.Router();
 
@@ -61,7 +62,7 @@ function _validatePayload(manifest, payload) {
  * List all registered compute skills with their manifests.
  */
 router.get('/skills', async (req, res) => {
-  const skills = await listSkills();
+  const skills = await listSkills(req.query.projectPath || undefined);
   res.json({ skills });
 });
 
@@ -117,7 +118,7 @@ router.post('/run', async (req, res) => {
   // ── 1. Load manifest ────────────────────────────────────────────────────────
   if (!skillId) return res.status(400).json({ error: 'skillId is required' });
 
-  const manifest = await loadSkillManifest(skillId);
+  const manifest = await loadSkillManifest(skillId, projectPath);
   if (!manifest) {
     return res.status(400).json({
       error: `Compute skill '${skillId}' not found in ${SKILLS_DIR}`,
@@ -141,6 +142,8 @@ router.post('/run', async (req, res) => {
   // ── 3. Payload validation ───────────────────────────────────────────────────
   const validation = _validatePayload(manifest, payload);
   if (!validation.ok) return res.status(400).json({ error: validation.error });
+
+  if (projectPath && skillId === 'hydro-assemble-manuscript') await setStage(projectPath, 'manuscript');
 
   // ── 4–5. Runtime + package pre-flight (installs into private envs) ──────────
   const runtimeCheck = await prepareSkill(manifest, payload);

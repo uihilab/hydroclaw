@@ -18,6 +18,7 @@ import { spawn, execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import crypto from 'crypto';
 import path from 'path';
+import os from 'os';
 import { fileURLToPath } from 'url';
 import { getPythonBin } from './pythonEnv.js';
 import { venvPythonPath } from '../../scripts/setup-python-env.js';
@@ -29,65 +30,95 @@ export const SKILLS_DIR = path.join(REPO_ROOT, 'compute', 'skills');
 const SHARED_DIR = path.join(SKILLS_DIR, '_shared');
 
 // ── Skill discovery ──────────────────────────────────────────────────────────
-export async function loadSkillManifest(skillId) {
-  const skillDir = path.join(SKILLS_DIR, skillId);
-  const manifestPath = path.join(skillDir, 'skill.json');
+// Skills come from three layers, searched in order:
+//   core     compute/skills/                 (shipped, reviewed)
+//   user     ~/.hydroclaw/skills/            (promoted from projects, shared across them)
+//   project  <project>/.hydroclaw/skills/    (induced for this study)
+// Ids are unique across layers and an earlier layer wins, so a project can
+// add skills but never silently replace a core or user one.
+export const USER_SKILLS_DIR = path.join(os.homedir(), '.hydroclaw', 'skills');
+export const projectSkillsDir = (projectPath) => path.join(projectPath, '.hydroclaw', 'skills');
+
+function skillRoots(projectPath) {
+  const roots = [{ dir: SKILLS_DIR, scope: 'core' }, { dir: USER_SKILLS_DIR, scope: 'user' }];
+  if (projectPath) roots.push({ dir: projectSkillsDir(projectPath), scope: 'project' });
+  return roots;
+}
+
+async function readManifest(dir, scope) {
   try {
-    const raw = await fs.readFile(manifestPath, 'utf8');
-    const manifest = JSON.parse(raw);
-    manifest._dir = skillDir;
+    const manifest = JSON.parse(await fs.readFile(path.join(dir, 'skill.json'), 'utf8'));
+    manifest._dir = dir;
+    manifest._scope = scope;
     // Apply skill.schema.json's documented defaults. Without this, skills that
     // omit outputMode fell to 'raw', so their result lines never reached the
     // caller as structured events (and every run looked like a success).
     manifest.outputMode ??= 'json-lines';
     manifest.payloadMode ??= 'argv';
     manifest.entrypoint ??= 'run.py';
+    manifest.status ??= scope === 'core' ? 'core' : 'induced';
     return manifest;
   } catch {
     return null;
   }
 }
 
+export async function loadSkillManifest(skillId, projectPath) {
+  if (!/^[A-Za-z0-9_.-]+$/.test(skillId || '')) return null;
+  for (const { dir, scope } of skillRoots(projectPath)) {
+    const m = await readManifest(path.join(dir, skillId), scope);
+    if (m) return m;
+  }
+  return null;
+}
+
 async function exists(p) {
   return fs.access(p).then(() => true).catch(() => false);
 }
 
+function summarize(manifest) {
+  return {
+    id: manifest.id,
+    name: manifest.name || manifest.id,
+    description: manifest.description || '',
+    runtime: manifest.runtime,
+    version: manifest.version || '1.0',
+    singleton: !!manifest.singleton,
+    timeoutMs: manifest.timeoutMs || 3600000,
+    params: manifest.params || {},
+    requiredRuntimePackages: manifest.requiredRuntimePackages || [],
+    capabilities: manifest.capabilities || [],
+    method: manifest.method || null,
+    references: manifest.references || [],
+    io: manifest.io || null,
+    validation: manifest.validation || null,
+    estimatedSeconds: manifest.estimatedSeconds || null,
+    tags: manifest.tags || [],
+    domain: manifest.domain || null,
+    intent: manifest.intent || null,
+    scope: manifest._scope,
+    status: manifest.status,
+    source: manifest.source || null,
+  };
+}
+
 // Only skills whose entrypoint actually exists are listed — a registered
-// skill with a missing script (e.g. hydro-fetch-nldas) would otherwise be
-// offered to agents and fail on every call.
-export async function listSkills() {
-  try {
-    const entries = await fs.readdir(SKILLS_DIR, { withFileTypes: true });
-    const skills = [];
+// skill with a missing script would otherwise be offered to agents and fail
+// on every call.
+export async function listSkills(projectPath) {
+  const seen = new Set();
+  const skills = [];
+  for (const { dir, scope } of skillRoots(projectPath)) {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith('_')) continue;
-      const manifest = await loadSkillManifest(entry.name);
+      if (!entry.isDirectory() || entry.name.startsWith('_') || seen.has(entry.name)) continue;
+      const manifest = await readManifest(path.join(dir, entry.name), scope);
       if (!manifest || !(await exists(path.join(manifest._dir, manifest.entrypoint)))) continue;
-      skills.push({
-        id: manifest.id,
-        name: manifest.name || manifest.id,
-        description: manifest.description || '',
-        runtime: manifest.runtime,
-        version: manifest.version || '1.0',
-        singleton: !!manifest.singleton,
-        timeoutMs: manifest.timeoutMs || 3600000,
-        params: manifest.params || {},
-        requiredRuntimePackages: manifest.requiredRuntimePackages || [],
-        capabilities: manifest.capabilities || [],
-        method: manifest.method || null,
-        references: manifest.references || [],
-        io: manifest.io || null,
-        validation: manifest.validation || null,
-        estimatedSeconds: manifest.estimatedSeconds || null,
-        tags: manifest.tags || [],
-        domain: manifest.domain || null,
-        intent: manifest.intent || null,
-      });
+      seen.add(entry.name);
+      skills.push(summarize(manifest));
     }
-    return skills;
-  } catch {
-    return [];
   }
+  return skills;
 }
 
 // ── Spawn arguments ──────────────────────────────────────────────────────────
@@ -133,13 +164,28 @@ function resolveInProject(projectPath, value) {
   return path.isAbsolute(value) ? value : path.join(projectPath, value);
 }
 
+// Files above this size are fingerprinted (size, mtime, hash of the first MB)
+// instead of hashed in full, so registered archives don't stall provenance.
+const FULL_HASH_LIMIT = 200 * 1024 * 1024;
+
+export async function fingerprintFile(p) {
+  const stat = await fs.stat(p).catch(() => null);
+  if (!stat?.isFile()) return null;
+  if (stat.size <= FULL_HASH_LIMIT) return await sha256File(p);
+  const fh = await fs.open(p, 'r');
+  const buf = Buffer.alloc(1 << 20);
+  await fh.read(buf, 0, buf.length, 0);
+  await fh.close();
+  return `size:${stat.size};mtime:${Math.round(stat.mtimeMs)};head-sha256:${crypto.createHash('sha256').update(buf).digest('hex')}`;
+}
+
 async function hashReferencedFiles(projectPath, values) {
   const files = {};
   for (const v of values) {
     const p = resolveInProject(projectPath, v);
     if (!p) continue;
-    const stat = await fs.stat(p).catch(() => null);
-    if (stat?.isFile()) files[v] = await sha256File(p);
+    const fp = await fingerprintFile(p);
+    if (fp) files[v] = fp;
   }
   return files;
 }
@@ -168,6 +214,9 @@ export async function writeProvenance({ projectPath, manifest, payload, bin, run
       capabilities: manifest.capabilities || [],
       method: manifest.method || null,
       references: manifest.references || [],
+      skillScope: manifest._scope || null,
+      skillStatus: manifest.status || null,
+      source: manifest.source || null,
       via,
       startedAt,
       finishedAt: new Date().toISOString(),
@@ -384,4 +433,37 @@ export function buildSkillEnv(payload, projectPath, runtime) {
     env.SKILL_PROJECT_PATH = projectPath; // hydro-swarm.js's historical name for the same thing
   }
   return env;
+}
+
+// ── One-shot run (validation, availability probes) ───────────────────────────
+/**
+ * Run a skill to completion outside the SSE/pipeline executors and return
+ * its final result line. Writes a provenance record like any other run.
+ * @returns {Promise<{ok: boolean, result: object|null, error?: string, stderrTail?: string, provenanceFile?: string|null}>}
+ */
+export async function runSkillOnce({ skillId, payload = {}, projectPath, via = 'run-once', timeoutMs }) {
+  const manifest = await loadSkillManifest(skillId, projectPath);
+  if (!manifest) return { ok: false, result: null, error: `No skill '${skillId}'` };
+  const prep = await prepareSkill(manifest, payload);
+  if (!prep.ok) return { ok: false, result: null, error: prep.error };
+  const startedAt = new Date().toISOString();
+  return new Promise((resolve) => {
+    const proc = spawn(prep.bin, buildSpawnArgs(manifest, payload), {
+      cwd: projectPath || manifest._dir, env: buildSkillEnv(payload, projectPath, manifest.runtime),
+    });
+    let out = '';
+    let err = '';
+    proc.stdout.on('data', (d) => { out += d; });
+    proc.stderr.on('data', (d) => { err += d; });
+    const timer = setTimeout(() => proc.kill('SIGKILL'), timeoutMs || manifest.timeoutMs || 3600000);
+    proc.on('close', async (code) => {
+      clearTimeout(timer);
+      const result = out.trim().split(/\r?\n/).reverse().map((l) => { try { return JSON.parse(l); } catch { return null; } })
+        .find((x) => x && (x.type === 'complete' || x.type === 'error')) || null;
+      const provenanceFile = await writeProvenance({ projectPath, manifest, payload, bin: prep.bin, runtimeVersion: prep.version, startedAt, exitCode: code, result, via });
+      const ok = code === 0 && result?.type === 'complete';
+      resolve({ ok, result, provenanceFile, ...(ok ? {} : { error: result?.message || `exited with code ${code}`, stderrTail: err.slice(-1500) }) });
+    });
+    proc.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, result: null, error: e.message }); });
+  });
 }

@@ -24,17 +24,17 @@ from pathlib import Path
 from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '_shared'))
-from hydro_style import apply_style, CATEGORICAL, SEVERITY
+from hydro_style import apply_publication_style, finalize_figure, DEFAULT_COLORS, ROLE_COLORS, PALETTE, THRESHOLD_COLOR, color_for
 
 def emit(obj): print(json.dumps(obj), flush=True)
 
-# ── Color palettes — 'hydro' is the shared app-wide palette (hydro_style.py),
-# so this chart's colors read as the same visual system as the rest of the
-# app; 'mono'/'drought' remain skill-specific alternates. ──────────────────
+# ── Color palettes: HydroClaw publication style (hydro_style.py, figures4papers
+# conventions). A series spec may also give `role` (reference/evaluated/
+# observation) or a known variable name to get its semantic color. ─────────
 PALETTES = {
-    'hydro':   CATEGORICAL,
-    'mono':    ['#1e293b', '#475569', '#94a3b8', '#cbd5e1'],
-    'drought': ['#22c55e', '#fde047', '#fb923c', '#ef4444', '#991b1b'],
+    'hydro':   DEFAULT_COLORS,
+    'mono':    [PALETTE['neutral_dark'], PALETTE['neutral_mid'], PALETTE['neutral'], '#272727'],
+    'drought': [PALETTE['blue_main'], PALETTE['red_strong'], PALETTE['teal'], PALETTE['violet']],
 }
 
 def parse_date(s):
@@ -93,14 +93,14 @@ def main():
         emit({"type": "error", "message": "SKILL_PARAM_FILES is required"}); sys.exit(1)
 
     try:
-        apply_style()
+        apply_publication_style()
         import matplotlib.pyplot as plt
         import matplotlib.dates as mdates
     except ImportError:
         emit({"type": "error", "message": "matplotlib is required: pip install matplotlib"}); sys.exit(1)
 
     palette = PALETTES.get(style, PALETTES['hydro'])
-    fig, ax1 = plt.subplots(figsize=(14, 5))
+    fig, ax1 = plt.subplots(figsize=(12, 4.5))
     ax2 = ax1.twinx() if y2label else None
 
     all_dates = []
@@ -111,7 +111,7 @@ def main():
         label = spec.get('label', fpath.stem)
         col   = spec.get('col') or default_col or None
         axis  = spec.get('axis', 1)
-        color = spec.get('color') or palette[i % len(palette)]
+        color = spec.get('color') or (color_for(spec.get('col') or '', spec.get('role'), i) if spec.get('role') else palette[i % len(palette)])
 
         if not fpath.is_file():
             emit({"type": "error", "message": f"File not found: {fpath}"}); sys.exit(1)
@@ -151,7 +151,7 @@ def main():
 
         all_dates.extend(dates)
         target_ax = ax1 if axis != 2 or ax2 is None else ax2
-        target_ax.plot(dates, values, color=color, linewidth=1.5, label=label, alpha=0.9)
+        target_ax.plot(dates, values, color=color, linewidth=2, label=label, alpha=0.95)
         plotted += 1
         emit({"type": "progress", "message": f"Plotted '{label}' ({len(dates)} points)"})
 
@@ -162,19 +162,17 @@ def main():
     if threshold_s:
         try:
             thr = float(threshold_s)
-            ax1.axhline(y=thr, color=SEVERITY['emergency'], linestyle='--', linewidth=1.2, alpha=0.8, label=thr_label)
+            ax1.axhline(y=thr, color=THRESHOLD_COLOR, linestyle='--', linewidth=2, alpha=0.9, label=thr_label)
         except: pass
 
     # Styling
-    ax1.set_xlabel('Date', fontsize=11)
-    ax1.set_ylabel(ylabel, fontsize=11)
-    if y2label and ax2: ax2.set_ylabel(y2label, fontsize=11)
-    ax1.set_title(title, fontsize=14, fontweight='bold', pad=12)
+    ax1.set_xlabel('Date')
+    ax1.set_ylabel(ylabel)
+    if y2label and ax2: ax2.set_ylabel(y2label)
+    ax1.set_title(title, pad=12)
     ax1.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m'))
     ax1.xaxis.set_major_locator(mdates.AutoDateLocator())
     plt.setp(ax1.xaxis.get_majorticklabels(), rotation=30, ha='right', fontsize=8)
-    ax1.grid(axis='y', alpha=0.3, linestyle='--')
-    ax1.grid(axis='x', alpha=0.15, linestyle=':')
     ax1.spines['top'].set_visible(False)
     ax1.spines['right'].set_visible(False if not y2label else True)
 
@@ -184,20 +182,20 @@ def main():
         h2, l2 = ax2.get_legend_handles_labels()
         handles.extend(h2); labels.extend(l2)
     if handles:
-        ax1.legend(handles, labels, loc='upper right', fontsize=9, framealpha=0.85)
+        ax1.legend(handles, labels, loc='best', frameon=False)
 
     plt.tight_layout(pad=1.5)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out_png = out_dir / f"{out_name}.png"
-    fig.savefig(out_png, dpi=150, bbox_inches='tight')
-    plt.close(fig)
+    written = finalize_figure(fig, out_png, formats=['png', 'pdf'])
 
     emit({"type": "progress", "message": f"Saved {out_png}"})
 
     result = {
         "type": "complete",
         "output_file": str(out_png),
+        "outputs": written,
         "series_plotted": plotted,
         "claim_result": {"plot_created": True, "series_plotted": plotted}
     }

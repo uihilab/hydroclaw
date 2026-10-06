@@ -1,0 +1,26 @@
+{
+  "id": "hydro-dataset-aggregate",
+  "name": "Domain-mean series from a registered dataset",
+  "description": "Reads a registered dataset in place (NetCDF/Zarr lazily with dask; CSV/Parquet), masks it to a domain (bbox or GeoJSON polygon), area-weights by cos(latitude), converts units and aggregates to daily. Writes date + one column per variable.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": ["xarray", "dask", "pandas", "numpy", "matplotlib", "netCDF4"],
+  "installPackages": ["xarray", "dask", "pandas", "numpy", "matplotlib", "netCDF4", "zarr"],
+  "singleton": false,
+  "timeoutMs": 7200000,
+  "params": {
+    "required": ["path", "format", "variables"],
+    "optional": ["pattern", "domain", "start", "end", "freq", "date_col", "output_name", "output_dir"],
+    "defaults": { "freq": "daily", "output_dir": "Data/processed" }
+  },
+  "capabilities": ["transform.domain_mean"],
+  "method": "Area-weighted (cos latitude) domain mean with bbox or polygon mask; daily aggregation; xarray + dask",
+  "references": [],
+  "io": { "in": { "path": "dataset.registered" }, "out": { "file": "timeseries.daily.multi" } },
+  "methodsText": "Daily domain-mean series of {result.variables} were computed for the {result.domain} domain by averaging all grid cells inside it with cos(latitude) area weights.",
+  "estimatedSeconds": 120,
+  "tags": ["dataset", "aggregation", "domain-mean", "xarray"],
+  "domain": "hydrology",
+  "intent": "preprocessing"
+}

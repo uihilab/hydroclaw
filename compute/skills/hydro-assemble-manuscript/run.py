@@ -150,7 +150,11 @@ def latest_runs(project):
 
 
 def manifest(skill_id):
-    return load_json(SKILLS / skill_id / 'skill.json', {}) or {}
+    for root in (SKILLS, Path.home() / '.hydroclaw' / 'skills', Path.cwd() / '.hydroclaw' / 'skills'):
+        m = load_json(root / skill_id / 'skill.json', None)
+        if m:
+            return m
+    return {}
 
 
 def capability_labels():
@@ -173,10 +177,31 @@ def read_csv(path, project):
         return None
 
 
+def typed_block(r):
+    """Generic rendering of a skill's typed results: metrics and small tables."""
+    para, table = '', None
+    metrics = r.get('metrics') or {}
+    if metrics:
+        items = []
+        for k, m in list(metrics.items())[:12]:
+            v = m.get('value') if isinstance(m, dict) else m
+            u = m.get('units') if isinstance(m, dict) else None
+            items.append(f"{k.replace('_', ' ')} = {fmt(v)}{f' {u}' if u else ''}")
+        para = 'Key results: ' + '; '.join(items) + '.'
+    for t in (r.get('tables') or [])[:1]:
+        rows, cols = t.get('rows'), t.get('columns')
+        if rows and cols and len(rows) <= 40:
+            table = '\n'.join(['| ' + ' | '.join(str(c) for c in cols) + ' |', '|' + '---|' * len(cols)]
+                              + ['| ' + ' | '.join(fmt(c) if isinstance(c, (int, float)) else str(c) for c in row) + ' |' for row in rows])
+    return para, table
+
+
 def result_block(step, project):
     """(markdown paragraph, optional table markdown) for one step's results."""
     cap = step['capability'] or ''
     r = (step['record'].get('result') or {})
+    if r.get('metrics') or r.get('tables'):
+        return typed_block(r)
     if cap == 'frequency.flood.annual':
         rows = read_csv(r.get('output_file', ''), project) or []
         q100 = next((x for x in rows if x.get('return_period_yr') in ('100', '100.0')), None)
@@ -280,7 +305,11 @@ def build(project, out_dir, title, authors, journal):
         else:
             para, table = result_block(s, project)
             if para or table:
-                results.append((s['purpose'] or labels.get(cap) or res.get('method_id') or str(s['step']), para, table))
+                head = s['purpose'] or labels.get(cap) or res.get('method_id') or str(s['step'])
+                parts = str(s['step']).split('__')[1:]
+                if parts:
+                    head = f"{head} ({', '.join(parts)})"
+                results.append((head, para, table))
 
     decisions = [json.loads(l) for l in (project / '.hydroclaw' / 'decisions.jsonl').read_text(encoding='utf-8').splitlines() if l.strip()] \
         if (project / '.hydroclaw' / 'decisions.jsonl').exists() else []
@@ -316,6 +345,7 @@ def build(project, out_dir, title, authors, journal):
             L += [table, '', f": {head}", '']
     for i, (fig, cap) in enumerate(figures, 1):
         L += [f"![{cap}]({rel}/{fig.replace(chr(92), '/')}){{#fig-{i}}}", '']
+    repro = reproduction_rows(project)
     L += ['## Discussion', '', slot('discussion', slots, 'Discussion: interpret results against prior studies, limitations, implications'), '',
           '## Conclusions', '', slot('conclusions', slots, 'Conclusions'), '',
           '## Data Availability', '']
@@ -326,15 +356,40 @@ def build(project, out_dir, title, authors, journal):
     L.append('Analyses were run with HydroClaw' + (f" (commit {commit[:10]})" if commit else '') + ' using '
              + ', '.join(f"{k} {v}" if k not in ('python', 'r', 'node') else str(v) for k, v in software.items()) + '. '
              + 'Each result links to the exact script or skill version in its run record.')
+    if repro:
+        L += ['', '## Appendix: Reproduction of Published Values', '',
+              'Values reported in the source publication compared with values reproduced by the validated skills (validation records in `.hydroclaw/validations/`).', '',
+              '| Quantity | Published | Reproduced | Tolerance | Match |', '|---|---:|---:|---:|---|']
+        L += [f"| {r['label']} | {fmt(r['expected'])} | {fmt(r['got'])} | {fmt(r['tolerance'])} | {'yes' if r['pass'] else 'no'} |" for r in repro]
+        L += ['', ': Reproduction of published values', '']
     L += ['', '## References', '', '::: {#refs}', ':::', '']
     qmd = '\n'.join(L)
     return qmd, cited, figures, results
 
 
-def write_bib(cited, out_dir):
+def reproduction_rows(project):
+    """Latest validation checks per skill that compared against reference values."""
+    vdir = project / '.hydroclaw' / 'validations'
+    latest = {}
+    for f in sorted(vdir.glob('*.json')) if vdir.is_dir() else []:
+        rec = load_json(f, {}) or {}
+        if rec.get('skill'):
+            latest[rec['skill']] = rec
+    rows = []
+    for rec in latest.values():
+        rows += [c for c in rec.get('checks', []) if c.get('expected') is not None]
+    return rows
+
+
+def write_bib(cited, out_dir, slot_text=''):
     master = parse_bib((COMPUTE / 'references.bib').read_text(encoding='utf-8'))
+    # Entries the author/agent added for the narrative are kept across re-assembly.
+    existing = parse_bib((out_dir / 'references.bib').read_text(encoding='utf-8')) if (out_dir / 'references.bib').exists() else {}
+    added = {k: v for k, v in existing.items() if k not in master}
+    cited = set(cited) | set(re.findall(r'@([A-Za-z0-9_]+)', slot_text))
     used = {k: master[k] for k in sorted(cited) if k in master}
-    missing = sorted(k for k in cited if k not in master)
+    used.update({k: v for k, v in added.items()})
+    missing = sorted(k for k in cited if k not in master and k not in added)
     (out_dir / 'references.bib').write_text('\n\n'.join(e['raw'] for e in used.values()) + '\n', encoding='utf-8')
     return used, missing
 
@@ -467,7 +522,8 @@ def main():
     render = os.environ.get('SKILL_PARAM_RENDER', 'true').lower() not in ('0', 'false', 'no')
 
     qmd, cited, figures, results = build(project, out_dir, title, authors, journal)
-    used, missing = write_bib(cited, out_dir)
+    slot_text = '\n'.join(v for v in existing_slots(out_dir / 'manuscript.qmd').values() if not v.startswith('*['))
+    used, missing = write_bib(cited, out_dir, slot_text)
     (out_dir / 'manuscript.qmd').write_text(qmd, encoding='utf-8')
     fmt_note = {'agu': '# AGU: quarto add quarto-journals/agu, then use format: agu-pdf',
                 'copernicus': '# Copernicus (HESS/NHESS): quarto add quarto-journals/copernicus, then use format: copernicus-pdf'}.get(journal, '')

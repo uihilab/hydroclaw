@@ -17,6 +17,12 @@
  * PUT  /api/hydro-plan/scope                   Merge a scope update { projectPath, studyArea?, period?, variables?, confirm? }
  * POST /api/hydro-plan/decision                Record an analysis decision { projectPath, what, why, step? }
  * GET  /api/hydro-plan/study?projectPath=...   Everything about the study: scope, plan, pipelines, runs, decisions, figures
+ * GET  /api/hydro-plan/usage?projectPath=...   Token use per study stage vs budget;  PUT /budget to change it
+ * GET|POST /api/hydro-plan/datasets            Registered datasets (data the user already has)
+ * GET|POST /api/hydro-plan/sources             Code sources for skill induction; GET /sources/:id to inspect the index
+ * POST /api/hydro-plan/skills/register|validate|promote   Induced skills
+ * GET|PUT /api/hydro-plan/references           Published values to reproduce
+ * POST /api/hydro-plan/recipes/save            Save the current plan as a recipe
  */
 import express from 'express';
 import { promises as fs } from 'fs';
@@ -27,6 +33,10 @@ import { listRecipes, buildPlan, readPlan, planSummary, toPipelineTasks } from '
 import { launchSwarm } from './hydro-swarm.js';
 import { readBrief, updateScope } from '../utils/scope.js';
 import { readStudy, recordDecision } from '../utils/study.js';
+import { setStage, usageSummary, setBudget, checkBudget } from '../utils/usage.js';
+import { registerDataset, listDatasets, describeDatasets } from '../utils/datasets.js';
+import { registerSource, listSources, inspectSource, registerSkills, validateSkill, promoteSkill, setReferences, getReferences } from '../utils/induction.js';
+import { saveRecipe } from '../utils/planner.js';
 
 const router = express.Router();
 
@@ -43,13 +53,14 @@ router.get('/infra', async (req, res) => {
 });
 
 router.get('/capabilities', async (req, res) => {
-  if (req.query.query) return res.json({ results: await findTools(req.query.query) });
-  const { index } = await capabilityIndex();
+  const projectPath = req.query.projectPath || undefined;
+  if (req.query.query) return res.json({ results: await findTools(req.query.query, { projectPath }) });
+  const { index } = await capabilityIndex({ projectPath });
   res.json({ capabilities: Object.values(index) });
 });
 
 router.get('/recipes', async (req, res) => {
-  res.json({ recipes: await listRecipes() });
+  res.json({ recipes: await listRecipes(req.query.projectPath || undefined) });
 });
 
 router.post('/plan', async (req, res) => {
@@ -57,8 +68,9 @@ router.post('/plan', async (req, res) => {
   const bad = await checkProjectPath(projectPath);
   if (bad) return res.status(400).json({ error: bad });
   try {
+    await setStage(projectPath, 'analysis');
     const plan = await buildPlan({ projectPath, recipeId, steps, overrides, skip, checkData: checkData !== false, title });
-    res.json({ plan, summary: planSummary(plan) });
+    res.json({ plan, summary: planSummary(plan), budget: await checkBudget(projectPath, plan.holes?.length ? 'induction' : 'analysis') });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -73,7 +85,7 @@ router.get('/plan', async (req, res) => {
 });
 
 router.post('/run', async (req, res) => {
-  const { projectPath, maxWallTimeMin } = req.body || {};
+  const { projectPath, maxWallTimeMin, fresh } = req.body || {};
   const bad = await checkProjectPath(projectPath);
   if (bad) return res.status(400).json({ error: bad });
   const plan = await readPlan(projectPath);
@@ -86,7 +98,7 @@ router.post('/run', async (req, res) => {
       objective: plan.title,
       projectPath,
       budget: { maxWorkers: 4, maxWallTimeMin: maxWallTimeMin || 60 },
-      tasks: toPipelineTasks(plan),
+      tasks: toPipelineTasks(plan).map((t) => (fresh ? { ...t, noCache: true } : t)),
       planFile: '.hydroclaw/plan.json',
     });
     plan.runs = [...(plan.runs || []), { swarmId: run.swarmId, startedAt: new Date().toISOString() }];
@@ -98,7 +110,7 @@ router.post('/run', async (req, res) => {
 });
 
 router.get('/methods', async (req, res) => {
-  const { index } = await capabilityIndex();
+  const { index } = await capabilityIndex({ projectPath: req.query.projectPath || undefined });
   const cap = req.query.capability;
   const entries = Object.values(index)
     .filter((c) => !cap || c.id === cap)
@@ -118,7 +130,9 @@ router.put('/scope', async (req, res) => {
   const bad = await checkProjectPath(projectPath);
   if (bad) return res.status(400).json({ error: bad });
   try {
-    res.json(await updateScope(projectPath, { studyArea, period, variables, confirm }));
+    await setStage(projectPath, 'scope');
+    const { datasets, domains, strata } = req.body;
+    res.json(await updateScope(projectPath, { studyArea, period, variables, confirm, datasets, domains, strata }));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -138,4 +152,134 @@ router.get('/study', async (req, res) => {
   res.json(await readStudy(req.query.projectPath));
 });
 
+// ── Token budget ─────────────────────────────────────────────────────────────
+router.get('/usage', async (req, res) => {
+  const bad = await checkProjectPath(req.query.projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  res.json(await usageSummary(req.query.projectPath));
+});
+
+router.put('/budget', async (req, res) => {
+  const { projectPath, total, perStage } = req.body || {};
+  const bad = await checkProjectPath(projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  res.json(await setBudget(projectPath, { ...(total != null ? { total } : {}), ...(perStage ? { perStage } : {}) }));
+});
+
+// ── Datasets the user already has ────────────────────────────────────────────
+router.get('/datasets', async (req, res) => {
+  res.json({ datasets: describeDatasets(await listDatasets(req.query.projectPath || undefined)) });
+});
+
+router.post('/datasets', async (req, res) => {
+  const { projectPath, ...d } = req.body || {};
+  const bad = await checkProjectPath(projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  try {
+    await setStage(projectPath, 'data');
+    const entry = await registerDataset(projectPath, d);
+    res.json({ dataset: describeDatasets([entry])[0], manifest: entry.manifest });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ── Skill induction ──────────────────────────────────────────────────────────
+// Induction is where tokens go (the agent reads an index and writes a
+// mapping), so these endpoints are attributed to the induction stage and
+// refuse to start new work once its budget is spent.
+async function inductionGate(projectPath, res) {
+  await setStage(projectPath, 'induction');
+  const b = await checkBudget(projectPath, 'induction');
+  if (!b.ok) { res.status(429).json({ error: b.message, budgetExceeded: true }); return false; }
+  return true;
+}
+
+router.get('/sources', async (req, res) => {
+  res.json({ sources: (await listSources()).map(({ root, ...m }) => m) });
+});
+
+router.post('/sources', async (req, res) => {
+  const { projectPath, url, path: localPath, ref, doi, id } = req.body || {};
+  if (projectPath && !(await inductionGate(projectPath, res))) return;
+  try {
+    const { root, ...meta } = await registerSource({ url, path: localPath, ref, doi, id });
+    res.json({ source: meta });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.get('/sources/:id', async (req, res) => {
+  try {
+    res.json(await inspectSource(req.params.id, { module: req.query.module, query: req.query.query, page: Number(req.query.page || 0) }));
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+});
+
+router.post('/skills/register', async (req, res) => {
+  const { projectPath, sourceId, skills } = req.body || {};
+  const bad = await checkProjectPath(projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  if (!(await inductionGate(projectPath, res))) return;
+  try {
+    res.json(await registerSkills(projectPath, sourceId, skills));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/skills/validate', async (req, res) => {
+  const { projectPath, skillId, params, expect } = req.body || {};
+  const bad = await checkProjectPath(projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  try {
+    await setStage(projectPath, 'induction');
+    res.json(await validateSkill(projectPath, skillId, { params, expect }));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/skills/promote', async (req, res) => {
+  const { projectPath, skillId, force } = req.body || {};
+  const bad = await checkProjectPath(projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  try {
+    res.json(await promoteSkill(projectPath, skillId, { force: !!force }));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.get('/references', async (req, res) => {
+  const bad = await checkProjectPath(req.query.projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  res.json({ references: await getReferences(req.query.projectPath) });
+});
+
+router.put('/references', async (req, res) => {
+  const { projectPath, references } = req.body || {};
+  const bad = await checkProjectPath(projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  try {
+    res.json({ references: await setReferences(projectPath, references) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/recipes/save', async (req, res) => {
+  const { projectPath, id, title, question, layer } = req.body || {};
+  const bad = await checkProjectPath(projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  try {
+    res.json(await saveRecipe(projectPath, { id, title, question, layer }));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 export default router;
+

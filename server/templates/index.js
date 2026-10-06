@@ -17,7 +17,7 @@ const TEMPLATES = [
 
 // Names that only appear in retired template versions: an existing file that
 // still contains one points agents at tools/skills that no longer exist.
-const RETIRED_TEMPLATE_MARKERS = ['execute_hydro_task', 'inno-pipeline-planner', 'POST /api/hydro-swarm/launch', 'call once per session to see each skill', 'Pipeline Task List'];
+const RETIRED_TEMPLATE_MARKERS = ['execute_hydro_task', 'inno-pipeline-planner', 'POST /api/hydro-swarm/launch', 'call once per session to see each skill', 'Pipeline Task List', 'the script is archived with the run'];
 
 /**
  * Write agent instruction template files into a project directory.

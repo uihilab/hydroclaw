@@ -17,7 +17,7 @@ import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs } from '../utils/skillRunner.js';
+import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs, fingerprintFile } from '../utils/skillRunner.js';
 
 const router = express.Router();
 
@@ -63,9 +63,71 @@ function runClaimChecks(claimCheckIds, taskResult) {
 // have its own divergent copy (no 'shell' runtime support, hardcoded system
 // python/node) which is why it's the only path real skills actually ran
 // correctly through; both routes now agree on one execution contract.
+// ── Result cache ───────────────────────────────────────────────────────────
+// A task whose skill version, entrypoint, parameters and input files are all
+// unchanged reuses its earlier result instead of running again, so fan-out
+// re-runs and re-planned studies only compute what actually changed. Entries
+// live in <project>/.hydroclaw/cache/ and are invalid once an output is gone
+// or modified.
+async function stableFingerprint(projectPath, value) {
+  if (typeof value === 'string' && value.length < 1024) {
+    const p = path.isAbsolute(value) ? value : path.join(projectPath, value);
+    const fp = await fingerprintFile(p);
+    if (fp) return { file: value, fp };
+  }
+  if (Array.isArray(value)) return Promise.all(value.map((v) => stableFingerprint(projectPath, v)));
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value).sort();
+    return Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await stableFingerprint(projectPath, value[k])])));
+  }
+  return value;
+}
+
+async function cacheKey(manifest, params, projectPath) {
+  const entry = await fingerprintFile(path.join(manifest._dir, manifest.entrypoint));
+  const material = JSON.stringify({ skill: manifest.id, version: manifest.version, entry, params: await stableFingerprint(projectPath, params) });
+  return crypto.createHash('sha256').update(material).digest('hex').slice(0, 32);
+}
+
+async function readCache(projectPath, key) {
+  try {
+    const hit = JSON.parse(await fs.readFile(path.join(projectPath, '.hydroclaw', 'cache', `${key}.json`), 'utf8'));
+    for (const [file, size] of Object.entries(hit.outputs || {})) {
+      const st = await fs.stat(path.isAbsolute(file) ? file : path.join(projectPath, file)).catch(() => null);
+      if (!st || st.size !== size) return null;
+    }
+    return hit;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCache(projectPath, key, result, provenanceFile) {
+  const files = [result?.output_file, ...(Array.isArray(result?.outputs) ? result.outputs : [])].filter((f) => typeof f === 'string');
+  const outputs = {};
+  for (const f of new Set(files)) {
+    const st = await fs.stat(path.isAbsolute(f) ? f : path.join(projectPath, f)).catch(() => null);
+    if (st?.isFile()) outputs[f] = st.size;
+  }
+  const dir = path.join(projectPath, '.hydroclaw', 'cache');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, `${key}.json`), JSON.stringify({ result, provenanceFile, outputs, at: new Date().toISOString() }));
+}
+
 async function runSkillTask(task, projectPath, params) {
-  const manifest = await loadSkillManifest(task.skill);
-  if (!manifest) throw new Error(`Skill '${task.skill}' not found in compute/skills/`);
+  const manifest = await loadSkillManifest(task.skill, projectPath);
+  if (!manifest) throw new Error(`Skill '${task.skill}' not found`);
+  const key = projectPath && !task.noCache ? await cacheKey(manifest, params || {}, projectPath).catch(() => null) : null;
+  if (key) {
+    const hit = await readCache(projectPath, key);
+    if (hit?.result) {
+      task.cached = true;
+      task.provenanceFile = hit.provenanceFile;
+      task.runtime = manifest.runtime;
+      return hit.result;
+    }
+  }
+  task.cacheKey = key;
 
   const prep = await prepareSkill(manifest, params);
   if (!prep.ok) throw new Error(`Skill '${task.skill}': ${prep.error}${prep.hint ? ` (${prep.hint})` : ''}`);
@@ -110,6 +172,7 @@ async function runSkillTask(task, projectPath, params) {
       task.provenanceFile = provenanceFile;
       task.runtime = manifest.runtime;
       if (code === 0 && result?.type !== 'error') {
+        if (task.cacheKey && result) await writeCache(projectPath, task.cacheKey, result, provenanceFile).catch(() => {});
         resolve(result || { type: 'complete' });
       } else {
         const reason = result?.type === 'error' ? result.message : `exited with code ${code}`;
@@ -137,7 +200,7 @@ function sessionSummary(s) {
       runtime: t.runtime || null, dependsOn: t.dependsOn || [], status: t.status,
       params: t.resolvedParams || t.params || {}, claimChecks: t.claimChecks || [], claims: t.claims,
       startedAt: t.startedAt || null, completedAt: t.completedAt || null, error: t.error || null,
-      provenanceFile: t.provenanceFile || null, output: t.output,
+      provenanceFile: t.provenanceFile || null, cached: !!t.cached, output: t.output,
     })),
   };
 }

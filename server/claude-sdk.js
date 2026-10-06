@@ -20,6 +20,7 @@ import os from 'os';
 import { CLAUDE_MODELS } from '../shared/modelConstants.js';
 import { ensureProjectSkillLinks } from './projects.js';
 import { writeProjectTemplates } from './templates/index.js';
+import { recordUsage } from './utils/usage.js';
 
 import { createRequestId, waitForToolApproval, resolveToolApproval as resolvePermApproval, matchesToolPermission } from './utils/permissions.js';
 
@@ -548,6 +549,10 @@ async function queryClaudeSDK(command, options = {}, ws) {
 
       // Send token budget update when the turn completes
       if (message.type === 'result') {
+        const u = message.usage;
+        if (u && projectDir) {
+          recordUsage(projectDir, { provider: 'claude', input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens, cacheCreation: u.cache_creation_input_tokens });
+        }
         const tokenBudget = extractTokenBudgetFromUsage(lastAssistantUsage);
         if (tokenBudget) {
           console.log('Token budget from last assistant usage:', tokenBudget);

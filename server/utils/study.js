@@ -16,6 +16,9 @@ import path from 'path';
 import { readBrief } from './scope.js';
 import { readPlan, planSummary } from './planner.js';
 import { isSwarmLive } from '../routes/hydro-swarm.js';
+import { usageSummary } from './usage.js';
+import { listDatasets, describeDatasets } from './datasets.js';
+import { listSkills } from './skillRunner.js';
 
 const FIGURE_EXT = new Set(['.png', '.svg', '.jpg', '.jpeg']);
 const MAX_RUNS = 200;
@@ -81,6 +84,15 @@ const fmt = (v, digits = 3) => (typeof v === 'number'
 
 function keyResults(capability, r) {
   if (!r || typeof r !== 'object') return [];
+  // Skills that report typed metrics ({name: {value, units}}) — every induced
+  // skill does — are summarized generically.
+  if (r.metrics && typeof r.metrics === 'object' && Object.keys(r.metrics).length) {
+    return Object.entries(r.metrics).slice(0, 6).map(([k, m]) => {
+      const v = m && typeof m === 'object' ? m.value : m;
+      const units = m && typeof m === 'object' ? m.units : null;
+      return { label: k.replace(/_/g, ' '), value: `${fmt(v)}${units ? ` ${units}` : ''}` };
+    });
+  }
   const cap = capability || '';
   if (cap === 'frequency.flood.annual') {
     const rp = (r.return_periods || []).find((x) => Number(x.return_period_yr) === 100);
@@ -142,9 +154,14 @@ function stageStatus(items) {
 }
 
 function nextAction({ scope, plan, latest, manuscript, review }) {
-  if (!scope?.studyArea?.type) return { stage: 'scope', text: 'Define the study area and period.', prompt: 'Help me define the scope of this study: ask me in one message for the study area, period and any data I already have, then record it with set_scope.' };
+  if (!scope?.studyArea?.type && !scope?.domains?.length) return { stage: 'scope', text: 'Define the study area and period.', prompt: 'Help me define the scope of this study: ask me in one message for the study area, period and any data I already have, then record it with set_scope.' };
   if (!scope.confirmed) return { stage: 'scope', text: 'Confirm the scope so the plan can be built.', prompt: 'Review the scope in workflow_brief.json with me and confirm it with set_scope.' };
   if (!plan) return { stage: 'analysis', text: 'Build the analysis plan.', prompt: 'Build the analysis plan for this study with plan_study and show me the plan table.' };
+  if (plan.holes?.length) {
+    const h = plan.holes;
+    return { stage: 'analysis', text: `${h.length} capabilit${h.length > 1 ? 'ies are' : 'y is'} missing: ${h.map((x) => x.capability).join(', ')}.`,
+      prompt: `The plan is missing ${h.map((x) => x.capability).join(', ')}. ${h.some((x) => x.candidates.length) ? 'Candidate functions were found in registered sources; ' : ''}induce skills for them from the source I point to (register_source, inspect_source, register_skills, validate_skill), or use run_method with an established package, then re-plan. Keep within the induction budget.` };
+  }
   if (plan.status !== 'ready') return { stage: 'analysis', text: `The plan is ${plan.status.replace(/_/g, ' ')}${plan.missingScope?.length ? `: needs ${plan.missingScope.join(', ')}` : ''}.`, prompt: 'The plan is not ready to run. Tell me what is blocking it and fix it with me.' };
   if (!latest) return { stage: 'analysis', text: 'Run the plan.', prompt: 'Run the confirmed plan with run_plan and report each step with its key numbers.' };
   if (latest.status === 'running') return { stage: 'analysis', text: 'The plan is running.', prompt: null };
@@ -244,7 +261,7 @@ export async function readStudy(projectPath) {
   const stageItems = (name) => steps.filter(({ step }) => STAGE_OF(step.capability) === name);
   const scope = brief.scope || null;
   const stages = {
-    scope: { status: scope?.confirmed ? 'done' : scope?.studyArea?.type ? 'attention' : 'todo' },
+    scope: { status: scope?.confirmed ? 'done' : scope?.studyArea?.type || scope?.domains?.length ? 'attention' : 'todo' },
     data: { status: plan ? stageStatus(stageItems('data')) : 'todo' },
     analysis: { status: plan ? stageStatus(stageItems('analysis')) : 'todo' },
     results: { status: latest?.status === 'complete' ? 'done' : latest ? stageStatus(stageItems('results')) : 'todo' },
@@ -268,5 +285,9 @@ export async function readStudy(projectPath) {
     figures: figures.flat().sort((a, b) => String(b.modified).localeCompare(String(a.modified))),
     manuscript,
     review: reviewInfo,
+    usage: await usageSummary(projectPath).catch(() => null),
+    datasets: describeDatasets(await listDatasets(projectPath).catch(() => [])),
+    inducedSkills: (await listSkills(projectPath).catch(() => [])).filter((x) => x.scope !== 'core')
+      .map((x) => ({ id: x.id, scope: x.scope, status: x.status, capabilities: x.capabilities, source: x.source ? { repo: x.source.repo, path: x.source.path, commit: x.source.commit, function: `${x.source.module}:${x.source.function}` } : null, validation: x.validation })),
   };
 }

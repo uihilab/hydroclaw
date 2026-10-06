@@ -56,8 +56,46 @@ function validDate(d) {
   return d == null || d === '' || (/^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)));
 }
 
+// Study-spec lists are merged by id, so the agent or UI can add one dataset or
+// domain at a time; an entry with `remove: true` deletes that id.
+function mergeById(prev = [], patch) {
+  if (!Array.isArray(patch)) return prev;
+  const out = new Map(prev.map((x) => [x.id, x]));
+  for (const item of patch) {
+    if (!item?.id) throw new Error('every dataset/domain/variable entry needs an id');
+    if (item.remove) out.delete(item.id);
+    else out.set(item.id, { ...(out.get(item.id) || {}), ...item });
+  }
+  return [...out.values()];
+}
+
+const ROLES = ['reference', 'evaluated', 'observation', 'input'];
+const STRATA = ['season', 'month', 'year', 'decade', 'water_year'];
+
+function checkSpec({ datasets, domains, strata }) {
+  for (const d of datasets) {
+    if (d.role && !ROLES.includes(d.role)) throw new Error(`dataset '${d.id}': role must be one of ${ROLES.join(', ')}`);
+  }
+  const ids = new Set(domains.map((d) => d.id));
+  for (const d of domains) {
+    if (d.parent && !ids.has(d.parent)) throw new Error(`domain '${d.id}': parent '${d.parent}' is not a domain`);
+    if (d.bbox) {
+      const { west, south, east, north } = d.bbox;
+      if ([west, south, east, north].some((v) => typeof v !== 'number') || west >= east || south >= north) {
+        throw new Error(`domain '${d.id}': bbox must be {west, south, east, north} with west < east and south < north`);
+      }
+    }
+  }
+  const bad = strata.filter((x) => !STRATA.includes(x));
+  if (bad.length) throw new Error(`strata must be from ${STRATA.join(', ')}; got ${bad.join(', ')}`);
+}
+
 /**
- * Merge a scope update. `patch` = { studyArea?, period?, variables?, confirm? }.
+ * Merge a scope update.
+ * `patch` = { studyArea?, period?, confirm?,
+ *   datasets?: [{id, role, source: 'catalog'|'registered', registered?: <dataset id>, label?}],
+ *   domains?:  [{id, name?, type: 'bbox'|'huc'|'gage'|'point'|'polygon', bbox?, huc?, site?, lat?, lon?, geometryFile?, parent?}],
+ *   variables?: [{id, units?, label?}] (or plain strings), strata?: ['season', 'decade', ...] }.
  * Returns { scope, resolved } where resolved describes any gage lookup.
  */
 export async function updateScope(projectPath, patch = {}) {
@@ -86,11 +124,21 @@ export async function updateScope(projectPath, patch = {}) {
   }
   if (!area.type) area.type = area.bbox ? 'bbox' : area.lat != null ? 'point' : null;
 
+  const asVar = (v) => (typeof v === 'string' ? { id: v } : v);
+  const datasets = mergeById(prev.datasets, patch.datasets);
+  const domains = mergeById(prev.domains, patch.domains);
+  const variables = mergeById((prev.variables || []).map(asVar), patch.variables?.map(asVar));
+  const strata = patch.strata || prev.strata || [];
+  checkSpec({ datasets, domains, strata });
+
   const scope = {
     ...prev,
     studyArea: area,
     period,
-    variables: patch.variables || prev.variables || [],
+    datasets,
+    domains,
+    variables,
+    strata,
     updatedAt: new Date().toISOString(),
   };
   if (patch.confirm === true) { scope.confirmed = true; scope.confirmedAt = scope.updatedAt; }

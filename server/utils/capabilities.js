@@ -130,7 +130,13 @@ function describe(skill, infra) {
   } else {
     availability = 'ready';
   }
-  const score = (validated ? 100 : 0) + 60
+  // Trust tier: validated core > validated user/community > validated project
+  // > other core skills > induced (unvalidated) skills. Packages rank below
+  // any runnable skill (see describeMethod).
+  const tier = validated ? (skill.scope === 'core' ? 100 : skill.scope === 'user' ? 95 : 90)
+    : skill.status === 'induced' ? 20 : 60;
+  if (skill.status === 'induced') reasons.push(`induced from ${skill.source?.repo || skill.source?.path || 'a source'}${skill.source?.commit ? `@${String(skill.source.commit).slice(0, 8)}` : ''}; not yet validated`);
+  const score = tier + 60
     + (availability === 'ready' ? 50 : availability === 'installs_on_first_use' ? 40 : 0)
     - Math.min(skill.estimatedSeconds || 30, 600) / 60;
   return {
@@ -142,6 +148,9 @@ function describe(skill, infra) {
     references: skill.references || [],
     validated,
     validation: skill.validation || null,
+    scope: skill.scope || 'core',
+    status: skill.status || 'core',
+    source: skill.source || null,
     availability,
     estimatedSeconds: skill.estimatedSeconds || null,
     reasons,
@@ -150,8 +159,8 @@ function describe(skill, infra) {
 }
 
 /** Full index: capability id -> { label, stage, produces, options: ranked implementations }. */
-export async function capabilityIndex({ refresh = false } = {}) {
-  const [skills, infra] = await Promise.all([listSkills(), getInfra({ refresh })]);
+export async function capabilityIndex({ refresh = false, projectPath } = {}) {
+  const [skills, infra] = await Promise.all([listSkills(projectPath), getInfra({ refresh })]);
   const taxonomy = loadTaxonomy();
   const index = {};
   for (const [id, meta] of Object.entries(taxonomy)) index[id] = { id, ...meta, options: [] };
@@ -176,8 +185,8 @@ export async function capabilityIndex({ refresh = false } = {}) {
 }
 
 /** Top implementations of one capability. */
-export async function rankCapability(capabilityId, { limit = TOP_N } = {}) {
-  const { index } = await capabilityIndex();
+export async function rankCapability(capabilityId, { limit = TOP_N, projectPath } = {}) {
+  const { index } = await capabilityIndex({ projectPath });
   const entry = index[capabilityId];
   if (!entry) return null;
   return { ...entry, options: entry.options.slice(0, limit), totalOptions: entry.options.length };
@@ -187,9 +196,9 @@ export async function rankCapability(capabilityId, { limit = TOP_N } = {}) {
  * Search capabilities by id, label, or the name/method/tags of their
  * implementations. Returns matching capabilities with their top options.
  */
-export async function findTools(query, { limit = TOP_N } = {}) {
-  const { index } = await capabilityIndex();
-  const skills = await listSkills();
+export async function findTools(query, { limit = TOP_N, projectPath } = {}) {
+  const { index } = await capabilityIndex({ projectPath });
+  const skills = await listSkills(projectPath);
   const terms = String(query || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
   const haystack = (entry) => {
     const impl = skills.filter((s) => (s.capabilities || []).includes(entry.id));

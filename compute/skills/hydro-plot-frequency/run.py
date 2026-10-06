@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '_shared'))
-from hydro_style import apply_style, CATEGORICAL
+from hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS
 
 
 def emit(obj):
@@ -63,18 +63,18 @@ def main():
     out_dir = Path(os.environ.get('SKILL_PARAM_OUTPUT_DIR', 'Figures'))
     out_name = os.environ.get('SKILL_PARAM_OUTPUT_NAME', 'flood_frequency_curve')
 
-    apply_style()
+    apply_publication_style()
     import matplotlib.pyplot as plt
 
     table.sort(key=lambda r: r['return_period_yr'])
     T = [r['return_period_yr'] for r in table]
-    fig, ax = plt.subplots(figsize=(8, 5.5))
+    fig, ax = plt.subplots(figsize=(7.5, 5.5))
     ax.fill_between(T, [r['ci_low_cfs'] for r in table], [r['ci_high_cfs'] for r in table],
-                    color=CATEGORICAL[0], alpha=0.18, linewidth=0, label='Confidence limits')
-    ax.plot(T, [r['flow_cfs'] for r in table], color=CATEGORICAL[0], linewidth=2, label=label)
+                    color=PALETTE['blue_secondary'], alpha=0.25, linewidth=0, label='Confidence limits')
+    ax.plot(T, [r['flow_cfs'] for r in table], color=PALETTE['blue_main'], linewidth=2.5, label=label)
     if ams:
         ax.scatter([r['empirical_return_period_yr'] for r in ams], [r['annual_peak_cfs'] for r in ams],
-                   s=18, color=CATEGORICAL[4], zorder=3, label='Annual peaks (Weibull)')
+                   s=36, color=ROLE_COLORS['observation'], edgecolor='white', linewidth=0.6, zorder=3, label='Annual peaks (Weibull)')
     ax.set_xscale('log')
     ax.set_yscale('log')
     ax.set_xlabel('Return period (years)')
@@ -83,13 +83,12 @@ def main():
     ticks = [t for t in (1, 2, 5, 10, 25, 50, 100, 200, 500) if min(T + [1]) <= t <= max(T)]
     ax.set_xticks(ticks)
     ax.set_xticklabels([str(t) for t in ticks])
-    ax.legend(loc='upper left')
+    ax.legend(loc='upper left', frameon=False)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out_png = out_dir / f"{out_name}.png"
-    fig.savefig(out_png, dpi=150, bbox_inches='tight')
-    plt.close(fig)
-    emit({"type": "complete", "output_file": str(out_png), "points": len(ams),
+    written = finalize_figure(fig, out_png, formats=['png', 'pdf'])
+    emit({"type": "complete", "output_file": str(out_png), "outputs": written, "points": len(ams),
           "claim_result": {"plot_created": True}})
 
 

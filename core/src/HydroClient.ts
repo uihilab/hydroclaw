@@ -8,8 +8,11 @@ import * as path from 'path';
 
 const SERVER_URL = process.env.HYDROCLAW_SERVER_URL || 'http://localhost:3001';
 const INTERNAL_TOKEN = process.env.HYDROCLAW_INTERNAL_TOKEN || '';
-const MAX_RESULT_CHARS = 6000;
-const STDERR_TAIL_CHARS = 1500;
+// Tool output is paid for on every later turn of the conversation, so results
+// come back as compact summaries that point to the full run record on disk.
+const RESULT_CHARS = 1800;
+const PIPELINE_TASK_CHARS = 500;
+const STDERR_TAIL_CHARS = 800;
 
 function headers(): Record<string, string> {
   return {
@@ -64,26 +67,61 @@ function applyBboxGate(skill: SkillSummary, params: Record<string, unknown>, pro
 }
 
 // ── Registry ────────────────────────────────────────────────────────────────
-let _registry: SkillSummary[] | null = null;
+const _registry = new Map<string, SkillSummary[]>();
 
-export async function listSkills(): Promise<SkillSummary[]> {
-  if (_registry) return _registry;
-  const res = await fetch(`${SERVER_URL}/api/hydro-fetch/skills`, { headers: headers() });
+export async function listSkills(projectPath?: string): Promise<SkillSummary[]> {
+  const key = projectPath || '';
+  if (_registry.has(key)) return _registry.get(key)!;
+  const q = projectPath ? `?projectPath=${encodeURIComponent(projectPath)}` : '';
+  const res = await fetch(`${SERVER_URL}/api/hydro-fetch/skills${q}`, { headers: headers() });
   if (!res.ok) throw new Error(`Failed to list compute skills: HTTP ${res.status}`);
   const data = await res.json();
-  _registry = data.skills || [];
-  return _registry!;
+  _registry.set(key, data.skills || []);
+  return _registry.get(key)!;
+}
+
+function forgetSkills() {
+  _registry.clear();
 }
 
 // ── Single skill ────────────────────────────────────────────────────────────
-function truncate(value: unknown): unknown {
-  const s = JSON.stringify(value);
-  if (s === undefined || s.length <= MAX_RESULT_CHARS) return value;
-  return { truncated: true, preview: s.slice(0, MAX_RESULT_CHARS) };
+function clip(value: unknown, max: number): unknown {
+  const text = JSON.stringify(value);
+  if (text === undefined || text.length <= max) return value;
+  return { clipped: true, preview: text.slice(0, max) };
+}
+
+/**
+ * Keep what an agent needs to report and decide: status, files, typed
+ * metrics, small tables, failed checks and short scalar fields. Everything
+ * else stays in the run record (provenance_file).
+ */
+function compact(result: any, max = RESULT_CHARS): unknown {
+  if (!result || typeof result !== 'object') return result;
+  const out: Record<string, unknown> = {};
+  for (const k of ['type', 'message', 'method', 'output_file']) if (result[k] != null) out[k] = result[k];
+  if (Array.isArray(result.outputs)) out.outputs = result.outputs.slice(0, 6);
+  if (result.metrics) out.metrics = Object.fromEntries(Object.entries(result.metrics).slice(0, 12));
+  if (Array.isArray(result.tables)) {
+    out.tables = result.tables.slice(0, 3).map((t: any) => ({ id: t.id, file: t.file, columns: t.columns, rows: Array.isArray(t.rows) ? t.rows.slice(0, 8) : undefined }));
+  }
+  if (Array.isArray(result.figures)) out.figures = result.figures.map((f: any) => f.file);
+  if (result.claim_result && typeof result.claim_result === 'object') {
+    const failed = Object.entries(result.claim_result).filter(([, v]) => v === false).map(([k]) => k);
+    out.checks = failed.length ? { failed } : 'all passed';
+  }
+  let extra = 0;
+  for (const [k, v] of Object.entries(result)) {
+    if (k in out || ['claim_result', 'tables', 'figures', 'metrics', 'outputs', 'script_sha256'].includes(k)) continue;
+    const short = typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 120)
+      || (v && typeof v === 'object' && JSON.stringify(v).length <= 240);
+    if (short && extra < 16) { out[k] = v; extra += 1; }
+  }
+  return clip(out, max);
 }
 
 export async function runSkill(skillId: string, params: Record<string, unknown>, projectPath: string): Promise<RunResult> {
-  const registry = await listSkills();
+  const registry = await listSkills(projectPath);
   const skill = registry.find((s) => s.id === skillId);
   if (!skill) {
     return { ok: false, skill: skillId, error: `No compute skill '${skillId}'. Registered skills: ${registry.map((s) => s.id).join(', ')}` };
@@ -119,7 +157,7 @@ export async function runSkill(skillId: string, params: Record<string, unknown>,
   const provenance = events.find((e) => e.type === 'provenance')?.file;
 
   const ok = terminal?.type === 'job_complete' && skillFinal?.type !== 'error';
-  const out: RunResult = { ok, skill: skillId, result: truncate(skillFinal), provenance_file: provenance };
+  const out: RunResult = { ok, skill: skillId, result: compact(skillFinal), provenance_file: provenance };
   if (!ok) {
     out.error = skillFinal?.type === 'error'
       ? skillFinal.message
@@ -144,7 +182,7 @@ export async function runPipeline(
   objective: string,
   maxWallTimeMin = 60,
 ): Promise<unknown> {
-  const registry = await listSkills();
+  const registry = await listSkills(projectPath);
   for (const t of tasks) {
     const skill = registry.find((s) => s.id === t.skill);
     if (!skill) return { ok: false, error: `Task '${t.id}': no compute skill '${t.skill}'` };
@@ -175,21 +213,31 @@ export async function waitForPipeline(swarmId: string, projectPath: string, maxW
     if (!res.ok) continue;
     const s = await res.json();
     if (s.status !== 'running') {
-      return {
-        ok: s.status === 'complete' && s.failedTasks === 0,
-        swarmId: s.swarmId,
-        status: s.status,
-        tasks: (s.tasks || []).map((t: any) => ({
-          id: t.id,
-          skill: t.skill,
-          runtime: t.runtime,
-          status: t.status,
-          error: t.error,
-          claims: t.claims,
-          provenance_file: t.provenanceFile,
-          result: truncate(t.output),
-        })),
-      };
+      const tasks = s.tasks || [];
+      const brief = (t: any) => ({
+        id: t.id, skill: t.skill, status: t.status, ...(t.cached ? { cached: true } : {}),
+        ...(t.error ? { error: String(t.error).slice(0, 400) } : {}),
+        ...(t.claims?.failed?.length ? { failed_checks: t.claims.failed } : {}),
+        provenance_file: t.provenanceFile,
+        result: compact(t.output, PIPELINE_TASK_CHARS),
+      });
+      // Large fan-outs: full detail for failures, one line per group otherwise.
+      if (tasks.length > 15) {
+        const groups: Record<string, { total: number; complete: number; cached: number }> = {};
+        for (const t of tasks) {
+          const g = String(t.id).split('__')[0] || String(t.id);
+          const entry = (groups[g] ??= { total: 0, complete: 0, cached: 0 });
+          entry.total += 1;
+          if (t.status === 'complete') entry.complete += 1;
+          if (t.cached) entry.cached += 1;
+        }
+        return {
+          ok: s.status === 'complete' && s.failedTasks === 0, swarmId: s.swarmId, status: s.status,
+          groups, failed: tasks.filter((t: any) => t.status !== 'complete').slice(0, 10).map(brief),
+          note: 'Per-task results are in the Study view and .hydroclaw/pipelines/; ask get_study for a specific step.',
+        };
+      }
+      return { ok: s.status === 'complete' && s.failedTasks === 0, swarmId: s.swarmId, status: s.status, tasks: tasks.map(brief) };
     }
   }
   return { ok: false, swarmId, error: 'Timed out waiting for pipeline to finish; it is still visible in the Study view' };
@@ -209,31 +257,36 @@ export async function getEnvironment(refresh = false) {
   return (await api('GET', `/infra${refresh ? '?refresh=1' : ''}`)).data;
 }
 
-export async function findTools(query: string) {
-  return (await api('GET', `/capabilities?query=${encodeURIComponent(query)}`)).data;
+export async function findTools(query: string, projectPath?: string) {
+  const q = `query=${encodeURIComponent(query)}${projectPath ? `&projectPath=${encodeURIComponent(projectPath)}` : ''}`;
+  const [found, skills] = await Promise.all([api('GET', `/capabilities?${q}`), listSkills(projectPath)]);
+  const byId = new Map(skills.map((x) => [x.id, x]));
+  return (found.data.results || []).slice(0, 5).map((c: any) => ({
+    capability: c.id,
+    label: c.label,
+    options: c.options.slice(0, 3).map((o: any) => ({
+      key: o.methodId || o.skill, kind: o.kind, runtime: o.runtime, method: o.method,
+      validated: o.validated, status: o.status, availability: o.availability,
+      ...(o.kind === 'package' ? { packages: o.packages, citation: o.citation, snippet: o.snippet } : { params: byId.get(o.skill)?.params }),
+    })),
+  }));
 }
 
-export async function capabilityCatalog() {
-  const [caps, skills] = await Promise.all([api('GET', '/capabilities'), listSkills()]);
-  const byId = new Map(skills.map((s) => [s.id, s]));
+// One line per capability; parameters and snippets come from find_tools when needed.
+export async function capabilityCatalog(projectPath?: string) {
+  const q = projectPath ? `?projectPath=${encodeURIComponent(projectPath)}` : '';
+  const caps = await api('GET', `/capabilities${q}`);
   return (caps.data.capabilities || [])
     .filter((c: any) => c.options.length)
-    .map((c: any) => ({
-      capability: c.id,
-      label: c.label,
-      options: c.options.slice(0, 4).map((o: any) => ({
-        skill: o.skill,
-        runtime: o.runtime,
-        method: o.method,
-        validated: o.validated,
-        availability: o.availability,
-        params: byId.get(o.skill)?.params,
-      })),
-    }));
+    .map((c: any) => {
+      const top = c.options[0];
+      return `${c.id} — ${c.label}: ${top.methodId || top.skill} (${top.runtime}${top.validated ? ', validated' : ''})${c.options.length > 1 ? ` +${c.options.length - 1} alternative${c.options.length > 2 ? 's' : ''}` : ''}`;
+    });
 }
 
-export async function listRecipes() {
-  return (await api('GET', '/recipes')).data.recipes || [];
+export async function listRecipes(projectPath?: string) {
+  const q = projectPath ? `?projectPath=${encodeURIComponent(projectPath)}` : '';
+  return (await api('GET', `/recipes${q}`)).data.recipes || [];
 }
 
 export interface PlanStepInput {
@@ -265,16 +318,15 @@ export async function planStudy(args: {
     status: plan.status,
     missingScope: plan.missingScope,
     summary: r.data.summary,
-    steps: plan.steps.map((s: any) => ({
-      id: s.id, status: s.status, capability: s.capability, tool: s.chosen?.skill, runtime: s.chosen?.runtime,
-      alternatives: s.alternatives.map((a: any) => a.skill), params: s.params, dataAvailability: s.dataAvailability,
-    })),
+    holes: plan.holes || [],
+    budget: r.data.budget,
+    notReady: plan.steps.filter((s: any) => s.status !== 'ready').slice(0, 12).map((s: any) => ({ id: s.id, status: s.status, why: s.skipReason || s.missingScope?.join(', ') || s.dataAvailability?.detail })),
     planFile: '.hydroclaw/plan.json',
   };
 }
 
-export async function runPlan(projectPath: string, maxWallTimeMin = 60) {
-  const r = await api('POST', '/run', { projectPath, maxWallTimeMin });
+export async function runPlan(projectPath: string, maxWallTimeMin = 60, fresh = false) {
+  const r = await api('POST', '/run', { projectPath, maxWallTimeMin, fresh });
   if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}`, summary: r.data.summary };
   return waitForPipeline(r.data.swarmId, projectPath, maxWallTimeMin);
 }
@@ -314,12 +366,76 @@ export async function getStudy(projectPath: string) {
     ok: true,
     workflow: s.workflow,
     scope: s.scope,
-    plan: s.plan ? { status: s.plan.status, title: s.plan.title, summary: s.plan.summary } : null,
-    pipelines: s.pipelines.slice(0, 5).map((p: any) => ({ swarmId: p.swarmId, status: p.status, startedAt: p.startedAt,
-      tasks: p.tasks.map((t: any) => `${t.id}: ${t.status}${t.error ? ` (${t.error.slice(0, 200)})` : ''}`) })),
-    runs: s.runs.slice(0, 30).map((r: any) => ({ record: r.record, skill: r.methodId || r.skill, runtime: r.runtime, ok: r.ok, outputs: r.outputs })),
-    decisions: s.decisions,
-    figures: s.figures.map((f: any) => f.path),
-    manuscript: s.manuscript,
+    plan: s.plan ? { status: s.plan.status, title: s.plan.title } : null,
+    latestRun: s.latestRun ? {
+      swarmId: s.latestRun.swarmId, status: s.latestRun.status,
+      counts: s.latestRun.tasks.reduce((c: any, t: any) => ({ ...c, [t.status]: (c[t.status] || 0) + 1 }), {}),
+      failed: s.latestRun.tasks.filter((t: any) => t.status === 'failed').slice(0, 5).map((t: any) => `${t.id}: ${String(t.error || '').slice(0, 200)}`),
+      keyResults: s.latestRun.tasks.filter((t: any) => t.keyResults?.length).slice(0, 8).map((t: any) => ({ step: t.id, results: t.keyResults })),
+    } : null,
+    recentRuns: s.runs.slice(0, 8).map((r: any) => ({ record: r.record, skill: r.methodId || r.skill, ok: r.ok })),
+    decisions: s.decisions.slice(-10),
+    figures: s.figures.slice(0, 20).map((f: any) => f.path),
+    manuscript: s.manuscript ? { files: s.manuscript.files, openSlots: s.manuscript.openSlots } : null,
+    nextAction: s.nextAction,
+    holes: s.plan?.holes || [],
+    datasets: s.datasets,
+    inducedSkills: s.inducedSkills,
+    usage: s.usage ? { total: s.usage.total, remaining: s.usage.remaining, byStage: Object.fromEntries(Object.entries(s.usage.byStage).map(([k, v]: [string, any]) => [k, `${v.weighted}/${v.budget ?? '-'}`])) } : null,
   };
+}
+
+
+// ── Data, induction, references, recipes, budget ────────────────────────────
+const result = (r: { ok: boolean; status: number; data: any }) => (r.ok ? { ok: true, ...r.data } : { ok: false, error: r.data.error || `HTTP ${r.status}` });
+
+export async function registerDataset(projectPath: string, d: Record<string, unknown>) {
+  return result(await api('POST', '/datasets', { projectPath, ...d }));
+}
+
+export async function listDatasets(projectPath: string) {
+  return result(await api('GET', `/datasets?projectPath=${encodeURIComponent(projectPath)}`));
+}
+
+export async function registerSource(projectPath: string, src: Record<string, unknown>) {
+  return result(await api('POST', '/sources', { projectPath, ...src }));
+}
+
+export async function inspectSource(id: string, opts: { module?: string | undefined; query?: string | undefined; page?: number | undefined }) {
+  const q = new URLSearchParams();
+  if (opts.module) q.set('module', opts.module);
+  if (opts.query) q.set('query', opts.query);
+  if (opts.page) q.set('page', String(opts.page));
+  return result(await api('GET', `/sources/${encodeURIComponent(id)}?${q}`));
+}
+
+export async function registerSkills(projectPath: string, sourceId: string, skills: unknown[]) {
+  const r = result(await api('POST', '/skills/register', { projectPath, sourceId, skills }));
+  forgetSkills();
+  return r;
+}
+
+export async function validateSkill(projectPath: string, skillId: string, params: Record<string, unknown>, expect: unknown[]) {
+  const r = result(await api('POST', '/skills/validate', { projectPath, skillId, params, expect }));
+  forgetSkills();
+  return r;
+}
+
+export async function promoteSkill(projectPath: string, skillId: string, force = false) {
+  const r = result(await api('POST', '/skills/promote', { projectPath, skillId, force }));
+  forgetSkills();
+  return r;
+}
+
+export async function setReferences(projectPath: string, references: unknown[]) {
+  const r = result(await api('PUT', '/references', { projectPath, references }));
+  return r.ok ? { ok: true, count: (r as any).references.length } : r;
+}
+
+export async function saveRecipe(projectPath: string, args: Record<string, unknown>) {
+  return result(await api('POST', '/recipes/save', { projectPath, ...args }));
+}
+
+export async function setBudget(projectPath: string, budget: Record<string, unknown>) {
+  return result(await api('PUT', '/budget', { projectPath, ...budget }));
 }

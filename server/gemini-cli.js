@@ -6,6 +6,7 @@ import os from 'os';
 import { createRequestId, waitForToolApproval, matchesToolPermission } from './utils/permissions.js';
 import { ensureProjectSkillLinks } from './projects.js';
 import { writeProjectTemplates } from './templates/index.js';
+import { recordUsage } from './utils/usage.js';
 
 // Use cross-spawn on Windows for better command execution
 const spawnFunction = process.platform === 'win32' ? crossSpawn : spawn;
@@ -1065,6 +1066,7 @@ export async function spawnGemini(command, options = {}, ws) {
                 });
               }
               if (response.stats) {
+                recordUsage(workingDir, { provider: 'gemini', input: response.stats.input_tokens, output: response.stats.output_tokens, cacheRead: response.stats.cache_read_input_tokens, cacheCreation: response.stats.cache_creation_input_tokens });
                 ws.send({
                   type: 'token-budget',
                   data: {

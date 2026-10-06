@@ -35,6 +35,8 @@ requires:
 handoff_to: []
 ---
 
+> **Figure style.** Use HydroClaw's publication style (figures4papers conventions): `from hydro_style import apply_publication_style, finalize_figure, ROLE_COLORS, PALETTE, SEASON_COLORS, VAR_COLORS` in method scripts (run_method), or the `hydro-plot-timeseries` / `hydro-plot-frequency` skills. Reference dataset in `ROLE_COLORS['reference']`, evaluated in `ROLE_COLORS['evaluated']`; no top/right spines, frameless legends, 300 dpi PNG + PDF. Layout patterns: the `scientific-figure-making` skill.
+
 ## Skill Contract
 
 ### What this skill does

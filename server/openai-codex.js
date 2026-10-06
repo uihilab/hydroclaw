@@ -18,6 +18,7 @@ import { CODEX_MODELS } from '../shared/modelConstants.js';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { recordUsage } from './utils/usage.js';
 
 // Track active sessions
 const activeCodexSessions = new Map();
@@ -485,6 +486,7 @@ export async function queryCodex(command, options = {}, ws) {
 
       // Extract and send token usage if available (normalized to match Claude format)
       if (event.type === 'turn.completed' && event.usage) {
+        recordUsage(workingDirectory, { provider: 'codex', input: event.usage.input_tokens, output: event.usage.output_tokens, cacheRead: event.usage.cached_input_tokens });
         const totalTokens = (event.usage.input_tokens || 0) + (event.usage.output_tokens || 0);
         sendMessage(ws, {
           type: 'token-budget',

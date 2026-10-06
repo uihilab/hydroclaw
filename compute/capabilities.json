@@ -80,6 +80,11 @@
       "label": "Flood frequency curve figure",
       "stage": "figure",
       "produces": "figure"
+    },
+    "transform.domain_mean": {
+      "label": "Domain-mean series from a gridded dataset",
+      "stage": "prepare",
+      "produces": "timeseries.daily.multi"
     }
   }
 }

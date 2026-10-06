@@ -19,12 +19,18 @@ import { queueWorkspaceQaDraft } from '../../utils/workspaceQa';
 type StageId = 'scope' | 'data' | 'analysis' | 'results' | 'manuscript';
 type Option = {
   kind: 'skill' | 'package'; key: string; runtime: string; method: string; availability: string;
-  validated: boolean; established?: boolean; reasons: string[]; citation?: string | null;
+  validated: boolean; established?: boolean; reasons: string[]; citation?: string | null; status?: string;
 };
 type PlanStep = {
-  id: string; capability: string; label: string; purpose: string | null; status: string; skipReason?: string; optional: boolean;
+  id: string; baseId?: string; each?: Record<string, string> | null; capability: string; label: string; purpose: string | null;
+  status: string; skipReason?: string; optional: boolean;
   chosen: Option | null; alternatives: Option[]; dataAvailability?: { status: string; detail?: string } | null;
 };
+type Hole = { capability: string; step: string; purpose: string | null; candidates: { source: string; function: string; doc?: string | null }[] };
+type StageUsage = { weighted: number; budget: number | null; turns: number };
+type Usage = { total: number; remaining: number; budget: { total: number; source: string }; byStage: Record<string, StageUsage> };
+type InducedSkill = { id: string; scope: string; status: string; capabilities: string[]; source: { repo?: string | null; path?: string | null; commit?: string; function?: string } | null; validation?: { result: string; value: string } | null };
+type DatasetInfo = { id: string; scope: string; format: string; files: number; sizeGB: number | null; variables: string[] };
 type KeyResult = { label: string; value: string; detail?: string | null };
 type RunTask = {
   id: string; skill: string; capability: string | null; purpose: string | null; runtime: string | null; status: string;
@@ -40,7 +46,7 @@ type Study = {
   workflow: { id: string; title: string; description?: string; recipe: string | null; datasets: string[] } | null;
   question: string | null;
   scope: Scope | null;
-  plan: { title: string; status: string; missingScope: string[]; warnings: string[]; steps: PlanStep[]; recipe?: { id: string; title: string } | null; estimatedSeconds: number } | null;
+  plan: { title: string; status: string; missingScope: string[]; warnings: string[]; steps: PlanStep[]; holes?: Hole[]; recipe?: { id: string; title: string } | null; estimatedSeconds: number } | null;
   latestRun: { swarmId: string; status: string; startedAt: string; completedAt?: string; tasks: RunTask[] } | null;
   stages: Record<StageId, { status: string }>;
   nextAction: { stage: StageId; text: string; prompt: string | null };
@@ -50,6 +56,9 @@ type Study = {
   figures: { path: string }[];
   manuscript: { dir: string; files: string[]; openSlots: string[]; hasQmd: boolean } | null;
   review: { overallReady: boolean; summary: string | null; issues: number } | null;
+  usage?: Usage | null;
+  datasets?: DatasetInfo[];
+  inducedSkills?: InducedSkill[];
 };
 
 const STAGES: { id: StageId; label: string; icon: React.ElementType; blurb: string }[] = [
@@ -136,14 +145,21 @@ const FitTo: React.FC<{ area?: Scope['studyArea'] }> = ({ area }) => {
 type StepCardProps = {
 step: PlanStep;
 task?: RunTask;
+instances?: { step: PlanStep; task?: RunTask }[];
 busy: boolean;
 onUse: (stepId: string, key: string) => void;
 onAsk: (prompt: string) => void;
 };
 
-const StepCard: React.FC<StepCardProps> = ({ step, task, busy, onUse, onAsk }) => {
+const instanceStatus = (x: { step: PlanStep; task?: RunTask }) => (x.step.status !== 'ready' ? x.step.status : x.task?.status || 'pending');
+
+const StepCard: React.FC<StepCardProps> = ({ step, task, instances, busy, onUse, onAsk }) => {
   const [open, setOpen] = useState(false);
-  const status = step.status !== 'ready' ? step.status : task?.status || 'pending';
+  const many = instances && instances.length > 1;
+  const statuses = many ? instances.map(instanceStatus) : [];
+  const status = many
+    ? (statuses.includes('failed') ? 'failed' : statuses.includes('running') ? 'running' : statuses.every((x) => x === 'complete') ? 'complete' : statuses.find((x) => x !== 'pending' && x !== 'complete') || 'pending')
+    : step.status !== 'ready' ? step.status : task?.status || 'pending';
   const c = step.chosen;
   return (
     <div className={`rounded-lg border bg-background p-4 ${status === 'failed' ? 'border-red-300 dark:border-red-800' : 'border-border'}`}>
@@ -159,6 +175,7 @@ const StepCard: React.FC<StepCardProps> = ({ step, task, busy, onUse, onAsk }) =
               <RuntimeChip runtime={c.runtime} />
               <span className="font-mono text-xs text-foreground">{c.key}</span>
               {c.validated && <Badge tone="good"><ShieldCheck className="h-3 w-3" />Validated</Badge>}
+              {c.status === 'induced' && <Badge tone="warn">Induced, not yet validated</Badge>}
               {c.established && <Badge tone="info">Established package</Badge>}
               {c.availability === 'installs_on_first_use' && <Badge tone="muted">Installs on first use</Badge>}
             </div>
@@ -166,6 +183,16 @@ const StepCard: React.FC<StepCardProps> = ({ step, task, busy, onUse, onAsk }) =
             <p className="mt-2 text-xs text-muted-foreground">{step.skipReason || 'No tool implements this step yet.'}</p>
           )}
           {c && <p className="mt-2 text-sm text-muted-foreground">{c.method}</p>}
+          {many && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {instances.map((x) => (
+                <span key={x.step.id} className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                  <StatusGlyph status={instanceStatus(x)} className="h-3 w-3" />
+                  {Object.values(x.step.each || {}).join(' · ') || x.step.id}
+                </span>
+              ))}
+            </div>
+          )}
           {step.dataAvailability?.detail && (
             <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><StatusGlyph status={step.dataAvailability.status} className="h-3.5 w-3.5" />{step.dataAvailability.detail}</p>
           )}
@@ -411,24 +438,95 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
     </Empty>
   );
 
+  // Fan-out instances (same baseId) render as one card with per-instance status.
+  const grouped = (list: PlanStep[]) => {
+    const groups: { base: string; items: PlanStep[] }[] = [];
+    for (const st of list) {
+      const b = st.baseId || st.id;
+      const g = groups.find((x) => x.base === b);
+      if (g) g.items.push(st); else groups.push({ base: b, items: [st] });
+    }
+    return groups.map((g) => (
+      <StepCard key={g.base} step={g.items[0]} task={taskFor[g.items[0].id]} busy={!!busy} onUse={pickOption} onAsk={askAgent}
+        instances={g.items.length > 1 ? g.items.map((st) => ({ step: st, task: taskFor[st.id] })) : undefined} />
+    ));
+  };
+
   const DataPane = (
     <Panel title="Data retrieval" action={PlanControls}>
-      {!study?.plan ? noPlan : dataSteps.length ? <div className="space-y-3">{dataSteps.map((s) => <StepCard key={s.id} step={s} task={taskFor[s.id]} busy={!!busy} onUse={pickOption} onAsk={askAgent} />)}</div>
+      {!study?.plan ? noPlan : dataSteps.length ? <div className="space-y-3">{grouped(dataSteps)}</div>
         : <Empty>This plan uses only data already in the project.</Empty>}
     </Panel>
   );
 
+  const DatasetsPanel = study?.datasets?.length ? (
+    <Panel title="Registered datasets" action={<span className="text-xs text-muted-foreground">Used in place; never copied</span>}>
+      <ul className="divide-y divide-border">
+        {study.datasets.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
+            <span className="font-mono text-foreground">{d.id}</span>
+            <span className="text-xs text-muted-foreground">{d.format} · {d.files} files{d.sizeGB != null ? ` · ${d.sizeGB} GB` : ''} · {d.variables.join(', ') || 'no variables mapped'} · {d.scope}</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  ) : null;
+
+  const holes = study?.plan?.holes || [];
+  const HolesPanel = holes.length ? (
+    <Panel title="Missing capabilities" action={<span className="text-xs text-muted-foreground">Induce from published code, or use an established package</span>}>
+      <ul className="space-y-3">
+        {holes.map((h) => (
+          <li key={h.capability} className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-sm font-medium text-foreground">{h.purpose || h.capability}</span>
+              <span className="font-mono text-xs text-muted-foreground">{h.capability}</span>
+            </div>
+            {h.candidates.length ? (
+              <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+                {h.candidates.map((c) => <li key={c.function}><span className="font-mono text-foreground">{c.function}</span> · {c.source}{c.doc ? ` — ${c.doc}` : ''}</li>)}
+              </ul>
+            ) : <p className="mt-1 text-xs text-muted-foreground">No candidate in registered sources yet.</p>}
+            <button onClick={() => askAgent(`Plan step '${h.step}' needs capability ${h.capability}. ${h.candidates.length ? `Candidates: ${h.candidates.map((c) => `${c.source} ${c.function}`).join('; ')}. Induce a skill from the best one` : 'Find the method in the code repository I point you to (register_source) and induce a skill'} (inspect_source, register_skills), validate it against published values if available, then re-plan. Stay within the induction budget.`)}
+              className="mt-2 flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"><MessageSquare className="h-3.5 w-3.5" />Ask the agent to induce it</button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  ) : null;
+
+  const induced = study?.inducedSkills || [];
+  const InducedPanel = induced.length ? (
+    <Panel title="Skills grown for this study">
+      <ul className="divide-y divide-border">
+        {induced.map((k) => (
+          <li key={k.id} className="py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-foreground">{k.id}</span>
+              <Badge tone={k.status === 'validated' ? 'good' : 'warn'}>{k.status}</Badge>
+              <span className="text-xs text-muted-foreground">{k.scope} · {k.capabilities.join(', ')}</span>
+            </div>
+            {k.source && <div className="mt-0.5 text-xs text-muted-foreground">{k.source.function} · {k.source.repo || k.source.path}{k.source.commit ? ` @ ${String(k.source.commit).slice(0, 10)}` : ''}</div>}
+            {k.validation && <div className="text-xs text-muted-foreground">Validation: {k.validation.result} ({k.validation.value})</div>}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  ) : null;
+
   const AnalysisPane = (
     <div className="space-y-5">
+      {HolesPanel}
       <Panel title={study?.plan ? `${study.plan.title}` : 'Analysis plan'} action={PlanControls}>
         {!study?.plan ? noPlan : (
           <div className="space-y-3">
             {study.plan.missingScope.length > 0 && <p className="text-sm text-amber-700 dark:text-amber-300">Needs from the scope: {study.plan.missingScope.join(', ')}</p>}
-            {analysisSteps.map((s) => <StepCard key={s.id} step={s} task={taskFor[s.id]} busy={!!busy} onUse={pickOption} onAsk={askAgent} />)}
+            {grouped(analysisSteps)}
             {study.plan.warnings.map((w) => <p key={w} className="text-xs text-muted-foreground">{w}</p>)}
           </div>
         )}
       </Panel>
+      {InducedPanel}
       {study?.decisions?.length ? (
         <Panel title="Decisions">
           <ul className="space-y-3">{study.decisions.slice().reverse().map((x, i) => (
@@ -536,7 +634,7 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
     </div>
   );
 
-  const panes: Record<StageId, React.ReactNode> = { scope: ScopePane, data: DataPane, analysis: AnalysisPane, results: ResultsPane, manuscript: ManuscriptPane };
+  const panes: Record<StageId, React.ReactNode> = { scope: ScopePane, data: <div className="space-y-5">{DatasetsPanel}{DataPane}</div>, analysis: AnalysisPane, results: ResultsPane, manuscript: ManuscriptPane };
   const stageMeta = (id: StageId) => study?.stages?.[id]?.status || 'todo';
 
   return (
@@ -574,6 +672,18 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
                     <MessageSquare className="h-4 w-4" />Ask the agent
                   </button>
                 )}
+              </div>
+            </div>
+          )}
+          {study?.usage && study.usage.total > 0 && (
+            <div className="space-y-1.5" title={Object.entries(study.usage.byStage).filter(([, v]) => v.weighted > 0).map(([k, v]) => `${k}: ${v.weighted.toLocaleString()}${v.budget ? ` of ${v.budget.toLocaleString()}` : ''}`).join('\n')}>
+              <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+                <span>Tokens used on this study: {study.usage.total.toLocaleString()} of {study.usage.budget.total.toLocaleString()}</span>
+                <span>{Object.entries(study.usage.byStage).filter(([, v]) => v.weighted > 0).map(([k, v]) => `${k} ${Math.round(v.weighted / 1000)}K`).join(' · ')}</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className={`h-full rounded-full ${study.usage.total / study.usage.budget.total > 0.9 ? 'bg-red-500' : study.usage.total / study.usage.budget.total > 0.7 ? 'bg-amber-500' : 'bg-primary'}`}
+                  style={{ width: `${Math.min(100, (100 * study.usage.total) / study.usage.budget.total)}%` }} />
               </div>
             </div>
           )}
