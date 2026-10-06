@@ -1,183 +1,187 @@
 #!/usr/bin/env python3
 """
 hydro-spi-computation/run.py
-Computes SPI (and optionally SPEI) at multiple timescales.
+Standardized Precipitation Index (McKee et al., 1993) at multiple timescales.
 
-Reads params from environment variables set by the HydroClaw executor:
-  SKILL_PARAM_PRECIP_FILE  - path to monthly precip CSV
-  SKILL_PARAM_PET_FILE     - (optional) path to monthly PET CSV
-  SKILL_PARAM_SCALES       - JSON array of timescales, e.g. [3,6,12]
-  SKILL_PARAM_DATE_COL     - date column name (default: date)
-  SKILL_PARAM_PRECIP_COL   - precip column name (default: precip_mm)
-  SKILL_PARAM_OUTPUT_DIR   - output directory (default: Analysis/outputs)
+Method: for each timescale k, form k-month running precipitation totals; for
+each calendar month separately, fit a gamma distribution (Thom, 1958 maximum-
+likelihood approximation) to that month's non-zero totals across all years,
+combine with the probability of zero precipitation, and transform the
+cumulative probability to a standard normal deviate. Values are clipped to
+[-3.09, 3.09], as in the climate_indices reference implementation.
 
-Outputs progress as JSON lines to stdout.
-Final line is a JSON summary with claim_result fields.
+Env params (set by the HydroClaw executor):
+  SKILL_PARAM_PRECIP_FILE  monthly precipitation CSV (required; contiguous months)
+  SKILL_PARAM_SCALES       JSON array of timescales in months (default [3,6,12])
+  SKILL_PARAM_DATE_COL     date column (default: date)
+  SKILL_PARAM_PRECIP_COL   precipitation column (default: precip_mm)
+  SKILL_PARAM_OUTPUT_DIR   output directory (default: Analysis/outputs)
 """
 import os
 import sys
 import json
-import math
-import warnings
+import csv
 from pathlib import Path
 from datetime import datetime
 
-warnings.filterwarnings('ignore')
+import numpy as np
+from scipy import stats
+
+SPI_CLIP = 3.09
+MIN_NONZERO_PER_MONTH = 10
+
 
 def emit(obj):
     print(json.dumps(obj), flush=True)
 
-def load_env():
-    return {
-        'precip_file': os.environ.get('SKILL_PARAM_PRECIP_FILE', ''),
-        'pet_file': os.environ.get('SKILL_PARAM_PET_FILE', ''),
-        'scales': json.loads(os.environ.get('SKILL_PARAM_SCALES', '[3,6,12]')),
-        'date_col': os.environ.get('SKILL_PARAM_DATE_COL', 'date'),
-        'precip_col': os.environ.get('SKILL_PARAM_PRECIP_COL', 'precip_mm'),
-        'output_dir': os.environ.get('SKILL_PARAM_OUTPUT_DIR', 'Analysis/outputs'),
-    }
 
-def fit_gamma(data):
-    """Fit gamma distribution to non-zero data. Returns (alpha, beta) or None."""
-    try:
-        from scipy.stats import gamma as gamma_dist, kstest
-        nz = [x for x in data if x > 0]
-        if len(nz) < 20:
-            return None, None, 0.0
-        alpha_hat = (len(nz) / sum(math.log(x) for x in nz)) ** -1
-        # Simple MOM estimator
-        mean_nz = sum(nz) / len(nz)
-        var_nz = sum((x - mean_nz)**2 for x in nz) / (len(nz) - 1)
-        alpha = mean_nz**2 / var_nz
-        beta = var_nz / mean_nz
-        # KS test
-        _, p = kstest(nz, 'gamma', args=(alpha, 0, beta))
-        return alpha, beta, p
-    except Exception:
-        return None, None, 0.0
+def fail(msg):
+    emit({"type": "error", "message": msg})
+    sys.exit(1)
 
-def compute_spi(precip_series, scale):
-    """Compute SPI for a given scale. Returns list of SPI values (same length, NaN for first scale-1 months)."""
-    import numpy as np
-    n = len(precip_series)
-    spi = [float('nan')] * n
-    for i in range(scale - 1, n):
-        window = precip_series[i - scale + 1 : i + 1]
-        alpha, beta, _ = fit_gamma(window)
-        if alpha is None or beta is None:
+
+def thom_gamma(x):
+    """Thom (1958) MLE approximation for gamma shape/scale from positive values."""
+    mean = x.mean()
+    a = np.log(mean) - np.mean(np.log(x))
+    if a <= 0:
+        return None
+    shape = (1 + np.sqrt(1 + 4 * a / 3)) / (4 * a)
+    return shape, mean / shape
+
+
+def compute_spi(precip, months, scale):
+    """precip: monthly totals (contiguous). months: calendar month (1-12) of each value."""
+    n = len(precip)
+    totals = np.full(n, np.nan)
+    if n >= scale:
+        csum = np.cumsum(np.insert(precip, 0, 0.0))
+        totals[scale - 1:] = csum[scale:] - csum[:-scale]
+
+    spi = np.full(n, np.nan)
+    for m in range(1, 13):
+        idx = np.where((months == m) & ~np.isnan(totals))[0]
+        if idx.size == 0:
             continue
-        # Probability of zero precip
-        q = sum(1 for x in window if x == 0) / len(window)
-        # CDF value for each total
-        total = sum(window)
-        try:
-            from scipy.stats import gamma as gamma_dist, norm
-            if total == 0:
-                prob = q
-            else:
-                prob = q + (1 - q) * gamma_dist.cdf(total, a=alpha, scale=beta)
-            prob = max(0.0001, min(0.9999, prob))
-            spi[i] = float(norm.ppf(prob))
-        except Exception:
-            pass
+        vals = totals[idx]
+        nonzero = vals[vals > 0]
+        if nonzero.size < MIN_NONZERO_PER_MONTH:
+            continue
+        params = thom_gamma(nonzero)
+        if params is None:
+            continue
+        shape, scale_param = params
+        q_zero = (vals == 0).sum() / vals.size
+        prob = q_zero + (1 - q_zero) * stats.gamma.cdf(vals, a=shape, scale=scale_param)
+        spi[idx] = np.clip(stats.norm.ppf(prob), -SPI_CLIP, SPI_CLIP)
     return spi
+
+
+def mckee_class(value):
+    """McKee et al. (1993) dryness classes."""
+    if value is None:
+        return None
+    if value <= -2.0:
+        return "extremely dry"
+    if value <= -1.5:
+        return "severely dry"
+    if value <= -1.0:
+        return "moderately dry"
+    if value < 1.0:
+        return "near normal"
+    if value < 1.5:
+        return "moderately wet"
+    if value < 2.0:
+        return "very wet"
+    return "extremely wet"
+
 
 def main():
     emit({"type": "start", "message": "SPI computation starting"})
-    p = load_env()
+    precip_file = os.environ.get('SKILL_PARAM_PRECIP_FILE', '')
+    scales = json.loads(os.environ.get('SKILL_PARAM_SCALES', '[3,6,12]'))
+    date_col = os.environ.get('SKILL_PARAM_DATE_COL', 'date')
+    precip_col = os.environ.get('SKILL_PARAM_PRECIP_COL', 'precip_mm')
+    out_dir = Path(os.environ.get('SKILL_PARAM_OUTPUT_DIR', 'Analysis/outputs'))
 
-    if not p['precip_file']:
-        emit({"type": "error", "message": "SKILL_PARAM_PRECIP_FILE is required"})
-        sys.exit(1)
+    if not precip_file:
+        fail("SKILL_PARAM_PRECIP_FILE is required")
+    path = Path(precip_file)
+    if not path.exists():
+        fail(f"Precipitation file not found: {path}")
 
-    precip_path = Path(p['precip_file'])
-    if not precip_path.exists():
-        emit({"type": "error", "message": f"Precipitation file not found: {precip_path}"})
-        sys.exit(1)
-
-    emit({"type": "progress", "message": f"Loading {precip_path.name}"})
-
-    # --- Load data (pure stdlib CSV parsing) ---
-    import csv
-    rows = []
-    with open(precip_path, newline='') as f:
+    dates, precip = [], []
+    with open(path, newline='') as f:
         reader = csv.DictReader(f)
+        missing = [c for c in (date_col, precip_col) if c not in (reader.fieldnames or [])]
+        if missing:
+            fail(f"Column(s) {missing} not in {path.name}; available: {reader.fieldnames}. Pass date_col/precip_col.")
         for row in reader:
             try:
-                date_str = row[p['date_col']].strip()
-                val = float(row[p['precip_col']])
-                rows.append({'date': date_str, 'precip': max(0.0, val)})
-            except (KeyError, ValueError):
-                pass
+                d = datetime.strptime(row[date_col].strip()[:10], '%Y-%m-%d')
+                v = float(row[precip_col])
+            except (ValueError, TypeError):
+                continue
+            dates.append(d)
+            precip.append(max(0.0, v))
 
-    if len(rows) < 24:
-        emit({"type": "error", "message": f"Need at least 24 months of data, found {len(rows)}"})
-        sys.exit(1)
+    if len(precip) < 24:
+        fail(f"Need at least 24 monthly values, parsed {len(precip)} from {path.name}")
 
-    precip_vals = [r['precip'] for r in rows]
-    record_years = len(rows) / 12.0
+    order = np.argsort(dates)
+    dates = [dates[i] for i in order]
+    precip = np.array(precip)[order]
+    month_index = np.array([d.year * 12 + d.month for d in dates])
+    if np.any(np.diff(month_index) != 1):
+        fail("Input must be contiguous monthly totals (one row per month, no gaps or duplicates). "
+             "Aggregate daily data first, e.g. hydro-resample with target_freq=monthly, agg=sum.")
+    months = np.array([d.month for d in dates])
+    years = len(precip) / 12.0
+    emit({"type": "progress", "message": f"Loaded {len(precip)} months ({years:.1f} years)"})
 
-    emit({"type": "progress", "message": f"Loaded {len(rows)} months ({record_years:.1f} years)"})
+    results = {}
+    for s in scales:
+        spi = compute_spi(precip, months, int(s))
+        valid = spi[~np.isnan(spi)]
+        if valid.size == 0:
+            fail(f"SPI-{s} could not be computed: fewer than {MIN_NONZERO_PER_MONTH} non-zero totals per calendar month. "
+                 f"A longer record is needed (30+ years recommended).")
+        results[int(s)] = spi
+        emit({"type": "progress", "message": f"SPI-{s}: {valid.size} values, range {valid.min():.2f} to {valid.max():.2f}"})
 
-    # --- Gamma fit check for claim validation ---
-    _, _, gamma_pvalue = fit_gamma(precip_vals)
-    emit({"type": "progress", "message": f"Gamma distribution fit p-value: {gamma_pvalue:.3f}"})
-
-    # --- Compute SPI at each scale ---
-    output_dir = Path(p['output_dir'])
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    results_by_scale = {}
-    for scale in p['scales']:
-        emit({"type": "progress", "message": f"Computing SPI-{scale}..."})
-        spi_vals = compute_spi(precip_vals, scale)
-        results_by_scale[f"SPI_{scale}"] = spi_vals
-
-    # --- Write output CSV ---
-    out_csv = output_dir / 'spi_timeseries.csv'
-    scale_headers = [f"SPI_{s}" for s in p['scales']]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_csv = out_dir / "spi_timeseries.csv"
     with open(out_csv, 'w', newline='') as f:
         writer = csv.writer(f)
-        writer.writerow(['date', 'precip_mm'] + scale_headers)
-        for i, row in enumerate(rows):
-            spi_row = [results_by_scale[h][i] for h in scale_headers]
-            # Format: NaN as empty string
-            spi_str = ['' if math.isnan(v) else f"{v:.4f}" for v in spi_row]
-            writer.writerow([row['date'], f"{row['precip']:.2f}"] + spi_str)
+        writer.writerow(['date', 'precip_mm'] + [f"SPI_{s}" for s in results])
+        for i, d in enumerate(dates):
+            spi_cells = ['' if np.isnan(results[s][i]) else f"{results[s][i]:.4f}" for s in results]
+            writer.writerow([d.strftime('%Y-%m-%d'), f"{precip[i]:.2f}"] + spi_cells)
 
-    # --- Current drought status (last non-NaN SPI-12 or SPI-6) ---
-    primary_scale = max(s for s in p['scales'] if s <= 12)
-    primary_key = f"SPI_{primary_scale}"
-    last_spi = next((v for v in reversed(results_by_scale[primary_key]) if not math.isnan(v)), None)
-    drought_category = "None"
-    if last_spi is not None:
-        if last_spi <= -2.0: drought_category = "Extreme (D4)"
-        elif last_spi <= -1.5: drought_category = "Severe (D3)"
-        elif last_spi <= -1.0: drought_category = "Moderate (D2)"
-        elif last_spi <= -0.5: drought_category = "Abnormally Dry (D1)"
+    latest = {}
+    for s, spi in results.items():
+        last = next((float(v) for v in spi[::-1] if not np.isnan(v)), None)
+        latest[f"SPI_{s}"] = {"value": round(last, 3) if last is not None else None, "class": mckee_class(last)}
 
-    # --- Write summary JSON ---
     summary = {
         "type": "complete",
-        "record_months": len(rows),
-        "record_years": round(record_years, 1),
-        "scales_computed": p['scales'],
-        "current_drought_category": drought_category,
-        f"current_spi_{primary_scale}": round(last_spi, 3) if last_spi else None,
-        "outputs": [str(out_csv)],
+        "method": "SPI (McKee et al. 1993), per-calendar-month gamma fit (Thom 1958)",
+        "output_file": str(out_csv),
+        "record_months": len(precip),
+        "record_years": round(years, 1),
+        "scales_computed": list(results),
+        "valid_values": {f"SPI_{s}": int((~np.isnan(v)).sum()) for s, v in results.items()},
+        "latest": latest,
         "claim_result": {
-            "record_years": round(float(record_years), 1),
-            "record_gt_30yr": bool(record_years >= 30),
-            "gamma_fit_pvalue": round(float(gamma_pvalue), 4),
-            "gamma_fit_pass": bool(gamma_pvalue > 0.05)
-        }
+            "record_years": round(years, 1),
+            "record_gt_30yr": bool(years >= 30),
+            "all_scales_computed": True,
+        },
     }
-
-    out_summary = output_dir / 'spi_summary.json'
-    with open(out_summary, 'w') as f:
-        json.dump(summary, f, indent=2)
-
+    with open(out_dir / "spi_summary.json", 'w') as f:
+        json.dump({k: v for k, v in summary.items() if k != "type"}, f, indent=2)
     emit(summary)
+
 
 if __name__ == '__main__':
     main()

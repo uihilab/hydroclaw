@@ -136,7 +136,7 @@ export function useEvaluationData(selectedProject: Project | null): UseEvaluatio
         }
         const projectTree = (await filesResponse.json()) as ProjectFileNode[];
 
-        // ── Persisted claim results (single ad-hoc execute_hydro_task runs) ──
+        // ── Persisted claim results (single run_hydro_skill runs) ──
         const claimFilePaths = findFiles(projectTree, projectRoot, CLAIMS_FILE_PATTERN);
         const claimRecords = (
           await Promise.all(

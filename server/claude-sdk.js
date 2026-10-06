@@ -298,23 +298,11 @@ async function loadMcpConfig(cwd) {
   try {
     const claudeConfigPath = path.join(os.homedir(), '.claude.json');
 
-    // Check if config file exists
+    let claudeConfig = {};
     try {
-      await fs.access(claudeConfigPath);
+      claudeConfig = JSON.parse(await fs.readFile(claudeConfigPath, 'utf8'));
     } catch (error) {
-      // File doesn't exist, return null
-      console.log('No ~/.claude.json found, proceeding without MCP servers');
-      return null;
-    }
-
-    // Read and parse config file
-    let claudeConfig;
-    try {
-      const configContent = await fs.readFile(claudeConfigPath, 'utf8');
-      claudeConfig = JSON.parse(configContent);
-    } catch (error) {
-      console.error('Failed to parse ~/.claude.json:', error.message);
-      return null;
+      if (error.code !== 'ENOENT') console.error('Failed to parse ~/.claude.json:', error.message);
     }
 
     // Extract MCP servers (merge global and project-specific)
@@ -326,14 +314,22 @@ async function loadMcpConfig(cwd) {
       console.log(`Loaded ${Object.keys(mcpServers).length} global MCP servers`);
     }
 
-    // Add/override with project-specific MCP servers
-    if (claudeConfig.claudeProjects && cwd) {
-      const projectConfig = claudeConfig.claudeProjects[cwd];
+    // Add/override with project-specific MCP servers. Claude Code keys these
+    // under `projects` (either slash style on Windows) — not `claudeProjects`,
+    // which never existed, so project servers were never loaded.
+    if (claudeConfig.projects && cwd) {
+      const projects = claudeConfig.projects;
+      const projectConfig = projects[cwd] || projects[cwd.replace(/\\/g, '/')] || projects[cwd.replace(/\//g, '\\')];
       if (projectConfig && projectConfig.mcpServers && typeof projectConfig.mcpServers === 'object') {
         mcpServers = { ...mcpServers, ...projectConfig.mcpServers };
         console.log(`Loaded ${Object.keys(projectConfig.mcpServers).length} project-specific MCP servers`);
       }
     }
+
+    // Always provide HydroClaw's own compute tools directly, rather than
+    // depending on a `claude mcp add` registration having succeeded.
+    const { hydroclawMcpServerConfig } = await import('./mcp-registration.js');
+    mcpServers = { ...mcpServers, ...hydroclawMcpServerConfig() };
 
     // Dr. Claw no longer relies on TaskMaster MCP tooling in chat sessions.
     // Filter out any TaskMaster-related MCP entries to prevent legacy "not installed" errors.

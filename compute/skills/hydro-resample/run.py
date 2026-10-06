@@ -10,7 +10,8 @@ Env vars:
   SKILL_PARAM_DATE_COL     date column name (default: date)
   SKILL_PARAM_VALUE_COLS   comma-sep value column names (default: all numeric cols)
   SKILL_PARAM_SOURCE_FREQ  input frequency: daily|hourly|15min|monthly (default: daily)
-  SKILL_PARAM_TARGET_FREQ  output frequency: monthly|annual|weekly|daily (default: monthly)
+  SKILL_PARAM_TARGET_FREQ  output frequency: monthly|annual|water_year|weekly|daily (default: monthly)
+  SKILL_PARAM_MIN_COVERAGE for daily input, fraction of a period's days required (default 0.9)
   SKILL_PARAM_AGG          aggregation: sum|mean|max|min (default: sum for precip, mean for others)
   SKILL_PARAM_OUTPUT_DIR   output directory (default: Data/processed)
 """
@@ -30,6 +31,7 @@ def parse_date(s):
 def period_key(dt, target_freq):
     if target_freq == 'monthly': return (dt.year, dt.month)
     if target_freq == 'annual':  return (dt.year,)
+    if target_freq == 'water_year': return (dt.year + 1 if dt.month >= 10 else dt.year,)
     if target_freq == 'weekly':  iso = dt.isocalendar(); return (iso[0], iso[1])
     if target_freq == 'daily':   return (dt.year, dt.month, dt.day)
     return (dt.year, dt.month)
@@ -37,9 +39,18 @@ def period_key(dt, target_freq):
 def period_label(key, target_freq):
     if target_freq == 'monthly': return f"{key[0]:04d}-{key[1]:02d}-01"
     if target_freq == 'annual':  return f"{key[0]:04d}-01-01"
+    if target_freq == 'water_year': return f"{key[0]:04d}-09-30"  # labelled by the water year's last day
     if target_freq == 'weekly':  return f"{key[0]:04d}-W{key[1]:02d}"
     if target_freq == 'daily':   return f"{key[0]:04d}-{key[1]:02d}-{key[2]:02d}"
     return str(key)
+
+def expected_days(key, target_freq):
+    import calendar
+    if target_freq == 'monthly': return calendar.monthrange(key[0], key[1])[1]
+    if target_freq == 'annual': return 366 if calendar.isleap(key[0]) else 365
+    if target_freq == 'water_year': return 366 if calendar.isleap(key[0]) else 365
+    if target_freq == 'weekly': return 7
+    return None
 
 def aggregate(values, agg):
     vals = [v for v in values if v is not None and not math.isnan(v)]
@@ -58,6 +69,7 @@ def main():
     value_cols_s = os.environ.get('SKILL_PARAM_VALUE_COLS', '')
     target_freq  = os.environ.get('SKILL_PARAM_TARGET_FREQ', 'monthly').lower()
     agg          = os.environ.get('SKILL_PARAM_AGG', 'sum').lower()
+    min_coverage = float(os.environ.get('SKILL_PARAM_MIN_COVERAGE', '0.9'))
     out_dir      = Path(os.environ.get('SKILL_PARAM_OUTPUT_DIR', 'Data/processed'))
 
     if not file_path.exists():
@@ -111,19 +123,33 @@ def main():
                 try: groups[key][col].append(float(val_s))
                 except: pass
 
+    day_keys = sorted({parse_date(r[date_col].strip()).date() for r in rows if r.get(date_col, '').strip()})
+    daily_source = len(day_keys) > 2 and sorted((b - a).days for a, b in zip(day_keys, day_keys[1:]))[len(day_keys) // 2 - 1] == 1
     if parse_errors > 0:
         emit({"type": "progress", "message": f"Warning: {parse_errors} rows had unparseable dates"})
 
     # Aggregate
     sorted_keys = sorted(groups.keys())
     result_rows = []
+    incomplete = 0
     for key in sorted_keys:
         label = period_label(key, target_freq)
         agg_row = {'date': label}
+        need = expected_days(key, target_freq) if daily_source else None
         for col in value_cols:
-            val = aggregate(groups[key][col], agg)
+            vals = groups[key][col]
+            if need and len(vals) < min_coverage * need:
+                agg_row[col] = ''
+                incomplete += 1
+                continue
+            val = aggregate(vals, agg)
             agg_row[col] = f"{val:.6f}" if val is not None else ''
-        result_rows.append(agg_row)
+        if any(agg_row[c] != '' for c in value_cols):
+            result_rows.append(agg_row)
+    if not result_rows:
+        emit({"type": "error", "message": f"No {target_freq} period has >= {min_coverage:.0%} of its days observed"}); sys.exit(1)
+    if incomplete:
+        emit({"type": "progress", "message": f"{incomplete} column-periods left blank for < {min_coverage:.0%} daily coverage"})
 
     # Write output
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -134,7 +160,7 @@ def main():
         writer.writeheader()
         writer.writerows(result_rows)
 
-    record_years = len(result_rows) / (12 if target_freq == 'monthly' else 1 if target_freq == 'annual' else 52 if target_freq == 'weekly' else 365)
+    record_years = len(result_rows) / (12 if target_freq == 'monthly' else 1 if target_freq in ('annual', 'water_year') else 52 if target_freq == 'weekly' else 365)
 
     result = {
         "type": "complete",
@@ -144,6 +170,9 @@ def main():
         "output_rows":  len(result_rows),
         "target_freq":  target_freq,
         "aggregation":  agg,
+        "daily_source": daily_source,
+        "min_coverage": min_coverage if daily_source else None,
+        "incomplete_periods_blanked": incomplete,
         "value_cols":   value_cols,
         "record_years": round(record_years, 2),
         "claim_result": {

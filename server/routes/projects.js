@@ -1,4 +1,5 @@
 import express from 'express';
+import { mergeWorkflowIntoBrief } from '../utils/scope.js';
 import { promises as fs } from 'fs';
 import fsSync from 'fs';
 import path from 'path';
@@ -402,7 +403,7 @@ router.post('/create-workspace', async (req, res) => {
  * read this file on every "Starting a Conversation" step.
  *
  * POST /api/projects/workflow-brief
- * Body: { projectPath, workflow: { id, title, description, skills, datasets, outputs } }
+ * Body: { projectPath, workflow: { id, title, description, recipe, skills, datasets, outputs } }
  */
 router.post('/workflow-brief', async (req, res) => {
   try {
@@ -417,28 +418,10 @@ router.post('/workflow-brief', async (req, res) => {
       return res.status(400).json({ error: 'Invalid project path', details: validation.error });
     }
 
+    // Merge, not overwrite: relaunching a card must not wipe a scope the
+    // user already confirmed (server/utils/scope.js).
     const briefPath = path.join(validation.resolvedPath, 'workflow_brief.json');
-    const brief = {
-      workflowId: workflow.id,
-      title: workflow.title || '',
-      description: workflow.description || '',
-      skills: Array.isArray(workflow.skills) ? workflow.skills : [],
-      datasets: Array.isArray(workflow.datasets) ? workflow.datasets : [],
-      outputs: Array.isArray(workflow.outputs) ? workflow.outputs : [],
-      launchedAt: new Date().toISOString(),
-      // Filled in by the agent once the user answers the intake form's Study
-      // Region / dataset-availability questions (see AGENTS.md/CLAUDE.md/
-      // GEMINI.md "Scope Confirmation Gate"). Left null/empty/false until then
-      // so callers (e.g. the execute_hydro_task MCP tool) can tell a
-      // genuinely-confirmed scope apart from one nobody has set up yet.
-      spatial: null,
-      datasetsStatus: workflow.datasets && Array.isArray(workflow.datasets)
-        ? workflow.datasets.map((name) => ({ name, status: 'unknown', location: null }))
-        : [],
-      scopeConfirmed: false,
-    };
-
-    await fs.writeFile(briefPath, JSON.stringify(brief, null, 2), 'utf8');
+    await mergeWorkflowIntoBrief(validation.resolvedPath, workflow);
     res.json({ success: true, path: briefPath });
   } catch (error) {
     console.error('Error writing workflow brief:', error);

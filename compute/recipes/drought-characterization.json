@@ -1,0 +1,54 @@
+{
+  "id": "drought-characterization",
+  "title": "Meteorological drought characterization",
+  "question": "How often, how long and how severe are droughts at this location, and is precipitation trending?",
+  "workflows": ["drought-spi", "drought-pdsi"],
+  "scope": { "studyArea": ["point", "gage", "bbox"], "needs": ["lat", "lon", "period.start", "period.end"], "minYears": 30 },
+  "steps": [
+    {
+      "id": "climate", "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation, temperature and reference ET at the study location",
+      "params": { "lat": "{scope.lat}", "lon": "{scope.lon}", "start": "{scope.period.start}", "end": "{scope.period.end}",
+                  "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration" },
+      "paperSection": "data"
+    },
+    {
+      "id": "monthly", "capability": "transform.resample", "dependsOn": ["climate"],
+      "purpose": "Monthly precipitation and PET totals (months with < 90% of days are excluded)",
+      "params": { "file": "{steps.climate.output_file}", "value_cols": "precip_mm,pet_mm", "target_freq": "monthly", "agg": "sum" },
+      "paperSection": "methods"
+    },
+    {
+      "id": "spi", "capability": "drought.index.spi", "dependsOn": ["monthly"],
+      "purpose": "SPI at 1, 3, 6 and 12 months",
+      "params": { "precip_file": "{steps.monthly.output_file}", "scales": [1, 3, 6, 12] },
+      "claims": ["record_gt_30yr", "all_scales_computed"],
+      "paperSection": "results"
+    },
+    {
+      "id": "spei", "capability": "drought.index.spei", "dependsOn": ["monthly"], "optional": true,
+      "purpose": "SPEI at 3 and 12 months (climatic water balance P - PET)",
+      "params": { "file": "{steps.monthly.output_file}", "precip_col": "precip_mm", "pet_col": "pet_mm", "scales": [3, 12] },
+      "paperSection": "results"
+    },
+    {
+      "id": "annual", "capability": "transform.resample", "dependsOn": ["climate"],
+      "purpose": "Water-year precipitation totals for trend analysis",
+      "params": { "file": "{steps.climate.output_file}", "value_cols": "precip_mm", "target_freq": "water_year", "agg": "sum" }
+    },
+    {
+      "id": "trend", "capability": "trend.monotonic", "dependsOn": ["annual"],
+      "purpose": "Trend in water-year precipitation (Mann-Kendall with autocorrelation correction, Sen slope)",
+      "params": { "file": "{steps.annual.output_file}", "value_col": "precip_mm" },
+      "claims": ["series_gt_20yr", "annual_or_coarser"],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_spi", "capability": "figure.timeseries", "dependsOn": ["spi"],
+      "purpose": "SPI-12 time series with the moderate-drought threshold",
+      "params": { "files": "{steps.spi.output_file}", "col": "SPI_12", "threshold": -1, "threshold_label": "Moderate drought (SPI = -1)",
+                  "title": "12-month Standardized Precipitation Index", "ylabel": "SPI-12", "style": "drought", "output_name": "spi12_timeseries" },
+      "paperSection": "figures"
+    }
+  ]
+}

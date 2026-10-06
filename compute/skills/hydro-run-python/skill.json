@@ -1,0 +1,21 @@
+{
+  "id": "hydro-run-python",
+  "name": "Run Python method script",
+  "description": "Runs a short agent-written script that calls an established Python package from compute/methods/catalog.json, in HydroClaw's private env. Packages are installed on first use; the script is saved in .hydroclaw/scripts/ and linked from the run record.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "dynamicPackages": true,
+  "singleton": false,
+  "timeoutMs": 1800000,
+  "params": {
+    "required": [],
+    "optional": ["script", "script_file", "name", "inputs", "packages", "imports", "method_id", "output_dir"]
+  },
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "estimatedSeconds": 30,
+  "tags": ["runner", "python", "method"],
+  "domain": "hydrology",
+  "intent": "execution"
+}

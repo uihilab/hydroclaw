@@ -48,6 +48,8 @@ requires:
 handoff_to: []
 ---
 
+> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: fetch.streamflow.daily / fetch.streamflow.peaks (hydro-fetch-usgs); water quality and groundwater via find_tools. Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+
 ## Skill Contract
 
 ### What this skill does

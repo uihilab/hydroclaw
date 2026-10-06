@@ -3,7 +3,7 @@ import React, { useEffect } from 'react';
 import ChatInterface from '../../chat/view/ChatInterface';
 import FileTree from '../../FileTree';
 import GitPanel from '../../GitPanel';
-import ResearchLab from '../../ResearchLab';
+import StudyView from '../../study/StudyView';
 import SkillsDashboard from '../../SkillsDashboard';
 import ComputePanel from '../../ComputePanel';
 import ErrorBoundary from '../../ErrorBoundary';
@@ -11,7 +11,6 @@ import SurveyPage from '../../survey/view/SurveyPage';
 import ProjectDashboard from '../../project-dashboard/view/ProjectDashboard';
 import ChannelWorkspace from '../../project-dashboard/view/ChannelWorkspace';
 import NewsDashboard from '../../news-dashboard/view/NewsDashboard';
-import { HydroMonitor } from '../../hydro-monitor';
 import { HydroProjectWorkspace } from '../../hydro-workspace/HydroProjectWorkspace';
 
 import MainContentHeader from './subcomponents/MainContentHeader';
@@ -168,26 +167,6 @@ function MainContent({
     );
   }
 
-  if (activeTab === 'hydroMonitor') {
-    return (
-      <div className="h-full flex flex-col">
-        <MainContentHeader
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          selectedProject={null}
-          selectedSession={null}
-          shouldShowTasksTab={shouldShowTasksTab}
-          isMobile={isMobile}
-          onMenuClick={onMenuClick}
-        />
-
-        <div className="flex-1 min-h-0 overflow-hidden">
-          <HydroMonitor />
-        </div>
-      </div>
-    );
-  }
-
   if (!selectedProject) {
     return <MainContentStateView mode="empty" isMobile={isMobile} onMenuClick={onMenuClick} />;
   }
@@ -272,7 +251,7 @@ function MainContent({
 
           {activeTab === 'researchlab' && (
             <div className="h-full overflow-hidden">
-              <ResearchLab
+              <StudyView
                 selectedProject={selectedProject}
                 onNavigateToChat={() => setActiveTab('chat')}
               />

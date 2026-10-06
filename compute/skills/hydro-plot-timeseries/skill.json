@@ -1,1 +1,61 @@
-{"id":"hydro-plot-timeseries","name":"Timeseries Plot Generator","description":"Publication-quality multi-series timeseries plots. Dual axis, threshold lines, color palettes (hydro/mono/drought). Requires matplotlib.","version":"1.0.0","runtime":"python","entrypoint":"run.py","requiredRuntimePackages":["matplotlib"],"timeoutMs":60000,"params":{"required":["files"],"optional":["title","ylabel","y2label","date_col","threshold","threshold_label","output_name","output_dir","style"],"defaults":{"date_col":"date","output_dir":"Figures","output_name":"timeseries_plot","style":"hydro"}},"tags":["plot","figure","visualization","timeseries","matplotlib"],"domain":"hydrology","intent":"visualization"}
+{
+  "id": "hydro-plot-timeseries",
+  "name": "Timeseries Plot Generator",
+  "description": "Publication-quality timeseries plots from one or more CSVs. files is a path or a JSON array of {file, col, label, color, axis}; set col (per entry or top-level) when a file has more than one numeric column. Dual axis, threshold line, palettes hydro/mono/drought.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": [
+    "matplotlib"
+  ],
+  "timeoutMs": 60000,
+  "params": {
+    "required": [
+      "files"
+    ],
+    "optional": [
+      "col",
+      "title",
+      "ylabel",
+      "y2label",
+      "date_col",
+      "threshold",
+      "threshold_label",
+      "output_name",
+      "output_dir",
+      "style"
+    ],
+    "defaults": {
+      "date_col": "date",
+      "output_dir": "Figures",
+      "output_name": "timeseries_plot",
+      "style": "hydro"
+    }
+  },
+  "tags": [
+    "plot",
+    "figure",
+    "visualization",
+    "timeseries",
+    "matplotlib"
+  ],
+  "domain": "hydrology",
+  "intent": "visualization",
+  "capabilities": [
+    "figure.timeseries"
+  ],
+  "method": "matplotlib time-series figure with HydroClaw house style",
+  "references": [
+    "Hunter2007"
+  ],
+  "io": {
+    "in": {
+      "files": "timeseries"
+    },
+    "out": {
+      "file": "figure"
+    }
+  },
+  "methodsText": "",
+  "estimatedSeconds": 4
+}

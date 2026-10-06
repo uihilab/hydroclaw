@@ -1,0 +1,70 @@
+{
+  "id": "hydro-r-lmom-ffa",
+  "name": "Flood Frequency by L-moments (lmomco)",
+  "description": "Flood frequency with GEV (default), GLO, GNO, PE3 or log-Pearson III fitted by L-moments using the lmomco R package, with confidence limits by parametric simulation. Same inputs and output table as hydro-flood-frequency.",
+  "version": "1.0.0",
+  "runtime": "r",
+  "entrypoint": "run.R",
+  "requiredRuntimePackages": [
+    "lmomco"
+  ],
+  "singleton": false,
+  "timeoutMs": 300000,
+  "params": {
+    "required": [
+      "file"
+    ],
+    "optional": [
+      "date_col",
+      "flow_col",
+      "confidence",
+      "distribution",
+      "nsim",
+      "min_days_per_year",
+      "output_dir"
+    ],
+    "defaults": {
+      "date_col": "date",
+      "flow_col": "flow_cfs",
+      "confidence": 0.9,
+      "distribution": "gev",
+      "nsim": 1000,
+      "min_days_per_year": 330,
+      "output_dir": "Analysis/outputs"
+    }
+  },
+  "capabilities": [
+    "frequency.flood.annual"
+  ],
+  "method": "GEV (or GLO/GNO/PE3/LP3) by L-moments, lmomco; confidence limits by parametric simulation",
+  "references": [
+    "Hosking1990"
+  ],
+  "io": {
+    "in": {
+      "file": "series.annual.peak_flow|timeseries.daily.flow"
+    },
+    "out": {
+      "file": "table.frequency"
+    }
+  },
+  "methodsText": "A {result.distribution_name} distribution was fitted to {result.n_years} water-year annual peaks by L-moments [@Hosking1990] with the lmomco R package (version {result.package_version}); {result.confidence_pct}% confidence limits were obtained by parametric simulation with {params.nsim} synthetic records.",
+  "estimatedSeconds": 15,
+  "tags": [
+    "flood",
+    "return-period",
+    "GEV",
+    "L-moments",
+    "R"
+  ],
+  "domain": "hydrology",
+  "intent": "flood-analysis",
+  "validation": {
+    "against": "lmoments3 (Python port of Hosking's L-moment routines)",
+    "dataset": "USGS 01646500, 95 annual peaks 1931-2025",
+    "metric": "L-moments, GEV parameters, Q2/Q100",
+    "result": "pass",
+    "value": "identical (Q100 431,634 cfs)",
+    "date": "2026-09-29"
+  }
+}

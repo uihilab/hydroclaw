@@ -1,0 +1,148 @@
+{
+  "$comment": "Established, citable packages HydroClaw agents can use for each analysis capability. An agent picks a method here, adapts its snippet into a short script, and runs it with the run_method MCP tool (skills hydro-run-python / hydro-run-r / hydro-run-node): packages install into HydroClaw's private environments on first use and every run is recorded in .hydroclaw/runs. Correctness rests on the package itself, so prefer these over writing an algorithm from scratch. Snippets use the runner helpers: inputs() for params, out(name) for an output path, complete({...}) for the final result.",
+  "methods": [
+    {
+      "id": "r-spei-spei", "capability": "drought.index.spei", "runtime": "r", "packages": ["SPEI"],
+      "function": "SPEI::spei", "citation": "Begueria2014", "docs": "https://cran.r-project.org/package=SPEI",
+      "summary": "SPEI by the index authors; log-logistic, ub-PWM fit, any monthly scale.",
+      "snippet": "library(SPEI); d <- read.csv(inputs()$file); x <- ts(d$precip_mm - d$pet_mm, start=c(as.integer(substr(d$date[1],1,4)), as.integer(substr(d$date[1],6,7))), frequency=12); d$SPEI_12 <- as.numeric(spei(x, 12, verbose=FALSE)$fitted); write.csv(d, out('spei.csv'), row.names=FALSE); complete(list(output_file=out('spei.csv')))"
+    },
+    {
+      "id": "r-spei-spi", "capability": "drought.index.spi", "runtime": "r", "packages": ["SPEI"],
+      "function": "SPEI::spi", "citation": "Begueria2014", "docs": "https://cran.r-project.org/package=SPEI",
+      "summary": "SPI with gamma distribution, ub-PWM fit."
+    },
+    {
+      "id": "py-climate-indices", "capability": "drought.index.spi", "also": ["drought.index.spei", "drought.index.pdsi"], "runtime": "python", "packages": ["climate-indices"], "imports": ["climate_indices"],
+      "function": "climate_indices.indices.spi / spei / pdsi", "citation": "https://github.com/monocongo/climate_indices", "docs": "https://climate-indices.readthedocs.io",
+      "summary": "NOAA-lineage implementations of SPI, SPEI (gamma or Pearson III), PET (Thornthwaite, Hargreaves) and PDSI.",
+      "snippet": "from climate_indices import indices, compute\nimport pandas as pd\nd = pd.read_csv(inputs()['file'])\nd['SPI_12'] = indices.spi(d.precip_mm.values, 12, indices.Distribution.gamma, int(d.date[0][:4]), int(d.date[0][:4]), int(d.date.iloc[-1][:4]), compute.Periodicity.monthly)\nd.to_csv(out('spi.csv'), index=False)\ncomplete({'output_file': out('spi.csv')})"
+    },
+    {
+      "id": "r-lmomco", "capability": "frequency.flood.annual", "runtime": "r", "packages": ["lmomco"],
+      "function": "lmomco::lmoms, lmom2par, qlmomco", "citation": "Hosking1990", "docs": "https://cran.r-project.org/package=lmomco",
+      "summary": "L-moment fitting of GEV, GLO, GNO, PE3, Wakeby and others; quantiles and confidence limits."
+    },
+    {
+      "id": "py-lmoments3", "capability": "frequency.flood.annual", "runtime": "python", "packages": ["lmoments3"],
+      "function": "lmoments3.distr.gev.lmom_fit", "citation": "Hosking1990", "docs": "https://github.com/OpenHydrology/lmoments3",
+      "summary": "Python port of Hosking's L-moment routines (GEV, GLO, GNO, PE3, Gumbel, Wakeby)."
+    },
+    {
+      "id": "r-peakfqr", "capability": "frequency.flood.annual", "runtime": "r", "packages": ["MGBT"],
+      "function": "MGBT::MGBT", "citation": "England2019", "docs": "https://cran.r-project.org/package=MGBT",
+      "summary": "Multiple Grubbs-Beck low-outlier test used by Bulletin 17C (pair with EMA for full B17C)."
+    },
+    {
+      "id": "py-pymannkendall", "capability": "trend.monotonic", "runtime": "python", "packages": ["pymannkendall"],
+      "function": "pymannkendall.original_test / hamed_rao_modification_test / seasonal_test / regional_test", "citation": "HamedRao1998", "docs": "https://github.com/mmhs013/pyMannKendall",
+      "summary": "13 Mann-Kendall variants incl. seasonal, regional, correlated-seasonal, pre-whitening and Sen slope."
+    },
+    {
+      "id": "r-trend", "capability": "trend.monotonic", "also": ["trend.changepoint"], "runtime": "r", "packages": ["trend"],
+      "function": "trend::mk.test, smk.test, sens.slope, pettitt.test, snh.test", "citation": "Pettitt1979", "docs": "https://cran.r-project.org/package=trend",
+      "summary": "MK, seasonal MK, Sen slope, Pettitt, Buishand and SNHT homogeneity tests."
+    },
+    {
+      "id": "py-baseflow", "capability": "baseflow.separation", "runtime": "python", "packages": ["baseflow"],
+      "function": "baseflow.separation(df, method=[...])", "citation": "https://github.com/xiejx5/baseflow", "docs": "https://github.com/xiejx5/baseflow",
+      "summary": "12 separation methods (Lyne-Hollick, Chapman, Eckhardt, UKIH, Local/Fixed/Slide HYSEP, Boughton, Furey, EWMA, Willems) with KGE-based ranking."
+    },
+    {
+      "id": "r-lfstat", "capability": "lowflow.statistics", "also": ["baseflow.separation"], "runtime": "r", "packages": ["lfstat"],
+      "function": "lfstat::MAM, Qxx, BFI, recession, tyears", "docs": "https://cran.r-project.org/package=lfstat",
+      "summary": "Low-flow statistics (7Q10 via MAM + tyears), BFI (UKIH), recession constants, following the WMO low-flow manual."
+    },
+    {
+      "id": "r-fasstr", "capability": "streamflow.signatures", "also": ["lowflow.statistics"], "runtime": "r", "packages": ["fasstr"],
+      "function": "fasstr::calc_annual_stats, compute_annual_frequencies, calc_annual_lowflows", "docs": "https://cran.r-project.org/package=fasstr",
+      "summary": "Streamflow summary, annual/seasonal statistics, low-flow frequency and flow-duration from daily flow."
+    },
+    {
+      "id": "r-egret-wrtds", "capability": "waterquality.loads", "also": ["waterquality.trend"], "runtime": "r", "packages": ["EGRET", "dataRetrieval"],
+      "function": "EGRET::modelEstimation, runPairs, tableResults", "citation": "Hirsch2010", "docs": "https://doi-usgs.github.io/EGRET/",
+      "summary": "WRTDS concentration/flux estimation and flow-normalized trends from daily flow + water-quality samples (USGS)."
+    },
+    {
+      "id": "r-airgr", "capability": "model.rainfall_runoff", "runtime": "r", "packages": ["airGR"],
+      "function": "airGR::RunModel_GR4J, Calibration_Michel, ErrorCrit_KGE", "citation": "Coron2017", "docs": "https://cran.r-project.org/package=airGR",
+      "summary": "GR daily/monthly/hourly lumped models (GR4J, GR5J, GR6J, CemaNeige snow) with calibration and KGE/NSE criteria."
+    },
+    {
+      "id": "r-hydrogof", "capability": "stats.model_skill", "runtime": "r", "packages": ["hydroGOF"],
+      "function": "hydroGOF::KGE, NSE, pbias, gof", "citation": "Gupta2009", "docs": "https://cran.r-project.org/package=hydroGOF",
+      "summary": "Goodness-of-fit metrics for simulated vs observed series."
+    },
+    {
+      "id": "py-hydroeval", "capability": "stats.model_skill", "runtime": "python", "packages": ["hydroeval"],
+      "function": "hydroeval.evaluator(kge|nse|pbias|rmse, sim, obs)", "citation": "Gupta2009", "docs": "https://github.com/ThibHlln/hydroeval",
+      "summary": "KGE, KGE', NSE, PBIAS, RMSE and others for model evaluation."
+    },
+    {
+      "id": "py-pyet", "capability": "et.reference", "runtime": "python", "packages": ["pyet"],
+      "function": "pyet.pm_fao56, hargreaves, priestley_taylor, oudin, ...", "citation": "Allen1998", "docs": "https://pyet.readthedocs.io",
+      "summary": "About 20 PET/ET0 methods (FAO-56 Penman-Monteith, Hargreaves, Priestley-Taylor, Oudin, Thornthwaite...) on pandas/xarray."
+    },
+    {
+      "id": "r-dataretrieval", "capability": "fetch.streamflow.daily", "also": ["fetch.streamflow.peaks", "fetch.waterquality.samples", "fetch.groundwater.levels"], "runtime": "r", "packages": ["dataRetrieval"],
+      "function": "dataRetrieval::read_waterdata_daily, readNWISpeak, readWQPqw, read_waterdata_field_measurements", "citation": "USGS_NWIS", "docs": "https://doi-usgs.github.io/dataRetrieval/",
+      "summary": "USGS/WQP retrieval: daily values, peaks, groundwater levels, water-quality samples, site info."
+    },
+    {
+      "id": "py-dataretrieval", "capability": "fetch.waterquality.samples", "also": ["fetch.groundwater.levels", "fetch.streamflow.daily"], "runtime": "python", "packages": ["dataretrieval"],
+      "function": "dataretrieval.waterdata / nwis / wqp", "citation": "USGS_NWIS", "docs": "https://github.com/DOI-USGS/dataretrieval-python",
+      "summary": "Python USGS/WQP retrieval: water quality, groundwater levels, daily values."
+    },
+    {
+      "id": "py-pynhd", "capability": "geo.basin.delineate", "also": ["geo.flowlines"], "runtime": "python", "packages": ["pynhd"],
+      "function": "pynhd.NLDI().get_basins(site_ids), navigate_byid", "docs": "https://docs.hyriver.io",
+      "summary": "HyRiver NLDI/NHDPlus: upstream basin polygons for USGS gages, flowlines, catchment attributes."
+    },
+    {
+      "id": "py-pydaymet", "capability": "fetch.climate.daily", "also": ["fetch.climate.gridded"], "runtime": "python", "packages": ["pydaymet"],
+      "function": "pydaymet.get_bycoords / get_bygeom", "docs": "https://docs.hyriver.io",
+      "summary": "Daymet 1-km daily P, Tmin/Tmax, SWE, radiation, vp over North America, point or basin average."
+    },
+    {
+      "id": "py-pygridmet", "capability": "fetch.climate.daily", "also": ["fetch.climate.gridded"], "runtime": "python", "packages": ["pygridmet"],
+      "function": "pygridmet.get_bycoords / get_bygeom", "docs": "https://docs.hyriver.io",
+      "summary": "gridMET 4-km daily CONUS meteorology incl. reference ET (etr, pet), 1979-present."
+    },
+    {
+      "id": "py-pygeohydro", "capability": "fetch.site.metadata", "also": ["fetch.basin.attributes"], "runtime": "python", "packages": ["pygeohydro"],
+      "function": "pygeohydro.NWIS, get_camels, nlcd_bygeom, ssebopeta_bygeom", "docs": "https://docs.hyriver.io",
+      "summary": "NWIS, CAMELS attributes, NLCD land cover, SSEBop ET for basins."
+    },
+    {
+      "id": "py-meteostat", "capability": "fetch.climate.station", "runtime": "python", "packages": ["meteostat"],
+      "function": "meteostat.Stations, Daily", "docs": "https://dev.meteostat.net/python/",
+      "summary": "Global weather-station daily/hourly data (GHCN, ISD and national services) without a key."
+    },
+    {
+      "id": "js-hydrolang-data", "capability": "fetch.climate.daily", "also": ["fetch.climate.station", "geo.basin.delineate", "fetch.waterquality.samples", "fetch.forcing.gridded"], "runtime": "node", "packages": [],
+      "function": "hydro.data.retrieve({params:{source, datatype}, args})", "docs": "hydrolang/modules/data/datasources",
+      "summary": "HydroLang (vendored) datasources: nldi, nasapower, wqp, prism, chirps, nldas, aorc, nws, mrms, threedep and ~40 national services.",
+      "snippet": "const hydro = await hydrolang(); const basin = await hydro.data.retrieve({ params: { source: 'nldi', datatype: 'getBasin' }, args: { featureSource: 'nwissite', featureId: 'USGS-' + inputs().site } }); const f = out('basin.geojson'); await writeJson(f, basin); complete({ output_file: f });"
+    },
+    {
+      "id": "js-hydrolang-hydro", "capability": "et.reference", "also": ["hydrograph.unit", "infiltration"], "runtime": "node", "packages": [],
+      "function": "hydro.analyze.hydro.* (ET, infiltration, unit hydrographs, routing)", "docs": "hydrolang/modules/analyze/components/hydro.js",
+      "summary": "HydroLang hydrology functions: Hargreaves/Priestley-Taylor/Thornthwaite ET, Green-Ampt/Horton infiltration, SCS unit hydrograph, Muskingum-Cunge."
+    },
+    {
+      "id": "py-xclim", "capability": "climate.indices", "also": ["drought.index.spi", "climate.extremes"], "runtime": "python", "packages": ["xclim"],
+      "function": "xclim.indicators.atmos.*", "docs": "https://xclim.readthedocs.io",
+      "summary": "150+ climate indicators (ETCCDI extremes, heat waves, degree days, SPI/SPEI) on xarray with unit handling."
+    },
+    {
+      "id": "py-xarray-regrid", "capability": "transform.regrid", "runtime": "python", "packages": ["xarray", "xesmf"],
+      "function": "xesmf.Regridder", "docs": "https://xesmf.readthedocs.io",
+      "summary": "Conservative/bilinear regridding of gridded datasets."
+    },
+    {
+      "id": "py-rasterstats", "capability": "geo.zonal_stats", "runtime": "python", "packages": ["rasterstats", "geopandas"],
+      "function": "rasterstats.zonal_stats", "docs": "https://pythonhosted.org/rasterstats/",
+      "summary": "Basin-average and zonal statistics of rasters over polygons."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "hydro-run-r",
+  "name": "Run R method script",
+  "description": "Runs a short agent-written script that calls an established R package from compute/methods/catalog.json (SPEI, lmomco, EGRET, airGR, trend, lfstat, fasstr, dataRetrieval...), with HydroClaw's private R library. Packages install from CRAN on first use; the script is saved in .hydroclaw/scripts/.",
+  "version": "1.0.0",
+  "runtime": "r",
+  "entrypoint": "run.R",
+  "dynamicPackages": true,
+  "singleton": false,
+  "timeoutMs": 1800000,
+  "params": {
+    "required": [],
+    "optional": ["script", "script_file", "name", "inputs", "packages", "method_id", "output_dir"]
+  },
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "estimatedSeconds": 30,
+  "tags": ["runner", "r", "method"],
+  "domain": "hydrology",
+  "intent": "execution"
+}

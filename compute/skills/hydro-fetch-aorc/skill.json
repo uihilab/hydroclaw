@@ -9,23 +9,70 @@
   "maxMemoryMB": 8192,
   "singleton": true,
   "outputMode": "json-lines",
-  "requiredRuntimePackages": ["s3fs", "xarray", "numpy", "pandas"],
+  "requiredRuntimePackages": [
+    "s3fs",
+    "xarray",
+    "numpy",
+    "pandas"
+  ],
   "params": {
     "type": "object",
-    "required": ["dataDir", "yearStart", "yearEnd"],
+    "required": [
+      "dataDir",
+      "yearStart",
+      "yearEnd"
+    ],
     "properties": {
-      "dataDir":   { "type": "string" },
-      "yearStart": { "type": "integer", "minimum": 1979, "maximum": 2024 },
-      "yearEnd":   { "type": "integer", "minimum": 1979, "maximum": 2024 },
+      "dataDir": {
+        "type": "string"
+      },
+      "yearStart": {
+        "type": "integer",
+        "minimum": 1979,
+        "maximum": 2024
+      },
+      "yearEnd": {
+        "type": "integer",
+        "minimum": 1979,
+        "maximum": 2024
+      },
       "bbox": {
         "type": "object",
         "properties": {
-          "lonMin": { "type": "number" }, "lonMax": { "type": "number" },
-          "latMin": { "type": "number" }, "latMax": { "type": "number" }
+          "lonMin": {
+            "type": "number"
+          },
+          "lonMax": {
+            "type": "number"
+          },
+          "latMin": {
+            "type": "number"
+          },
+          "latMax": {
+            "type": "number"
+          }
         }
       },
-      "skipRaw":  { "type": "boolean" },
-      "skipClip": { "type": "boolean" }
+      "skipRaw": {
+        "type": "boolean"
+      },
+      "skipClip": {
+        "type": "boolean"
+      }
     }
-  }
+  },
+  "capabilities": [
+    "fetch.forcing.gridded"
+  ],
+  "method": "NOAA AORC v1.1 hourly 1-km forcing from the public S3 Zarr store, clipped to a bounding box",
+  "references": [
+    "Fall2023"
+  ],
+  "io": {
+    "out": {
+      "file": "grid.hourly.forcing"
+    }
+  },
+  "methodsText": "Hourly meteorological forcing was extracted from the NOAA Analysis of Record for Calibration (AORC) version 1.1 [@Fall2023] for the study bounding box.",
+  "estimatedSeconds": 300
 }

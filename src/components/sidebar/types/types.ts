@@ -43,7 +43,6 @@ export type SidebarProps = {
   onOpenDashboard: () => void;
   onOpenSkills: () => void;
   onOpenNews: () => void;
-  onOpenHydroMonitor: () => void;
   onImportedProjectCreated?: (project: Project, options?: ProjectCreationOptions) => void;
   newSessionMode?: SessionMode;
 };

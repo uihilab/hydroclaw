@@ -1,36 +1,79 @@
 {
   "id": "hydro-spi-computation",
-  "name": "SPI / SPEI Computation",
-  "description": "Computes Standardized Precipitation Index (SPI) and Standardized Precipitation-Evapotranspiration Index (SPEI) at multiple timescales from a monthly precipitation (and optionally PET) time series.",
-  "version": "1.0.0",
+  "name": "SPI Computation",
+  "description": "Computes the Standardized Precipitation Index (McKee et al. 1993) at multiple timescales from contiguous monthly precipitation totals, fitting a gamma distribution per calendar month.",
+  "version": "2.0.0",
   "runtime": "python",
   "entrypoint": "run.py",
-  "requiredRuntimePackages": ["numpy", "scipy", "pandas"],
+  "requiredRuntimePackages": [
+    "numpy",
+    "scipy"
+  ],
   "singleton": false,
   "timeoutMs": 120000,
   "params": {
-    "required": ["precip_file"],
-    "optional": ["pet_file", "scales", "date_col", "precip_col", "output_dir"],
+    "required": [
+      "precip_file"
+    ],
+    "optional": [
+      "scales",
+      "date_col",
+      "precip_col",
+      "output_dir"
+    ],
     "defaults": {
-      "scales": [3, 6, 12],
+      "scales": [
+        3,
+        6,
+        12
+      ],
       "date_col": "date",
       "precip_col": "precip_mm",
       "output_dir": "Analysis/outputs"
     }
   },
   "inputs": {
-    "precip_file": "Path to CSV with monthly precipitation (mm). Must have date and precip columns.",
-    "pet_file": "(Optional) Path to CSV with monthly PET (mm). Required for SPEI.",
+    "precip_file": "Path to CSV with contiguous monthly precipitation totals (mm), one row per month. Aggregate daily data first (hydro-resample, target_freq=monthly, agg=sum).",
     "scales": "List of SPI timescales in months (e.g. [3, 6, 12])",
     "date_col": "Name of the date column (default: date)",
     "precip_col": "Name of the precipitation column (default: precip_mm)"
   },
   "outputs": {
-    "spi_timeseries.csv": "Monthly SPI values at each requested scale",
-    "spi_summary.json": "Record length, min/max SPI, current drought status per scale",
-    "claim_result.json": "Claim check results: record_years, gamma_fit_pvalue"
+    "spi_timeseries.csv": "date, precip_mm, SPI_<k> for each scale",
+    "spi_summary.json": "Record length, valid values per scale, latest SPI and McKee class"
   },
-  "tags": ["drought", "SPI", "SPEI", "precipitation", "climate-indices"],
+  "tags": [
+    "drought",
+    "SPI",
+    "precipitation",
+    "climate-indices"
+  ],
   "domain": "hydrology",
-  "intent": "drought-analysis"
+  "intent": "drought-analysis",
+  "capabilities": [
+    "drought.index.spi"
+  ],
+  "method": "SPI with per-calendar-month gamma fit (Thom 1958 MLE) and zero-precipitation probability",
+  "references": [
+    "McKee1993",
+    "Thom1958"
+  ],
+  "io": {
+    "in": {
+      "precip_file": "timeseries.monthly.precip"
+    },
+    "out": {
+      "file": "timeseries.monthly.index"
+    }
+  },
+  "methodsText": "The Standardized Precipitation Index [@McKee1993] was computed at {params.scales}-month scales from monthly precipitation totals for {result.record_years} years. For each calendar month, a gamma distribution was fitted to the non-zero accumulated totals by the maximum-likelihood approximation of @Thom1958, combined with the probability of zero precipitation, and transformed to a standard normal deviate.",
+  "estimatedSeconds": 3,
+  "validation": {
+    "against": "climate_indices 2.4.0 (spi, gamma, monthly)",
+    "dataset": "Open-Meteo precipitation 1991-2024 at 38.95N, 77.13W (408 months)",
+    "metric": "max |difference| at scales 1, 3, 6, 12",
+    "result": "pass",
+    "value": "< 1e-4",
+    "date": "2026-09-29"
+  }
 }

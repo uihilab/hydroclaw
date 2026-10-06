@@ -1,0 +1,82 @@
+{
+  "id": "hydro-r-spei",
+  "name": "SPEI / SPI (SPEI R package)",
+  "description": "SPEI (log-logistic on P - PET) or SPI (gamma on P) at multiple monthly scales with the SPEI R package by the index authors, fitted by unbiased probability-weighted moments.",
+  "version": "1.0.0",
+  "runtime": "r",
+  "entrypoint": "run.R",
+  "requiredRuntimePackages": [
+    "SPEI"
+  ],
+  "singleton": false,
+  "timeoutMs": 180000,
+  "params": {
+    "required": [],
+    "optional": [
+      "file",
+      "precip_file",
+      "index",
+      "precip_col",
+      "pet_col",
+      "date_col",
+      "scales",
+      "output_dir"
+    ],
+    "defaults": {
+      "index": "spei",
+      "precip_col": "precip_mm",
+      "pet_col": "pet_mm",
+      "date_col": "date",
+      "scales": [
+        3,
+        6,
+        12
+      ],
+      "output_dir": "Analysis/outputs"
+    }
+  },
+  "capabilities": [
+    "drought.index.spei",
+    "drought.index.spi"
+  ],
+  "capabilityParams": {
+    "drought.index.spei": {
+      "index": "spei"
+    },
+    "drought.index.spi": {
+      "index": "spi"
+    }
+  },
+  "method": "SPEI package (Beguería & Vicente-Serrano): log-logistic (SPEI) or gamma (SPI), ub-PWM fit per calendar month",
+  "references": [
+    "VicenteSerrano2010",
+    "Begueria2014",
+    "McKee1993"
+  ],
+  "io": {
+    "in": {
+      "file": "timeseries.monthly.climate"
+    },
+    "out": {
+      "file": "timeseries.monthly.index"
+    }
+  },
+  "methodsText": "The {result.index_name} was computed at {params.scales}-month scales with the SPEI R package, version {result.package_version} [@Begueria2014; @VicenteSerrano2010], fitting a {result.distribution} distribution by unbiased probability-weighted moments to each calendar month over {result.record_years} years of monthly data.{result.water_balance_note}",
+  "estimatedSeconds": 8,
+  "tags": [
+    "drought",
+    "SPEI",
+    "SPI",
+    "R"
+  ],
+  "domain": "hydrology",
+  "intent": "drought-analysis",
+  "validation": {
+    "against": "SPEI R package, the index authors' reference implementation; SPI cross-checked against HydroClaw's Python SPI (MLE fit, itself identical to climate_indices)",
+    "dataset": "Open-Meteo monthly P and PET 1991-2024 at 38.95N, 77.13W (408 months)",
+    "metric": "Pearson r and McKee-class agreement vs Python SPI at 1, 3, 6, 12 months",
+    "result": "pass",
+    "value": "r >= 0.998; class agreement 94-99% (PWM vs MLE fitting)",
+    "date": "2026-09-29"
+  }
+}

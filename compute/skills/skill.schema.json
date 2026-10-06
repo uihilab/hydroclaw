@@ -3,19 +3,110 @@
   "title": "HydroClaw Compute Skill Manifest",
   "description": "Every skill directory must contain a skill.json conforming to this schema.",
   "type": "object",
-  "required": ["id", "runtime", "entrypoint"],
+  "required": [
+    "id",
+    "runtime",
+    "entrypoint"
+  ],
   "properties": {
-    "id": { "type": "string" },
-    "runtime": { "type": "string", "enum": ["node", "python", "shell"] },
-    "entrypoint": { "type": "string" },
-    "payloadMode": { "type": "string", "enum": ["argv", "stdin", "env"], "default": "argv" },
-    "timeoutMs": { "type": "integer", "default": 3600000 },
-    "maxMemoryMB": { "type": "integer", "default": 4096 },
-    "singleton": { "type": "boolean", "default": false },
-    "outputMode": { "type": "string", "enum": ["json-lines", "raw"], "default": "json-lines" },
-    "params": { "type": "object" },
-    "requiredRuntimePackages": { "type": "array", "items": { "type": "string" } },
-    "description": { "type": "string" },
-    "version": { "type": "string" }
+    "id": {
+      "type": "string"
+    },
+    "runtime": {
+      "type": "string",
+      "enum": [
+        "node",
+        "python",
+        "r",
+        "shell"
+      ]
+    },
+    "entrypoint": {
+      "type": "string"
+    },
+    "payloadMode": {
+      "type": "string",
+      "enum": [
+        "argv",
+        "stdin",
+        "env"
+      ],
+      "default": "argv"
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "default": 3600000
+    },
+    "maxMemoryMB": {
+      "type": "integer",
+      "default": 4096
+    },
+    "singleton": {
+      "type": "boolean",
+      "default": false
+    },
+    "outputMode": {
+      "type": "string",
+      "enum": [
+        "json-lines",
+        "raw"
+      ],
+      "default": "json-lines"
+    },
+    "params": {
+      "type": "object"
+    },
+    "requiredRuntimePackages": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "description": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Capability ids from compute/capabilities.json this skill implements"
+    },
+    "method": {
+      "type": "string",
+      "description": "One-line method statement shown in plans"
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "BibTeX keys in compute/references.bib"
+    },
+    "methodsText": {
+      "type": "string",
+      "description": "Methods-section template; {params.x} and {result.x} are filled from the run record, [@key] are citations"
+    },
+    "io": {
+      "type": "object",
+      "description": "Typed inputs (by param) and outputs, used to bind recipe steps"
+    },
+    "validation": {
+      "type": "object",
+      "description": "{against, dataset, metric, result: pass|fail, value, date}"
+    },
+    "estimatedSeconds": {
+      "type": "number"
+    },
+    "installPackages": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Install names when they differ from requiredRuntimePackages import names"
+    }
   }
 }

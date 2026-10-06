@@ -39,6 +39,10 @@ const LEGACY_STAGE_ALIASES = {
     publication: 'reporting',
     promotion: 'dissemination',
     presentation: 'dissemination',
+    // Snake-case names used in skills/hydro-pipeline-planner.
+    data_acquisition: 'dataAcquisition',
+    modeling: 'modelDevelopment',
+    model_development: 'modelDevelopment',
 };
 function legacyKeysFor(stage) {
     return Object.entries(LEGACY_STAGE_ALIASES)
@@ -263,7 +267,7 @@ function buildDefaultBriefPipeline(stageSkillMap) {
                 ],
                 quality_gate: [
                     'The evaluation goal can be measured objectively against observed data',
-                    'Method and evaluation protocol are executable via a real compute skill (execute_hydro_task)',
+                    'Method and evaluation protocol are executable via a real compute skill (run_hydro_skill)',
                 ],
                 task_blueprints: [
                     {
@@ -275,7 +279,7 @@ function buildDefaultBriefPipeline(stageSkillMap) {
                     {
                         id: 'simulation_run_analysis',
                         title: 'Run the simulation/compute and record outcomes',
-                        description: 'Execute the simulation or statistical compute (via execute_hydro_task or the swarm API) and summarize key results.',
+                        description: 'Execute the simulation or statistical compute (via the run_hydro_skill or run_hydro_pipeline MCP tools) and summarize key results.',
                         taskType: 'analysis',
                     },
                 ],

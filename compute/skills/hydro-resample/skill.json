@@ -1,1 +1,52 @@
-{"id":"hydro-resample","name":"Temporal Resampler","description":"Resamples any date+value CSV from daily/hourly to monthly/annual/weekly. The universal adapter between skills.","version":"1.0.0","runtime":"python","entrypoint":"run.py","timeoutMs":60000,"params":{"required":["file"],"optional":["date_col","value_cols","source_freq","target_freq","agg","output_dir"],"defaults":{"date_col":"date","target_freq":"monthly","agg":"sum","output_dir":"Data/processed"}},"tags":["resampling","aggregation","temporal","utility"],"domain":"hydrology","intent":"preprocessing"}
+{
+  "id": "hydro-resample",
+  "name": "Temporal Resampler",
+  "description": "Resamples a date+value CSV to monthly, annual, water_year (Oct-Sep), weekly or daily with sum/mean/max/min. For daily input, periods with < min_coverage (default 90%) of days observed are left blank. The adapter between fetch and analysis skills.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "timeoutMs": 60000,
+  "params": {
+    "required": [
+      "file"
+    ],
+    "optional": [
+      "date_col",
+      "value_cols",
+      "source_freq",
+      "target_freq",
+      "agg",
+      "output_dir",
+      "min_coverage"
+    ],
+    "defaults": {
+      "date_col": "date",
+      "target_freq": "monthly",
+      "agg": "sum",
+      "output_dir": "Data/processed"
+    }
+  },
+  "tags": [
+    "resampling",
+    "aggregation",
+    "temporal",
+    "utility"
+  ],
+  "domain": "hydrology",
+  "intent": "preprocessing",
+  "capabilities": [
+    "transform.resample"
+  ],
+  "method": "Calendar aggregation (sum/mean/max/min) with a daily-coverage threshold",
+  "references": [],
+  "io": {
+    "in": {
+      "file": "timeseries"
+    },
+    "out": {
+      "file": "timeseries.aggregated"
+    }
+  },
+  "methodsText": "Daily values were aggregated to {params.target_freq} {params.agg}s; periods with less than {result.min_coverage} of days observed were excluded.",
+  "estimatedSeconds": 3
+}

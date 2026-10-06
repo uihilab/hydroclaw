@@ -2,7 +2,7 @@
  * server/mcp-registration.js
  * ───────────────────────────
  * Registers the HydroClaw MCP server (core/src/mcp_server.ts, exposing the
- * `execute_hydro_task` tool) with each of the three agent backends so it's
+ * list_hydro_skills / run_hydro_skill / run_hydro_pipeline tools) with each of the three agent backends so it's
  * actually reachable during a live chat session, instead of sitting unused.
  *
  * - Claude: registered per-project (local scope), at project-creation time.
@@ -26,10 +26,14 @@ import { addCodexMcpServerViaCli } from './routes/codex.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MCP_SERVER_ENTRYPOINT = path.join(__dirname, '..', 'core', 'src', 'mcp_server.ts');
+const TSX_CLI = path.join(__dirname, '..', 'core', 'node_modules', 'tsx', 'dist', 'cli.mjs');
 const MCP_SERVER_NAME = 'hydroclaw';
 
+// The current Node binary + core's own tsx, both absolute: `npx tsx` resolved
+// tsx from the agent's cwd (a research project without it) and needs a shell
+// on Windows, so the server often never started.
 function mcpCommand() {
-  return { command: 'npx', args: ['tsx', MCP_SERVER_ENTRYPOINT] };
+  return { command: process.execPath, args: [TSX_CLI, MCP_SERVER_ENTRYPOINT] };
 }
 
 function hydroclawEnv() {
@@ -37,6 +41,18 @@ function hydroclawEnv() {
     HYDROCLAW_SERVER_URL: process.env.HYDROCLAW_SERVER_URL || `http://localhost:${process.env.PORT || 3001}`,
     HYDROCLAW_INTERNAL_TOKEN: process.env.HYDROCLAW_INTERNAL_TOKEN || '',
   };
+}
+
+/** The HydroClaw MCP server entry, for injecting directly into an agent session's config. */
+export function hydroclawMcpServerConfig() {
+  return { [MCP_SERVER_NAME]: { type: 'stdio', ...mcpCommand(), env: hydroclawEnv() } };
+}
+
+// Claude Code keys ~/.claude.json per-project entries under `projects`, with
+// either slash style on Windows.
+function claudeProjectEntry(config, projectPath) {
+  const projects = config?.projects || {};
+  return projects[projectPath] || projects[projectPath.replace(/\\/g, '/')] || projects[projectPath.replace(/\//g, '\\')];
 }
 
 /** Register (idempotently) the HydroClaw MCP server for one project, Claude-side. */
@@ -48,7 +64,7 @@ export async function registerHydroclawMcpForProject(projectPath) {
     const raw = await fs.readFile(claudeConfigPath, 'utf8').catch(() => null);
     if (raw) {
       const config = JSON.parse(raw);
-      const existing = config?.claudeProjects?.[projectPath]?.mcpServers?.[MCP_SERVER_NAME];
+      const existing = claudeProjectEntry(config, projectPath)?.mcpServers?.[MCP_SERVER_NAME];
       if (existing) return; // already registered for this project
     }
 
@@ -102,12 +118,14 @@ async function registerForGemini() {
       settings = {};
     }
 
-    if (settings?.mcpServers?.[MCP_SERVER_NAME]) return; // already registered
-
     const { command, args } = mcpCommand();
+    const entry = { command, args, env: hydroclawEnv() };
+    // Rewrite when stale (old npx command, rotated token or port), not only when missing.
+    if (JSON.stringify(settings?.mcpServers?.[MCP_SERVER_NAME]) === JSON.stringify(entry)) return;
+
     settings.mcpServers = {
       ...(settings.mcpServers || {}),
-      [MCP_SERVER_NAME]: { command, args, env: hydroclawEnv() },
+      [MCP_SERVER_NAME]: entry,
     };
 
     await fs.mkdir(path.dirname(settingsPath), { recursive: true });

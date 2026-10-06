@@ -107,7 +107,7 @@
     "capabilities": ["visualization-reporting"],
     "domains": ["general"]
   },
-  "inno-pipeline-planner": {
+  "hydro-pipeline-planner": {
     "primaryIntent": "research",
     "intents": ["research", "experiment"],
     "capabilities": ["research-planning", "agent-workflow"],

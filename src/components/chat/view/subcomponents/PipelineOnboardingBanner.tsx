@@ -18,9 +18,9 @@ interface TaskMasterProject {
   [key: string]: unknown;
 }
 
-const TEMPLATE_NO_BRIEF = `Please help me set up my research pipeline using the inno-pipeline-planner skill. I have a rough idea for my research — guide me step by step to define it.\n\n`;
+const TEMPLATE_NO_BRIEF = `Please help me set up my research pipeline using the hydro-pipeline-planner skill. I have a rough idea for my research — guide me step by step to define it.\n\n`;
 
-const TEMPLATE_NO_TASKS = `I already have a research brief but no tasks yet. Please use the inno-pipeline-planner skill to read my brief and generate tasks.\n\n`;
+const TEMPLATE_NO_TASKS = `I already have a research brief but no tasks yet. Please use the hydro-pipeline-planner skill to read my brief and generate tasks.\n\n`;
 
 export default function PipelineOnboardingBanner({
   setInput,

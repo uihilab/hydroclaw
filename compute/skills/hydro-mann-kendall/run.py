@@ -2,263 +2,232 @@
 """
 hydro-mann-kendall/run.py
 
-Monotonic trend detection with four tests:
-  1. Original Mann-Kendall (MK)
-  2. Modified Mann-Kendall with autocorrelation correction (Hamed & Rao 1998)
-  3. Pettitt change-point test
-  4. Sen's slope estimator
+Monotonic trend detection:
+  1. Original Mann-Kendall (Mann 1945; Kendall 1975), tie-corrected variance
+  2. Modified Mann-Kendall, Hamed & Rao (1998): variance inflated by the
+     significant lag autocorrelations of the ranks of the Sen-detrended series
+  3. Sen's (1968) slope, scaled to units per decade from the series' timestep
+  4. Pettitt (1979) change-point test, asymptotic p-value
+
+The timestep is inferred from the median spacing of the dates. Sub-annual
+series carry seasonality that violates the tests' i.i.d. assumption; the
+result flags this, and series longer than MAX_N are refused (aggregate first
+with hydro-resample, e.g. target_freq=annual).
 
 Env vars:
   SKILL_PARAM_FILE       input CSV
   SKILL_PARAM_DATE_COL   date column (default: date)
-  SKILL_PARAM_VALUE_COL  value column (default: auto-detect first numeric)
+  SKILL_PARAM_VALUE_COL  value column (required when the file has more than one numeric column)
   SKILL_PARAM_ALPHA      significance level (default: 0.05)
   SKILL_PARAM_OUTPUT_DIR output directory (default: Analysis/outputs)
 """
-import os, sys, json, csv, math
+import os
+import sys
+import json
+import csv
 from pathlib import Path
 from datetime import datetime
 
-def emit(obj): print(json.dumps(obj), flush=True)
+import numpy as np
+from scipy import stats
 
-# ── Normal distribution utilities (no scipy needed) ──────────────────────────
-def erf(x):
-    """Approximation of the error function."""
-    a = [0.254829592, -0.284496736, 1.421413741, -1.453152027, 1.061405429]
-    p = 0.3275911
-    sign = 1 if x >= 0 else -1
-    x = abs(x)
-    t = 1.0 / (1.0 + p * x)
-    y = 1.0 - (((((a[4]*t + a[3])*t) + a[2])*t + a[1])*t + a[0]) * t * math.exp(-x*x)
-    return sign * y
+MAX_N = 5000
+STEPS_PER_DECADE = {'daily': 3652.425, 'weekly': 3652.425 / 7, 'monthly': 120, 'seasonal': 40, 'annual': 10}
 
-def norm_cdf(z):
-    return 0.5 * (1 + erf(z / math.sqrt(2)))
 
-def norm_sf(z):
-    return 1 - norm_cdf(z)
+def emit(obj):
+    print(json.dumps(obj), flush=True)
 
-def pvalue_2sided(z):
-    return 2 * norm_sf(abs(z))
 
-# ── Mann-Kendall S statistic ─────────────────────────────────────────────────
-def mk_s(data):
-    n = len(data)
-    s = 0
-    for i in range(n - 1):
-        for j in range(i + 1, n):
-            diff = data[j] - data[i]
-            if diff > 0:   s += 1
-            elif diff < 0: s -= 1
-    return s
+def fail(msg):
+    emit({"type": "error", "message": msg})
+    sys.exit(1)
 
-def mk_variance(data):
-    """Variance of S under H0 (with ties correction)."""
-    n = len(data)
-    # Count ties
-    from collections import Counter
-    counts = Counter(data)
-    tie_sum = sum(t * (t - 1) * (2 * t + 5) for t in counts.values() if t > 1)
-    var_s = (n * (n - 1) * (2 * n + 5) - tie_sum) / 18.0
-    return var_s
+
+def mk_s(x):
+    n = x.size
+    return int(sum(np.sign(x[i + 1:] - x[i]).sum() for i in range(n - 1)))
+
+
+def mk_var(x):
+    n = x.size
+    _, counts = np.unique(x, return_counts=True)
+    ties = counts[counts > 1]
+    return (n * (n - 1) * (2 * n + 5) - np.sum(ties * (ties - 1) * (2 * ties + 5))) / 18.0
+
 
 def mk_z(s, var_s):
-    if var_s <= 0: return 0.0
-    if s > 0:   return (s - 1) / math.sqrt(var_s)
-    if s < 0:   return (s + 1) / math.sqrt(var_s)
-    return 0.0
+    if var_s <= 0 or s == 0:
+        return 0.0
+    return (s - np.sign(s)) / np.sqrt(var_s)
 
-# ── Modified MK (autocorrelation correction) ─────────────────────────────────
-def autocorr_lag(data, lag):
-    n = len(data)
-    mean = sum(data) / n
-    num = sum((data[i] - mean) * (data[i + lag] - mean) for i in range(n - lag))
-    den = sum((x - mean)**2 for x in data)
-    return num / den if den > 0 else 0.0
 
-def modified_mk_variance(data, var_s):
-    """Hamed & Rao (1998) variance correction for autocorrelated series."""
-    n = len(data)
-    ns_ratio = n / (n - 1)  # simplified
-    # Compute sum of rank-based autocorrelations at lags 1..n-1
-    from collections import defaultdict
-    # Rank transform
-    sorted_vals = sorted(enumerate(data), key=lambda x: x[1])
-    ranks = [0.0] * n
-    for rank, (idx, _) in enumerate(sorted_vals, 1):
-        ranks[idx] = float(rank)
+def sens_slope(x):
+    n = x.size
+    slopes = np.concatenate([(x[i + 1:] - x[i]) / np.arange(1, n - i) for i in range(n - 1)])
+    return float(np.median(slopes))
 
-    correction = 1.0
-    for lag in range(1, n - 1):
-        rho = autocorr_lag(ranks, lag)
-        correction += (2.0 * (n - lag) / n) * rho
 
-    return var_s * correction
+def acf(x):
+    y = x - x.mean()
+    n = y.size
+    acov = np.correlate(y, y, 'full')[n - 1:] / n
+    return acov / acov[0]
 
-# ── Pettitt change-point ──────────────────────────────────────────────────────
-def pettitt(data):
-    """Pettitt (1979) change-point test. Returns (change_year_idx, U_statistic, p_approx)."""
-    n = len(data)
-    U = [0] * (n + 1)
-    for t in range(1, n + 1):
-        s = 0
-        for i in range(1, t + 1):
-            for j in range(t + 1, n + 1):
-                diff = data[j - 1] - data[i - 1]
-                if diff > 0:   s += 1
-                elif diff < 0: s -= 1
-        U[t] = s
 
-    K = max(abs(u) for u in U[1:])
-    t_cp = [i for i in range(1, n + 1) if abs(U[i]) == K][0]
+def hamed_rao_factor(x, slope, alpha):
+    n = x.size
+    detrended = x - np.arange(1, n + 1) * slope
+    rho = acf(stats.rankdata(detrended))
+    bound = stats.norm.ppf(1 - alpha / 2) / np.sqrt(n)
+    k = np.arange(1, n)
+    sig = np.abs(rho[1:n]) > bound
+    k, r = k[sig], rho[1:n][sig]
+    total = np.sum((n - k) * (n - k - 1) * (n - k - 2) * r)
+    return 1 + 2 / (n * (n - 1) * (n - 2)) * total, int(sig.sum())
 
-    # Approximate p-value: p ≈ 2 * exp(-6 K² / (n³ + n²))
-    try:
-        p = 2.0 * math.exp(-6.0 * K**2 / (n**3 + n**2))
-    except OverflowError:
-        p = 0.0
-    p = min(1.0, p)
 
-    return t_cp - 1, K, p  # 0-indexed
+def pettitt(x):
+    n = x.size
+    v = np.array([np.sign(x[t] - x).sum() for t in range(n)])
+    u = np.cumsum(v)[:-1]  # U_t for t = 1..n-1
+    k = np.abs(u).max()
+    t = int(np.argmax(np.abs(u))) + 1  # size of the first segment
+    p = min(1.0, 2.0 * np.exp(-6.0 * k ** 2 / (n ** 3 + n ** 2)))
+    return t, int(k), float(p)
 
-# ── Sen's slope ───────────────────────────────────────────────────────────────
-def sens_slope(data):
-    n = len(data)
-    slopes = []
-    for i in range(n - 1):
-        for j in range(i + 1, n):
-            if j != i:
-                slopes.append((data[j] - data[i]) / (j - i))
-    if not slopes: return 0.0
-    slopes.sort()
-    m = len(slopes)
-    return slopes[m // 2] if m % 2 == 1 else (slopes[m//2 - 1] + slopes[m//2]) / 2
 
-# ── Main ──────────────────────────────────────────────────────────────────────
+def timestep_label(days):
+    if days < 1.5:
+        return 'daily'
+    if days < 10:
+        return 'weekly'
+    if days < 40:
+        return 'monthly'
+    if days < 120:
+        return 'seasonal'
+    return 'annual'
+
+
+def trend_label(z, p, alpha):
+    if p >= alpha:
+        return 'no_trend'
+    return 'increasing' if z > 0 else 'decreasing'
+
+
 def main():
     emit({"type": "start", "message": "Mann-Kendall trend analysis starting"})
-
     file_path = Path(os.environ.get('SKILL_PARAM_FILE', ''))
-    date_col  = os.environ.get('SKILL_PARAM_DATE_COL', 'date')
+    date_col = os.environ.get('SKILL_PARAM_DATE_COL', 'date')
     value_col = os.environ.get('SKILL_PARAM_VALUE_COL', '')
-    alpha     = float(os.environ.get('SKILL_PARAM_ALPHA', '0.05'))
-    out_dir   = Path(os.environ.get('SKILL_PARAM_OUTPUT_DIR', 'Analysis/outputs'))
+    alpha = float(os.environ.get('SKILL_PARAM_ALPHA', '0.05'))
+    out_dir = Path(os.environ.get('SKILL_PARAM_OUTPUT_DIR', 'Analysis/outputs'))
 
-    if not file_path.exists():
-        emit({"type": "error", "message": f"File not found: {file_path}"}); sys.exit(1)
-
-    rows = []
-    header = []
+    if not file_path.is_file():
+        fail(f"File not found: {file_path}")
     with open(file_path, newline='') as f:
         reader = csv.DictReader(f)
         header = reader.fieldnames or []
-        for row in reader:
-            rows.append(row)
+        rows = list(reader)
+    if date_col not in header:
+        fail(f"Date column '{date_col}' not in {header}. Pass date_col.")
 
     if not value_col:
-        # Auto-detect first numeric column that isn't the date column
+        numeric = []
         for col in header:
-            if col == date_col: continue
+            if col == date_col:
+                continue
+            sample = next((r[col] for r in rows if (r.get(col) or '').strip()), None)
             try:
-                float(next(r[col] for r in rows if r.get(col, '').strip()))
-                value_col = col; break
-            except: pass
+                float(sample)
+                numeric.append(col)
+            except (TypeError, ValueError):
+                pass
+        if len(numeric) != 1:
+            fail(f"Pass value_col: numeric columns in {file_path.name} are {numeric}")
+        value_col = numeric[0]
+    elif value_col not in header:
+        fail(f"value_col '{value_col}' not in {header}")
 
-    if not value_col or value_col not in header:
-        emit({"type": "error", "message": f"No numeric value column found in {header}"}); sys.exit(1)
-
-    emit({"type": "progress", "message": f"Running MK trend test on '{value_col}' ({len(rows)} records)"})
-
-    # Parse data
-    data = []
-    dates = []
-    for row in rows:
-        val_s = row.get(value_col, '').strip()
-        date_s = row.get(date_col, '').strip()
-        if val_s:
-            try:
-                data.append(float(val_s))
-                dates.append(date_s)
-            except: pass
-
-    n = len(data)
+    pairs = []
+    for r in rows:
+        try:
+            pairs.append((datetime.strptime(r[date_col].strip()[:10], '%Y-%m-%d'), float(r[value_col])))
+        except (ValueError, TypeError, AttributeError):
+            continue
+    pairs = [(d, v) for d, v in pairs if np.isfinite(v)]
+    pairs.sort()
+    n = len(pairs)
     if n < 10:
-        emit({"type": "error", "message": f"Need >= 10 data points, found {n}"}); sys.exit(1)
+        fail(f"Need >= 10 valid ({date_col}, {value_col}) rows, parsed {n}")
+    if n > MAX_N:
+        fail(f"{n} values is too many for a pairwise trend test; aggregate first "
+             "(hydro-resample target_freq=annual, agg=mean or max).")
 
-    # 1. Original MK
-    S = mk_s(data)
-    var_S = mk_variance(data)
-    Z_mk = mk_z(S, var_S)
-    p_mk = pvalue_2sided(Z_mk)
-    trend_mk = 'increasing' if Z_mk > 0 and p_mk < alpha else 'decreasing' if Z_mk < 0 and p_mk < alpha else 'no_trend'
-    emit({"type": "progress", "message": f"MK: S={S}, Z={Z_mk:.3f}, p={p_mk:.4f} → {trend_mk}"})
+    dates = [d for d, _ in pairs]
+    x = np.array([v for _, v in pairs])
+    step_days = float(np.median(np.diff([d.toordinal() for d in dates])))
+    timestep = timestep_label(step_days)
+    record_years = ((dates[-1] - dates[0]).days + step_days) / 365.2425
+    emit({"type": "progress", "message": f"'{value_col}': {n} {timestep} values, {record_years:.1f} years"})
 
-    # 2. Modified MK (autocorrelation correction)
-    var_S_mod = modified_mk_variance(data, var_S)
-    Z_mmk = mk_z(S, var_S_mod)
-    p_mmk = pvalue_2sided(Z_mmk)
-    trend_mmk = 'increasing' if Z_mmk > 0 and p_mmk < alpha else 'decreasing' if Z_mmk < 0 and p_mmk < alpha else 'no_trend'
-    emit({"type": "progress", "message": f"Modified MK: Z={Z_mmk:.3f}, p={p_mmk:.4f} → {trend_mmk}"})
+    s = mk_s(x)
+    var_s = mk_var(x)
+    z = mk_z(s, var_s)
+    p = 2 * stats.norm.sf(abs(z))
+    tau = s / (0.5 * n * (n - 1))
 
-    # 3. Sen's slope
-    slope = sens_slope(data)
-    # Annualize based on approximate record length
-    record_years = n / 12.0  # assume monthly if not specified
-    slope_per_decade = slope * 12 * 10  # per decade (monthly assumption)
-    emit({"type": "progress", "message": f"Sen's slope: {slope:.6f} per step ({slope_per_decade:.4f} per decade)"})
+    slope = sens_slope(x)
+    intercept = float(np.median(x) - slope * np.median(np.arange(n)))
+    factor, n_sig_lags = hamed_rao_factor(x, slope, alpha)
+    z_mod = mk_z(s, var_s * factor)
+    p_mod = 2 * stats.norm.sf(abs(z_mod))
 
-    # 4. Pettitt change-point
-    cp_idx, K_pettitt, p_pettitt = pettitt(data)
-    cp_date = dates[cp_idx] if cp_idx < len(dates) else None
-    emit({"type": "progress", "message": f"Pettitt change-point: idx={cp_idx}, date={cp_date}, p={p_pettitt:.4f}"})
+    cp_t, k_pettitt, p_pettitt = pettitt(x)
+    emit({"type": "progress", "message": f"MK Z={z:.3f} p={p:.4f}; modified p={p_mod:.4f}; Sen slope={slope:.6g}/step"})
 
-    # Mean before/after change point
-    mean_before = sum(data[:cp_idx]) / cp_idx if cp_idx > 0 else None
-    mean_after  = sum(data[cp_idx:]) / (n - cp_idx) if cp_idx < n else None
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    stem = file_path.stem
-    out_json = out_dir / f"{stem}_trend.json"
-
+    slope_per_decade = slope * STEPS_PER_DECADE[timestep]
     result = {
         "type": "complete",
         "variable": value_col,
         "n_records": n,
-        "mann_kendall": {
-            "S": S, "Z": round(Z_mk, 4), "p_value": round(p_mk, 4),
-            "trend": trend_mk, "significant": p_mk < alpha
-        },
-        "modified_mann_kendall": {
-            "Z": round(Z_mmk, 4), "p_value": round(p_mmk, 4),
-            "trend": trend_mmk, "significant": p_mmk < alpha,
-            "note": "Hamed & Rao 1998 autocorrelation correction"
-        },
-        "sens_slope": {
-            "slope_per_step": round(slope, 6),
-            "slope_per_decade": round(slope_per_decade, 4),
-            "units_per_decade": f"{value_col} per decade (monthly timestep assumed)"
-        },
-        "pettitt_change_point": {
-            "index": cp_idx,
-            "date": cp_date,
-            "K_statistic": K_pettitt,
-            "p_value": round(p_pettitt, 4),
-            "significant": p_pettitt < alpha,
-            "mean_before": round(mean_before, 4) if mean_before else None,
-            "mean_after":  round(mean_after, 4)  if mean_after  else None,
-        },
+        "period": [dates[0].strftime('%Y-%m-%d'), dates[-1].strftime('%Y-%m-%d')],
+        "timestep": timestep,
+        "timestep_days": step_days,
+        "record_years": round(record_years, 1),
+        "mann_kendall": {"S": s, "var_S": round(var_s, 2), "Z": round(z, 4), "tau": round(tau, 4),
+                         "p_value": round(p, 6), "trend": trend_label(z, p, alpha), "significant": bool(p < alpha)},
+        "modified_mann_kendall": {"Z": round(z_mod, 4), "p_value": round(p_mod, 6),
+                                  "variance_factor": round(factor, 4), "significant_lags": n_sig_lags,
+                                  "trend": trend_label(z_mod, p_mod, alpha), "significant": bool(p_mod < alpha),
+                                  "method": "Hamed & Rao (1998)"},
+        "sens_slope": {"slope_per_step": round(slope, 6), "intercept": round(intercept, 6),
+                       "slope_per_decade": round(slope_per_decade, 4),
+                       "units": f"{value_col} per decade ({timestep} timestep)"},
+        "pettitt_change_point": {"last_index_before_change": cp_t - 1, "date": dates[cp_t - 1].strftime('%Y-%m-%d'),
+                                 "K_statistic": k_pettitt, "p_value": round(p_pettitt, 6),
+                                 "significant": bool(p_pettitt < alpha),
+                                 "mean_before": round(float(x[:cp_t].mean()), 4),
+                                 "mean_after": round(float(x[cp_t:].mean()), 4)},
         "claim_result": {
-            "series_gt_20yr":    record_years >= 20,
-            "autocorr_checked":  True,
-            "trend_detected":    p_mmk < alpha,
-            "trend_direction":   trend_mmk
-        }
+            "series_gt_20yr": bool(record_years >= 20),
+            "annual_or_coarser": timestep == 'annual',
+            "autocorr_checked": True,
+            "trend_detected": bool(p_mod < alpha),
+            "trend_direction": trend_label(z_mod, p_mod, alpha),
+        },
     }
+    if timestep != 'annual':
+        result["warning"] = (f"{timestep} series: seasonality violates the i.i.d. assumption of these tests. "
+                             "Prefer annual aggregates (hydro-resample target_freq=annual).")
 
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_json = out_dir / f"{file_path.stem}_trend.json"
     with open(out_json, 'w') as f:
         json.dump(result, f, indent=2)
-
+    result["output_file"] = str(out_json)
     emit(result)
+
 
 if __name__ == '__main__':
     main()

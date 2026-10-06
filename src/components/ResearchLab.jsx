@@ -1393,7 +1393,7 @@ function ArtifactsCard({ artifacts, onSelect, selectedPath }) {
       </div>
       {artifacts.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border/60 bg-background/65 px-4 py-5 text-xs text-muted-foreground">
-          No stage artifacts found yet. Use the <code className="bg-muted px-1 rounded">inno-pipeline-planner</code> skill in Chat to start a pipeline, then refresh after tasks run.
+          No stage artifacts found yet. Use the <code className="bg-muted px-1 rounded">hydro-pipeline-planner</code> skill in Chat to start a pipeline, then refresh after tasks run.
         </div>
       ) : (
         <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
@@ -2614,7 +2614,7 @@ function ResearchLab({ selectedProject, onNavigateToChat }) {
                   <FolderOpen className="w-14 h-14 opacity-40" />
                   <p>No research data found in this project.</p>
                   <p className="max-w-md text-center text-xs">
-                    Use the <code className="bg-muted px-1 rounded">inno-pipeline-planner</code> skill in Chat to initialize the 5-stage research pipeline and its artifacts.
+                    Use the <code className="bg-muted px-1 rounded">hydro-pipeline-planner</code> skill in Chat to initialize the 5-stage research pipeline and its artifacts.
                   </p>
                 </div>
               ) : (

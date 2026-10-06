@@ -15,26 +15,66 @@
 
 import { Codex } from '@openai/codex-sdk';
 import { CODEX_MODELS } from '../shared/modelConstants.js';
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
 
 // Track active sessions
 const activeCodexSessions = new Map();
 
-// Verified directly against the installed Codex CLI (ChatGPT-account login,
-// no OPENAI_API_KEY set): every model except gpt-5.4-mini returns "model is
-// not supported when using Codex with a ChatGPT account" — see
-// shared/modelConstants.js's CODEX_MODELS comment. Those other options stay
-// selectable in the UI for API-key-authenticated installs, so this app can't
-// just remove them; it has to route around a bad selection here instead, at
-// the one place that actually knows which auth mode is in effect for this
-// process. Otherwise a stale saved preference (or picking "GPT-5.4" instead
-// of "GPT-5.4 Mini" in the dropdown) silently breaks every message.
-const CODEX_CHATGPT_AUTH_SAFE_MODEL = 'gpt-5.4-mini';
+// The token-usage percentage used to always divide by a flat 200000 for every
+// Codex model — never actually model-aware, so it didn't even track the
+// gpt-5.4-mini -> gpt-6-astra switch. The CLI itself maintains a real,
+// per-model context_window (and effective_context_window_percent, the usable
+// fraction after reserving room for output/system overhead) in
+// ~/.codex/models_cache.json, refreshed from OpenAI automatically — read that
+// instead of hardcoding a second guess. 272000 * 0.95 (this cache's current
+// values for every model in CODEX_MODELS.OPTIONS, verified live) is the
+// fallback for a fresh install with no cache yet.
+const FALLBACK_CONTEXT_WINDOW = 272000;
+const FALLBACK_EFFECTIVE_PCT = 95;
+let _modelsCacheMemo = null; // { mtimeMs, byModel: Map<slug, {contextWindow, effectivePct}> }
+
+function getModelContextBudget(modelSlug) {
+  try {
+    const cachePath = path.join(os.homedir(), '.codex', 'models_cache.json');
+    const stat = fs.statSync(cachePath);
+    if (!_modelsCacheMemo || _modelsCacheMemo.mtimeMs !== stat.mtimeMs) {
+      const json = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+      const byModel = new Map((json.models || []).map(m => [m.slug, {
+        contextWindow: m.context_window,
+        effectivePct: m.effective_context_window_percent,
+      }]));
+      _modelsCacheMemo = { mtimeMs: stat.mtimeMs, byModel };
+    }
+    const entry = _modelsCacheMemo.byModel.get(modelSlug);
+    if (entry?.contextWindow) {
+      const pct = entry.effectivePct ?? FALLBACK_EFFECTIVE_PCT;
+      return Math.round(entry.contextWindow * (pct / 100));
+    }
+  } catch {
+    // Cache file missing/unreadable (e.g. fresh install, CLI never run yet) — use the fallback below.
+  }
+  return Math.round(FALLBACK_CONTEXT_WINDOW * (FALLBACK_EFFECTIVE_PCT / 100));
+}
+
+// OpenAI has already fully retired one entire model generation out from under
+// this app mid-session (every gpt-5.4-and-earlier model started returning
+// "not supported when using Codex with a ChatGPT account" the same day —
+// verified via the CLI's own live models_cache.json, not just this app
+// guessing). So this can't hardcode a single "safe" model name and trust it
+// to stay valid — it checks against the *current* CODEX_MODELS.OPTIONS list
+// (shared/modelConstants.js, updated 2026-09-10 to the real post-retirement
+// roster) and routes anything else to CODEX_MODELS.DEFAULT. Still only
+// applies under ChatGPT-account auth (no OPENAI_API_KEY) — an API-key
+// install may have access to models this account doesn't.
+const CODEX_CHATGPT_AUTH_ALLOWED_MODELS = new Set(CODEX_MODELS.OPTIONS.map(o => o.value));
 
 function resolveCodexModel(requestedModel, hasApiKey) {
   if (hasApiKey) return requestedModel; // API-key auth may genuinely support more models
-  if (!requestedModel || requestedModel === CODEX_CHATGPT_AUTH_SAFE_MODEL) return requestedModel || CODEX_MODELS.DEFAULT;
-  console.warn(`[openai-codex] '${requestedModel}' is not supported under ChatGPT-account auth — using '${CODEX_CHATGPT_AUTH_SAFE_MODEL}' instead.`);
-  return CODEX_CHATGPT_AUTH_SAFE_MODEL;
+  if (!requestedModel || CODEX_CHATGPT_AUTH_ALLOWED_MODELS.has(requestedModel)) return requestedModel || CODEX_MODELS.DEFAULT;
+  console.warn(`[openai-codex] '${requestedModel}' is not a currently-known-working model under ChatGPT-account auth — using '${CODEX_MODELS.DEFAULT}' instead.`);
+  return CODEX_MODELS.DEFAULT;
 }
 
 /**
@@ -268,12 +308,22 @@ export async function queryCodex(command, options = {}, ws) {
   let codex;
   let thread;
   let currentSessionId = sessionId;
+  // Declared here (not inside `try`) so the catch/finally blocks below can
+  // always see it, even if a real id is never assigned before something throws.
+  let trackingKey = sessionId || `codex-pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const abortController = new AbortController();
 
   try {
     // Initialize Codex SDK — pass API key from environment so authentication works
     const apiKey = process.env.OPENAI_API_KEY || process.env.CODEX_API_KEY;
-    codex = new Codex(apiKey ? { apiKey } : {});
+    // Hand Codex HydroClaw's compute tools directly — the global
+    // `codex mcp add` registration fails on Windows (codex is a .cmd shim).
+    const { hydroclawMcpServerConfig } = await import('./mcp-registration.js');
+    const { type: _stdio, ...hydroclawServer } = hydroclawMcpServerConfig().hydroclaw;
+    codex = new Codex({
+      ...(apiKey ? { apiKey } : {}),
+      config: { mcp_servers: { hydroclaw: hydroclawServer } },
+    });
 
     // Thread options with sandbox and approval settings
     const threadOptions = {
@@ -291,11 +341,26 @@ export async function queryCodex(command, options = {}, ws) {
       thread = codex.startThread(threadOptions);
     }
 
-    // Get the thread ID
-    currentSessionId = thread.id || sessionId || `codex-${Date.now()}`;
+    // resumeThread() knows its id synchronously (it's whatever you passed in),
+    // but startThread()'s `thread.id` is genuinely null until the stream's
+    // first `thread.started` event arrives (see node_modules/@openai/codex-sdk
+    // dist/index.js: `_id` defaults to null and is only set from that event).
+    // The previous code read `thread.id` right here — always null for a new
+    // thread — and papered over it with a fabricated `codex-${Date.now()}` id
+    // that isn't a real Codex thread. Reporting that fake id as this
+    // session's `session-created` broke session continuity end-to-end: the
+    // frontend couldn't resolve it against any real on-disk session, so it
+    // silently fell back to "no session selected," which made the *next*
+    // message look like a fresh start too — a brand-new real Codex thread on
+    // every single turn. Track this call under a private placeholder key
+    // until the real id is known, and only tell the client about a real one.
+    currentSessionId = thread.id || sessionId || null;
+    // trackingKey was pre-seeded above the try block; if this call turned out
+    // to be a resume (real id known immediately), use that id as the key too.
+    if (currentSessionId) trackingKey = currentSessionId;
 
     // Track the session
-    activeCodexSessions.set(currentSessionId, {
+    activeCodexSessions.set(trackingKey, {
       thread,
       codex,
       status: 'running',
@@ -303,13 +368,15 @@ export async function queryCodex(command, options = {}, ws) {
       startedAt: new Date().toISOString()
     });
 
-    // Send session created event
-    sendMessage(ws, {
-      type: 'session-created',
-      sessionId: currentSessionId,
-      provider: 'codex',
-      mode: sessionMode || 'research'
-    });
+    if (currentSessionId) {
+      // Resuming — the id was already real and known.
+      sendMessage(ws, {
+        type: 'session-created',
+        sessionId: currentSessionId,
+        provider: 'codex',
+        mode: sessionMode || 'research'
+      });
+    }
 
     // Execute with streaming
     const streamedTurn = await thread.runStreamed(command, {
@@ -320,8 +387,29 @@ export async function queryCodex(command, options = {}, ws) {
     const sentItems = new Map(); // itemId -> lifecycle stage
 
     for await (const event of streamedTurn.events) {
+      // A brand-new thread's real id only becomes known once this event
+      // arrives — re-key the tracking Map to it and tell the client now,
+      // instead of the fabricated placeholder from before.
+      if (event.type === 'thread.started' && !currentSessionId) {
+        currentSessionId = event.thread_id || thread.id || null;
+        if (currentSessionId) {
+          const pending = activeCodexSessions.get(trackingKey);
+          if (pending) {
+            activeCodexSessions.delete(trackingKey);
+            activeCodexSessions.set(currentSessionId, pending);
+          }
+          sendMessage(ws, {
+            type: 'session-created',
+            sessionId: currentSessionId,
+            provider: 'codex',
+            mode: sessionMode || 'research'
+          });
+        }
+        continue;
+      }
+
       // Check if session was aborted
-      const session = activeCodexSessions.get(currentSessionId);
+      const session = activeCodexSessions.get(currentSessionId || trackingKey);
       if (!session || session.status === 'aborted') {
         break;
       }
@@ -402,7 +490,7 @@ export async function queryCodex(command, options = {}, ws) {
           type: 'token-budget',
           data: {
             used: totalTokens,
-            total: 200000 // Default context window for Codex models
+            total: getModelContextBudget(threadOptions.model)
           },
           sessionId: currentSessionId
         });
@@ -417,7 +505,7 @@ export async function queryCodex(command, options = {}, ws) {
     });
 
   } catch (error) {
-    const session = currentSessionId ? activeCodexSessions.get(currentSessionId) : null;
+    const session = activeCodexSessions.get(currentSessionId || trackingKey);
     const wasAborted =
       session?.status === 'aborted' ||
       error?.name === 'AbortError' ||

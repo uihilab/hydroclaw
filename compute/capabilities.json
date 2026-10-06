@@ -1,0 +1,85 @@
+{
+  "$comment": "Analysis capabilities HydroClaw can plan with. Each compute skill declares one or more of these ids in skill.json `capabilities`; several skills (in different runtimes or with different methods) may implement the same capability, and server/utils/capabilities.js ranks them.",
+  "capabilities": {
+    "fetch.streamflow.daily": {
+      "label": "Daily streamflow",
+      "stage": "data",
+      "produces": "timeseries.daily.flow"
+    },
+    "fetch.streamflow.peaks": {
+      "label": "Annual peak streamflow",
+      "stage": "data",
+      "produces": "series.annual.peak_flow"
+    },
+    "fetch.climate.daily": {
+      "label": "Daily climate (P, T, PET) at a point",
+      "stage": "data",
+      "produces": "timeseries.daily.climate"
+    },
+    "fetch.forcing.gridded": {
+      "label": "Gridded meteorological forcing",
+      "stage": "data",
+      "produces": "grid.hourly.forcing"
+    },
+    "fetch.site.metadata": {
+      "label": "Gage metadata and drainage area",
+      "stage": "data",
+      "produces": "record.site"
+    },
+    "qaqc.streamflow": {
+      "label": "Streamflow QA/QC and gap filling",
+      "stage": "prepare",
+      "produces": "timeseries.daily.flow"
+    },
+    "transform.resample": {
+      "label": "Temporal aggregation",
+      "stage": "prepare",
+      "produces": "timeseries.aggregated"
+    },
+    "drought.index.spi": {
+      "label": "Standardized Precipitation Index",
+      "stage": "analysis",
+      "produces": "timeseries.monthly.index"
+    },
+    "drought.index.spei": {
+      "label": "Standardized Precipitation-Evapotranspiration Index",
+      "stage": "analysis",
+      "produces": "timeseries.monthly.index"
+    },
+    "frequency.flood.annual": {
+      "label": "Flood frequency (annual maxima)",
+      "stage": "analysis",
+      "produces": "table.frequency"
+    },
+    "trend.monotonic": {
+      "label": "Monotonic trend and change point",
+      "stage": "analysis",
+      "produces": "record.trend"
+    },
+    "stats.percentile_rank": {
+      "label": "Percentile of a value vs. record",
+      "stage": "analysis",
+      "produces": "record.percentile"
+    },
+    "baseflow.separation": {
+      "label": "Baseflow separation and BFI",
+      "stage": "analysis",
+      "produces": "timeseries.daily.baseflow"
+    },
+    "balance.catchment": {
+      "label": "Catchment water balance",
+      "stage": "analysis",
+      "produces": "table.water_balance"
+    },
+    "figure.timeseries": {
+      "label": "Time-series figure",
+      "stage": "figure",
+      "produces": "figure"
+    },
+    "figure.frequency": {
+      "label": "Flood frequency curve figure",
+      "stage": "figure",
+      "produces": "figure"
+    }
+  }
+}

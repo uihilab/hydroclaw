@@ -1,4 +1,4 @@
-import { Activity, Blocks, FolderPlus, LayoutDashboard, PanelLeftClose, Plus, RefreshCw, Search, X, BookOpen } from 'lucide-react';
+import { Blocks, FolderPlus, LayoutDashboard, PanelLeftClose, Plus, RefreshCw, Search, X, Library } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import type { AppTab } from '../../../../types/app';
 import { Button } from '../../../ui/button';
@@ -19,7 +19,6 @@ type SidebarHeaderProps = {
   onOpenDashboard: () => void;
   onOpenSkills: () => void;
   onOpenNews: () => void;
-  onOpenHydroMonitor: () => void;
   onCreateProject: () => void;
   onCollapseSidebar: () => void;
   t: TFunction;
@@ -39,7 +38,6 @@ export default function SidebarHeader({
   onOpenDashboard,
   onOpenSkills,
   onOpenNews,
-  onOpenHydroMonitor,
   onCreateProject,
   onCollapseSidebar,
   t,
@@ -149,23 +147,12 @@ export default function SidebarHeader({
 
             <Button
               type="button"
-              variant={activeTab === 'hydroMonitor' ? 'secondary' : 'outline'}
-              size="sm"
-              className="h-9 w-full justify-start rounded-xl"
-              onClick={onOpenHydroMonitor}
-            >
-              <Activity className="h-4 w-4" />
-              {t('navigation.hydroMonitor', { defaultValue: 'Hydro Monitor' })}
-            </Button>
-
-            <Button
-              type="button"
               variant={activeTab === 'news' ? 'secondary' : 'outline'}
               size="sm"
               className="h-9 w-full justify-start rounded-xl"
               onClick={onOpenNews}
             >
-              <BookOpen className="h-4 w-4" />
+              <Library className="h-4 w-4" />
               {t('navigation.hydroLiterature', { defaultValue: 'Hydro Literature' })}
             </Button>
 
@@ -261,21 +248,11 @@ export default function SidebarHeader({
 
             <Button
               type="button"
-              variant={activeTab === 'hydroMonitor' ? 'secondary' : 'outline'}
-              className="h-10 w-full justify-start rounded-xl"
-              onClick={onOpenHydroMonitor}
-            >
-              <Activity className="h-4 w-4" />
-              {t('navigation.hydroMonitor', { defaultValue: 'Hydro Monitor' })}
-            </Button>
-
-            <Button
-              type="button"
               variant={activeTab === 'news' ? 'secondary' : 'outline'}
               className="h-10 w-full justify-start rounded-xl"
               onClick={onOpenNews}
             >
-              <BookOpen className="h-4 w-4" />
+              <Library className="h-4 w-4" />
               {t('navigation.hydroLiterature', { defaultValue: 'Hydro Literature' })}
             </Button>
 

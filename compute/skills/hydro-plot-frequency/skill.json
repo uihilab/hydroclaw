@@ -1,0 +1,25 @@
+{
+  "id": "hydro-plot-frequency",
+  "name": "Flood Frequency Curve",
+  "description": "Frequency curve figure from any flood-frequency output: fitted quantiles with confidence band against return period, plus annual peaks at Weibull plotting positions.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": ["matplotlib"],
+  "singleton": false,
+  "timeoutMs": 60000,
+  "params": {
+    "required": ["table_file"],
+    "optional": ["ams_file", "title", "label", "output_name", "output_dir"],
+    "defaults": { "output_dir": "Figures", "output_name": "flood_frequency_curve" }
+  },
+  "capabilities": ["figure.frequency"],
+  "method": "matplotlib log-log frequency curve with confidence band and Weibull plotting positions",
+  "references": ["Hunter2007"],
+  "io": { "in": { "table_file": "table.frequency" }, "out": { "file": "figure" } },
+  "methodsText": "",
+  "estimatedSeconds": 4,
+  "tags": ["flood", "figure", "frequency-curve"],
+  "domain": "hydrology",
+  "intent": "visualization"
+}

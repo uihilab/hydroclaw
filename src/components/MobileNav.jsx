@@ -1,17 +1,11 @@
 import React from 'react';
-import { MessageSquare, Folder, Terminal, GitBranch, FlaskConical, BookOpen } from 'lucide-react';
+import { MessageSquare, Folder, Terminal, GitBranch, FlaskConical } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 function MobileNav({ activeTab, setActiveTab, isInputFocused }) {
   const { t } = useTranslation('common');
 
   const navItems = [
-    {
-      id: 'survey',
-      icon: BookOpen,
-      label: t('mobileNav.survey'),
-      onClick: () => setActiveTab('survey')
-    },
     {
       id: 'researchlab',
       icon: FlaskConical,

@@ -653,16 +653,6 @@ export function useProjectsState({
     }
   }, [isMobile, navigate]);
 
-  const handleOpenHydroMonitor = useCallback(() => {
-    setSelectedProject(null);
-    setSelectedSession(null);
-    setActiveTab('hydroMonitor');
-    navigate('/');
-
-    if (isMobile) {
-      setSidebarOpen(false);
-    }
-  }, [isMobile, navigate]);
 
   const handleSessionDelete = useCallback(
     (sessionIdToDelete: string) => {
@@ -768,7 +758,6 @@ export function useProjectsState({
       onOpenDashboard: handleOpenDashboard,
       onOpenSkills: handleOpenSkills,
       onOpenNews: handleOpenNews,
-      onOpenHydroMonitor: handleOpenHydroMonitor,
       onImportedProjectCreated: handleProjectCreatedWithIntake,
       importedProjectAnalysisPrompt,
       onDismissImportedProjectAnalysisPrompt: clearImportedProjectAnalysisPrompt,

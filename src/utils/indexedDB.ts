@@ -2,7 +2,24 @@ export const DB_NAME = 'HydroClawCache';
 export const STORE_NAME = 'RasterLayers';
 const DB_VERSION = 1;
 
+// This store holds multi-hundred-MB raster blobs (GFS/CHIRPS) — ask the
+// browser not to evict them under storage pressure the way it would a
+// throwaway cache. Best-effort: some browsers auto-grant this for
+// already-installed/bookmarked origins and ignore it otherwise; either way
+// it's a one-line ask, never a reason to fail if it's unsupported/denied.
+let _persistRequested = false;
+function requestPersistentStorage() {
+  if (_persistRequested) return;
+  _persistRequested = true;
+  try {
+    navigator.storage?.persist?.().then(granted => {
+      if (!granted) console.warn('[indexedDB] Persistent storage was not granted — large raster caches may be evicted under disk pressure.');
+    }).catch(() => {});
+  } catch {}
+}
+
 export const initDB = (): Promise<IDBDatabase> => {
+  requestPersistentStorage();
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 

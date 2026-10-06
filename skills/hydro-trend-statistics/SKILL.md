@@ -30,6 +30,8 @@ requires:
 handoff_to: []
 ---
 
+> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: trend.monotonic (hydro-mann-kendall; py-pymannkendall and r-trend for seasonal/regional variants). Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+
 ## Skill Contract
 
 ### What this skill does
@@ -60,7 +62,7 @@ A skill for robust non-parametric trend and structural break analysis in hydro-m
 **Use this skill when:**
 - Identifying monotonic trends in monthly or daily time series using the Mann-Kendall test.
 - Estimating the magnitude of trends using Sen's slope.
-- Detecting abrupt shifts or data artifacts (e.g., AORC wind discontinuity post-2018) using the Pettitt change-point test.
+- Detecting abrupt shifts or data artifacts using the Pettitt change-point test.
 
 ## Core Implementation
 

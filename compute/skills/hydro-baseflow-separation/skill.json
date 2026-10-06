@@ -5,12 +5,23 @@
   "version": "1.0.0",
   "runtime": "python",
   "entrypoint": "run.py",
-  "requiredRuntimePackages": ["numpy", "pandas"],
+  "requiredRuntimePackages": [
+    "numpy",
+    "pandas"
+  ],
   "singleton": false,
   "timeoutMs": 60000,
   "params": {
-    "required": ["file"],
-    "optional": ["date_col", "flow_col", "alpha", "passes", "output_dir"],
+    "required": [
+      "file"
+    ],
+    "optional": [
+      "date_col",
+      "flow_col",
+      "alpha",
+      "passes",
+      "output_dir"
+    ],
     "defaults": {
       "date_col": "date",
       "flow_col": "flow_cfs",
@@ -24,7 +35,39 @@
     "bfi_annual.json": "Annual baseflow index values + trend",
     "claim_result.json": "Claim checks: bfi_in_range, record_years"
   },
-  "tags": ["baseflow", "BFI", "recession", "hydrograph-separation"],
+  "tags": [
+    "baseflow",
+    "BFI",
+    "recession",
+    "hydrograph-separation"
+  ],
   "domain": "hydrology",
-  "intent": "hydrologic-analysis"
+  "intent": "hydrologic-analysis",
+  "capabilities": [
+    "baseflow.separation"
+  ],
+  "method": "Lyne-Hollick digital filter, 3 passes, alpha 0.925, reflected 30-day padding (Ladson et al. 2013)",
+  "references": [
+    "LyneHollick1979",
+    "NathanMcMahon1990",
+    "Ladson2013"
+  ],
+  "io": {
+    "in": {
+      "file": "timeseries.daily.flow"
+    },
+    "out": {
+      "file": "timeseries.daily.baseflow"
+    }
+  },
+  "methodsText": "Baseflow was separated from daily streamflow with the Lyne-Hollick recursive digital filter [@LyneHollick1979; @NathanMcMahon1990] using a filter parameter of {result.alpha} and {result.passes} passes, with the series padded by reflecting {result.pad} values at each end following @Ladson2013. The baseflow index (BFI) is total baseflow divided by total streamflow.",
+  "estimatedSeconds": 5,
+  "validation": {
+    "against": "baseflow (PyPI) LH filter, 2 passes, no padding",
+    "dataset": "USGS 01646500 daily flow, 35,276 days",
+    "metric": "max |difference| per day",
+    "result": "pass",
+    "value": "2e-11 cfs",
+    "date": "2026-09-29"
+  }
 }

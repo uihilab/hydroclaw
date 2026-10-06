@@ -1,1 +1,63 @@
-{"id":"hydro-water-balance","name":"Water Balance Analysis","description":"Monthly P - ET - delta-S = Q closure analysis. Handles cfs to mm unit conversion, GRACE TWS integration, annual summaries and closure diagnostics.","version":"1.0.0","runtime":"python","entrypoint":"run.py","timeoutMs":120000,"params":{"required":["precip_file","streamflow_file"],"optional":["et_file","grace_file","basin_area_km2","date_col","precip_col","flow_col","et_col","grace_col","output_dir"],"defaults":{"date_col":"date","output_dir":"Analysis/outputs"}},"tags":["water-balance","P-ET-Q","closure","GRACE","cfs"],"domain":"hydrology","intent":"analysis"}
+{
+  "id": "hydro-water-balance",
+  "name": "Water Balance Analysis",
+  "description": "Monthly P - ET - delta-S = Q closure analysis. Handles cfs to mm unit conversion, GRACE TWS integration, annual summaries and closure diagnostics.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "timeoutMs": 120000,
+  "params": {
+    "required": [
+      "precip_file",
+      "streamflow_file"
+    ],
+    "optional": [
+      "et_file",
+      "grace_file",
+      "basin_area_km2",
+      "date_col",
+      "precip_col",
+      "flow_col",
+      "et_col",
+      "grace_col",
+      "output_dir"
+    ],
+    "defaults": {
+      "date_col": "date",
+      "output_dir": "Analysis/outputs"
+    }
+  },
+  "tags": [
+    "water-balance",
+    "P-ET-Q",
+    "closure",
+    "GRACE",
+    "cfs"
+  ],
+  "domain": "hydrology",
+  "intent": "analysis",
+  "capabilities": [
+    "balance.catchment"
+  ],
+  "method": "Monthly and water-year P - ET - dS - Q closure with explicit flow-unit conversion",
+  "references": [],
+  "io": {
+    "in": {
+      "precip_file": "timeseries.daily.climate",
+      "streamflow_file": "timeseries.daily.flow"
+    },
+    "out": {
+      "file": "table.water_balance"
+    }
+  },
+  "methodsText": "A catchment water balance was computed for {result.complete_water_years} complete water years. Streamflow was converted to depth over the {result.basin_area_km2} km² drainage area using the number of days in each month, and months with less than 90% of daily observations were excluded.",
+  "estimatedSeconds": 3,
+  "validation": {
+    "against": "independent pandas calculation",
+    "dataset": "USGS 01646500 + Open-Meteo precipitation, WY1992-2024",
+    "metric": "mean annual Q and P (mm)",
+    "result": "pass",
+    "value": "within 0.1 mm",
+    "date": "2026-09-29"
+  }
+}

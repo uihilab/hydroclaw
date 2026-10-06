@@ -5,12 +5,23 @@
   "version": "1.0.0",
   "runtime": "python",
   "entrypoint": "run.py",
-  "requiredRuntimePackages": ["numpy", "scipy"],
+  "requiredRuntimePackages": [
+    "numpy",
+    "scipy"
+  ],
   "singleton": false,
   "timeoutMs": 60000,
   "params": {
-    "required": ["file"],
-    "optional": ["date_col", "flow_col", "method", "confidence", "output_dir"],
+    "required": [
+      "file"
+    ],
+    "optional": [
+      "date_col",
+      "flow_col",
+      "method",
+      "confidence",
+      "output_dir"
+    ],
     "defaults": {
       "date_col": "date",
       "flow_col": "flow_cfs",
@@ -24,7 +35,41 @@
     "ams_series.csv": "Annual maximum series used",
     "claim_result.json": "Claim checks: distribution_fit_pass, at_least_10_peaks"
   },
-  "tags": ["flood", "return-period", "LP3", "frequency-analysis", "design-flow"],
+  "tags": [
+    "flood",
+    "return-period",
+    "LP3",
+    "frequency-analysis",
+    "design-flow"
+  ],
   "domain": "hydrology",
-  "intent": "flood-analysis"
+  "intent": "flood-analysis",
+  "capabilities": [
+    "frequency.flood.annual"
+  ],
+  "method": "Log-Pearson Type III, method of moments on log10, Bulletin 17B confidence limits",
+  "references": [
+    "IACWD1982",
+    "England2019",
+    "GrubbsBeck1972",
+    "AndersonDarling1954"
+  ],
+  "io": {
+    "in": {
+      "file": "series.annual.peak_flow|timeseries.daily.flow"
+    },
+    "out": {
+      "file": "table.frequency"
+    }
+  },
+  "methodsText": "Flood frequency was estimated by fitting a log-Pearson Type III distribution to {result.n_years} water-year annual peaks by the method of moments on log-transformed flows, with {result.lp3_params.skew_source} skew ({result.lp3_params.skew_used}), following Bulletin 17B procedures [@IACWD1982]. {result.confidence_pct}% confidence limits were computed with the Bulletin 17B non-central t approximation. Low outliers were screened with the Grubbs-Beck test [@GrubbsBeck1972], and goodness of fit was assessed with the Anderson-Darling statistic [@AndersonDarling1954] using a parametric bootstrap. The expected moments algorithm of Bulletin 17C [@England2019] was not applied.",
+  "estimatedSeconds": 4,
+  "validation": {
+    "against": "independent LP3 implementation (scipy.stats.pearson3 on log10 moments)",
+    "dataset": "USGS 01646500, 95 annual peaks 1931-2025",
+    "metric": "quantiles T=2..500 yr",
+    "result": "pass",
+    "value": "identical to 0.1 cfs",
+    "date": "2026-09-29"
+  }
 }

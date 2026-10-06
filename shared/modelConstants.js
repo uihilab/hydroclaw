@@ -55,24 +55,25 @@ export const CURSOR_MODELS = {
  * Codex (OpenAI) Models
  */
 export const CODEX_MODELS = {
+  // Re-verified live on 2026-09-10 against the installed Codex CLI (v0.153.1,
+  // ChatGPT-account login) after every gpt-5.4* model started failing with
+  // "not supported when using Codex with a ChatGPT account" — the CLI's own
+  // live models_cache.json (~/.codex/models_cache.json, fetched from OpenAI
+  // minutes before this check) shows the entire gpt-5.4-and-earlier lineup
+  // has been retired: OpenAI shipped GPT-6 (gpt-6-astra) plus a gpt-5.5/5.6
+  // refresh. Confirmed gpt-5.5 and gpt-6-astra both actually run under this
+  // ChatGPT-account auth via a direct `codex exec` test; the 5.6 variants
+  // returned no error either. The old gpt-5.4/5.3/5.2/5.1/o3/o4-mini options
+  // are gone from OpenAI's own model list entirely, not just broken here.
   OPTIONS: [
-    { value: 'gpt-5.4-mini', label: 'GPT-5.4 Mini' },
-    { value: 'gpt-5.4', label: 'GPT-5.4' },
-    { value: 'gpt-5.3-codex', label: 'GPT-5.3 Codex' },
-    { value: 'gpt-5.2-codex', label: 'GPT-5.2 Codex' },
-    { value: 'gpt-5.2', label: 'GPT-5.2' },
-    { value: 'gpt-5.1-codex-max', label: 'GPT-5.1 Codex Max' },
-    { value: 'o3', label: 'O3' },
-    { value: 'o4-mini', label: 'O4-mini' }
+    { value: 'gpt-6-astra', label: 'GPT-6 Astra' },
+    { value: 'gpt-5.6-sol', label: 'GPT-5.6 Sol' },
+    { value: 'gpt-5.6-terra', label: 'GPT-5.6 Terra' },
+    { value: 'gpt-5.6-luna', label: 'GPT-5.6 Luna' },
+    { value: 'gpt-5.5', label: 'GPT-5.5' },
   ],
 
-  // Verified directly against the installed Codex CLI (v0.153.1, ChatGPT-account
-  // login): every other option above (including the -codex suffixed ones)
-  // returns "model is not supported when using Codex with a ChatGPT account" —
-  // gpt-5.4-mini is the only one that actually runs. Non-mini/non-default
-  // models may still work for API-key-authenticated installs, so they're left
-  // in the list rather than removed.
-  DEFAULT: 'gpt-5.4-mini'
+  DEFAULT: 'gpt-6-astra'
 };
 
 /**

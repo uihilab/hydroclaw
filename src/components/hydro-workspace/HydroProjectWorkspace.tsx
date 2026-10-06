@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Download, X, Folder, File, Activity, MessageSquare, Play, Database, CheckCircle, Circle, AlertCircle, RefreshCw, BarChart2, BookOpen, Search, Loader2 } from 'lucide-react';
 import type { Project } from '../../types/app';
 import { SwarmPanel } from './SwarmPanel';
+import { RetrievalTools } from './RetrievalTools';
 
 interface HydroProjectWorkspaceProps {
   project: Project;
@@ -98,134 +99,25 @@ const DATA_CATEGORIES = [
   { id: 'local', label: 'Local Files' }
 ];
 
-const OverviewTab: React.FC<{ project: Project }> = ({ project }) => {
-  const [kg, setKg] = useState<any>(null);
-  const [scan, setScan] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
-  const fetchData = async () => {
-    setLoading(true); setError(false);
-    try {
-      const auth = `Bearer ${localStorage.getItem('auth-token') || ''}`;
-      const p1 = fetch(`/api/hydro-intelligence/knowledge-graph?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': auth } })
-        .then(r => r.ok ? r.json() : null).catch(() => null);
-      const p2 = fetch(`/api/hydro-data/workspace/scan?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': auth } })
-        .then(r => r.ok ? r.json() : null).catch(() => null);
-      
-      const [kgData, scanData] = await Promise.all([p1, p2]);
-      setKg(kgData);
-      setScan(scanData);
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchData(); }, [project.path]);
-
-  if (loading) return <div className="flex h-full items-center justify-center"><Loader2 className="w-6 h-6 animate-spin mr-2"/> Loading Overview...</div>;
-
-  return (
-    <div className="flex flex-col h-full overflow-y-auto p-6 gap-6 bg-muted/10">
-      {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-500 p-4 rounded-lg flex items-center justify-between">
-          <span>Failed to load overview data. API endpoints may not exist yet.</span>
-          <button onClick={fetchData} className="flex items-center text-sm font-medium hover:underline"><RefreshCw className="w-4 h-4 mr-1"/> Retry</button>
-        </div>
-      )}
-      {!scan && !error && (
-        <div className="bg-yellow-500/10 border border-yellow-500/30 text-yellow-600 p-4 rounded-lg flex items-center justify-between">
-          <span>Workspace scan endpoint not available.</span>
-          <button onClick={fetchData} className="flex items-center text-sm font-medium hover:underline"><RefreshCw className="w-4 h-4 mr-1"/> Retry</button>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-background p-4 rounded-lg border border-border shadow-sm flex flex-col items-center justify-center">
-          <Database className="w-6 h-6 text-blue-500 mb-2" />
-          <h3 className="text-2xl font-bold">{scan?.dataFilesCount ?? '--'}</h3>
-          <p className="text-sm text-muted-foreground">Files in Data/</p>
-        </div>
-        <div className="bg-background p-4 rounded-lg border border-border shadow-sm flex flex-col items-center justify-center">
-          <BarChart2 className="w-6 h-6 text-green-500 mb-2" />
-          <h3 className="text-2xl font-bold">{scan?.analysisOutputsCount ?? '--'}</h3>
-          <p className="text-sm text-muted-foreground">Analysis Outputs</p>
-        </div>
-        <div className="bg-background p-4 rounded-lg border border-border shadow-sm flex flex-col items-center justify-center">
-          <Activity className="w-6 h-6 text-purple-500 mb-2" />
-          <h3 className="text-sm font-bold mt-2">{scan?.lastActivity ? new Date(scan.lastActivity).toLocaleDateString() : '--'}</h3>
-          <p className="text-sm text-muted-foreground">Last Activity</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-background p-5 rounded-lg border border-border shadow-sm flex flex-col gap-4">
-          <h3 className="text-lg font-semibold flex items-center gap-2"><Folder className="w-5 h-5"/> Data Inventory</h3>
-          <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto">
-            {scan?.dataFiles?.length ? scan.dataFiles.map((f: any, i: number) => (
-              <div key={i} className="flex justify-between items-center text-sm p-2 bg-muted/20 rounded border border-border/50">
-                <span className="truncate max-w-[200px]">{f.name}</span>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="bg-muted px-1.5 py-0.5 rounded">{f.type}</span>
-                  <span>{Math.round(f.size / 1024)} KB</span>
-                </div>
-              </div>
-            )) : <p className="text-sm text-muted-foreground">No data files found.</p>}
-          </div>
-        </div>
-
-        <div className="bg-background p-5 rounded-lg border border-border shadow-sm flex flex-col gap-4">
-          <h3 className="text-lg font-semibold flex items-center gap-2"><BookOpen className="w-5 h-5"/> Project Knowledge</h3>
-          {kg?.basin && (
-            <div className="bg-blue-500/10 border border-blue-500/30 p-3 rounded text-sm text-blue-700 dark:text-blue-400 mb-2">
-              <strong>Basin:</strong> {kg.basin.name} {kg.basin.bbox && `(BBox: ${kg.basin.bbox.join(', ')})`}
-            </div>
-          )}
-          <div className="flex flex-col gap-3 relative border-l-2 border-muted ml-3 pl-4 max-h-[300px] overflow-y-auto">
-            {kg?.observations?.length ? kg.observations.map((obs: any, i: number) => (
-              <div key={i} className="relative">
-                <div className="absolute -left-[23px] top-1 w-3 h-3 rounded-full bg-primary ring-4 ring-background" />
-                <p className="text-sm">{obs.content}</p>
-                <p className="text-xs text-muted-foreground mt-1">{new Date(obs.timestamp).toLocaleString()}</p>
-              </div>
-            )) : <p className="text-sm text-muted-foreground">No observations yet.</p>}
-          </div>
-        </div>
-      </div>
-      
-      <div className="bg-background p-5 rounded-lg border border-border shadow-sm flex flex-col gap-4">
-        <h3 className="text-lg font-semibold flex items-center gap-2"><BarChart2 className="w-5 h-5"/> Analysis Outputs</h3>
-        <div className="flex gap-4 overflow-x-auto pb-2">
-          {scan?.analysisFiles?.length ? scan.analysisFiles.map((f: any, i: number) => (
-            <div key={i} className="flex-shrink-0 w-48 border border-border rounded p-2 flex flex-col gap-2 items-center text-center">
-              {f.name.endsWith('.png') ? (
-                <div className="w-full h-24 bg-muted/50 rounded flex items-center justify-center text-xs text-muted-foreground">[Thumbnail]</div>
-              ) : (
-                <File className="w-8 h-8 text-muted-foreground my-4" />
-              )}
-              <span className="text-xs truncate w-full">{f.name}</span>
-            </div>
-          )) : <p className="text-sm text-muted-foreground">No analysis outputs found.</p>}
-        </div>
-      </div>
-    </div>
-  );
-};
-
 interface PipelineNode {
   id: string;
   skill: string;
   label: string;
   description: string;
-  deps: string[];
+  dependsOn: string[];
   params: Record<string, string>;
+  paramsSchema: { required?: string[]; optional?: string[]; defaults?: Record<string, unknown> };
+}
+
+interface WorkspaceFile {
+  path: string;
+  name: string;
 }
 
 const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void }> = ({ project, onSwitchTab }) => {
   const [skills, setSkills] = useState<any[]>([]);
   const [swarms, setSwarms] = useState<any[]>([]);
+  const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [nodes, setNodes] = useState<PipelineNode[]>([]);
   const [activeSwarmId, setActiveSwarmId] = useState<string | null>(null);
@@ -233,12 +125,14 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [objective, setObjective] = useState('');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [depPickerOpen, setDepPickerOpen] = useState(false);
 
   const fetchSkills = async () => {
     try {
       const res = await fetch('/api/hydro-fetch/skills', { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}` } });
-      if (res.ok) setSkills(await res.json());
+      if (res.ok) {
+        const data = await res.json();
+        setSkills(data.skills || []);
+      }
     } catch {}
   };
 
@@ -249,26 +143,45 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
     } catch {}
   };
 
+  // Lets the param editor below offer "pick a file already in this project"
+  // instead of a bare text box for every *_file param — the actual connection
+  // between "data pulling/user-provided data" and a skill run.
+  const fetchWorkspaceFiles = async () => {
+    if (!project.path) return;
+    try {
+      const res = await fetch(`/api/hydro-data/workspace/scan?projectPath=${encodeURIComponent(project.path)}`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}` } });
+      if (!res.ok) return;
+      const data = await res.json();
+      const files: WorkspaceFile[] = [
+        ...(data.inventory?.['Data/raw'] || []),
+        ...(data.inventory?.['Data/processed'] || []),
+      ].map((f: any) => ({ path: f.path, name: f.name }));
+      setWorkspaceFiles(files);
+    } catch {}
+  };
+
   useEffect(() => {
-    Promise.all([fetchSkills(), fetchSwarms()]).finally(() => setLoading(false));
+    Promise.all([fetchSkills(), fetchSwarms(), fetchWorkspaceFiles()]).finally(() => setLoading(false));
   }, [project.path]);
 
   const addNode = (skill: any) => {
-    const id = `${skill.name}-${Date.now()}`;
+    const id = `${skill.id}-${Date.now()}`;
+    const defaults = skill.params?.defaults || {};
     setNodes(prev => [...prev, {
       id,
-      skill: skill.name,
-      label: skill.name,
+      skill: skill.id,
+      label: skill.name || skill.id,
       description: skill.description || '',
-      deps: [],
-      params: {}
+      dependsOn: [],
+      params: { ...defaults },
+      paramsSchema: skill.params || {},
     }]);
   };
 
   const removeNode = (id: string) => {
     setNodes(prev => prev
       .filter(n => n.id !== id)
-      .map(n => ({ ...n, deps: n.deps.filter(d => d !== id) }))
+      .map(n => ({ ...n, dependsOn: n.dependsOn.filter(d => d !== id) }))
     );
     if (selectedNodeId === id) setSelectedNodeId(null);
   };
@@ -276,9 +189,13 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
   const toggleDep = (nodeId: string, depId: string) => {
     setNodes(prev => prev.map(n => {
       if (n.id !== nodeId) return n;
-      const hasDep = n.deps.includes(depId);
-      return { ...n, deps: hasDep ? n.deps.filter(d => d !== depId) : [...n.deps, depId] };
+      const hasDep = n.dependsOn.includes(depId);
+      return { ...n, dependsOn: hasDep ? n.dependsOn.filter(d => d !== depId) : [...n.dependsOn, depId] };
     }));
+  };
+
+  const updateNodeParam = (nodeId: string, key: string, value: string) => {
+    setNodes(prev => prev.map(n => n.id === nodeId ? { ...n, params: { ...n.params, [key]: value } } : n));
   };
 
   const launchPipeline = async () => {
@@ -289,7 +206,7 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
       const tasks = nodes.map(n => ({
         id: n.id,
         skill: n.skill,
-        deps: n.deps,
+        dependsOn: n.dependsOn,
         params: n.params,
       }));
       const res = await fetch('/api/hydro-swarm/launch', {
@@ -299,16 +216,15 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
           'Authorization': `Bearer ${localStorage.getItem('auth-token') || ''}`
         },
         body: JSON.stringify({
-          objective: objective || `Pipeline: ${nodes.map(n => n.skill).join(' -> ')}`,
+          objective: objective || `Pipeline: ${nodes.map(n => n.label).join(' -> ')}`,
           tasks,
           projectPath: project.path,
-          maxWorkers: 4,
-          maxWallTimeMinutes: 60,
+          budget: { maxWorkers: 4, maxWallTimeMin: 60 },
         }),
       });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
-      setActiveSwarmId(data.swarmId || data.id);
+      setActiveSwarmId(data.swarmId);
       fetchSwarms();
     } catch (err: any) {
       setLaunchError(err.message || 'Launch failed');
@@ -316,8 +232,6 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
       setLaunching(false);
     }
   };
-
-  const selectedNode = nodes.find(n => n.id === selectedNodeId);
 
   return (
     <div style={{ display: 'flex', height: '100%', overflow: 'hidden', background: '#f8fafc' }}>
@@ -338,7 +252,7 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
             >
               <div style={{ fontWeight: 600, fontSize: 12, color: '#1e3a5f' }}>{s.name}</div>
               <div style={{ fontSize: 11, color: '#64748b', marginTop: 2, lineHeight: 1.4 }}>{s.description?.substring(0, 60)}{s.description?.length > 60 ? '...' : ''}</div>
-              <div style={{ marginTop: 4, display: 'inline-block', background: s.runtime === 'Python' ? '#dbeafe' : '#dcfce7', color: s.runtime === 'Python' ? '#1d4ed8' : '#15803d', fontSize: 10, borderRadius: 4, padding: '1px 6px' }}>{s.runtime}</div>
+              <div style={{ marginTop: 4, display: 'inline-block', background: s.runtime === 'python' ? '#dbeafe' : '#dcfce7', color: s.runtime === 'python' ? '#1d4ed8' : '#15803d', fontSize: 10, borderRadius: 4, padding: '1px 6px' }}>{s.runtime}</div>
             </div>
           ))}
           {!loading && skills.length === 0 && <div style={{ fontSize: 12, color: '#94a3b8', padding: 8 }}>No compute skills found.</div>}
@@ -390,7 +304,7 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
             {nodes.map((node, i) => (
               <div key={node.id} style={{ position: 'relative' }}>
                 {/* Dependency connector line */}
-                {node.deps.length > 0 && (
+                {node.dependsOn.length > 0 && (
                   <div style={{ position: 'absolute', top: -12, left: 28, width: 2, height: 12, background: '#bfdbfe' }} />
                 )}
                 <div
@@ -407,7 +321,7 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
                         {String(i + 1).padStart(2, '0')}
                       </div>
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>{node.skill}</div>
+                        <div style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>{node.label}</div>
                         <div style={{ fontSize: 11, color: '#64748b' }}>{node.description.substring(0, 70)}</div>
                       </div>
                     </div>
@@ -416,14 +330,14 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
                       <X style={{ width: 14, height: 14 }} />
                     </button>
                   </div>
-                  {node.deps.length > 0 && (
+                  {node.dependsOn.length > 0 && (
                     <div style={{ marginTop: 8, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 10, color: '#64748b' }}>Depends on:</span>
-                      {node.deps.map(depId => {
+                      {node.dependsOn.map(depId => {
                         const depNode = nodes.find(n => n.id === depId);
                         return depNode ? (
                           <span key={depId} style={{ fontSize: 10, background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0', borderRadius: 4, padding: '1px 6px' }}>
-                            {depNode.skill}
+                            {depNode.label}
                           </span>
                         ) : null;
                       })}
@@ -438,19 +352,64 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
                             onClick={() => toggleDep(node.id, other.id)}
                             style={{
                               fontSize: 11, borderRadius: 5, padding: '3px 10px', cursor: 'pointer',
-                              border: node.deps.includes(other.id) ? '1px solid #1d4ed8' : '1px solid #e2e8f0',
-                              background: node.deps.includes(other.id) ? '#eff6ff' : '#fff',
-                              color: node.deps.includes(other.id) ? '#1d4ed8' : '#374151',
-                              fontWeight: node.deps.includes(other.id) ? 600 : 400,
+                              border: node.dependsOn.includes(other.id) ? '1px solid #1d4ed8' : '1px solid #e2e8f0',
+                              background: node.dependsOn.includes(other.id) ? '#eff6ff' : '#fff',
+                              color: node.dependsOn.includes(other.id) ? '#1d4ed8' : '#374151',
+                              fontWeight: node.dependsOn.includes(other.id) ? 600 : 400,
                             }}
                           >
-                            {other.skill}
+                            {other.label}
                           </button>
                         ))}
                         {nodes.filter(n => n.id !== node.id).length === 0 && (
                           <span style={{ fontSize: 11, color: '#94a3b8' }}>Add more skills to wire dependencies</span>
                         )}
                       </div>
+
+                      {(() => {
+                        const required = node.paramsSchema?.required || [];
+                        const optional = node.paramsSchema?.optional || [];
+                        const allKeys = [...required, ...optional];
+                        if (allKeys.length === 0) return null;
+                        return (
+                          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
+                            <div style={{ fontSize: 11, fontWeight: 600, color: '#374151', marginBottom: 6 }}>Parameters:</div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              {allKeys.map(key => {
+                                const isFileParam = /file$/i.test(key);
+                                const isRequired = required.includes(key);
+                                return (
+                                  <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <label style={{ fontSize: 10, color: '#64748b', width: 110, flexShrink: 0 }}>
+                                      {key}{isRequired ? ' *' : ''}
+                                    </label>
+                                    {isFileParam ? (
+                                      <select
+                                        value={node.params[key] || ''}
+                                        onChange={e => updateNodeParam(node.id, key, e.target.value)}
+                                        style={{ flex: 1, fontSize: 11, border: '1px solid #cbd5e1', borderRadius: 4, padding: '3px 6px', color: '#0f172a' }}
+                                      >
+                                        <option value="">— select a file —</option>
+                                        {workspaceFiles.map(f => (
+                                          <option key={f.path} value={f.path}>{f.path}</option>
+                                        ))}
+                                      </select>
+                                    ) : (
+                                      <input
+                                        type="text"
+                                        value={node.params[key] || ''}
+                                        onChange={e => updateNodeParam(node.id, key, e.target.value)}
+                                        placeholder={String(node.paramsSchema?.defaults?.[key] ?? '')}
+                                        style={{ flex: 1, fontSize: 11, border: '1px solid #cbd5e1', borderRadius: 4, padding: '3px 6px', color: '#0f172a' }}
+                                      />
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
@@ -462,7 +421,7 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
         {/* Active swarm monitor */}
         {activeSwarmId && (
           <div style={{ borderTop: '1px solid #e2e8f0' }}>
-            <SwarmPanel swarmId={activeSwarmId} onClose={() => setActiveSwarmId(null)} />
+            <SwarmPanel swarmId={activeSwarmId} projectName={project.name} onClose={() => setActiveSwarmId(null)} />
           </div>
         )}
       </div>
@@ -476,101 +435,18 @@ const SkillsTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void 
           <div style={{ flex: 1, overflowY: 'auto', padding: 8 }}>
             {swarms.map((s: any, i: number) => (
               <div key={i}
-                onClick={() => setActiveSwarmId(s.id)}
-                style={{ padding: '8px 10px', borderRadius: 7, border: '1px solid #e2e8f0', marginBottom: 6, cursor: 'pointer', background: activeSwarmId === s.id ? '#eff6ff' : '#f8fafc' }}
+                onClick={() => setActiveSwarmId(s.swarmId)}
+                style={{ padding: '8px 10px', borderRadius: 7, border: '1px solid #e2e8f0', marginBottom: 6, cursor: 'pointer', background: activeSwarmId === s.swarmId ? '#eff6ff' : '#f8fafc' }}
               >
-                <div style={{ fontSize: 11, fontWeight: 600, color: '#1e3a5f' }}>{s.objective || s.id?.substring(0, 16)}</div>
+                <div style={{ fontSize: 11, fontWeight: 600, color: '#1e3a5f' }}>{s.objective || s.swarmId?.substring(0, 16)}</div>
                 <div style={{ fontSize: 10, color: s.status === 'complete' ? '#15803d' : s.status === 'failed' ? '#dc2626' : '#1d4ed8', marginTop: 2 }}>
-                  {s.status} {s.tasksComplete != null ? `(${s.tasksComplete}/${s.tasksTotal})` : ''}
+                  {s.status} {s.completedTasks != null ? `(${s.completedTasks}/${s.taskCount})` : ''}
                 </div>
               </div>
             ))}
           </div>
         </div>
       )}
-    </div>
-  );
-};
-
-const PipelineTab: React.FC<{ project: Project; onSwitchTab?: (t: string) => void }> = ({ project, onSwitchTab }) => {
-  const [counts, setCounts] = useState({ data: 0, qa: 0, analysis: 0, viz: 0, paper: 0 });
-  const [kg, setKg] = useState<any>(null);
-
-  useEffect(() => {
-    const fetchPipelineData = async () => {
-      try {
-        const auth = `Bearer ${localStorage.getItem('auth-token') || ''}`;
-        const p1 = fetch(`/api/hydro-data/workspace/scan?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': auth } })
-          .then(r => r.ok ? r.json() : null).catch(() => null);
-        const p2 = fetch(`/api/hydro-intelligence/knowledge-graph?projectPath=${encodeURIComponent(project.path || '')}`, { headers: { 'Authorization': auth } })
-          .then(r => r.ok ? r.json() : null).catch(() => null);
-        
-        const [scanData, kgData] = await Promise.all([p1, p2]);
-        
-        if (scanData) {
-          setCounts({
-            data: scanData.dataRawCount || 0,
-            qa: scanData.dataProcessedCount || 0,
-            analysis: scanData.analysisOutputsCount || 0,
-            viz: scanData.figuresCount || 0,
-            paper: scanData.paperFilesCount || 0
-          });
-        }
-        setKg(kgData);
-      } catch {}
-    };
-    fetchPipelineData();
-  }, [project.path]);
-
-  const stages = [
-    { id: 'data', name: 'Data Acquisition', count: counts.data },
-    { id: 'qa', name: 'QA/QC', count: counts.qa },
-    { id: 'analysis', name: 'Analysis', count: counts.analysis },
-    { id: 'viz', name: 'Visualization', count: counts.viz },
-    { id: 'paper', name: 'Paper', count: counts.paper },
-  ];
-
-  return (
-    <div className="flex flex-col h-full overflow-y-auto p-6 gap-8 bg-muted/10">
-      <div className="flex justify-between items-center">
-        <h2 className="text-xl font-bold">Research Pipeline</h2>
-        <button onClick={() => onSwitchTab?.('researchlab')} className="bg-primary text-primary-foreground px-4 py-2 rounded text-sm font-medium">
-          Open Full Research Pipeline
-        </button>
-      </div>
-
-      <div className="flex items-center justify-between bg-background p-8 rounded-xl border border-border shadow-sm">
-        {stages.map((stage, i) => (
-          <React.Fragment key={stage.id}>
-            <div className="flex flex-col items-center gap-2">
-              <div className={`w-12 h-12 rounded-full flex items-center justify-center border-2 ${stage.count > 0 ? 'border-primary text-primary bg-primary/10' : 'border-muted-foreground text-muted-foreground bg-muted'}`}>
-                {stage.count > 0 ? <CheckCircle className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
-              </div>
-              <span className="font-medium text-sm">{stage.name}</span>
-              <span className="text-xs text-muted-foreground">{stage.count} files</span>
-            </div>
-            {i < stages.length - 1 && (
-              <div className="flex-1 h-0.5 bg-border mx-4"></div>
-            )}
-          </React.Fragment>
-        ))}
-      </div>
-
-      <div className="bg-background p-6 rounded-xl border border-border shadow-sm">
-        <h3 className="text-lg font-semibold mb-4 flex items-center gap-2"><Search className="w-5 h-5"/> Problem Identified</h3>
-        <div className="flex flex-col gap-3">
-          {kg?.openQuestions?.length ? kg.openQuestions.map((q: string, i: number) => (
-            <div key={i} className="flex items-start gap-3 p-3 bg-muted/20 rounded border border-border/50">
-              <input type="checkbox" className="mt-1" />
-              <span className="text-sm">{q}</span>
-            </div>
-          )) : (
-            <div className="text-sm text-muted-foreground p-4 text-center bg-muted/20 rounded border border-border/50 border-dashed">
-              No open questions identified in knowledge graph.
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 };
@@ -602,7 +478,7 @@ const DataSourcesTab: React.FC<{ project: Project }> = ({ project }) => {
     if (selectedSource.id === 'usgs_nwis_stream') {
       endpoint = '/api/hydro-data/fetch-usgs-streamflow';
       body = { ...body, ...apiParams };
-    } else if (selectedSource.id === 'usdm_current' || selectedSource.id === 'spi_calc') {
+    } else if (selectedSource.id === 'usdm' || selectedSource.id === 'usdm_current' || selectedSource.id === 'spi_calc') {
       endpoint = '/api/hydro-data/fetch-drought-monitor';
       body = { ...body, ...apiParams };
     } else {
@@ -651,6 +527,8 @@ const DataSourcesTab: React.FC<{ project: Project }> = ({ project }) => {
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 bg-muted/30">
+        <div className="mb-5"><RetrievalTools /></div>
+        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Dataset catalog (reference links)</h3>
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
           {filteredSources.map(src => {
             const isSelected = selectedSource?.id === src.id;
@@ -815,31 +693,30 @@ const DataSourcesTab: React.FC<{ project: Project }> = ({ project }) => {
 };
 
 export const HydroProjectWorkspace: React.FC<HydroProjectWorkspaceProps> = ({ project, onSwitchTab }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'skills' | 'pipeline' | 'data'>('overview');
+  // The study itself lives in the Analysis tab (components/study/StudyView);
+  // this workspace is about data, plus a manual skill runner.
+  const [activeTab, setActiveTab] = useState<'data' | 'skills'>('data');
   
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Tab bar */}
       <div className="flex border-b border-border bg-background px-4">
-        {['overview', 'skills', 'pipeline', 'data'].map(tab => (
+        {['data', 'skills'].map(tab => (
           <button key={tab} onClick={() => setActiveTab(tab as any)}
             className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
               activeTab === tab
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
             }`}>
-            {tab === 'overview' ? 'Overview' : tab === 'skills' ? 'Skills & Execution' 
-              : tab === 'pipeline' ? 'Pipeline' : 'Data Sources'}
+            {tab === 'data' ? 'Data' : 'Advanced: run a single skill'}
           </button>
         ))}
       </div>
       
       {/* Tab content */}
       <div className="flex-1 overflow-hidden">
-        {activeTab === 'overview' && <OverviewTab project={project} />}
-        {activeTab === 'skills' && <SkillsTab project={project} onSwitchTab={onSwitchTab} />}
-        {activeTab === 'pipeline' && <PipelineTab project={project} onSwitchTab={onSwitchTab} />}
         {activeTab === 'data' && <DataSourcesTab project={project} />}
+        {activeTab === 'skills' && <SkillsTab project={project} onSwitchTab={onSwitchTab} />}
       </div>
     </div>
   );

@@ -106,7 +106,23 @@ temp/
 .cline/
 .windsurf/
 .serena/
-/CLAUDE.md
+# Research-project scaffolding must never appear in the HydroClaw repo itself
+# (server/projects.js isHydroclawInstallPath guards against it).
+/AGENTS.md
+/GEMINI.md
+/instance.json
+/.agents/
+/.gemini/
+/.pipeline/
+/Analysis/
+/Data/
+/DataAcquisition/
+/Dissemination/
+/ModelDevelopment/
+/Models/
+/Reporting/
+/Simulation/
+/Figures/
 .mcp.json
 
 
@@ -149,3 +165,10 @@ server/data/
 xhs_results.json
 *_results.json
 __pycache__
+
+# Isolated Python environment for compute skills (see scripts/setup-python-env.js)
+compute/.venv/
+# Private R package library for compute skills (see scripts/setup-r-env.js)
+compute/.Rlib/
+# Reference packages used only by the validation suite
+validation/.venv/

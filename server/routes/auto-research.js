@@ -22,7 +22,7 @@ const AUTO_RESEARCH_PERMISSION_MODES = new Set(['default', 'acceptEdits', 'bypas
 
 function getDefaultModelForProvider(provider) {
   if (provider === 'codex') {
-    return CODEX_MODELS.DEFAULT || 'gpt-5.4-mini';
+    return CODEX_MODELS.DEFAULT || 'gpt-6-astra';
   }
   if (provider === 'gemini') {
     return GEMINI_MODELS.DEFAULT || 'gemini-3-flash-preview';

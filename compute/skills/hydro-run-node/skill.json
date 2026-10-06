@@ -1,0 +1,20 @@
+{
+  "id": "hydro-run-node",
+  "name": "Run JavaScript method script",
+  "description": "Runs a short agent-written ES-module script, typically using the vendored HydroLang library (hydrolang(): ~50 datasources such as NLDI, NASA POWER, WQP, PRISM, CHIRPS, NLDAS; ET, infiltration, unit hydrograph and routing functions). The script is saved in .hydroclaw/scripts/.",
+  "version": "1.0.0",
+  "runtime": "node",
+  "entrypoint": "run.mjs",
+  "singleton": false,
+  "timeoutMs": 1800000,
+  "params": {
+    "required": [],
+    "optional": ["script", "script_file", "name", "inputs", "method_id", "output_dir"]
+  },
+  "capabilities": [],
+  "method": "Method script against HydroLang or Node built-ins (see method_id in the run record)",
+  "estimatedSeconds": 20,
+  "tags": ["runner", "javascript", "hydrolang", "method"],
+  "domain": "hydrology",
+  "intent": "execution"
+}

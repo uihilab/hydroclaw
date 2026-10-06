@@ -1,1 +1,67 @@
-{"id":"hydro-mann-kendall","name":"Mann-Kendall Trend Test","description":"Monotonic trend detection: original MK, modified MK with Hamed-Rao autocorrelation correction, Pettitt change-point, Sen slope. Zero external dependencies.","version":"1.0.0","runtime":"python","entrypoint":"run.py","timeoutMs":300000,"params":{"required":["file"],"optional":["date_col","value_col","alpha","output_dir"],"defaults":{"date_col":"date","alpha":"0.05","output_dir":"Analysis/outputs"}},"tags":["trend","Mann-Kendall","Sen-slope","Pettitt","change-point"],"domain":"hydrology","intent":"analysis"}
+{
+  "id": "hydro-mann-kendall",
+  "name": "Mann-Kendall Trend Test",
+  "description": "Monotonic trend detection on a dated series: Mann-Kendall (tie-corrected), Hamed-Rao modified MK for autocorrelation, Sen slope per decade from the inferred timestep, and Pettitt change point. Use annual aggregates; sub-annual series are flagged.",
+  "version": "2.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "timeoutMs": 300000,
+  "params": {
+    "required": [
+      "file"
+    ],
+    "optional": [
+      "date_col",
+      "value_col",
+      "alpha",
+      "output_dir"
+    ],
+    "defaults": {
+      "date_col": "date",
+      "alpha": "0.05",
+      "output_dir": "Analysis/outputs"
+    }
+  },
+  "tags": [
+    "trend",
+    "Mann-Kendall",
+    "Sen-slope",
+    "Pettitt",
+    "change-point"
+  ],
+  "domain": "hydrology",
+  "intent": "analysis",
+  "requiredRuntimePackages": [
+    "numpy",
+    "scipy"
+  ],
+  "capabilities": [
+    "trend.monotonic"
+  ],
+  "method": "Mann-Kendall (tie-corrected), Hamed-Rao modified MK, Sen slope, Pettitt change point",
+  "references": [
+    "Mann1945",
+    "Kendall1975",
+    "HamedRao1998",
+    "Sen1968",
+    "Pettitt1979"
+  ],
+  "io": {
+    "in": {
+      "file": "timeseries.aggregated"
+    },
+    "out": {
+      "file": "record.trend"
+    }
+  },
+  "methodsText": "Monotonic trends in {result.variable} ({result.n_records} {result.timestep} values, {result.period}) were tested with the Mann-Kendall test [@Mann1945; @Kendall1975] and with the variance correction of @HamedRao1998 for serial correlation. Trend magnitude was estimated with the Sen slope [@Sen1968], and abrupt change with the Pettitt test [@Pettitt1979].",
+  "estimatedSeconds": 3,
+  "validation": {
+    "against": "pymannkendall (original_test, hamed_rao_modification_test)",
+    "dataset": "USGS 01646500 annual peaks, n=95",
+    "metric": "S, var(S), Z, p, tau, Sen slope",
+    "result": "pass",
+    "value": "identical",
+    "date": "2026-09-29"
+  }
+}

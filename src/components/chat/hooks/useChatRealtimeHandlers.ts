@@ -443,13 +443,14 @@ export function useChatRealtimeHandlers({
     }
 
     switch (latestMessage.type) {
-      case 'session-created':
+      case 'session-created': {
         if (latestMessage.sessionId && (!currentSessionId || currentSessionId.startsWith('new-session-'))) {
+          const createdProvider = (latestMessage as any).provider as SessionProvider | undefined;
           if (selectedProject && latestMessage.mode) {
             safeLocalStorage.setItem(`session_mode_${selectedProject.name}_${latestMessage.sessionId}`, String(latestMessage.mode));
           }
           sessionStorage.setItem('pendingSessionId', latestMessage.sessionId);
-          if ((latestMessage as any).provider === 'gemini') {
+          if (createdProvider === 'gemini') {
             sessionStorage.setItem('geminiSessionId', latestMessage.sessionId);
           } else if (latestMessage.model) {
             sessionStorage.setItem('cursorSessionId', latestMessage.sessionId);
@@ -459,7 +460,12 @@ export function useChatRealtimeHandlers({
           }
           setIsSystemSessionChange(true);
           onReplaceTemporarySession?.(latestMessage.sessionId);
-          onNavigateToSession?.(latestMessage.sessionId);
+          // Without the provider, handleNavigateToSession can neither match this
+          // (likely not-yet-file-scanned) session against a real project session
+          // nor build a transient placeholder for it — it silently no-ops,
+          // selectedSession stays stale, and the next message looks like a fresh
+          // start. This was the actual cause of "every message makes a new session".
+          onNavigateToSession?.(latestMessage.sessionId, createdProvider, selectedProject?.name);
           setPendingPermissionRequests((previous) =>
             previous.map((request) =>
               request.sessionId ? request : { ...request, sessionId: latestMessage.sessionId },
@@ -467,6 +473,7 @@ export function useChatRealtimeHandlers({
           );
         }
         break;
+      }
 
       case 'token-budget':
         if (latestMessage.data) {
@@ -1041,7 +1048,7 @@ export function useChatRealtimeHandlers({
         if (codexPendingSessionId && !currentSessionId) {
           setCurrentSessionId(codexActualSessionId);
           setIsSystemSessionChange(true);
-          if (codexActualSessionId) onNavigateToSession?.(codexActualSessionId);
+          if (codexActualSessionId) onNavigateToSession?.(codexActualSessionId, 'codex', selectedProject?.name);
           sessionStorage.removeItem('pendingSessionId');
         }
         if (selectedProject) safeLocalStorage.removeItem(`chat_messages_${selectedProject.name}`);

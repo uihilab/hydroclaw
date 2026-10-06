@@ -1,1 +1,50 @@
-{"id":"hydro-percentile-rank","name":"Percentile Rank","description":"Ranks a current observed value against the full historical record. Returns percentile, return period, and status label (critically_low through critically_high). Uses Weibull plotting position.","version":"1.0.0","runtime":"python","entrypoint":"run.py","timeoutMs":30000,"params":{"required":["file","current_value"],"optional":["value_col","date_col","current_date","output_dir"],"defaults":{"date_col":"date","output_dir":"Analysis/outputs"}},"tags":["percentile","rank","exceedance","return-period","Weibull"],"domain":"hydrology","intent":"analysis"}
+{
+  "id": "hydro-percentile-rank",
+  "name": "Percentile Rank",
+  "description": "Ranks a value (default: the latest in the file) against the historical record for the same calendar day, same month, or whole record, using the Weibull plotting position and USGS WaterWatch classes. Empirical return period for annual series only.",
+  "version": "2.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "timeoutMs": 30000,
+  "params": {
+    "required": [
+      "file"
+    ],
+    "optional": [
+      "value_col",
+      "date_col",
+      "current_value",
+      "current_date",
+      "compare_to",
+      "output_dir"
+    ],
+    "defaults": {
+      "date_col": "date",
+      "output_dir": "Analysis/outputs"
+    }
+  },
+  "tags": [
+    "percentile",
+    "rank",
+    "exceedance",
+    "WaterWatch",
+    "Weibull"
+  ],
+  "domain": "hydrology",
+  "intent": "analysis",
+  "capabilities": [
+    "stats.percentile_rank"
+  ],
+  "method": "Weibull plotting position against same-day, same-month or full record; USGS WaterWatch classes",
+  "references": [],
+  "io": {
+    "in": {
+      "file": "timeseries"
+    },
+    "out": {
+      "file": "record.percentile"
+    }
+  },
+  "methodsText": "The value on {result.current_date} was ranked against {result.n_compared} historical values ({result.compare_to}) with the Weibull plotting position.",
+  "estimatedSeconds": 2
+}

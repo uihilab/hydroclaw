@@ -620,9 +620,24 @@ export function useChatComposerState({
       const isExplicitNewSession = !currentSessionId && window.location.pathname === '/';
       const isNewSession = isExplicitNewSession || (!currentSessionId && !selectedSession?.id);
       
-      const effectiveSessionId = isExplicitNewSession 
-        ? null 
-        : (currentSessionId || selectedSession?.id || (provider === 'gemini' ? sessionStorage.getItem('geminiSessionId') : sessionStorage.getItem('cursorSessionId')));
+      // Fallback sessionStorage key when neither currentSessionId nor
+      // selectedSession.id is known yet (e.g. right after session-created
+      // arrived but selectedSession hasn't caught up). Only 'gemini' and
+      // 'cursor' have their own dedicated key; every other provider (codex,
+      // claude, ...) was incorrectly falling through to 'cursorSessionId' —
+      // a key it never writes to — so this always resolved to null for them,
+      // making every follow-up look like a brand-new session. The
+      // provider-agnostic 'pendingSessionId' (set by every provider on
+      // session-created) is the correct fallback for those.
+      const providerSessionStorageId = provider === 'gemini'
+        ? sessionStorage.getItem('geminiSessionId')
+        : provider === 'cursor'
+          ? sessionStorage.getItem('cursorSessionId')
+          : sessionStorage.getItem('pendingSessionId');
+
+      const effectiveSessionId = isExplicitNewSession
+        ? null
+        : (currentSessionId || selectedSession?.id || providerSessionStorageId);
       const sessionToActivate = effectiveSessionId || `new-session-${Date.now()}`;
 
       if (!effectiveSessionId && !selectedSession?.id) {

@@ -1,7 +1,7 @@
 {
   "id": "hydro-open-meteo-fetch",
   "name": "Open-Meteo Climate Fetch",
-  "description": "Fetches historical climate data (ERA5-based) from the free Open-Meteo archive API. No authentication required. Global coverage, daily resolution, 1940-present. Outputs a CSV compatible with SPI, LSTM, trend, and water-balance skills.",
+  "description": "Fetches historical climate data (ERA5-based) from the free Open-Meteo archive API. No authentication required. Global coverage, daily resolution, 1940-present. Daily variables only (soil moisture is hourly-only in the archive and not supported). Outputs a CSV compatible with SPI, LSTM, trend, and water-balance skills.",
   "version": "1.0.0",
   "runtime": "python",
   "entrypoint": "run.py",
@@ -9,19 +9,54 @@
   "singleton": false,
   "timeoutMs": 120000,
   "params": {
-    "required": ["lat", "lon"],
-    "optional": ["start", "end", "variables", "output_dir", "output_name"],
+    "required": [
+      "lat",
+      "lon"
+    ],
+    "optional": [
+      "check_only",
+      "end",
+      "output_dir",
+      "output_name",
+      "start",
+      "variables"
+    ],
     "defaults": {
-      "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration,soil_moisture_0_to_10cm",
+      "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration",
       "output_dir": "Data/raw",
       "output_name": ""
     }
   },
   "outputs": {
-    "open_meteo_{lat}_{lon}.csv": "Daily climate variables: date, precip_mm, temp_c, et_mm, soil_moisture",
+    "open_meteo_{lat}_{lon}.csv": "Daily climate variables: date, precip_mm, temp_c, pet_mm (column per requested variable)",
     "fetch_summary.json": "Record dates, variable list, claim results"
   },
-  "tags": ["ERA5", "climate", "precipitation", "temperature", "ET", "global", "free", "open-meteo"],
+  "tags": [
+    "ERA5",
+    "climate",
+    "precipitation",
+    "temperature",
+    "ET",
+    "global",
+    "free",
+    "open-meteo"
+  ],
   "domain": "hydrology",
-  "intent": "data-acquisition"
+  "intent": "data-acquisition",
+  "capabilities": [
+    "fetch.climate.daily"
+  ],
+  "method": "Open-Meteo historical archive (ERA5-based), daily aggregates at a point",
+  "references": [
+    "OpenMeteo",
+    "Hersbach2020"
+  ],
+  "io": {
+    "out": {
+      "file": "timeseries.daily.climate"
+    }
+  },
+  "methodsText": "Daily {params.variables} at ({result.lat}, {result.lon}) for {result.start} to {result.end} were obtained from the Open-Meteo historical weather API [@OpenMeteo], which is based on the ERA5 reanalysis [@Hersbach2020].",
+  "estimatedSeconds": 5,
+  "supportsCheckOnly": true
 }

@@ -7,6 +7,8 @@ Generates a publication-quality timeseries plot from one or more CSV inputs.
 Env vars:
   SKILL_PARAM_FILES       JSON array of {file, label, col, color, axis}
                           OR a single file path string (simple mode)
+  SKILL_PARAM_COL         value column for entries that don't set 'col' (required if a file has
+                          more than one numeric column)
   SKILL_PARAM_TITLE       plot title
   SKILL_PARAM_YLABEL      left y-axis label (default: Value)
   SKILL_PARAM_Y2LABEL     right y-axis label (optional)
@@ -21,11 +23,16 @@ import os, sys, json, csv
 from pathlib import Path
 from datetime import datetime
 
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '_shared'))
+from hydro_style import apply_style, CATEGORICAL, SEVERITY
+
 def emit(obj): print(json.dumps(obj), flush=True)
 
-# ── Default color palettes ────────────────────────────────────────────────────
+# ── Color palettes — 'hydro' is the shared app-wide palette (hydro_style.py),
+# so this chart's colors read as the same visual system as the rest of the
+# app; 'mono'/'drought' remain skill-specific alternates. ──────────────────
 PALETTES = {
-    'hydro':   ['#0284c7', '#0891b2', '#059669', '#7c3aed', '#dc2626', '#d97706'],
+    'hydro':   CATEGORICAL,
     'mono':    ['#1e293b', '#475569', '#94a3b8', '#cbd5e1'],
     'drought': ['#22c55e', '#fde047', '#fb923c', '#ef4444', '#991b1b'],
 }
@@ -65,6 +72,7 @@ def main():
     out_name     = os.environ.get('SKILL_PARAM_OUTPUT_NAME', 'timeseries_plot')
     out_dir      = Path(os.environ.get('SKILL_PARAM_OUTPUT_DIR', 'Figures'))
     style        = os.environ.get('SKILL_PARAM_STYLE', 'hydro')
+    default_col  = os.environ.get('SKILL_PARAM_COL', '')
 
     # Parse files spec
     series_specs = []
@@ -85,8 +93,7 @@ def main():
         emit({"type": "error", "message": "SKILL_PARAM_FILES is required"}); sys.exit(1)
 
     try:
-        import matplotlib
-        matplotlib.use('Agg')
+        apply_style()
         import matplotlib.pyplot as plt
         import matplotlib.dates as mdates
     except ImportError:
@@ -102,28 +109,45 @@ def main():
     for i, spec in enumerate(series_specs):
         fpath = Path(spec.get('file', ''))
         label = spec.get('label', fpath.stem)
-        col   = spec.get('col') or None
+        col   = spec.get('col') or default_col or None
         axis  = spec.get('axis', 1)
         color = spec.get('color') or palette[i % len(palette)]
 
-        if not fpath.exists():
-            emit({"type": "progress", "message": f"Warning: {fpath} not found, skipping"}); continue
+        if not fpath.is_file():
+            emit({"type": "error", "message": f"File not found: {fpath}"}); sys.exit(1)
 
-        # Auto-detect value column
-        if not col:
-            with open(fpath, newline='') as f:
-                reader = csv.DictReader(f)
-                cols = reader.fieldnames or []
+        # Auto-detect the value column only when there is exactly one numeric column
+        with open(fpath, newline='') as f:
+            reader = csv.DictReader(f)
+            cols = reader.fieldnames or []
+            sample = {}
+            for row in reader:
                 for c in cols:
-                    if c != date_col:
-                        col = c; break
-
+                    if c not in sample and (row.get(c) or '').strip():
+                        sample[c] = row[c]
+                if len(sample) == len(cols):
+                    break
+        if col and col not in cols:
+            emit({"type": "error", "message": f"Column '{col}' not in {fpath.name}; available: {cols}"}); sys.exit(1)
         if not col:
-            emit({"type": "progress", "message": f"Warning: No value column in {fpath}, skipping"}); continue
+            numeric = []
+            for c in cols:
+                if c == date_col:
+                    continue
+                try:
+                    float(sample.get(c) or '')
+                    numeric.append(c)
+                except ValueError:
+                    pass
+            if len(numeric) != 1:
+                emit({"type": "error", "message": f"Set 'col' for {fpath.name}: numeric columns are {numeric}"}); sys.exit(1)
+            col = numeric[0]
+        if label == fpath.stem:
+            label = f"{fpath.stem}: {col}"
 
         dates, values = load_series(fpath, date_col, col)
         if not dates:
-            emit({"type": "progress", "message": f"Warning: No data in {fpath}, skipping"}); continue
+            emit({"type": "error", "message": f"No valid ({date_col}, {col}) rows in {fpath.name}"}); sys.exit(1)
 
         all_dates.extend(dates)
         target_ax = ax1 if axis != 2 or ax2 is None else ax2
@@ -138,7 +162,7 @@ def main():
     if threshold_s:
         try:
             thr = float(threshold_s)
-            ax1.axhline(y=thr, color='#ef4444', linestyle='--', linewidth=1.2, alpha=0.8, label=thr_label)
+            ax1.axhline(y=thr, color=SEVERITY['emergency'], linestyle='--', linewidth=1.2, alpha=0.8, label=thr_label)
         except: pass
 
     # Styling

@@ -5,12 +5,22 @@
   "version": "1.0.0",
   "runtime": "python",
   "entrypoint": "run.py",
-  "requiredRuntimePackages": ["numpy", "pandas"],
+  "requiredRuntimePackages": [
+    "numpy",
+    "pandas"
+  ],
   "singleton": false,
   "timeoutMs": 60000,
   "params": {
-    "required": ["file"],
-    "optional": ["date_col", "flow_col", "max_gap_days", "output_dir"],
+    "required": [
+      "file"
+    ],
+    "optional": [
+      "date_col",
+      "flow_col",
+      "max_gap_days",
+      "output_dir"
+    ],
     "defaults": {
       "date_col": "date",
       "flow_col": "flow_cfs",
@@ -22,7 +32,27 @@
     "qaqc_clean.csv": "Cleaned streamflow with gap-filled values and QA flags",
     "qaqc_report.json": "Quality report with claim_result fields"
   },
-  "tags": ["QA/QC", "streamflow", "data-quality", "preprocessing"],
+  "tags": [
+    "QA/QC",
+    "streamflow",
+    "data-quality",
+    "preprocessing"
+  ],
   "domain": "hydrology",
-  "intent": "data-acquisition"
+  "intent": "data-acquisition",
+  "capabilities": [
+    "qaqc.streamflow"
+  ],
+  "method": "Negative-value, gap and outlier screening with linear interpolation of short gaps",
+  "references": [],
+  "io": {
+    "in": {
+      "file": "timeseries.daily.flow"
+    },
+    "out": {
+      "file": "timeseries.daily.flow"
+    }
+  },
+  "methodsText": "Daily streamflow was screened for negative values, gaps and statistical outliers; gaps of up to {params.max_gap_days} days were filled by linear interpolation.",
+  "estimatedSeconds": 5
 }

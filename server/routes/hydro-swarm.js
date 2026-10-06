@@ -16,11 +16,10 @@ import express from 'express';
 import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import crypto from 'crypto';
+import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs } from '../utils/skillRunner.js';
 
 const router = express.Router();
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ── In-memory swarm registry ───────────────────────────────────────────────
 // Map<swarmId, SwarmSession>
@@ -41,47 +40,46 @@ const CLAIM_CHECKS = {
   autocorr_checked: () => true,  // informational — always pass
 };
 
+// A check id is first looked up in the skill's own claim_result (every skill
+// reports its checks there); the functions above cover older ids. A check
+// that can't be evaluated fails — it never passes silently — and a task with
+// no checks reports valid: null ("no checks ran"), not true.
 function runClaimChecks(claimCheckIds, taskResult) {
   const passed = [];
   const failed = [];
   for (const id of claimCheckIds) {
+    const own = taskResult?.claim_result?.[id];
+    if (typeof own === 'boolean') { (own ? passed : failed).push(id); continue; }
     const fn = CLAIM_CHECKS[id];
-    if (!fn) { passed.push(`${id} (unknown — skipped)`); continue; }
-    if (fn(taskResult)) { passed.push(id); }
-    else { failed.push(id); }
+    if (!fn) { failed.push(`${id} (not reported by the skill)`); continue; }
+    (fn(taskResult) ? passed : failed).push(id);
   }
-  return { passed, failed, valid: failed.length === 0 };
+  return { passed, failed, valid: claimCheckIds.length === 0 ? null : failed.length === 0 };
 }
 
 // ── Skill runner ───────────────────────────────────────────────────────────
-const SKILLS_DIR = path.join(__dirname, '..', '..', 'compute', 'skills');
+// Manifest loading, runtime resolution, and env-var building are shared with
+// server/routes/hydro-fetch.js via server/utils/skillRunner.js — this used to
+// have its own divergent copy (no 'shell' runtime support, hardcoded system
+// python/node) which is why it's the only path real skills actually ran
+// correctly through; both routes now agree on one execution contract.
+async function runSkillTask(task, projectPath, params) {
+  const manifest = await loadSkillManifest(task.skill);
+  if (!manifest) throw new Error(`Skill '${task.skill}' not found in compute/skills/`);
 
-async function runSkillTask(task, projectPath) {
-  const skillDir = path.join(SKILLS_DIR, task.skill);
-  let manifest;
-  try {
-    const raw = await fs.readFile(path.join(skillDir, 'skill.json'), 'utf8');
-    manifest = JSON.parse(raw);
-  } catch {
-    throw new Error(`Skill '${task.skill}' not found in compute/skills/`);
-  }
-
-  const runtime = manifest.runtime || 'python';
-  const entrypoint = path.join(skillDir, manifest.entrypoint || 'run.py');
-
-  // Build environment with skill params
-  const env = { ...process.env };
-  if (task.params) {
-    for (const [k, v] of Object.entries(task.params)) {
-      env[`SKILL_PARAM_${k.toUpperCase()}`] = typeof v === 'object' ? JSON.stringify(v) : String(v);
-    }
-  }
-  if (projectPath) env.SKILL_PROJECT_PATH = projectPath;
-
-  const bin = runtime === 'python' ? (process.platform === 'win32' ? 'python' : 'python3') : 'node';
+  const prep = await prepareSkill(manifest, params);
+  if (!prep.ok) throw new Error(`Skill '${task.skill}': ${prep.error}${prep.hint ? ` (${prep.hint})` : ''}`);
+  const bin = prep.bin;
+  const payload = params || {};
+  const env = buildSkillEnv(payload, projectPath, manifest.runtime);
+  const startedAt = new Date().toISOString();
 
   return new Promise((resolve, reject) => {
-    const proc = spawn(bin, [entrypoint], { cwd: projectPath || skillDir, env });
+    const proc = spawn(bin, buildSpawnArgs(manifest, payload), { cwd: projectPath || manifest._dir, env });
+    if (manifest.payloadMode === 'stdin') {
+      proc.stdin.write(JSON.stringify(payload) + '\n');
+      proc.stdin.end();
+    }
     const stdout = [];
     const stderr = [];
 
@@ -93,22 +91,76 @@ async function runSkillTask(task, projectPath) {
       reject(new Error(`Skill '${task.skill}' timed out after ${manifest.timeoutMs || 3600000}ms`));
     }, manifest.timeoutMs || 3600000);
 
-    proc.on('close', (code) => {
+    proc.on('close', async (code) => {
       clearTimeout(timeout);
       const allOut = stdout.join('');
-      // Parse last valid JSON line as result
+      // The skill's last {type: complete|error} line is its result.
       const lines = allOut.split('\n').filter(l => l.trim());
       let result = null;
       for (const line of lines.reverse()) {
-        try { result = JSON.parse(line); break; } catch {}
+        try {
+          const parsed = JSON.parse(line);
+          if (parsed?.type === 'complete' || parsed?.type === 'error') { result = parsed; break; }
+        } catch {}
       }
-      if (code === 0) {
-        resolve(result || { type: 'complete', stdout: allOut });
+      const provenanceFile = await writeProvenance({
+        projectPath, manifest, payload, bin, runtimeVersion: prep.version, startedAt,
+        exitCode: code, result, via: 'hydro-swarm',
+      });
+      task.provenanceFile = provenanceFile;
+      task.runtime = manifest.runtime;
+      if (code === 0 && result?.type !== 'error') {
+        resolve(result || { type: 'complete' });
       } else {
-        reject(new Error(`Skill '${task.skill}' exited with code ${code}. stderr: ${stderr.join('')}`));
+        const reason = result?.type === 'error' ? result.message : `exited with code ${code}`;
+        reject(new Error(`Skill '${task.skill}' failed: ${reason}. ${stderr.join('').slice(-1500)}`));
       }
     });
   });
+}
+
+/** Whether a pipeline is running in this server process (saved 'running' sessions from before a restart are not). */
+export function isSwarmLive(swarmId) {
+  return _swarms.get(swarmId)?.status === 'running';
+}
+
+// ── Session persistence ──────────────────────────────────────────────────────
+// Each pipeline is saved to <project>/.hydroclaw/pipelines/<swarmId>.json as
+// it runs, so the Study view and /sessions survive a server restart and show
+// pipelines started by an agent through MCP, not only ones launched in the UI.
+function sessionSummary(s) {
+  return {
+    swarmId: s.swarmId, objective: s.objective, projectPath: s.projectPath, planFile: s.planFile || null,
+    status: s.status, startedAt: s.startedAt, completedAt: s.completedAt, budget: s.budget,
+    tasks: [...s.tasks.values()].map((t) => ({
+      id: t.id, skill: t.skill, capability: t.capability || null, purpose: t.purpose || null,
+      runtime: t.runtime || null, dependsOn: t.dependsOn || [], status: t.status,
+      params: t.resolvedParams || t.params || {}, claimChecks: t.claimChecks || [], claims: t.claims,
+      startedAt: t.startedAt || null, completedAt: t.completedAt || null, error: t.error || null,
+      provenanceFile: t.provenanceFile || null, output: t.output,
+    })),
+  };
+}
+
+async function saveSession(s) {
+  if (!s.projectPath) return;
+  try {
+    const dir = path.join(s.projectPath, '.hydroclaw', 'pipelines');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, `${s.swarmId}.json`), JSON.stringify(sessionSummary(s), null, 2));
+  } catch (err) {
+    console.error(`[hydro-swarm] Failed to save session ${s.swarmId}:`, err.message);
+  }
+}
+
+async function loadSavedSessions(projectPath) {
+  const dir = path.join(projectPath, '.hydroclaw', 'pipelines');
+  const files = await fs.readdir(dir).catch(() => []);
+  const out = [];
+  for (const f of files.filter((n) => n.endsWith('.json'))) {
+    try { out.push(JSON.parse(await fs.readFile(path.join(dir, f), 'utf8'))); } catch {}
+  }
+  return out;
 }
 
 // ── SSE broadcast ──────────────────────────────────────────────────────────
@@ -166,13 +218,24 @@ async function executeSwarm(swarmId) {
     task.status = 'running';
     task.startedAt = new Date().toISOString();
     broadcast(swarm, { type: 'task_started', taskId: task.id, skill: task.skill });
+    saveSession(swarm);
 
     try {
-      const result = await runSkillTask(task, projectPath);
+      const bound = bindStepRefs(task.params || {}, swarm.results);
+      if (bound.unresolved.length) {
+        throw new Error(`Unresolved references ${bound.unresolved.join(', ')}: the upstream step did not report that field`);
+      }
+      task.resolvedParams = bound.value;
+      const result = await runSkillTask(task, projectPath, bound.value);
       task.output = result;
       task.status = 'complete';
       task.completedAt = new Date().toISOString();
       task.claims = runClaimChecks(task.claimChecks || [], result);
+      if (result?.claim_result && projectPath) {
+        await persistClaimResult(projectPath, task.skill, result.claim_result, {
+          swarmId, taskId: task.id, checks: task.claims, provenance: task.provenanceFile || null,
+        }).catch((e) => console.error(`[hydro-swarm] claim persist failed for ${task.id}:`, e.message));
+      }
       completed.add(task.id);
       swarm.results[task.id] = result;
       broadcast(swarm, {
@@ -193,6 +256,7 @@ async function executeSwarm(swarmId) {
         }
       }
     }
+    saveSession(swarm);
   }
 
   // Main dispatch loop
@@ -238,23 +302,7 @@ async function executeSwarm(swarmId) {
   }
   swarm.completedAt = new Date().toISOString();
 
-  // Save session to disk if projectPath available
-  if (projectPath) {
-    const sessDir = path.join(projectPath, 'Analysis', 'swarm-sessions');
-    try {
-      await fs.mkdir(sessDir, { recursive: true });
-      const summary = {
-        swarmId, objective: swarm.objective, projectPath,
-        status: swarm.status, startedAt: swarm.startedAt, completedAt: swarm.completedAt,
-        tasks: [...swarm.tasks.values()].map(t => ({
-          id: t.id, skill: t.skill, status: t.status, claims: t.claims,
-          startedAt: t.startedAt, completedAt: t.completedAt, error: t.error
-        })),
-        results: swarm.results
-      };
-      await fs.writeFile(path.join(sessDir, `${swarmId}.json`), JSON.stringify(summary, null, 2));
-    } catch {}
-  }
+  await saveSession(swarm);
 
   broadcast(swarm, {
     type: 'swarm_complete', swarmId, status: swarm.status,
@@ -268,13 +316,16 @@ async function executeSwarm(swarmId) {
  * POST /api/hydro-swarm/launch
  * Body: { objective, projectPath, budget, tasks }
  */
-router.post('/launch', async (req, res) => {
-  const { objective, projectPath, budget, tasks } = req.body;
+/**
+ * Validate and start a pipeline. Used by POST /launch and by the planner's
+ * run endpoint. Returns { swarmId, taskCount } or throws with a user-facing message.
+ */
+export async function launchSwarm({ objective, projectPath, budget, tasks, planFile }) {
   if (!tasks || !Array.isArray(tasks) || tasks.length === 0) {
-    return res.status(400).json({ error: 'tasks array is required and must not be empty' });
+    throw Object.assign(new Error('tasks array is required and must not be empty'), { status: 400 });
   }
   if (hasCycle(tasks)) {
-    return res.status(400).json({ error: 'Task graph contains a cycle — invalid DAG' });
+    throw Object.assign(new Error('Task graph contains a cycle — invalid DAG'), { status: 400 });
   }
 
   const swarmId = `swarm-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
@@ -286,27 +337,41 @@ router.post('/launch', async (req, res) => {
   const swarm = {
     swarmId, objective: objective || 'Unnamed swarm', projectPath: projectPath || '',
     budget: budget || { maxWorkers: 10, maxWallTimeMin: 60 },
-    tasks: taskMap, status: 'running',
+    tasks: taskMap, status: 'running', planFile: planFile || null,
     startedAt: new Date().toISOString(), completedAt: null,
     sseClients: new Set(), results: {}
   };
   _swarms.set(swarmId, swarm);
+  await saveSession(swarm);
 
-  // Respond immediately, run async
-  res.json({ swarmId, taskCount: tasks.length, status: 'running' });
   executeSwarm(swarmId).catch(err => {
     const s = _swarms.get(swarmId);
-    if (s) { s.status = 'failed'; broadcast(s, { type: 'error', error: err.message }); }
+    if (s) { s.status = 'failed'; broadcast(s, { type: 'error', error: err.message }); saveSession(s); }
   });
+  return { swarmId, taskCount: tasks.length, status: 'running' };
+}
+
+/**
+ * POST /api/hydro-swarm/launch
+ * Body: { objective, projectPath, budget, tasks, planFile? }
+ */
+router.post('/launch', async (req, res) => {
+  try {
+    res.json(await launchSwarm(req.body || {}));
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
 });
 
 /**
  * GET /api/hydro-swarm/sessions?projectPath=...
  */
-router.get('/sessions', (req, res) => {
+router.get('/sessions', async (req, res) => {
   const { projectPath } = req.query;
   const sessions = [];
+  const live = new Set();
   for (const s of _swarms.values()) {
+    live.add(s.swarmId);
     if (projectPath && s.projectPath !== projectPath) continue;
     const tasks = [...s.tasks.values()];
     sessions.push({
@@ -318,23 +383,46 @@ router.get('/sessions', (req, res) => {
       failedTasks: tasks.filter(t => t.status === 'failed').length,
     });
   }
+  // Pipelines from before the last server restart, read back from disk.
+  if (projectPath) {
+    for (const s of await loadSavedSessions(projectPath)) {
+      if (live.has(s.swarmId)) continue;
+      const interrupted = s.status === 'running';
+      sessions.push({
+        swarmId: s.swarmId, objective: s.objective, status: interrupted ? 'interrupted' : s.status,
+        startedAt: s.startedAt, completedAt: s.completedAt, projectPath: s.projectPath,
+        taskCount: s.tasks.length,
+        completedTasks: s.tasks.filter(t => t.status === 'complete').length,
+        failedTasks: s.tasks.filter(t => t.status === 'failed').length,
+        saved: true,
+      });
+    }
+  }
+  sessions.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
   res.json(sessions);
 });
 
 /**
  * GET /api/hydro-swarm/:swarmId/status
  */
-router.get('/:swarmId/status', (req, res) => {
+router.get('/:swarmId/status', async (req, res) => {
   const { swarmId } = req.params;
   const s = _swarms.get(swarmId);
-  if (!s) return res.status(404).json({ error: `Swarm '${swarmId}' not found` });
+  if (!s) {
+    const { projectPath } = req.query;
+    const saved = projectPath ? (await loadSavedSessions(projectPath)).find((x) => x.swarmId === swarmId) : null;
+    if (!saved) return res.status(404).json({ error: `Swarm '${swarmId}' not found` });
+    const t = saved.tasks;
+    return res.json({
+      ...saved, status: saved.status === 'running' ? 'interrupted' : saved.status, saved: true,
+      taskCount: t.length,
+      completedTasks: t.filter(x => x.status === 'complete').length,
+      runningTasks: 0,
+      failedTasks: t.filter(x => x.status === 'failed').length,
+    });
+  }
 
-  const tasks = [...s.tasks.values()].map(t => ({
-    id: t.id, skill: t.skill, status: t.status,
-    dependsOn: t.dependsOn, claimChecks: t.claimChecks,
-    claims: t.claims, startedAt: t.startedAt, completedAt: t.completedAt,
-    error: t.error
-  }));
+  const tasks = sessionSummary(s).tasks;
 
   res.json({
     swarmId, objective: s.objective, status: s.status,

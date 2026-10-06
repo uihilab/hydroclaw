@@ -20,7 +20,6 @@ type SidebarContentProps = {
   onOpenDashboard: () => void;
   onOpenSkills: () => void;
   onOpenNews: () => void;
-  onOpenHydroMonitor: () => void;
   onCreateProject: () => void;
   onCollapseSidebar: () => void;
   updateAvailable: boolean;
@@ -47,7 +46,6 @@ export default function SidebarContent({
   onOpenDashboard,
   onOpenSkills,
   onOpenNews,
-  onOpenHydroMonitor,
   onCreateProject,
   onCollapseSidebar,
   updateAvailable,
@@ -78,7 +76,6 @@ export default function SidebarContent({
         onOpenDashboard={onOpenDashboard}
         onOpenSkills={onOpenSkills}
         onOpenNews={onOpenNews}
-        onOpenHydroMonitor={onOpenHydroMonitor}
         onCreateProject={onCreateProject}
         onCollapseSidebar={onCollapseSidebar}
         t={t}

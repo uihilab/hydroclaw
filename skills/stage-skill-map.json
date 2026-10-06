@@ -5,9 +5,7 @@
       "hydro-fetch-usgs",
       "hydro-fetch-nldas",
       "inno-deep-research",
-      "gemini-deep-research",
-      "academic-researcher",
-      "biorxiv-database"
+      "academic-researcher"
     ],
     "byTaskType": {
       "analysis": [
@@ -20,8 +18,6 @@
       "exploration": [
         "dataset-discovery",
         "inno-deep-research",
-        "gemini-deep-research",
-        "biorxiv-database",
         "academic-researcher"
       ]
     }
@@ -54,18 +50,15 @@
       "inno-code-survey",
       "hydro-analysis-replication",
       "inno-experiment-analysis",
-      "hydro-trend-statistics",
-      "bioinformatics-init-analysis"
+      "hydro-trend-statistics"
     ],
     "byTaskType": {
       "implementation": [
-        "hydro-analysis-replication",
-        "bioinformatics-init-analysis"
+        "hydro-analysis-replication"
       ],
       "analysis": [
         "inno-experiment-analysis",
-        "hydro-trend-statistics",
-        "bioinformatics-init-analysis"
+        "hydro-trend-statistics"
       ],
       "exploration": [
         "inno-code-survey",

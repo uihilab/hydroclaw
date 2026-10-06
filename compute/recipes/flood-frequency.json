@@ -1,0 +1,43 @@
+{
+  "id": "flood-frequency",
+  "title": "Flood frequency at a stream gage",
+  "question": "What are the 2- to 500-year floods at this gage, with confidence limits, and is the annual peak series stationary?",
+  "workflows": ["streamflow-analysis", "nonstationary-flood-frequency", "urban-stormwater-design"],
+  "scope": { "studyArea": ["gage"], "needs": ["site"], "minYears": 10 },
+  "steps": [
+    {
+      "id": "peaks", "capability": "fetch.streamflow.peaks",
+      "purpose": "Annual peak discharge for every water year on record",
+      "params": { "site": "{scope.site}", "start": "{scope.period.start?}", "end": "{scope.period.end?}" },
+      "claims": ["record_gt_10yr"],
+      "paperSection": "data"
+    },
+    {
+      "id": "ffa", "capability": "frequency.flood.annual", "dependsOn": ["peaks"],
+      "purpose": "Design floods for 2-500 year return periods with 90% confidence limits",
+      "params": { "file": "{steps.peaks.output_file}", "confidence": 0.9 },
+      "claims": ["at_least_10_peaks", "distribution_fit_pass", "no_low_outliers"],
+      "paperSection": "results"
+    },
+    {
+      "id": "trend", "capability": "trend.monotonic", "dependsOn": ["peaks"],
+      "purpose": "Stationarity check: monotonic trend and change point in annual peaks",
+      "params": { "file": "{steps.peaks.output_file}", "value_col": "flow_cfs" },
+      "claims": ["series_gt_20yr", "annual_or_coarser"],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_curve", "capability": "figure.frequency", "dependsOn": ["ffa"], "optional": true,
+      "purpose": "Frequency curve: fitted distribution with confidence limits and Weibull-plotted peaks",
+      "params": { "table_file": "{steps.ffa.output_file}", "ams_file": "{steps.ffa.outputs.1}" },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_peaks", "capability": "figure.timeseries", "dependsOn": ["peaks"],
+      "purpose": "Annual peak discharge time series",
+      "params": { "files": "{steps.peaks.output_file}", "col": "flow_cfs", "title": "Annual peak discharge",
+                  "ylabel": "Discharge (cfs)", "output_name": "annual_peaks" },
+      "paperSection": "figures"
+    }
+  ]
+}

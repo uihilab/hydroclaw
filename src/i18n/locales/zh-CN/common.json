@@ -32,8 +32,8 @@
   },
   "researchLabGuide": {
     "title": "如何使用 HydroClaw",
-    "description": "先在 Chat 中使用 inno-pipeline-planner 技能启动 5 阶段研究流水线，再在 Research Lab 中查看任务与产物。",
-    "step1": "前往 Chat，围绕你的研究主题、目标或论文构想，请求 Agent 使用 inno-pipeline-planner 技能。",
+    "description": "先在 Chat 中使用 hydro-pipeline-planner 技能启动 5 阶段研究流水线，再在 Research Lab 中查看任务与产物。",
+    "step1": "前往 Chat，围绕你的研究主题、目标或论文构想，请求 Agent 使用 hydro-pipeline-planner 技能。",
     "step2": "回答澄清性问题，让 Agent 能准确整理研究 Brief 与流水线。",
     "step3": "Agent 会生成研究 Brief 和按阶段组织的任务流水线。",
     "step4": "回到 Research Lab，查看 5 个阶段的进度：Data Acquisition（数据获取）、Model Development（模型开发）、Simulation（模拟）、Reporting（报告）、Dissemination（成果传播）。",

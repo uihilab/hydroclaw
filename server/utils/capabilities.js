@@ -1,0 +1,210 @@
+/**
+ * server/utils/capabilities.js
+ * ────────────────────────────
+ * Capability index over compute skills, and ranking of the implementations
+ * of a capability. Several skills (different runtimes or methods) may
+ * implement one capability; a plan shows the top options with reasons so
+ * the user can see why a tool was chosen and swap it.
+ *
+ * Ranking, in order: HydroClaw skills validated against a reference
+ * implementation; other HydroClaw skills (run without any script); then
+ * established packages from compute/methods/catalog.json, which the agent
+ * runs with a short script. Within each group: runnable now, then runnable
+ * after an automatic private-environment install, then estimated runtime.
+ * Options whose runtime isn't installed are listed last with what to install.
+ */
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { listSkills } from './skillRunner.js';
+import { getInfra, runtimeStatus } from './infra.js';
+import { R_LIB_DIR } from '../../scripts/setup-r-env.js';
+import { venvPythonPath } from '../../scripts/setup-python-env.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const COMPUTE_DIR = path.join(__dirname, '..', '..', 'compute');
+const TOP_N = 4;
+
+const RUNNER_BY_RUNTIME = { python: 'hydro-run-python', r: 'hydro-run-r', node: 'hydro-run-node' };
+
+function loadMethods() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(COMPUTE_DIR, 'methods', 'catalog.json'), 'utf8')).methods || [];
+  } catch {
+    return [];
+  }
+}
+
+function loadTaxonomy() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(COMPUTE_DIR, 'capabilities.json'), 'utf8')).capabilities || {};
+  } catch {
+    return {};
+  }
+}
+
+function sitePackagesDir() {
+  const venv = path.dirname(path.dirname(venvPythonPath()));
+  if (process.platform === 'win32') return path.join(venv, 'Lib', 'site-packages');
+  const lib = path.join(venv, 'lib');
+  const py = fs.existsSync(lib) ? fs.readdirSync(lib).find((d) => d.startsWith('python')) : null;
+  return py ? path.join(lib, py, 'site-packages') : null;
+}
+
+function listDirLower(dir) {
+  try {
+    return new Set(fs.readdirSync(dir).map((d) => d.toLowerCase()));
+  } catch {
+    return new Set();
+  }
+}
+
+/** Packages a skill still needs installed in HydroClaw's private environment. */
+function missingPackages(skill) {
+  const pkgs = skill.requiredRuntimePackages || [];
+  if (!pkgs.length) return [];
+  if (skill.runtime === 'r') {
+    const have = listDirLower(R_LIB_DIR);
+    return pkgs.filter((p) => !have.has(p.toLowerCase()));
+  }
+  if (skill.runtime === 'python') {
+    const have = listDirLower(sitePackagesDir());
+    return pkgs.filter((p) => !have.has(p.toLowerCase().replace(/-/g, '_')));
+  }
+  return [];
+}
+
+// An established package from compute/methods/catalog.json, run through the
+// runtime's generic runner with a short script the agent writes from `snippet`.
+function describeMethod(m, infra) {
+  const status = runtimeStatus(infra, m.runtime);
+  const imports = m.imports || m.packages || [];
+  const missing = status.runnable ? missingPackages({ runtime: m.runtime, requiredRuntimePackages: imports }) : [];
+  const availability = !status.runnable ? 'unavailable' : missing.length ? 'installs_on_first_use' : 'ready';
+  const reasons = [`established package: ${m.function}${m.citation ? ` [${m.citation}]` : ''}`];
+  if (!status.runnable) reasons.push(`${status.reason}${status.install ? ` — install from ${status.install}` : ''}`);
+  else if (missing.length) reasons.push(`first run installs ${(m.packages || []).join(', ')} into HydroClaw's private ${m.runtime === 'r' ? 'R library' : 'Python env'}`);
+  reasons.push('runs as an agent-written script via run_method');
+  return {
+    kind: 'package',
+    skill: RUNNER_BY_RUNTIME[m.runtime],
+    methodId: m.id,
+    name: m.id,
+    runtime: m.runtime,
+    method: m.summary,
+    function: m.function,
+    packages: m.packages || [],
+    imports: m.imports || null,
+    citation: m.citation || null,
+    docs: m.docs || null,
+    snippet: m.snippet || null,
+    references: m.citation && !m.citation.startsWith('http') ? [m.citation] : [],
+    validated: false,
+    established: true,
+    validation: null,
+    availability,
+    estimatedSeconds: 30,
+    reasons,
+    // Below any runnable HydroClaw skill (which needs no script), above nothing.
+    score: 40 + (availability === 'ready' ? 50 : availability === 'installs_on_first_use' ? 40 : 0) - 0.5,
+  };
+}
+
+function describe(skill, infra) {
+  const status = runtimeStatus(infra, skill.runtime);
+  const missing = status.runnable ? missingPackages(skill) : [];
+  const validated = skill.validation?.result === 'pass';
+  const reasons = [];
+  if (validated) {
+    reasons.push(`validated against ${skill.validation.against}${skill.validation.value ? ` (${skill.validation.value})` : ''}`);
+  } else {
+    reasons.push('not yet validated against a reference implementation');
+  }
+  let availability;
+  if (!status.runnable) {
+    availability = 'unavailable';
+    reasons.push(`${status.reason}${status.install ? ` — install from ${status.install}` : ''}`);
+  } else if (missing.length) {
+    availability = 'installs_on_first_use';
+    reasons.push(`first run installs ${missing.join(', ')} into HydroClaw's private ${skill.runtime === 'r' ? 'R library' : 'Python env'}`);
+  } else {
+    availability = 'ready';
+  }
+  const score = (validated ? 100 : 0) + 60
+    + (availability === 'ready' ? 50 : availability === 'installs_on_first_use' ? 40 : 0)
+    - Math.min(skill.estimatedSeconds || 30, 600) / 60;
+  return {
+    kind: 'skill',
+    skill: skill.id,
+    name: skill.name,
+    runtime: skill.runtime,
+    method: skill.method || skill.description,
+    references: skill.references || [],
+    validated,
+    validation: skill.validation || null,
+    availability,
+    estimatedSeconds: skill.estimatedSeconds || null,
+    reasons,
+    score,
+  };
+}
+
+/** Full index: capability id -> { label, stage, produces, options: ranked implementations }. */
+export async function capabilityIndex({ refresh = false } = {}) {
+  const [skills, infra] = await Promise.all([listSkills(), getInfra({ refresh })]);
+  const taxonomy = loadTaxonomy();
+  const index = {};
+  for (const [id, meta] of Object.entries(taxonomy)) index[id] = { id, ...meta, options: [] };
+  for (const skill of skills) {
+    for (const cap of skill.capabilities || []) {
+      index[cap] ??= { id: cap, label: cap, stage: null, produces: null, options: [] };
+      index[cap].options.push(describe(skill, infra));
+    }
+  }
+  for (const m of loadMethods()) {
+    if (!RUNNER_BY_RUNTIME[m.runtime]) continue;
+    for (const cap of [m.capability, ...(m.also || [])]) {
+      index[cap] ??= { id: cap, label: cap.replace(/[._]/g, ' '), stage: null, produces: null, options: [] };
+      index[cap].options.push(describeMethod(m, infra));
+    }
+  }
+  for (const entry of Object.values(index)) {
+    entry.options.sort((a, b) => b.score - a.score);
+    entry.options.forEach((o, i) => { o.rank = i + 1; o.recommended = i === 0 && o.availability !== 'unavailable'; });
+  }
+  return { index, infra };
+}
+
+/** Top implementations of one capability. */
+export async function rankCapability(capabilityId, { limit = TOP_N } = {}) {
+  const { index } = await capabilityIndex();
+  const entry = index[capabilityId];
+  if (!entry) return null;
+  return { ...entry, options: entry.options.slice(0, limit), totalOptions: entry.options.length };
+}
+
+/**
+ * Search capabilities by id, label, or the name/method/tags of their
+ * implementations. Returns matching capabilities with their top options.
+ */
+export async function findTools(query, { limit = TOP_N } = {}) {
+  const { index } = await capabilityIndex();
+  const skills = await listSkills();
+  const terms = String(query || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const haystack = (entry) => {
+    const impl = skills.filter((s) => (s.capabilities || []).includes(entry.id));
+    return [entry.id, entry.label, ...impl.flatMap((s) => [s.id, s.name, s.method, s.description, ...(s.tags || [])]),
+      ...entry.options.filter((o) => o.kind === 'package').flatMap((o) => [o.methodId, o.method, o.function, ...(o.packages || [])])]
+      .filter(Boolean).join(' ').toLowerCase();
+  };
+  const own = (entry) => `${entry.id} ${entry.label}`.toLowerCase();
+  return Object.values(index)
+    .map((entry) => ({
+      entry,
+      // A term in the capability's own id/label counts more than one found only in an implementation's description.
+      hits: terms.filter((t) => haystack(entry).includes(t)).length + 2 * terms.filter((t) => own(entry).includes(t)).length,
+    }))
+    .filter(({ entry, hits }) => (terms.length === 0 || hits > 0) && entry.options.length > 0)
+    .sort((a, b) => b.hits - a.hits)
+    .map(({ entry }) => ({ ...entry, options: entry.options.slice(0, limit), totalOptions: entry.options.length }));
+}

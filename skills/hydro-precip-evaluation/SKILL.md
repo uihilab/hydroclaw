@@ -8,6 +8,8 @@ tags: [Hydrology, Precipitation, Climatology, Evaluation, Bias Correction, Frequ
 dependencies: ["xarray", "dask", "netCDF4", "zarr", "scipy", "numpy", "pandas", "matplotlib", "cdsapi", "xesmf"]
 ---
 
+> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: stats.model_skill (py-hydroeval, r-hydrogof) after fetching each product. Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+
 # Precipitation Evaluation and Climatology
 
 A specialized skill teaching agents how to perform climatological precipitation evaluation. This covers data ingestion from both local and external sources, multiple bias correction methods, L-moment frequency analysis, and spatial performance evaluation.

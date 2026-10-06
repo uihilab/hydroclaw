@@ -14,9 +14,10 @@ Env vars:
   SKILL_PARAM_OUTPUT_DIR   output directory (default: Data/raw)
   SKILL_PARAM_OUTPUT_NAME  output filename stem (default: open_meteo_{lat}_{lon})
 
-Default variables:
-  precipitation_sum, temperature_2m_mean, et0_fao_evapotranspiration,
-  soil_moisture_0_to_10cm, runoff_sum
+Default variables (all valid daily aggregates in the archive API):
+  precipitation_sum, temperature_2m_mean, et0_fao_evapotranspiration
+Soil moisture is hourly-only in the archive (soil_moisture_0_to_7cm etc.) and
+is not available through this daily fetch.
 
 Output: CSV with columns date + one per variable (renamed for clarity)
 """
@@ -26,6 +27,7 @@ import json
 import csv
 import urllib.request
 import urllib.parse
+import urllib.error
 from pathlib import Path
 from datetime import datetime, timedelta, date
 
@@ -69,13 +71,23 @@ def main():
         emit({"type": "error", "message": f"Invalid lat/lon: {lat}, {lon}"}); sys.exit(1)
 
     today = date.today()
+    if os.environ.get('SKILL_PARAM_CHECK_ONLY', '').lower() in ('1', 'true', 'yes'):
+        # The ERA5-based archive spans 1940-01-01 to about 5 days before today, globally.
+        s = os.environ.get('SKILL_PARAM_START', '') or '1940-01-01'
+        e = os.environ.get('SKILL_PARAM_END', '') or (today - timedelta(days=5)).isoformat()
+        latest = (today - timedelta(days=5)).isoformat()
+        ok = s >= '1940-01-01' and e <= latest and -90 <= lat_f <= 90 and -180 <= lon_f <= 180
+        emit({"type": "complete", "availability": {
+            "status": "available" if ok else "partial",
+            "detail": f"ERA5-based daily archive 1940-01-01 to {latest}; requested {s} to {e}"}})
+        return
     default_start = date(today.year - 30, today.month, today.day).isoformat()
     start_str = os.environ.get('SKILL_PARAM_START', default_start)
     end_str   = os.environ.get('SKILL_PARAM_END',   (today - timedelta(days=1)).isoformat())
 
     variables_raw = os.environ.get(
         'SKILL_PARAM_VARIABLES',
-        'precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration,soil_moisture_0_to_10cm,runoff_sum'
+        'precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration'
     )
     variables = [v.strip() for v in variables_raw.split(',') if v.strip()]
 
@@ -106,6 +118,12 @@ def main():
 
     try:
         data = fetch_json(url)
+    except urllib.error.HTTPError as e:
+        try:
+            reason = json.loads(e.read().decode('utf-8')).get('reason', '')
+        except Exception:
+            reason = ''
+        emit({"type": "error", "message": f"Open-Meteo API error {e.code}: {reason or e.reason}"}); sys.exit(1)
     except Exception as e:
         emit({"type": "error", "message": f"Open-Meteo API error: {e}"}); sys.exit(1)
 

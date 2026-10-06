@@ -8,6 +8,8 @@ tags: [Hydrology, Drought, SPI, SPEI, PDSI, Climatology, Indices]
 dependencies: ["xarray", "pandas", "scipy", "numpy", "matplotlib", "cartopy", "climate_indices"]
 ---
 
+> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: drought.index.spi (hydro-spi-computation, hydro-r-spei). Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+
 # Drought Indices Computation
 
 A skill teaching agents how to compute, analyze, and visualize standard drought indices (SPI, SPEI, PDSI).

@@ -55,7 +55,7 @@ const SOURCES: SourceConfig[] = [
     id: 'usgs',
     label: 'USGS Pubs',
     journal: 'USGS Publications Warehouse',
-    endpoint: '/api/hydro-data/literature/usgs',
+    endpoint: '/api/hydro-data/literature/usgs-pubs',
     color: '#0f766e', // teal-700
     description: 'Official US Geological Survey reports, data releases, and software',
   },

@@ -1,0 +1,377 @@
+% compute/references.bib
+% Citations for the methods, datasets and software that HydroClaw compute
+% skills implement or use. Skill manifests reference these keys in
+% `references`; hydro-assemble-manuscript copies the cited subset into a
+% project's Reporting/paper/references.bib.
+
+% ── Drought indices ─────────────────────────────────────────────────────────
+@inproceedings{McKee1993,
+  author    = {McKee, Thomas B. and Doesken, Nolan J. and Kleist, John},
+  title     = {The relationship of drought frequency and duration to time scales},
+  booktitle = {Proceedings of the 8th Conference on Applied Climatology},
+  pages     = {179--184},
+  year      = {1993},
+  publisher = {American Meteorological Society},
+  address   = {Anaheim, California}
+}
+
+@article{Thom1958,
+  author  = {Thom, H. C. S.},
+  title   = {A note on the gamma distribution},
+  journal = {Monthly Weather Review},
+  volume  = {86},
+  number  = {4},
+  pages   = {117--122},
+  year    = {1958},
+  doi     = {10.1175/1520-0493(1958)086<0117:ANOTGD>2.0.CO;2}
+}
+
+@article{VicenteSerrano2010,
+  author  = {Vicente-Serrano, Sergio M. and Beguer{\'\i}a, Santiago and L{\'o}pez-Moreno, Juan I.},
+  title   = {A multiscalar drought index sensitive to global warming: The standardized precipitation evapotranspiration index},
+  journal = {Journal of Climate},
+  volume  = {23},
+  number  = {7},
+  pages   = {1696--1718},
+  year    = {2010},
+  doi     = {10.1175/2009JCLI2909.1}
+}
+
+@article{Begueria2014,
+  author  = {Beguer{\'\i}a, Santiago and Vicente-Serrano, Sergio M. and Reig, Fergus and Latorre, Borja},
+  title   = {Standardized precipitation evapotranspiration index ({SPEI}) revisited: parameter fitting, evapotranspiration models, tools, datasets and drought monitoring},
+  journal = {International Journal of Climatology},
+  volume  = {34},
+  number  = {10},
+  pages   = {3001--3023},
+  year    = {2014},
+  doi     = {10.1002/joc.3887}
+}
+
+% ── Flood frequency ─────────────────────────────────────────────────────────
+@techreport{IACWD1982,
+  author      = {{Interagency Advisory Committee on Water Data}},
+  title       = {Guidelines for Determining Flood Flow Frequency, {Bulletin} 17{B}},
+  institution = {U.S. Geological Survey, Office of Water Data Coordination},
+  address     = {Reston, Virginia},
+  year        = {1982}
+}
+
+@techreport{England2019,
+  author      = {England, John F., Jr. and Cohn, Timothy A. and Faber, Beth A. and Stedinger, Jery R. and Thomas, Wilbert O., Jr. and Veilleux, Andrea G. and Kiang, Julie E. and Mason, Robert R., Jr.},
+  title       = {Guidelines for determining flood flow frequency---{Bulletin} 17{C}},
+  institution = {U.S. Geological Survey},
+  type        = {Techniques and Methods},
+  number      = {4-B5},
+  year        = {2019},
+  doi         = {10.3133/tm4B5}
+}
+
+@article{GrubbsBeck1972,
+  author  = {Grubbs, Frank E. and Beck, Glenn},
+  title   = {Extension of sample sizes and percentage points for significance tests of outlying observations},
+  journal = {Technometrics},
+  volume  = {14},
+  number  = {4},
+  pages   = {847--854},
+  year    = {1972},
+  doi     = {10.1080/00401706.1972.10488981}
+}
+
+@article{AndersonDarling1954,
+  author  = {Anderson, T. W. and Darling, D. A.},
+  title   = {A test of goodness of fit},
+  journal = {Journal of the American Statistical Association},
+  volume  = {49},
+  number  = {268},
+  pages   = {765--769},
+  year    = {1954},
+  doi     = {10.1080/01621459.1954.10501232}
+}
+
+@article{Hosking1990,
+  author  = {Hosking, J. R. M.},
+  title   = {L-moments: Analysis and estimation of distributions using linear combinations of order statistics},
+  journal = {Journal of the Royal Statistical Society: Series B (Methodological)},
+  volume  = {52},
+  number  = {1},
+  pages   = {105--124},
+  year    = {1990},
+  doi     = {10.1111/j.2517-6161.1990.tb01775.x}
+}
+
+% ── Trend tests ─────────────────────────────────────────────────────────────
+@article{Mann1945,
+  author  = {Mann, Henry B.},
+  title   = {Nonparametric tests against trend},
+  journal = {Econometrica},
+  volume  = {13},
+  number  = {3},
+  pages   = {245--259},
+  year    = {1945},
+  doi     = {10.2307/1907187}
+}
+
+@book{Kendall1975,
+  author    = {Kendall, Maurice G.},
+  title     = {Rank Correlation Methods},
+  edition   = {4},
+  publisher = {Charles Griffin},
+  address   = {London},
+  year      = {1975}
+}
+
+@article{Sen1968,
+  author  = {Sen, Pranab Kumar},
+  title   = {Estimates of the regression coefficient based on {Kendall's} tau},
+  journal = {Journal of the American Statistical Association},
+  volume  = {63},
+  number  = {324},
+  pages   = {1379--1389},
+  year    = {1968},
+  doi     = {10.1080/01621459.1968.10480934}
+}
+
+@article{HamedRao1998,
+  author  = {Hamed, Khaled H. and Rao, A. Ramachandra},
+  title   = {A modified {Mann-Kendall} trend test for autocorrelated data},
+  journal = {Journal of Hydrology},
+  volume  = {204},
+  number  = {1--4},
+  pages   = {182--196},
+  year    = {1998},
+  doi     = {10.1016/S0022-1694(97)00125-X}
+}
+
+@article{Pettitt1979,
+  author  = {Pettitt, A. N.},
+  title   = {A non-parametric approach to the change-point problem},
+  journal = {Journal of the Royal Statistical Society: Series C (Applied Statistics)},
+  volume  = {28},
+  number  = {2},
+  pages   = {126--135},
+  year    = {1979},
+  doi     = {10.2307/2346729}
+}
+
+% ── Baseflow ────────────────────────────────────────────────────────────────
+@inproceedings{LyneHollick1979,
+  author    = {Lyne, V. and Hollick, M.},
+  title     = {Stochastic time-variable rainfall-runoff modelling},
+  booktitle = {Institute of Engineers Australia National Conference},
+  number    = {79/10},
+  pages     = {89--93},
+  year      = {1979}
+}
+
+@article{NathanMcMahon1990,
+  author  = {Nathan, R. J. and McMahon, T. A.},
+  title   = {Evaluation of automated techniques for base flow and recession analyses},
+  journal = {Water Resources Research},
+  volume  = {26},
+  number  = {7},
+  pages   = {1465--1473},
+  year    = {1990},
+  doi     = {10.1029/WR026i007p01465}
+}
+
+@article{Ladson2013,
+  author  = {Ladson, A. R. and Brown, R. and Neal, B. and Nathan, R.},
+  title   = {A standard approach to baseflow separation using the {Lyne} and {Hollick} filter},
+  journal = {Australian Journal of Water Resources},
+  volume  = {17},
+  number  = {1},
+  pages   = {25--34},
+  year    = {2013},
+  doi     = {10.7158/13241583.2013.11465417}
+}
+
+% ── Rainfall-runoff and water quality ──────────────────────────────────────
+@article{Perrin2003,
+  author  = {Perrin, Charles and Michel, Claude and Andr{\'e}assian, Vazken},
+  title   = {Improvement of a parsimonious model for streamflow simulation},
+  journal = {Journal of Hydrology},
+  volume  = {279},
+  number  = {1--4},
+  pages   = {275--289},
+  year    = {2003},
+  doi     = {10.1016/S0022-1694(03)00225-7}
+}
+
+@article{Coron2017,
+  author  = {Coron, L. and Thirel, G. and Delaigue, O. and Perrin, C. and Andr{\'e}assian, V.},
+  title   = {The suite of lumped {GR} hydrological models in an {R} package},
+  journal = {Environmental Modelling \& Software},
+  volume  = {94},
+  pages   = {166--171},
+  year    = {2017},
+  doi     = {10.1016/j.envsoft.2017.05.002}
+}
+
+@article{Gupta2009,
+  author  = {Gupta, Hoshin V. and Kling, Harald and Yilmaz, Koray K. and Martinez, Guillermo F.},
+  title   = {Decomposition of the mean squared error and {NSE} performance criteria: Implications for improving hydrological modelling},
+  journal = {Journal of Hydrology},
+  volume  = {377},
+  number  = {1--2},
+  pages   = {80--91},
+  year    = {2009},
+  doi     = {10.1016/j.jhydrol.2009.08.003}
+}
+
+@article{Hirsch2010,
+  author  = {Hirsch, Robert M. and Moyer, Douglas L. and Archfield, Stacey A.},
+  title   = {Weighted regressions on time, discharge, and season ({WRTDS}), with an application to {Chesapeake Bay} river inputs},
+  journal = {Journal of the American Water Resources Association},
+  volume  = {46},
+  number  = {5},
+  pages   = {857--880},
+  year    = {2010},
+  doi     = {10.1111/j.1752-1688.2010.00482.x}
+}
+
+@techreport{HirschDeCicco2015,
+  author      = {Hirsch, Robert M. and De Cicco, Laura A.},
+  title       = {User guide to {Exploration and Graphics for RivEr Trends (EGRET)} and {dataRetrieval}: {R} packages for hydrologic data},
+  institution = {U.S. Geological Survey},
+  type        = {Techniques and Methods},
+  number      = {4-A10},
+  year        = {2015},
+  doi         = {10.3133/tm4A10}
+}
+
+% ── Evapotranspiration ──────────────────────────────────────────────────────
+@techreport{Allen1998,
+  author      = {Allen, Richard G. and Pereira, Luis S. and Raes, Dirk and Smith, Martin},
+  title       = {Crop evapotranspiration: Guidelines for computing crop water requirements},
+  institution = {Food and Agriculture Organization of the United Nations},
+  type        = {FAO Irrigation and Drainage Paper},
+  number      = {56},
+  address     = {Rome},
+  year        = {1998}
+}
+
+@article{HargreavesSamani1985,
+  author  = {Hargreaves, George H. and Samani, Zohrab A.},
+  title   = {Reference crop evapotranspiration from temperature},
+  journal = {Applied Engineering in Agriculture},
+  volume  = {1},
+  number  = {2},
+  pages   = {96--99},
+  year    = {1985},
+  doi     = {10.13031/2013.26773}
+}
+
+@article{PriestleyTaylor1972,
+  author  = {Priestley, C. H. B. and Taylor, R. J.},
+  title   = {On the assessment of surface heat flux and evaporation using large-scale parameters},
+  journal = {Monthly Weather Review},
+  volume  = {100},
+  number  = {2},
+  pages   = {81--92},
+  year    = {1972},
+  doi     = {10.1175/1520-0493(1972)100<0081:OTAOSH>2.3.CO;2}
+}
+
+% ── Datasets ────────────────────────────────────────────────────────────────
+@misc{USGS_NWIS,
+  author       = {{U.S. Geological Survey}},
+  title        = {National Water Information System data available on the World Wide Web ({USGS} Water Data for the Nation)},
+  year         = {2016},
+  doi          = {10.5066/F7P55KJN},
+  howpublished = {\url{https://waterdata.usgs.gov}}
+}
+
+@article{Hersbach2020,
+  author  = {Hersbach, Hans and Bell, Bill and Berrisford, Paul and others},
+  title   = {The {ERA5} global reanalysis},
+  journal = {Quarterly Journal of the Royal Meteorological Society},
+  volume  = {146},
+  number  = {730},
+  pages   = {1999--2049},
+  year    = {2020},
+  doi     = {10.1002/qj.3803}
+}
+
+@misc{OpenMeteo,
+  author       = {Zippenfenig, Patrick},
+  title        = {{Open-Meteo.com} Weather {API}},
+  year         = {2023},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.7970649}
+}
+
+@article{Fall2023,
+  author  = {Fall, Greg and Kitzmiller, David and Pavlovic, Sandra and Zhang, Ziya and Patrick, Nathan and St. Laurent, Michael and Trypaluk, Carl and Wu, Wanru and Miller, Dennis},
+  title   = {The {Office of Water Prediction's} {Analysis of Record for Calibration}, version 1.1: Dataset description and precipitation evaluation},
+  journal = {Journal of the American Water Resources Association},
+  volume  = {59},
+  number  = {6},
+  pages   = {1246--1272},
+  year    = {2023},
+  doi     = {10.1111/1752-1688.13143}
+}
+
+@article{Menne2012,
+  author  = {Menne, Matthew J. and Durre, Imke and Vose, Russell S. and Gleason, Byron E. and Houston, Tamara G.},
+  title   = {An overview of the {Global Historical Climatology Network-Daily} database},
+  journal = {Journal of Atmospheric and Oceanic Technology},
+  volume  = {29},
+  number  = {7},
+  pages   = {897--910},
+  year    = {2012},
+  doi     = {10.1175/JTECH-D-11-00103.1}
+}
+
+@article{Funk2015,
+  author  = {Funk, Chris and Peterson, Pete and Landsfeld, Martin and others},
+  title   = {The climate hazards infrared precipitation with stations---a new environmental record for monitoring extremes},
+  journal = {Scientific Data},
+  volume  = {2},
+  pages   = {150066},
+  year    = {2015},
+  doi     = {10.1038/sdata.2015.66}
+}
+
+@article{Daly2008,
+  author  = {Daly, Christopher and Halbleib, Michael and Smith, Joseph I. and others},
+  title   = {Physiographically sensitive mapping of climatological temperature and precipitation across the conterminous {United States}},
+  journal = {International Journal of Climatology},
+  volume  = {28},
+  number  = {15},
+  pages   = {2031--2064},
+  year    = {2008},
+  doi     = {10.1002/joc.1688}
+}
+
+% ── Software ────────────────────────────────────────────────────────────────
+@article{Harris2020,
+  author  = {Harris, Charles R. and Millman, K. Jarrod and van der Walt, St{\'e}fan J. and others},
+  title   = {Array programming with {NumPy}},
+  journal = {Nature},
+  volume  = {585},
+  pages   = {357--362},
+  year    = {2020},
+  doi     = {10.1038/s41586-020-2649-2}
+}
+
+@article{Virtanen2020,
+  author  = {Virtanen, Pauli and Gommers, Ralf and Oliphant, Travis E. and others},
+  title   = {{SciPy} 1.0: fundamental algorithms for scientific computing in {Python}},
+  journal = {Nature Methods},
+  volume  = {17},
+  pages   = {261--272},
+  year    = {2020},
+  doi     = {10.1038/s41592-019-0686-2}
+}
+
+@article{Hunter2007,
+  author  = {Hunter, John D.},
+  title   = {Matplotlib: A {2D} graphics environment},
+  journal = {Computing in Science \& Engineering},
+  volume  = {9},
+  number  = {3},
+  pages   = {90--95},
+  year    = {2007},
+  doi     = {10.1109/MCSE.2007.55}
+}

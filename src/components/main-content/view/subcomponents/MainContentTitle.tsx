@@ -94,15 +94,6 @@ export default function MainContentTitle({
               {t('projectDashboard.skillsDescription')}
             </div>
           </div>
-        ) : activeTab === 'hydroMonitor' ? (
-          <div className="min-w-0">
-            <h2 className="text-[15px] font-bold text-foreground leading-tight">
-              {t('hydroMonitor.title', 'Hydro Monitor')}
-            </h2>
-            <div className="text-[12px] text-muted-foreground truncate leading-tight mt-0.5">
-              {t('hydroMonitor.subtitle', 'Real-time hydrology situational awareness — live data from USGS, NOAA, and global monitoring networks')}
-            </div>
-          </div>
         ) : isGlobalNews ? (
           <div className="min-w-0">
             <h2 className="text-[15px] font-bold text-foreground leading-tight">

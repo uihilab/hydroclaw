@@ -1,0 +1,54 @@
+{
+  "id": "baseflow-water-balance",
+  "title": "Baseflow and catchment water balance",
+  "question": "How much of streamflow is baseflow, and how do precipitation, runoff and the residual (ET + storage) partition over the record?",
+  "workflows": ["water-balance", "gw-sw-interaction", "glacier-meltwater-contribution"],
+  "scope": { "studyArea": ["gage"], "needs": ["site", "lat", "lon", "period.start", "period.end"], "minYears": 10 },
+  "steps": [
+    {
+      "id": "flow", "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "params": { "site": "{scope.site}", "start": "{scope.period.start}", "end": "{scope.period.end}" },
+      "claims": ["record_gt_10yr", "daily_completeness_gt_95pct"],
+      "paperSection": "data"
+    },
+    {
+      "id": "qaqc", "capability": "qaqc.streamflow", "dependsOn": ["flow"],
+      "purpose": "Screen negative values, gaps and outliers; fill gaps up to 7 days",
+      "params": { "file": "{steps.flow.output_file}", "max_gap_days": 7 },
+      "claims": ["no_negative_flow", "gap_fraction_lt_05"],
+      "paperSection": "methods"
+    },
+    {
+      "id": "baseflow", "capability": "baseflow.separation", "dependsOn": ["qaqc"],
+      "purpose": "Baseflow and baseflow index (Lyne-Hollick filter)",
+      "params": { "file": "{steps.qaqc.output_file}" },
+      "claims": ["bfi_in_range", "record_gt_5yr"],
+      "paperSection": "results"
+    },
+    {
+      "id": "climate", "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation and reference ET at the gage location",
+      "params": { "lat": "{scope.lat}", "lon": "{scope.lon}", "start": "{scope.period.start}", "end": "{scope.period.end}",
+                  "variables": "precipitation_sum,et0_fao_evapotranspiration" },
+      "paperSection": "data"
+    },
+    {
+      "id": "balance", "capability": "balance.catchment", "dependsOn": ["qaqc", "climate", "flow"],
+      "purpose": "Monthly and water-year P, Q, runoff ratio and residual (ET + storage change)",
+      "params": { "precip_file": "{steps.climate.output_file}", "streamflow_file": "{steps.qaqc.output_file}",
+                  "flow_units": "cfs", "basin_area_km2": "{steps.flow.site_info.drainage_area_km2}" },
+      "claims": ["complete_water_years_ge_10", "runoff_ratio_physical"],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_baseflow", "capability": "figure.timeseries", "dependsOn": ["baseflow"],
+      "purpose": "Total flow and separated baseflow",
+      "params": { "files": [
+          { "file": "{steps.baseflow.output_file}", "col": "total_flow_cfs", "label": "Total flow" },
+          { "file": "{steps.baseflow.output_file}", "col": "baseflow_cfs", "label": "Baseflow" } ],
+        "title": "Streamflow and baseflow", "ylabel": "Discharge (cfs)", "output_name": "baseflow_hydrograph" },
+      "paperSection": "figures"
+    }
+  ]
+}

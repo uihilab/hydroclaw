@@ -1643,8 +1643,8 @@ function getCoreSkillNames() {
     const raw = fsSync.readFileSync(mappingPath, 'utf8');
     const mapping = JSON.parse(raw);
     const names = new Set(mapping.platformNativeSkills || []);
-    // inno-pipeline-planner is always core but not in platformNativeSkills
-    names.add('inno-pipeline-planner');
+    // hydro-pipeline-planner is always core but not in platformNativeSkills
+    names.add('hydro-pipeline-planner');
     // bioinformatics-init-analysis resolves to dir name 'init-analysis' via collectSkillDirs
     names.add('init-analysis');
     return names;
@@ -1724,7 +1724,36 @@ async function generateSkillsIndex(skillDirs) {
   return lines.join('\n');
 }
 
+function normalizeLinkTarget(p) {
+  return path.resolve(p.replace(/^\\\\\?\\/, ''));
+}
+
+// Links one skill directory into a project. Uses a directory junction on
+// Windows — plain 'dir' symlinks require admin or Developer Mode there, and
+// failed silently, leaving every project with zero skills. No-ops when the
+// link already points at the right target, since this runs on every message.
+async function linkSkillDir(target, linkPath) {
+  try {
+    const existing = await fs.readlink(linkPath);
+    if (normalizeLinkTarget(existing) === normalizeLinkTarget(target)) return;
+    await fs.unlink(linkPath);
+  } catch (_) {
+    // missing, or not a link
+  }
+  await fs.symlink(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+}
+
+// HydroClaw's own install folder is never a research project: scaffolding it
+// (stage folders, instance.json, agent templates, skill links) is what
+// littered the repo root with generated files.
+const HYDROCLAW_ROOT = path.resolve(__dirname, '..');
+export function isHydroclawInstallPath(p) {
+  const rel = path.relative(HYDROCLAW_ROOT, path.resolve(p));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
 async function ensureProjectSkillLinks(projectPath) {
+  if (isHydroclawInstallPath(projectPath)) return;
   try {
     for (const dir of PROJECT_PIPELINE_FOLDERS) {
       await fs.mkdir(path.join(projectPath, dir), { recursive: true });
@@ -1792,7 +1821,7 @@ async function ensureProjectSkillLinks(projectPath) {
     console.error('[projects] Failed to write agent templates:', err.message);
   }
 
-  // Register the HydroClaw MCP server (execute_hydro_task) for this project
+  // Register the HydroClaw MCP server (list_hydro_skills / run_hydro_skill / run_hydro_pipeline) for this project
   // with Claude Code so it's reachable from a live chat session, not just
   // sitting unused. Dynamic import to avoid a circular dependency
   // (mcp-registration -> routes/codex.js -> this file).
@@ -1849,16 +1878,11 @@ async function ensureProjectSkillLinks(projectPath) {
           ? path.join(skillsSubdir, 'library', name)
           : path.join(skillsSubdir, name);
         try {
-          try {
-            await fs.unlink(linkPath);
-          } catch (_) {
-            // ignore if not exists or not a symlink
-          }
           // Clean up stale top-level symlink when migrating library skills into library/
           if (isAgents && !coreNames.has(name)) {
             try { await fs.unlink(path.join(skillsSubdir, name)); } catch (_) {}
           }
-          await fs.symlink(absolutePath, linkPath, 'dir');
+          await linkSkillDir(absolutePath, linkPath);
         } catch (err) {
           console.error(`[projects] Failed to symlink ${name} in ${dir}/skills:`, err.message);
         }
@@ -1881,7 +1905,12 @@ async function ensureProjectSkillLinks(projectPath) {
         try {
           await fs.access(srcJson);
           try { await fs.unlink(destJson); } catch (_) {}
-          await fs.symlink(srcJson, destJson, 'file');
+          // File symlinks need admin rights on Windows; a copy is fine for these small configs.
+          if (process.platform === 'win32') {
+            await fs.copyFile(srcJson, destJson);
+          } else {
+            await fs.symlink(srcJson, destJson, 'file');
+          }
         } catch (err) {
           if (err.code !== 'ENOENT') {
             console.error(`[projects] Failed to symlink ${jsonFile} in ${dir}/skills:`, err.message);

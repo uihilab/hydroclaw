@@ -1495,7 +1495,7 @@
       "relatedSkills": [
         "inno-deep-research",
         "inno-code-survey",
-        "inno-pipeline-planner"
+        "hydro-pipeline-planner"
       ]
     },
     {
@@ -1985,7 +1985,7 @@
         "domain": "General"
       },
       "relatedSkills": [
-        "inno-pipeline-planner",
+        "hydro-pipeline-planner",
         "mamba-architecture",
         "inno-idea-eval"
       ]
@@ -2161,7 +2161,7 @@
         "inno-idea-eval",
         "brainstorming-research-ideas",
         "creative-thinking-for-research",
-        "inno-pipeline-planner"
+        "hydro-pipeline-planner"
       ]
     },
     {
@@ -2253,7 +2253,7 @@
       ]
     },
     {
-      "name": "inno-pipeline-planner",
+      "name": "hydro-pipeline-planner",
       "primaryIntent": "research",
       "intents": [
         "research",
@@ -2267,7 +2267,7 @@
         "general"
       ],
       "keywords": [
-        "inno-pipeline-planner",
+        "hydro-pipeline-planner",
         "research-planning",
         "agent-workflow",
         "inno",
@@ -2284,8 +2284,8 @@
       "status": "verified",
       "summary": "Guides the user through an interactive conversation to define their research project, then generates research_brief.json and tasks.json. Use when starting a new project, when no research_brief.json exists, when the user wants to start from...",
       "legacy": {
-        "dirPath": "inno-pipeline-planner",
-        "skillFile": "skills/inno-pipeline-planner/SKILL.md",
+        "dirPath": "hydro-pipeline-planner",
+        "skillFile": "skills/hydro-pipeline-planner/SKILL.md",
         "topLevelGroup": "Standalone",
         "collection": "Standalone",
         "domain": "General"
@@ -4664,7 +4664,7 @@
         "creative-thinking-for-research",
         "inno-idea-generation",
         "inno-idea-eval",
-        "inno-pipeline-planner"
+        "hydro-pipeline-planner"
       ]
     },
     {
@@ -4709,7 +4709,7 @@
         "brainstorming-research-ideas",
         "inno-idea-generation",
         "inno-idea-eval",
-        "inno-pipeline-planner"
+        "hydro-pipeline-planner"
       ]
     },
     {

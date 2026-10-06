@@ -57,6 +57,8 @@ handoff_to:
     condition: trend analysis requested
 ---
 
+> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: et.reference (py-pyet, js-hydrolang-hydro). Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+
 ## Preconditions
 Check ALL of the following before doing anything. Stop and report clearly if any fail.
 

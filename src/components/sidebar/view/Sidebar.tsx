@@ -42,7 +42,6 @@ function Sidebar({
   onOpenDashboard,
   onOpenSkills,
   onOpenNews,
-  onOpenHydroMonitor,
   onImportedProjectCreated,
   newSessionMode,
 }: SidebarProps) {
@@ -232,6 +231,10 @@ function Sidebar({
           updateAvailable={updateAvailable}
           onShowVersionModal={() => setShowVersionModal(true)}
           t={t}
+          activeTab={activeTab}
+          onOpenDashboard={onOpenDashboard}
+          onOpenSkills={onOpenSkills}
+          onOpenNews={onOpenNews}
         />
       ) : (
         <>
@@ -251,7 +254,6 @@ function Sidebar({
             onOpenDashboard={onOpenDashboard}
             onOpenSkills={onOpenSkills}
             onOpenNews={onOpenNews}
-            onOpenHydroMonitor={onOpenHydroMonitor}
             onCreateProject={() => setShowWizard(true)}
             onCollapseSidebar={handleCollapseSidebar}
 

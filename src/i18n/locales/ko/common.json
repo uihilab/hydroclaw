@@ -32,8 +32,8 @@
   },
   "researchLabGuide": {
     "title": "HydroClaw 사용 방법",
-    "description": "Chat에서 inno-pipeline-planner 스킬을 사용해 5단계 연구 파이프라인을 시작한 뒤, Research Lab에서 작업과 산출물을 검토하세요.",
-    "step1": "Chat으로 이동해 연구 주제, 목표 또는 논문 아이디어와 함께 inno-pipeline-planner 스킬을 사용해 달라고 요청하세요.",
+    "description": "Chat에서 hydro-pipeline-planner 스킬을 사용해 5단계 연구 파이프라인을 시작한 뒤, Research Lab에서 작업과 산출물을 검토하세요.",
+    "step1": "Chat으로 이동해 연구 주제, 목표 또는 논문 아이디어와 함께 hydro-pipeline-planner 스킬을 사용해 달라고 요청하세요.",
     "step2": "에이전트가 연구 브리프와 파이프라인을 정확히 만들 수 있도록 명확화 질문에 답하세요.",
     "step3": "에이전트가 연구 브리프와 단계별 작업 파이프라인을 생성합니다.",
     "step4": "Research Lab으로 돌아와 Data Acquisition(데이터 수집), Model Development(모델 개발), Simulation(시뮬레이션), Reporting(보고), Dissemination(성과 공유)의 5단계 진행 상황을 검토하세요.",

@@ -32,6 +32,9 @@ def main():
     rows = []
     with open(file_path, newline='') as f:
         reader = csv.DictReader(f)
+        missing = [c for c in (date_col, flow_col) if c not in (reader.fieldnames or [])]
+        if missing:
+            emit({"type": "error", "message": f"Column(s) {missing} not in {file_path.name}; available: {reader.fieldnames}. Pass date_col/flow_col."}); sys.exit(1)
         for row in reader:
             try:
                 d = datetime.strptime(row[date_col].strip()[:10], '%Y-%m-%d')
@@ -41,7 +44,7 @@ def main():
                 pass
 
     if len(rows) < 2:
-        emit({"type": "error", "message": "Fewer than 2 valid rows parsed"}); sys.exit(1)
+        emit({"type": "error", "message": f"Fewer than 2 valid rows parsed from {file_path.name}"}); sys.exit(1)
 
     rows.sort(key=lambda r: r['date'])
     record_years = (rows[-1]['date'] - rows[0]['date']).days / 365.25

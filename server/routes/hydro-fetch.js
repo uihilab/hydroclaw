@@ -23,12 +23,12 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import os from 'os';
+import {
+  SKILLS_DIR, loadSkillManifest, listSkills,
+  prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult,
+} from '../utils/skillRunner.js';
 
 const router = express.Router();
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-// ── Paths ──────────────────────────────────────────────────────────────────────
-const SKILLS_DIR = path.join(__dirname, '..', '..', 'compute', 'skills');
 
 // ── Job registry ───────────────────────────────────────────────────────────────
 // Map<jobId, { skillId, projectPath, proc, startedAt, payload }>
@@ -38,102 +38,9 @@ function _jobId() {
   return `job-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-// ── Runtime resolution ────────────────────────────────────────────────────────
-const RUNTIME_BINS = {
-  node:   process.execPath,        // same Node binary running this server
-  python: process.platform === 'win32' ? 'python' : 'python3',
-  shell:  process.platform === 'win32' ? 'cmd'    : 'sh',
-};
-
-async function _checkRuntime(runtime) {
-  const bin = RUNTIME_BINS[runtime];
-  if (!bin) return { ok: false, error: `Unknown runtime '${runtime}'` };
-
-  // For node, we always have it. For python/shell, try --version.
-  if (runtime === 'node') return { ok: true, bin };
-
-  return new Promise((resolve) => {
-    const flag = runtime === 'shell' ? (process.platform === 'win32' ? '/C echo ok' : '-c echo ok') : '--version';
-    const args  = runtime === 'shell' ? flag.split(' ') : [flag];
-    const proc  = spawn(bin, args, { stdio: 'pipe', shell: false });
-    let out = '';
-    proc.stdout.on('data', d => { out += d; });
-    proc.stderr.on('data', d => { out += d; });
-    proc.on('close', code => {
-      resolve(code === 0
-        ? { ok: true, bin, version: out.trim().split('\n')[0] }
-        : { ok: false, error: `Runtime '${runtime}' (${bin}) not found or failed: ${out.trim()}` });
-    });
-    proc.on('error', err => resolve({ ok: false, error: err.message }));
-    setTimeout(() => { proc.kill(); resolve({ ok: false, error: 'Runtime check timed out' }); }, 5000);
-  });
-}
-
-// ── Package pre-flight (python) ───────────────────────────────────────────────
-async function _checkPythonPackages(bin, packages) {
-  if (!packages || packages.length === 0) return { ok: true };
-
-  const script = packages.map(p => `import ${p.replace('-', '_')}`).join('; ');
-  return new Promise((resolve) => {
-    const proc = spawn(bin, ['-c', script], { stdio: 'pipe', shell: false });
-    let err = '';
-    proc.stderr.on('data', d => { err += d; });
-    proc.on('close', code => {
-      if (code === 0) return resolve({ ok: true });
-      const missing = packages.filter(p => err.includes(p) || err.includes(p.replace('-', '_')));
-      resolve({
-        ok: false,
-        error: `Missing Python packages: ${(missing.length ? missing : packages).join(', ')}. Run: pip install ${packages.join(' ')}`,
-      });
-    });
-    proc.on('error', err => resolve({ ok: false, error: err.message }));
-    setTimeout(() => { proc.kill(); resolve({ ok: false, error: 'Package check timed out' }); }, 10000);
-  });
-}
-
 // ── Memory gate ────────────────────────────────────────────────────────────────
 function _freeMemoryMB() {
   return Math.floor(os.freemem() / 1024 / 1024);
-}
-
-// ── Skill discovery ────────────────────────────────────────────────────────────
-async function _loadSkillManifest(skillId) {
-  const skillDir     = path.join(SKILLS_DIR, skillId);
-  const manifestPath = path.join(skillDir, 'skill.json');
-  try {
-    const raw = await fs.readFile(manifestPath, 'utf8');
-    const manifest = JSON.parse(raw);
-    manifest._dir = skillDir;
-    return manifest;
-  } catch {
-    return null;
-  }
-}
-
-async function _listSkills() {
-  try {
-    const entries = await fs.readdir(SKILLS_DIR, { withFileTypes: true });
-    const skills = [];
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const manifest = await _loadSkillManifest(entry.name);
-      if (manifest) skills.push({
-        id:          manifest.id,
-        description: manifest.description || '',
-        runtime:     manifest.runtime,
-        version:     manifest.version || '1.0',
-        singleton:   !!manifest.singleton,
-        timeoutMs:   manifest.timeoutMs || 3600000,
-        params:      manifest.params || {},
-        tags:        manifest.tags || [],
-        domain:      manifest.domain || null,
-        intent:      manifest.intent || null,
-      });
-    }
-    return skills;
-  } catch {
-    return [];
-  }
 }
 
 // ── Payload validation (minimal — checks required fields from skill.json params) ─
@@ -145,18 +52,6 @@ function _validatePayload(manifest, payload) {
   return { ok: true };
 }
 
-// ── Persist a skill's claim_result so it survives past the live SSE stream ────
-// A fixed location regardless of each skill's own `output_dir` payload setting,
-// so the Evaluation tab has one place to scan across every skill/run.
-async function _persistClaimResult(projectPath, skillId, claimResult) {
-  const claimsDir = path.join(projectPath, 'Simulation', 'analysis', 'claims');
-  await fs.mkdir(claimsDir, { recursive: true });
-  const ranAt = new Date().toISOString();
-  const fileName = `${skillId}_${ranAt.replace(/[:.]/g, '-')}.json`;
-  const record = { skillId, ranAt, claimResult };
-  await fs.writeFile(path.join(claimsDir, fileName), JSON.stringify(record, null, 2), 'utf8');
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Routes
 // ─────────────────────────────────────────────────────────────────────────────
@@ -166,7 +61,7 @@ async function _persistClaimResult(projectPath, skillId, claimResult) {
  * List all registered compute skills with their manifests.
  */
 router.get('/skills', async (req, res) => {
-  const skills = await _listSkills();
+  const skills = await listSkills();
   res.json({ skills });
 });
 
@@ -222,7 +117,7 @@ router.post('/run', async (req, res) => {
   // ── 1. Load manifest ────────────────────────────────────────────────────────
   if (!skillId) return res.status(400).json({ error: 'skillId is required' });
 
-  const manifest = await _loadSkillManifest(skillId);
+  const manifest = await loadSkillManifest(skillId);
   if (!manifest) {
     return res.status(400).json({
       error: `Compute skill '${skillId}' not found in ${SKILLS_DIR}`,
@@ -247,24 +142,10 @@ router.post('/run', async (req, res) => {
   const validation = _validatePayload(manifest, payload);
   if (!validation.ok) return res.status(400).json({ error: validation.error });
 
-  // ── 4. Runtime pre-flight ───────────────────────────────────────────────────
-  const runtimeCheck = await _checkRuntime(manifest.runtime);
+  // ── 4–5. Runtime + package pre-flight (installs into private envs) ──────────
+  const runtimeCheck = await prepareSkill(manifest, payload);
   if (!runtimeCheck.ok) {
-    return res.status(503).json({
-      error:   `Runtime unavailable: ${runtimeCheck.error}`,
-      runtime: manifest.runtime,
-      hint:    manifest.runtime === 'python'
-               ? 'Install Python 3 and ensure it is on PATH.'
-               : `Install Node.js or make '${manifest.runtime}' available on PATH.`,
-    });
-  }
-
-  // ── 5. Package pre-flight (Python only) ────────────────────────────────────
-  if (manifest.runtime === 'python' && manifest.requiredRuntimePackages?.length) {
-    const pkgCheck = await _checkPythonPackages(runtimeCheck.bin, manifest.requiredRuntimePackages);
-    if (!pkgCheck.ok) {
-      return res.status(503).json({ error: pkgCheck.error });
-    }
+    return res.status(503).json({ error: runtimeCheck.error, runtime: manifest.runtime, hint: runtimeCheck.hint });
   }
 
   // ── 6. Memory gate (soft warning, not a hard block) ────────────────────────
@@ -286,37 +167,18 @@ router.post('/run', async (req, res) => {
 
   // ── 8. Build spawn args ─────────────────────────────────────────────────────
   const payloadStr = JSON.stringify(payload);
-  let   spawnBin, spawnArgs;
-
-  if (manifest.runtime === 'node') {
-    spawnBin  = runtimeCheck.bin;
-    spawnArgs = [entrypoint];
-    if (manifest.payloadMode !== 'stdin' && manifest.payloadMode !== 'env')
-      spawnArgs.push(payloadStr);
-  } else if (manifest.runtime === 'python') {
-    spawnBin  = runtimeCheck.bin;
-    spawnArgs = [entrypoint];
-    if (manifest.payloadMode !== 'stdin' && manifest.payloadMode !== 'env')
-      spawnArgs.push(payloadStr);
-  } else if (manifest.runtime === 'shell') {
-    spawnBin  = process.platform === 'win32' ? 'cmd' : 'sh';
-    spawnArgs = process.platform === 'win32'
-      ? ['/C', entrypoint, payloadStr]
-      : [entrypoint, payloadStr];
-  }
-
-  const spawnEnv = {
-    ...process.env,
-    SKILL_PAYLOAD: payloadStr,    // available regardless of payloadMode
-    SKILL_PROJECT: projectPath || '',
-  };
+  const spawnBin = runtimeCheck.bin;
+  const spawnArgs = buildSpawnArgs(manifest, payload);
+  const spawnEnv = buildSkillEnv(payload, projectPath, manifest.runtime);
 
   // ── 9. Spawn ────────────────────────────────────────────────────────────────
+  // cwd is the project, so relative params ('Data/raw/q.csv') and default
+  // output dirs resolve inside it — not inside compute/skills/<id>/.
   const proc = spawn(spawnBin, spawnArgs, {
     stdio:  ['pipe', 'pipe', 'pipe'],
     env:    spawnEnv,
     shell:  false,                // never shell: true — prevents PATH injection
-    cwd:    manifest._dir,
+    cwd:    projectPath || manifest._dir,
   });
 
   if (manifest.payloadMode === 'stdin') {
@@ -359,6 +221,7 @@ router.post('/run', async (req, res) => {
   // gone the moment the live run ended. Track the last one seen so it can be
   // written to disk once the process exits successfully (see step 13).
   let lastClaimResult = null;
+  let finalResult = null;
   let stdoutBuf = '';
   proc.stdout.on('data', chunk => {
     stdoutBuf += chunk.toString();
@@ -373,6 +236,9 @@ router.post('/run', async (req, res) => {
           const parsed = JSON.parse(line);
           if (parsed && typeof parsed === 'object' && parsed.claim_result) {
             lastClaimResult = parsed.claim_result;
+          }
+          if (parsed && (parsed.type === 'complete' || parsed.type === 'error')) {
+            finalResult = parsed;
           }
           _sseWrite(res, parsed);
         } catch {
@@ -394,10 +260,16 @@ router.post('/run', async (req, res) => {
     clearTimeout(timeoutHandle);
     _jobs.delete(jobId);
 
-    if (code === 0) {
+    const provenanceFile = await writeProvenance({
+      projectPath, manifest, payload, bin: spawnBin, runtimeVersion: runtimeCheck.version, startedAt,
+      exitCode: code, result: finalResult, via: 'hydro-fetch',
+    });
+    if (provenanceFile) _sseWrite(res, { type: 'provenance', file: provenanceFile });
+
+    if (code === 0 && finalResult?.type !== 'error') {
       if (lastClaimResult && projectPath) {
         try {
-          await _persistClaimResult(projectPath, skillId, lastClaimResult);
+          await persistClaimResult(projectPath, skillId, lastClaimResult, { provenance: provenanceFile });
         } catch (err) {
           console.error(`[hydro-fetch] Failed to persist claim result for '${skillId}':`, err.message);
         }
@@ -405,7 +277,9 @@ router.post('/run', async (req, res) => {
       _sseWrite(res, { type: 'job_complete', jobId, exitCode: 0 });
     } else {
       _sseWrite(res, { type: 'job_error', jobId, exitCode: code, signal,
-        message: `Skill '${skillId}' exited with code ${code}${signal ? ` (signal: ${signal})` : ''}.` });
+        message: finalResult?.type === 'error'
+          ? finalResult.message
+          : `Skill '${skillId}' exited with code ${code}${signal ? ` (signal: ${signal})` : ''}.` });
     }
     res.end();
   });

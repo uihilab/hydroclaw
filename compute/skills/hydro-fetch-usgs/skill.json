@@ -1,0 +1,87 @@
+{
+  "id": "hydro-fetch-usgs",
+  "name": "USGS Streamflow Fetch",
+  "description": "Fetches USGS daily mean discharge and/or annual peak discharge for a gage from the USGS Water Data OGC API (api.waterdata.usgs.gov). Writes date,flow_cfs CSVs that the QA/QC, baseflow, trend, resample, water-balance and flood-frequency skills read directly. Also reports the site name and drainage area (km2) for unit conversion. No authentication required.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": [],
+  "singleton": false,
+  "timeoutMs": 300000,
+  "params": {
+    "required": [
+      "site"
+    ],
+    "optional": [
+      "check_only",
+      "end",
+      "output_dir",
+      "parameter_code",
+      "product",
+      "start"
+    ],
+    "defaults": {
+      "product": "daily",
+      "parameter_code": "00060",
+      "output_dir": "Data/raw"
+    }
+  },
+  "inputs": {
+    "site": "USGS site number, e.g. 01646500 (USGS- prefix optional)",
+    "product": "daily | peaks | both",
+    "start": "YYYY-MM-DD (daily only; default: start of record)",
+    "end": "YYYY-MM-DD (daily only; default: end of record)",
+    "parameter_code": "USGS parameter code (default 00060, discharge in ft3/s)"
+  },
+  "outputs": {
+    "usgs_{site}_daily.csv": "date, flow_cfs, qualifier, approval_status (daily means, sorted, one row per day)",
+    "usgs_{site}_peaks.csv": "date, water_year, flow_cfs, qualifier (one annual peak per water year)"
+  },
+  "tags": [
+    "USGS",
+    "NWIS",
+    "streamflow",
+    "discharge",
+    "annual-peaks",
+    "data-acquisition"
+  ],
+  "domain": "hydrology",
+  "intent": "data-acquisition",
+  "capabilities": [
+    "fetch.streamflow.daily",
+    "fetch.streamflow.peaks",
+    "fetch.site.metadata"
+  ],
+  "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+  "references": [
+    "USGS_NWIS"
+  ],
+  "io": {
+    "out": {
+      "daily": "timeseries.daily.flow",
+      "peaks": "series.annual.peak_flow"
+    }
+  },
+  "methodsText": "Streamflow at USGS gage {result.site} ({result.site_info.name}; drainage area {result.site_info.drainage_area_km2} km²) was retrieved from the USGS National Water Information System [@USGS_NWIS] through the USGS Water Data OGC API.",
+  "estimatedSeconds": 5,
+  "validation": {
+    "against": "USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)",
+    "dataset": "USGS 01646500, 95 annual peaks",
+    "metric": "identical values",
+    "result": "pass",
+    "date": "2026-09-29"
+  },
+  "supportsCheckOnly": true,
+  "capabilityParams": {
+    "fetch.streamflow.daily": {
+      "product": "daily"
+    },
+    "fetch.streamflow.peaks": {
+      "product": "peaks"
+    },
+    "fetch.site.metadata": {
+      "product": "daily",
+      "check_only": true
+    }
+  }
+}
