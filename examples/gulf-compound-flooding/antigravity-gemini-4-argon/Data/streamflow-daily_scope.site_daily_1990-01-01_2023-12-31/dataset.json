@@ -1,0 +1,17 @@
+{
+  "id": "streamflow-daily_scope.site_daily_1990-01-01_2023-12-31",
+  "source": "fetch.streamflow.daily",
+  "request": {
+    "end": "2023-12-31",
+    "product": "daily",
+    "site": "{scope.site}",
+    "start": "1990-01-01"
+  },
+  "versions": [],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "flow"
+    }
+  ]
+}

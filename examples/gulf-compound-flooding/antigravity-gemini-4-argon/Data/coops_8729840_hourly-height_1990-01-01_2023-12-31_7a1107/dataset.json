@@ -1,0 +1,44 @@
+{
+  "id": "coops_8729840_hourly-height_1990-01-01_2023-12-31_7a1107",
+  "source": "fetch.coops",
+  "request": {
+    "datum": "MSL",
+    "end": "2023-12-31",
+    "product": "hourly_height",
+    "start": "1990-01-01",
+    "station": "8729840",
+    "units": "metric"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-10-29T16:05:41.452Z",
+      "files": {
+        "water_level.csv": {
+          "sha256": "38db5003e780f09666f1ccbc7a07f7d960753a9bc8fc29ac14c1ee23220f9963",
+          "bytes": 7899019
+        }
+      },
+      "records": 289764,
+      "period": {
+        "start": "1990-01-01 00:00:00",
+        "end": "2023-12-31 00:00:00"
+      },
+      "tool": {
+        "method": "fetch.coops.api@python:noaa-coops",
+        "packages": {
+          "noaa-coops": "1.0.0"
+        },
+        "script_sha256": "4e9f666eb27e994bce2405502aacf23af4ff24526f1b8eeafc3f12d29ab20646"
+      },
+      "provenance": ".hydroclaw/runs/2026-10-29T16-05-09-339Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q2",
+      "step": "water_level"
+    }
+  ],
+  "current": "v1"
+}

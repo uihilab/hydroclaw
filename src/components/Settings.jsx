@@ -21,7 +21,7 @@ const SECTIONS = [
   { id: 'messaging', label: 'Messaging', note: 'Discord and Telegram' },
   { id: 'versions', label: 'Versions', note: 'Identity for study history' },
 ];
-// Older callers still pass Dr. Claw's tab names.
+// Older callers still pass the tab names of the original interface.
 const LEGACY_TAB = { agents: 'agent', appearance: 'studies', git: 'versions' };
 
 const PROVIDERS = [

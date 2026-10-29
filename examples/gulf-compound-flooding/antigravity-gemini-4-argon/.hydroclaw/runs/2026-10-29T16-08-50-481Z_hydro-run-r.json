@@ -1,0 +1,67 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290026221-ecb71d",
+    "step": "surge_levels",
+    "questionId": "q3"
+  },
+  "startedAt": "2026-10-29T16:08:50.481Z",
+  "finishedAt": "2026-10-29T16:08:52.240Z",
+  "exitCode": 0,
+  "params": {
+    "name": "surge_levels",
+    "method_id": "gev.mle_profile@r:ismev",
+    "packages": [
+      "ismev"
+    ],
+    "script": "library(ismev)\n\ninp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\nx <- as.numeric(df$skew_surge_m)\nx <- x[!is.na(x)]\nif (length(x) < 5) fail(\"Insufficient annual maxima for GEV fit\")\n\nrps <- if (!is.null(inp$return_periods)) as.numeric(unlist(inp$return_periods)) else c(2, 5, 10, 25, 50, 100)\nfit <- gev.fit(x, show = FALSE)\nmle <- fit$mle\ncov_mat <- fit$cov\n\n# Profile likelihood confidence intervals via root-finding on profile deviance\nprof_ci <- function(fit_obj, m, rl_hat, se_rl, conf = 0.95) {\n  p <- 1 / m\n  yp <- -log(1 - p)\n  mu0 <- fit_obj$mle[1]\n  sig0 <- fit_obj$mle[2]\n  xi0 <- fit_obj$mle[3]\n  nll_min <- fit_obj$nllh\n  crit <- qchisq(conf, 1) / 2\n  data_x <- fit_obj$data\n\n  prof_dev <- function(zp) {\n    obj <- function(par) {\n      sig <- par[1]\n      xi <- par[2]\n      if (sig <= 1e-6) return(1e10)\n      mu <- if (abs(xi) < 1e-6) zp + sig * log(yp) else zp + (sig / xi) * (1 - yp^(-xi))\n      y <- 1 + xi * (data_x - mu) / sig\n      if (any(y <= 0)) return(1e10)\n      length(data_x) * log(sig) + (1 + 1 / xi) * sum(log(y)) + sum(y^(-1 / xi))\n    }\n    opt <- tryCatch(optim(c(sig0, xi0), obj, method = \"Nelder-Mead\"), error = function(e) NULL)\n    if (is.null(opt) || opt$value >= 1e9) return(1e5)\n    (opt$value - nll_min) - crit\n  }\n\n  step <- max(se_rl, 0.02)\n  low <- tryCatch({\n    lo_b <- rl_hat - 4 * step\n    for (k in 1:6) {\n      if (prof_dev(lo_b) > 0) break\n      lo_b <- rl_hat - (4 * 2^k) * step\n    }\n    uniroot(prof_dev, c(lo_b, rl_hat))$root\n  }, error = function(e) rl_hat - 1.96 * se_rl)\n\n  high <- tryCatch({\n    hi_b <- rl_hat + 4 * step\n    for (k in 1:6) {\n      if (prof_dev(hi_b) > 0) break\n      hi_b <- rl_hat + (4 * 2^k) * step\n    }\n    uniroot(prof_dev, c(rl_hat, hi_b))$root\n  }, error = function(e) rl_hat + 1.96 * se_rl)\n\n  c(low, high)\n}\n\nrows <- list()\nfor (rp in rps) {\n  p <- 1 / rp\n  yp <- -log(1 - p)\n  mu <- mle[1]; sig <- mle[2]; xi <- mle[3]\n  rl <- if (abs(xi) < 1e-6) mu - sig * log(yp) else mu - (sig / xi) * (1 - yp^(-xi))\n  # Delta method SE\n  d_mu <- 1\n  d_sig <- if (abs(xi) < 1e-6) -log(yp) else -(1 - yp^(-xi)) / xi\n  d_xi <- if (abs(xi) < 1e-6) 0 else sig * (1 - yp^(-xi)) / (xi^2) - (sig / xi) * (yp^(-xi)) * log(yp)\n  grad <- c(d_mu, d_sig, d_xi)\n  se_rl <- sqrt(max(1e-8, as.numeric(t(grad) %*% cov_mat %*% grad)))\n  ci <- prof_ci(fit, rp, rl, se_rl)\n  rows[[length(rows) + 1]] <- data.frame(\n    return_period_years = rp,\n    return_level_m = rl,\n    ci_low_m = ci[1],\n    ci_high_m = ci[2]\n  )\n}\n\nres <- do.call(rbind, rows)\nout_path <- out(\"surge_levels.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\nrl100 <- res[res$return_period_years == 100, ]\ncomplete(list(\n  output_file = out_path,\n  location = mle[1],\n  scale = mle[2],\n  shape = mle[3],\n  rl_10yr_m = res$return_level_m[res$return_period_years == 10],\n  rl_100yr_m = rl100$return_level_m,\n  rl_100yr_ci_low_m = rl100$ci_low_m,\n  rl_100yr_ci_high_m = rl100$ci_high_m\n))\n",
+    "inputs": {
+      "file": "Analysis\\q3\\annual_max\\annual_max.csv",
+      "distribution": "gev",
+      "return_periods": [
+        2,
+        5,
+        10,
+        25,
+        50,
+        100
+      ]
+    },
+    "output_dir": "Analysis/q3/surge_levels",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q3/surge_levels/surge_levels.csv": "b37aa45207f48f7627a85a289468f687076d9606c07399fdb1212cb9b42ff431"
+  },
+  "result": {
+    "output_file": "Analysis/q3/surge_levels/surge_levels.csv",
+    "location": 0.637738677700638,
+    "scale": 0.202671410513786,
+    "shape": 0.266913624865207,
+    "rl_10yr_m": 1.26289021088215,
+    "rl_100yr_m": 2.47061492230728,
+    "rl_100yr_ci_low_m": 1.6108690285165,
+    "rl_100yr_ci_high_m": 3.2506563561501,
+    "script": ".hydroclaw/scripts/20261029T160850Z_surge_levels.R",
+    "packages": {
+      "ismev": "1.43"
+    },
+    "method_id": "gev.mle_profile@r:ismev",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

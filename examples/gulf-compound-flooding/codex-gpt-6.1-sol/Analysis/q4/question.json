@@ -1,0 +1,281 @@
+{
+  "id": "q4",
+  "text": "At Apalachicola Bay, how large are storm-surge extremes and how often do high surge and Apalachicola River discharge occur together?",
+  "kind": "question",
+  "recipe": "compound-surge-flooding",
+  "plan": ".hydroclaw/questions/q4/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "02359170"
+      ],
+      "stations": [
+        "8728690"
+      ],
+      "domains": []
+    },
+    "period": {
+      "start": "1990-01-01",
+      "end": "2023-12-31"
+    },
+    "variables": [
+      {
+        "id": "storm_surge"
+      },
+      {
+        "id": "discharge"
+      }
+    ],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "coops_8728690_hourly-height_1990-01-01_2023-12-31_7a1107",
+      "folder": "Data/coops_8728690_hourly-height_1990-01-01_2023-12-31_7a1107",
+      "step": "water_level",
+      "source": "fetch.coops",
+      "request": {
+        "datum": "MSL",
+        "end": "2023-12-31",
+        "product": "hourly_height",
+        "start": "1990-01-01",
+        "station": "8728690",
+        "units": "metric"
+      }
+    },
+    {
+      "id": "coops_8728690_predictions_1990-01-01_2023-12-31_7a1107",
+      "folder": "Data/coops_8728690_predictions_1990-01-01_2023-12-31_7a1107",
+      "step": "tide",
+      "source": "fetch.coops",
+      "request": {
+        "datum": "MSL",
+        "end": "2023-12-31",
+        "product": "predictions",
+        "start": "1990-01-01",
+        "station": "8728690",
+        "units": "metric"
+      }
+    },
+    {
+      "id": "streamflow-daily_02359170_daily_1990-01-01_2023-12-31",
+      "folder": "Data/streamflow-daily_02359170_daily_1990-01-01_2023-12-31",
+      "step": "flow",
+      "source": "fetch.streamflow.daily",
+      "request": {
+        "end": "2023-12-31",
+        "product": "daily",
+        "site": "02359170",
+        "start": "1990-01-01"
+      }
+    },
+    {
+      "id": "storm_tracks_1990-01-01_2023-12-31_c7628f",
+      "folder": "Data/storm_tracks_1990-01-01_2023-12-31_c7628f",
+      "step": "storms",
+      "source": "fetch.storm_tracks",
+      "request": {
+        "basin": "atlantic",
+        "end": "2023-12-31",
+        "start": "1990-01-01"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "water_level",
+      "what": "Hourly water levels at the NOAA tide gauge, MSL datum; write CSV (date, water_level_m)",
+      "method": "fetch.coops.api@python:noaa-coops",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/coops_8728690_hourly-height_1990-01-01_2023-12-31_7a1107"
+    },
+    {
+      "id": "tide",
+      "what": "Hourly astronomical tide predictions at the same gauge, MSL datum; write CSV (date, prediction_m)",
+      "method": "fetch.coops.api@python:noaa-coops",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/coops_8728690_predictions_1990-01-01_2023-12-31_7a1107"
+    },
+    {
+      "id": "surge",
+      "what": "Skew surge of each tidal cycle; write CSV (date, skew_surge_m, tidal_prediction_m)",
+      "method": "skew_surge.williams2016@python:hatyan",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "coops_8728690_hourly-height_1990-01-01_2023-12-31_7a1107",
+          "coops_8728690_predictions_1990-01-01_2023-12-31_7a1107"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q4/surge"
+    },
+    {
+      "id": "annual_max",
+      "what": "Annual maximum skew surge (years with < 90% coverage excluded)",
+      "method": "block_maxima.pyextremes@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "surge"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q4/annual_max"
+    },
+    {
+      "id": "surge_levels",
+      "what": "GEV return levels of skew surge with profile-likelihood limits",
+      "method": "gev.mle_bootstrap@python:scipy",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "annual_max"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q4/surge_levels"
+    },
+    {
+      "id": "flow",
+      "what": "Daily mean discharge (CSV date, flow_cfs) and gage drainage area",
+      "method": "hydro-fetch-usgs",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-daily_02359170_daily_1990-01-01_2023-12-31"
+    },
+    {
+      "id": "pairs",
+      "what": "Daily maximum skew surge paired with daily discharge on common dates; write CSV (date, skew_surge_m, flow_cfs)",
+      "method": "align.pandas@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-daily_02359170_daily_1990-01-01_2023-12-31"
+        ],
+        "steps": [
+          "surge"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q4/pairs"
+    },
+    {
+      "id": "dependence",
+      "what": "Tail dependence of surge and discharge (chi) and joint exceedance of their 95th and 99th percentiles",
+      "method": "taildep.chi@r:evd",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "pairs"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q4/dependence"
+    },
+    {
+      "id": "joint",
+      "what": "Copula of annual surge and concurrent discharge maxima: joint AND/OR return periods",
+      "method": "copula.parametric_ic@r:VineCopula",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "pairs"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q4/joint"
+    },
+    {
+      "id": "lags",
+      "what": "Cross-correlation of daily skew surge and discharge at lags of -10 to +10 days (discharge after surge positive); write CSV (lag_days, r, ci_low, ci_high)",
+      "method": "ccf.sample@r:stats",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "pairs"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q4/lags"
+    },
+    {
+      "id": "chi_curve",
+      "what": "Tail dependence chi(u) and chi-bar(u) over thresholds u = 0.80 to 0.995 with 95% intervals; write CSV (u, chi, chi_low, chi_high, chibar, chibar_low, chibar_high)",
+      "method": "taildep.chi@r:evd",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "pairs"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q4/chi_curve"
+    },
+    {
+      "id": "storms",
+      "what": "Atlantic tropical cyclone best tracks (HURDAT2) for the study period; write CSV (storm_id, name, time, lat, lon, max_wind_kt, min_pressure_mb)",
+      "method": "hurdat2.nhc@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/storm_tracks_1990-01-01_2023-12-31_c7628f"
+    },
+    {
+      "id": "events",
+      "what": "Annual surge maxima and compound days (both above their 95th percentiles, declustered to one per 3 days) attributed to tropical cyclones within 300 km and 2 days; write CSV (date, kind, skew_surge_m, flow_cfs, storm, distance_km, max_wind_kt)",
+      "method": "storm_match.distance@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "storm_tracks_1990-01-01_2023-12-31_c7628f"
+        ],
+        "steps": [
+          "pairs",
+          "annual_max"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q4/events"
+    },
+    {
+      "id": "seasonality",
+      "what": "Monthly occurrence, mean date and concentration of surge extremes, discharge extremes and compound days (95th percentiles); write CSV (month, surge_days, flow_days, compound_days)",
+      "method": "seasonality.circular@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "pairs"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q4/seasonality"
+    }
+  ],
+  "updatedAt": "2026-10-29T15:21:33.455Z"
+}

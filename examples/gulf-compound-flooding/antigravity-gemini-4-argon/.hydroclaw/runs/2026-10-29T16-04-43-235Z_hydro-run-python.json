@@ -1,0 +1,59 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793289768246-d3c20e",
+    "step": "annual_max",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-10-29T16:04:43.235Z",
+  "finishedAt": "2026-10-29T16:04:46.808Z",
+  "exitCode": 0,
+  "params": {
+    "name": "annual_max",
+    "method_id": "block_maxima.pyextremes@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\n\ninp = inputs()\ndf = pd.read_csv(inp['file'])\ndf['date'] = pd.to_datetime(df['date'], utc=True)\ndf = df.dropna(subset=['skew_surge_m']).sort_values('date')\nif df.empty:\n    fail('Empty skew surge input')\n\nmin_cov = float(inp.get('min_coverage', 0.9))\ndf['year'] = df['date'].dt.year\n\n# Expected semidiurnal tidal cycles per year (~705.8), or estimate from median cycle interval\ndiffs = df['date'].diff().dt.total_seconds().dropna()\nmedian_dt = float(np.median(diffs)) if len(diffs) > 0 else 12.4206 * 3600.0\nif median_dt <= 0:\n    median_dt = 12.4206 * 3600.0\n\nrows = []\nfor yr, grp in df.groupby('year'):\n    days_in_yr = 366 if (yr % 4 == 0 and (yr % 100 != 0 or yr % 400 == 0)) else 365\n    expected_cycles = (days_in_yr * 86400.0) / median_dt\n    cov = min(1.0, len(grp) / expected_cycles)\n    if cov >= min_cov:\n        idx = grp['skew_surge_m'].idxmax()\n        best = grp.loc[idx]\n        rows.append({\n            'year': int(yr),\n            'date': best['date'].strftime('%Y-%m-%d %H:%M:%S'),\n            'skew_surge_m': float(best['skew_surge_m']),\n            'coverage': round(float(cov), 4)\n        })\n\nres = pd.DataFrame(rows)\nout_path = out('annual_max.csv')\nres.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'n_years': int(len(res)),\n    'max_skew_surge_m': float(res['skew_surge_m'].max()) if len(res) else None,\n    'max_year': int(res.loc[res['skew_surge_m'].idxmax(), 'year']) if len(res) else None\n})\n",
+    "inputs": {
+      "file": "Analysis\\q1\\surge\\skew_surge.csv",
+      "block": "annual",
+      "min_coverage": 0.9
+    },
+    "output_dir": "Analysis/q1/annual_max",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\annual_max\\annual_max.csv": "9611bc1af74d9b2b6f91cdc524e4ee4a90c4bebc09676deb3ec3f843182c1dd6"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\annual_max\\annual_max.csv",
+    "n_years": 13,
+    "max_skew_surge_m": 1.142,
+    "max_year": 1998,
+    "script": ".hydroclaw/scripts/20261029T160445Z_annual_max.py",
+    "script_sha256": "84ea65c26abe7be06420b1aaf9a82e80e2ef6ecf7fb127fedf115683038e747d",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "block_maxima.pyextremes@python:pandas",
+    "type": "complete"
+  }
+}

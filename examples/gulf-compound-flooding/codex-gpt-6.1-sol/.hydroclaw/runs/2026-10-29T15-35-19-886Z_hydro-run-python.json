@@ -1,0 +1,39 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-10-29T15:35:19.886Z",
+  "finishedAt": "2026-10-29T15:35:23.180Z",
+  "exitCode": 0,
+  "params": {
+    "script": "from pathlib import Path\nt = Path(inputs()['facts']).read_text(encoding='utf-8')\ncomplete({'metrics': {'text': t[3500:5100]}})",
+    "name": "facts_excerpt_3500",
+    "inputs": {
+      "facts": "Reporting/paper/facts.md"
+    }
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "metrics": {
+      "text": "0-29 |  | q4/flow |\n| streamflow-daily_02375500_daily_1990-01-01_2023-12-31 | fetch.streamflow.daily | end 2023-12-31, product daily, site 02375500, start 1990-01-01 | v1 | 2026-10-29 |  | q2/flow |\n| streamflow-daily_08066500_daily_1990-01-01_2023-12-31 | fetch.streamflow.daily | end 2023-12-31, product daily, site 08066500, start 1990-01-01 | v1 | 2026-10-29 |  | q1/flow |\n| streamflow-daily_scope.site_daily_1990-01-01_2023-12-31 | fetch.streamflow.daily | end 2023-12-31, product daily, site {scope.site}, start 1990-01-01 | None |  |  | q1/flow |\n\n## Methods\n\n### NOAA CO-OPS API client\n\nRequest the product for the station and period from the CO-OPS Data API (datagetter) in metric units and GMT, in blocks within the API's per-request limits; constituents and datums come from the Metadata API.\n\n- Implementation: `noaa_coops.Station.get_data` (noaa-coops 1.0.0)\n- References: @NOAACOOPS\n- Used in: q1/tide, q1/water_level, q2/tide, q2/water_level, q4/tide, q4/water_level\n\n### Skew surge per tidal cycle\n\nFind each predicted high water; take the maximum observed level within the same tidal cycle (within the search window); skew surge is observed maximum minus predicted high water, recorded with the predicted high water.\n\n- Implementation: `hatyan.calc_HWLW` (hatyan 2.14.0)\n- References: @Williams2016, @PughWoodworth2014\n- Used in: q1/surge, q2/surge, q4/surge\n\n### Annual maximum skew surge (years with < 90% coverage excluded)\n\n\n\n- Implementation: — (pandas 3.0.6)\n- References: —\n- Used in: q1/annual_max, q2/annual_max, q4/annual_max\n\n### GEV by maximum likelihood with bootstrap "
+    },
+    "script": ".hydroclaw/scripts/20261029T153522Z_facts_excerpt_3500.py",
+    "script_sha256": "ed93865b257d8fb76f5485ccf63be767c6dab88e2d3c9f00a12c1f423b85ff2b",
+    "packages": {},
+    "method_id": null,
+    "type": "complete"
+  }
+}

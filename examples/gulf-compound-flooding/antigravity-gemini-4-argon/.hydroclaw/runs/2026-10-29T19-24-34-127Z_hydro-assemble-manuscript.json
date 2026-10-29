@@ -1,0 +1,124 @@
+{
+  "skill": "hydro-assemble-manuscript",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "0a166e37ffcc84c446c691040c074bf322f205d4092c09b8f27dc20e94d81558",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "report.manuscript"
+  ],
+  "method": "Deterministic assembly from run records; Quarto or python-docx/LaTeX rendering",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-10-29T19:24:34.127Z",
+  "finishedAt": "2026-10-29T19:24:35.019Z",
+  "exitCode": 0,
+  "params": {},
+  "inputs": {},
+  "outputs": {
+    "Reporting\\paper\\manuscript.qmd": "c6f8c5818d2b7858b0b314fd429ef87ccb7e9d9544b652d820af3ae4a179a586",
+    "Reporting\\paper\\facts.md": "23c7a86d7b269f563a1bcd2f7059c4f543d4686c0cedc18564ea2ddb57088ad5",
+    "Reporting\\paper\\facts.json": "4ae69c3cc137607f06d8ea3a4b8feac20e904dee722c7ba31f34a66007b41c50",
+    "Reporting\\paper\\references.bib": "37e9edf33653169edddc2a2b38ea06bf8879f3a6698738d8aa3a9656f329a277",
+    "Reporting\\paper\\manuscript.docx": "a0e8eb20f68a59ee044c0915d70f2da5aef6669dabe9c9b77ae0ed30ee6369fe",
+    "Reporting\\paper\\manuscript.tex": "79a0d3d8b014977275ea26d27a169f97cdcc58a3442f90ca1ff1a53ec59de0dd"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Reporting\\paper\\manuscript.qmd",
+    "outputs": [
+      "Reporting\\paper\\manuscript.qmd",
+      "Reporting\\paper\\facts.md",
+      "Reporting\\paper\\facts.json",
+      "Reporting\\paper\\references.bib",
+      "Reporting\\paper\\manuscript.docx",
+      "Reporting\\paper\\manuscript.tex"
+    ],
+    "result_sections": [
+      "Skew surge of each tidal cycle",
+      "GEV return levels of skew surge with profile-likelihood limits",
+      "Tail dependence of surge and discharge (chi) and joint exceedance of their 95th and 99th percentiles",
+      "Copula of annual surge and concurrent discharge maxima: joint AND/OR return periods",
+      "Cross-correlation of daily skew surge and discharge at lags of -10 to +10 days (discharge after surge positive)",
+      "Tail dependence chi(u) and chi-bar(u) over thresholds u = 0.80 to 0.995 with 95% intervals",
+      "Annual surge maxima and compound days (both above their 95th percentiles, declustered to one per 3 days) attributed to tropical cyclones within 300 km and 2 days",
+      "Monthly occurrence, mean date and concentration of surge extremes, discharge extremes and compound days (95th percentiles)",
+      "Skew surge of each tidal cycle",
+      "GEV return levels of skew surge with profile-likelihood limits",
+      "Tail dependence of surge and discharge (chi) and joint exceedance of their 95th and 99th percentiles",
+      "Copula of annual surge and concurrent discharge maxima: joint AND/OR return periods",
+      "Cross-correlation of daily skew surge and discharge at lags of -10 to +10 days (discharge after surge positive)",
+      "Tail dependence chi(u) and chi-bar(u) over thresholds u = 0.80 to 0.995 with 95% intervals",
+      "Annual surge maxima and compound days (both above their 95th percentiles, declustered to one per 3 days) attributed to tropical cyclones within 300 km and 2 days",
+      "Monthly occurrence, mean date and concentration of surge extremes, discharge extremes and compound days (95th percentiles)",
+      "Skew surge of each tidal cycle",
+      "GEV return levels of skew surge with profile-likelihood limits",
+      "Tail dependence of surge and discharge (chi) and joint exceedance of their 95th and 99th percentiles",
+      "Copula of annual surge and concurrent discharge maxima: joint AND/OR return periods",
+      "Cross-correlation of daily skew surge and discharge at lags of -10 to +10 days (discharge after surge positive)",
+      "Tail dependence chi(u) and chi-bar(u) over thresholds u = 0.80 to 0.995 with 95% intervals",
+      "Annual surge maxima and compound days (both above their 95th percentiles, declustered to one per 3 days) attributed to tropical cyclones within 300 km and 2 days",
+      "Monthly occurrence, mean date and concentration of surge extremes, discharge extremes and compound days (95th percentiles)"
+    ],
+    "figures": [
+      "Analysis/q4/fig_surge_levels/surge_return_levels.png",
+      "Analysis/q4/fig_dependence/surge_discharge_dependence.png",
+      "Analysis/q4/fig_joint/surge_discharge_joint.png",
+      "Analysis/q4/fig_seasonality/extremes_by_month.png",
+      "Analysis/q4/fig_events/extreme_events_timeline.png",
+      "Analysis/q4/study_map/study_map.png",
+      "Analysis/q4/data_overview/data_coverage.png"
+    ],
+    "references": [
+      "Box2008",
+      "Burn1997",
+      "Coles1999",
+      "Coles2001",
+      "GenestFavre2007",
+      "GillelandKatz2016",
+      "Jenkinson1955",
+      "Landsea2013",
+      "NOAACOOPS",
+      "Nelsen2006",
+      "PughWoodworth2014",
+      "USGS_NLDI",
+      "USGS_NWIS",
+      "Williams2016"
+    ],
+    "unresolved_citations": [],
+    "slots_to_write": [
+      "abstract",
+      "introduction",
+      "data",
+      "methods",
+      "results",
+      "discussion",
+      "conclusions"
+    ],
+    "agent_sections_to_draft": [
+      "data",
+      "methods",
+      "results"
+    ],
+    "author_sections_open": [
+      "abstract",
+      "introduction",
+      "discussion",
+      "conclusions"
+    ],
+    "notes": [
+      "Quarto not installed: rendered .docx and .tex directly"
+    ],
+    "claim_result": {
+      "all_citations_resolved": true,
+      "has_results": true,
+      "narrative_complete": false
+    }
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "skill": "hydro-plot-compare",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "f9c0502096967ec17db856149371fc80dff72b2c96080a7c4efdb508c8291412",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.multipanel"
+  ],
+  "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290141540-14ab73",
+    "step": "fig_surge_levels",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T16:09:03.208Z",
+  "finishedAt": "2026-10-29T16:09:07.404Z",
+  "exitCode": 0,
+  "params": {
+    "levels": [
+      {
+        "question": "q1",
+        "places": [
+          "8771450",
+          "08066500"
+        ],
+        "value": "Analysis/q1/surge_levels/surge_levels.csv"
+      },
+      {
+        "question": "q2",
+        "places": [
+          "8729840",
+          "02375500"
+        ],
+        "value": "Analysis/q2/surge_levels/surge_levels.csv"
+      },
+      {
+        "question": "q3",
+        "places": [
+          "8728690",
+          "02359170"
+        ],
+        "value": "Analysis/q3/surge_levels/surge_levels.csv"
+      }
+    ],
+    "annual_max": [
+      {
+        "question": "q1",
+        "places": [
+          "8771450",
+          "08066500"
+        ],
+        "value": "Analysis\\q1\\annual_max\\annual_max.csv"
+      },
+      {
+        "question": "q2",
+        "places": [
+          "8729840",
+          "02375500"
+        ],
+        "value": "Analysis\\q2\\annual_max\\annual_max.csv"
+      },
+      {
+        "question": "q3",
+        "places": [
+          "8728690",
+          "02359170"
+        ],
+        "value": "Analysis\\q3\\annual_max\\annual_max.csv"
+      }
+    ],
+    "figure": {
+      "name": "surge_return_levels",
+      "layout": "per_place",
+      "panels": [
+        {
+          "x": {
+            "label": "Return period",
+            "unit": "years",
+            "scale": "log"
+          },
+          "y": {
+            "label": "Skew surge",
+            "quantity": "length"
+          },
+          "layers": [
+            {
+              "input": "levels",
+              "kind": "line",
+              "x": [
+                "return_period_years",
+                "return_period_yr",
+                "return_period"
+              ],
+              "y": [
+                "return_level_m",
+                "level_m"
+              ],
+              "lo": [
+                "ci_low_m",
+                "ci_lower_95_m",
+                "lower_m"
+              ],
+              "hi": [
+                "ci_high_m",
+                "ci_upper_95_m",
+                "upper_m"
+              ],
+              "label": "GEV, 95% interval",
+              "color": "blue_main"
+            },
+            {
+              "input": "annual_max",
+              "kind": "points",
+              "x": "@return_period",
+              "y": [
+                "skew_surge_m",
+                "annual_max_m"
+              ],
+              "label": "Annual maxima",
+              "color": "neutral_dark"
+            }
+          ]
+        }
+      ]
+    },
+    "output_dir": "Analysis/q4/fig_surge_levels",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q4/fig_surge_levels/surge_return_levels.png": "1f032b4fc0fdf5c1f54b8abf549c3ff39cf6fc258cbb6333f8726dcd8487afee",
+    "Analysis/q4/fig_surge_levels/surge_return_levels.csv": "3f3648babc94b22a7577cf089864770bc699ecb98c325f2fee8d674b1d44deb8"
+  },
+  "result": {
+    "output_file": "Analysis/q4/fig_surge_levels/surge_return_levels.png",
+    "outputs": [
+      "Analysis/q4/fig_surge_levels/surge_return_levels.png",
+      "Analysis/q4/fig_surge_levels/surge_return_levels.csv"
+    ],
+    "places": [
+      "8771450",
+      "8729840",
+      "8728690"
+    ],
+    "n_values": 95,
+    "type": "complete"
+  }
+}

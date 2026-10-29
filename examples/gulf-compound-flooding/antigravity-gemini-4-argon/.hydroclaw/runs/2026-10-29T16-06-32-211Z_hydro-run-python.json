@@ -1,0 +1,58 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793289906277-4db3b9",
+    "step": "surge",
+    "questionId": "q2"
+  },
+  "startedAt": "2026-10-29T16:06:32.211Z",
+  "finishedAt": "2026-10-29T16:06:45.744Z",
+  "exitCode": 0,
+  "params": {
+    "name": "surge",
+    "method_id": "skew_surge.williams2016@python:hatyan",
+    "packages": [
+      "hatyan"
+    ],
+    "imports": [
+      "hatyan"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\nimport hatyan\n\ninp = inputs()\nwl = pd.read_csv(inp['file'])\npr = pd.read_csv(inp['prediction'])\n\nwl['date'] = pd.to_datetime(wl['date'], utc=True).dt.tz_localize(None)\npr['date'] = pd.to_datetime(pr['date'], utc=True).dt.tz_localize(None)\n\nwl = wl.dropna(subset=['water_level_m']).sort_values('date').drop_duplicates('date')\npr = pr.dropna(subset=['prediction_m']).sort_values('date').drop_duplicates('date')\n\nts_pred = pd.DataFrame({'values': pr['prediction_m'].values}, index=pd.DatetimeIndex(pr['date']))\ntry:\n    hwlw = hatyan.calc_HWLW(ts=ts_pred)\n    hw = hwlw[hwlw['HWLWcode'] == 1].copy()\n    hw_times = pd.to_datetime(hw.index)\n    hw_vals = hw['values'].values\nexcept Exception:\n    # Fallback local maxima separated by >= 6 hours on predicted astronomical tide\n    vals = pr['prediction_m'].values\n    dts = pr['date'].values\n    peaks = []\n    for i in range(2, len(vals) - 2):\n        if vals[i] >= vals[i-1] and vals[i] >= vals[i+1] and vals[i] >= vals[i-2] and vals[i] >= vals[i+2]:\n            peaks.append(i)\n    hw_times = pd.to_datetime(dts[peaks])\n    hw_vals = vals[peaks]\n\nobs_times = wl['date'].values.astype('datetime64[s]').astype(np.int64)\nobs_vals = wl['water_level_m'].values\nhw_sec = hw_times.values.astype('datetime64[s]').astype(np.int64)\n\nhalf_win = int(6.2103 * 3600)\nleft_idx = np.searchsorted(obs_times, hw_sec - half_win, side='left')\nright_idx = np.searchsorted(obs_times, hw_sec + half_win, side='right')\n\nrows = []\nfor t_hw, p_hw, li, ri in zip(hw_times, hw_vals, left_idx, right_idx):\n    if ri > li and (ri - li) >= 4:\n        max_obs = float(np.max(obs_vals[li:ri]))\n        rows.append({\n            'date': pd.Timestamp(t_hw).strftime('%Y-%m-%d %H:%M:%S'),\n            'skew_surge_m': round(max_obs - float(p_hw), 4),\n            'tidal_prediction_m': round(float(p_hw), 4)\n        })\n\nout_df = pd.DataFrame(rows)\nout_path = out('skew_surge.csv')\nout_df.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'n_cycles': int(len(out_df)),\n    'max_skew_surge_m': float(out_df['skew_surge_m'].max()) if len(out_df) else None,\n    'p99_skew_surge_m': float(out_df['skew_surge_m'].quantile(0.99)) if len(out_df) else None\n})\n",
+    "inputs": {
+      "file": "Data\\coops_8729840_hourly-height_1990-01-01_2023-12-31_7a1107\\water_level.csv",
+      "prediction": "Data\\coops_8729840_predictions_1990-01-01_2023-12-31_7a1107\\tide.csv"
+    },
+    "output_dir": "Analysis/q2/surge",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q2\\surge\\skew_surge.csv": "d6b4cacc458cba0d7b8210303032f3d6c44bf7129a677285abed36da9158a6be"
+  },
+  "result": {
+    "output_file": "Analysis\\q2\\surge\\skew_surge.csv",
+    "n_cycles": 12505,
+    "max_skew_surge_m": 1.706,
+    "p99_skew_surge_m": 0.45,
+    "script": ".hydroclaw/scripts/20261029T160633Z_surge.py",
+    "script_sha256": "e0cf4c347775afb7335c6d3af2470434bcf673250e9509fccd56689dbbadb0a4",
+    "packages": {
+      "hatyan": "2.14.0"
+    },
+    "method_id": "skew_surge.williams2016@python:hatyan",
+    "type": "complete"
+  }
+}

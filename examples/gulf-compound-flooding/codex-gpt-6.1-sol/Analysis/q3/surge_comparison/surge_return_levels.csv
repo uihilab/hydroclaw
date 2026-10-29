@@ -1,0 +1,19 @@
+question,estuary,return_period_years,return_level_m,ci_low_m,ci_high_m,source_file
+q1,Galveston Bay,2.0,0.6574729025526683,0.5914593872638287,0.743038786673551,Analysis\q1\surge_levels\return_levels.csv
+q1,Galveston Bay,5.0,0.877270194577507,0.7544671146579861,1.0099934874332788,Analysis\q1\surge_levels\return_levels.csv
+q1,Galveston Bay,10.0,1.0510814222307503,0.8595360402691612,1.2790791900179836,Analysis\q1\surge_levels\return_levels.csv
+q1,Galveston Bay,25.0,1.3092185742471107,0.9802292366652806,1.8138947972984871,Analysis\q1\surge_levels\return_levels.csv
+q1,Galveston Bay,50.0,1.5330640002830918,1.0495176203045973,2.423512600898444,Analysis\q1\surge_levels\return_levels.csv
+q1,Galveston Bay,100.0,1.7868501231664744,1.122693648294582,3.291021115398098,Analysis\q1\surge_levels\return_levels.csv
+q2,Pensacola Bay,2.0,0.5627440261617066,0.4979055885168086,0.6462083493590322,Analysis\q2\surge_levels\return_levels.csv
+q2,Pensacola Bay,5.0,0.8072427013647671,0.6654311334878081,0.9830882555309598,Analysis\q2\surge_levels\return_levels.csv
+q2,Pensacola Bay,10.0,1.0286031363419483,0.776772032782837,1.4020818906186678,Analysis\q2\surge_levels\return_levels.csv
+q2,Pensacola Bay,25.0,1.4011913585516176,0.9220892659430904,2.3785326476807214,Analysis\q2\surge_levels\return_levels.csv
+q2,Pensacola Bay,50.0,1.7652445242637769,1.0094372209801847,3.729592136070368,Analysis\q2\surge_levels\return_levels.csv
+q2,Pensacola Bay,100.0,2.2224830312555497,1.1091273190330175,6.00636230492784,Analysis\q2\surge_levels\return_levels.csv
+q4,Apalachicola Bay,2.0,0.6977690993414111,0.6186811556294401,0.8011872285855494,Analysis\q4\surge_levels\return_levels.csv
+q4,Apalachicola Bay,5.0,0.97979984118816,0.8196757136891938,1.1670260482027746,Analysis\q4\surge_levels\return_levels.csv
+q4,Apalachicola Bay,10.0,1.223000358725054,0.9563326664841634,1.5797243204454612,Analysis\q4\surge_levels\return_levels.csv
+q4,Apalachicola Bay,25.0,1.6142351043738803,1.1211228812290888,2.489981346343773,Analysis\q4\surge_levels\return_levels.csv
+q4,Apalachicola Bay,50.0,1.9804127735910813,1.232925971498145,3.606398036639499,Analysis\q4\surge_levels\return_levels.csv
+q4,Apalachicola Bay,100.0,2.4236313521730093,1.3396354498847438,5.55060710468205,Analysis\q4\surge_levels\return_levels.csv

@@ -28,10 +28,27 @@ async function readJson(file, fallback) {
   try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch { return fallback; }
 }
 
+// Written to a temporary file and renamed into place, so a read that runs at the
+// same time (the Study page loads while it marks a question active) sees the old
+// or the new list, never an empty file.
 async function write(projectPath, data) {
   await fs.mkdir(hc(projectPath), { recursive: true });
-  await fs.writeFile(hc(projectPath, 'questions.json'), JSON.stringify(data, null, 2));
-  return data;
+  const file = hc(projectPath, 'questions.json');
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(data, null, 2));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.rename(tmp, file);
+      return data;
+    } catch (e) {
+      // Windows refuses to replace a file that another request has open.
+      if (attempt >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) {
+        await fs.rm(tmp, { force: true });
+        throw e;
+      }
+      await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
+    }
+  }
 }
 
 // One migration per project at a time (the Study page and the agent can read at once).

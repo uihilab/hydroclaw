@@ -19,8 +19,8 @@ import { studyUnits } from './layout.js';
 
 // Manuscript sections the agent drafts (on the user's request); the rest are the author's.
 const AGENT_SECTIONS = ['data', 'methods', 'results'];
-import { readPlan, planSummary, recipeForWorkflow } from './planner.js';
-import { readQuestions, questionOfPipeline, DEFAULT_QUESTION } from './questions.js';
+import { planSummary, recipeForWorkflow } from './planner.js';
+import { readQuestions, questionOfPipeline, planFileOf, DEFAULT_QUESTION } from './questions.js';
 import { isSwarmLive } from '../routes/hydro-swarm.js';
 import { usageSummary } from './usage.js';
 import { listDatasets, describeDatasets } from './datasets.js';
@@ -298,7 +298,7 @@ export async function readStudy(projectPath, { question } = {}) {
   const { active, questions } = await readQuestions(projectPath);
   const [brief, plans, pipelines, runs, decisionsRaw, figures, paperFiles, qmd, review] = await Promise.all([
     readBrief(projectPath),
-    Promise.all(questions.map((q) => readPlan(projectPath, q.id))),
+    Promise.all(questions.map((q) => fs.readFile(path.join(projectPath, planFileOf(q.id)), 'utf8').then(JSON.parse).catch(() => null))),
     readJsonDir(path.join(hc, 'pipelines')),
     readJsonDir(path.join(hc, 'runs')),
     fs.readFile(path.join(hc, 'decisions.jsonl'), 'utf8').catch(() => ''),
@@ -365,10 +365,11 @@ export async function readStudy(projectPath, { question } = {}) {
 
   if (perQuestion.some((x) => x.plan)) await syncTasks(projectPath, perQuestion.filter((x) => x.plan), manuscript, reviewInfo).catch((e) => console.error('[study] task sync failed:', e.message));
 
-  // A later question's figures are in Figures/<id>/ (planner.js); q1's are the rest.
+  // A question's figures are in Analysis/<id>/ (older studies: Figures/<id>/ or
+  // Analysis/outputs/<id>/); figures outside a question folder are q1's.
   const many = questions.length > 1;
   const figureList = figures.flat().sort((a, b) => String(b.modified).localeCompare(String(a.modified)));
-  const figureQuestion = (p) => (p.match(/^(?:Figures|Analysis\/outputs)\/(q[0-9]+)\//)?.[1]) || DEFAULT_QUESTION;
+  const figureQuestion = (p) => (p.match(/^(?:Figures|Analysis\/outputs|Analysis)\/(q[0-9]+)\//)?.[1]) || DEFAULT_QUESTION;
   const usage = await usageSummary(projectPath).catch(() => null);
   const workflow = brief.workflowId ? { id: brief.workflowId, title: brief.title, description: brief.description, recipe: (await recipeForWorkflow(brief.workflowId, projectPath)) || brief.recipe || null, datasets: brief.datasets || [], outputs: brief.outputs || [] } : null;
 

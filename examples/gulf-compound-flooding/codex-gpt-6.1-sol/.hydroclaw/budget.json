@@ -1,0 +1,8 @@
+{
+  "total": 400000,
+  "perStage": {
+    "scope": 50000,
+    "analysis": 300000,
+    "manuscript": 100000
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287562209-3b4131",
+    "step": "seasonality",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T15:27:22.354Z",
+  "finishedAt": "2026-10-29T15:27:41.025Z",
+  "exitCode": 0,
+  "params": {
+    "name": "seasonality",
+    "method_id": "seasonality.circular@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\np=inputs();d=pd.read_csv(p['file'],parse_dates=['date'])\nu=float(p.get('thresholds',[.95])[0])\nsurge=d.skew_surge_m>d.skew_surge_m.quantile(u);flow=d.flow_cfs>d.flow_cfs.quantile(u)\nflags=pd.DataFrame({'date':d.date,'surge_days':surge.astype(int),'flow_days':flow.astype(int),'compound_days':(surge&flow).astype(int)})\nmonthly=flags.groupby(flags.date.dt.month)[['surge_days','flow_days','compound_days']].sum().reindex(range(1,13),fill_value=0)\nmonthly.index.name='month'\nmonthly['observed_days']=flags.groupby(flags.date.dt.month).size().reindex(range(1,13),fill_value=0)\nfor key in ['surge','flow','compound']:monthly[key+'_fraction']=monthly[key+'_days']/monthly.observed_days.replace(0,np.nan)\nrows=[]\nrng=np.random.default_rng(2067)\nfor key,mask in [('surge',surge),('flow',flow),('compound',surge&flow)]:\n    # Fractional calendar year handles leap years.\n    dates=d.loc[mask,'date']\n    phases=2*np.pi*(dates.dt.dayofyear.to_numpy()-1)/np.where(dates.dt.is_leap_year,366,365)\n    z=np.exp(1j*phases)\n    if len(z):\n        mean=z.mean();angle=float(np.angle(mean)%(2*np.pi));concentration=float(abs(mean))\n        years=d.date.dt.year.unique()\n        boot=[]\n        for b in range(500):\n            yy=rng.choice(years,size=len(years),replace=True)\n            parts=[z[dates.dt.year.to_numpy()==y] for y in yy]\n            zz=np.concatenate(parts)\n            if len(zz):boot.append(zz.mean())\n        deviations=np.angle(np.asarray(boot)*np.exp(-1j*angle))\n        aci=np.quantile(deviations,[.025,.975]);rci=np.quantile(np.abs(boot),[.025,.975])\n        rows.append({'kind':key,'days':len(z),'mean_phase_radians':angle,'mean_day_fraction':angle/(2*np.pi),'concentration':concentration,'phase_low_offset_radians':aci[0],'phase_high_offset_radians':aci[1],'concentration_low':rci[0],'concentration_high':rci[1]})\n    else:rows.append({'kind':key,'days':0})\npath=out('monthly_occurrence.csv');monthly.to_csv(path)\npd.DataFrame(rows).to_csv(out('circular_seasonality.csv'),index=False)\ncomplete({'output_file':str(path),'circular_file':str(out('circular_seasonality.csv')),'quantile':u,'confidence':.95,'bootstrap':'500 calendar-year block resamples','occurrence':'Exceedance days; monthly fractions normalized by paired observed days'})",
+    "inputs": {
+      "file": "Analysis\\q4\\pairs\\daily_pairs.csv",
+      "thresholds": [
+        0.95
+      ]
+    },
+    "output_dir": "Analysis/q4/seasonality",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q4\\seasonality\\monthly_occurrence.csv": "1d8655adfe6d37fd783d473bb592bb9430b2ae219b4ad625ab9a711028d3ba85"
+  },
+  "result": {
+    "output_file": "Analysis\\q4\\seasonality\\monthly_occurrence.csv",
+    "circular_file": "Analysis\\q4\\seasonality\\circular_seasonality.csv",
+    "quantile": 0.95,
+    "confidence": 0.95,
+    "bootstrap": "500 calendar-year block resamples",
+    "occurrence": "Exceedance days; monthly fractions normalized by paired observed days",
+    "script": ".hydroclaw/scripts/20261029T152724Z_seasonality.py",
+    "script_sha256": "597c1b7a2d7bcf65b60cca46795534a61bc32c432f13c2e847ecca13b6feb9cb",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "seasonality.circular@python:pandas",
+    "type": "complete"
+  }
+}

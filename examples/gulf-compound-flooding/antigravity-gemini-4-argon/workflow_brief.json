@@ -1,0 +1,78 @@
+{
+  "workflowId": "coastal-storm-surge",
+  "title": "Coastal Storm Surge & Compound Flooding",
+  "description": "Analyze NOAA tide-gauge records for storm-surge extremes and assess compound flooding risk where elevated river discharge and surge peaks coincide during tropical or extratropical storms.",
+  "recipe": "compound-surge-flooding",
+  "skills": [],
+  "datasets": [
+    "NOAA CO-OPS tide gauges",
+    "USGS NWIS discharge",
+    "NOAA HURDAT2 storm tracks"
+  ],
+  "outputs": [
+    "Surge extreme value analysis",
+    "Compound-event timeline",
+    "Joint probability plot"
+  ],
+  "launchedAt": "2026-10-29T15:59:20.999Z",
+  "spatial": null,
+  "datasetsStatus": [
+    {
+      "name": "NOAA CO-OPS tide gauges",
+      "status": "unknown",
+      "location": null
+    },
+    {
+      "name": "USGS NWIS discharge",
+      "status": "unknown",
+      "location": null
+    },
+    {
+      "name": "NOAA HURDAT2 storm tracks",
+      "status": "unknown",
+      "location": null
+    }
+  ],
+  "scopeConfirmed": true,
+  "scope": {
+    "studyArea": {
+      "name": "Gulf Coast Estuaries (Galveston Bay, Pensacola Bay, Apalachicola Bay)",
+      "sites": [
+        "08066500",
+        "02375500",
+        "02359170"
+      ],
+      "stations": [
+        "8771450",
+        "8729840",
+        "8728690"
+      ],
+      "type": null
+    },
+    "period": {
+      "start": "1990-01-01",
+      "end": "2023-12-31"
+    },
+    "datasets": [
+      {
+        "id": "NOAA CO-OPS tide gauges",
+        "role": "observation"
+      },
+      {
+        "id": "USGS NWIS discharge",
+        "role": "observation"
+      },
+      {
+        "id": "NOAA HURDAT2 storm tracks",
+        "role": "observation"
+      }
+    ],
+    "domains": [],
+    "variables": [],
+    "strata": [],
+    "units": null,
+    "updatedAt": "2026-10-29T15:59:53.340Z",
+    "confirmed": true,
+    "confirmedAt": "2026-10-29T15:59:53.340Z"
+  }
+}

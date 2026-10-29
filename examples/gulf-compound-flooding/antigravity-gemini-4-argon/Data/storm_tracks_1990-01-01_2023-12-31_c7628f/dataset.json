@@ -1,0 +1,46 @@
+{
+  "id": "storm_tracks_1990-01-01_2023-12-31_c7628f",
+  "source": "fetch.storm_tracks",
+  "request": {
+    "basin": "atlantic",
+    "end": "2023-12-31",
+    "start": "1990-01-01"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-10-29T16:03:07.444Z",
+      "files": {
+        "storms.csv": {
+          "sha256": "c7244416a532780b562c32a78cf451781baaad9de71f641df6ecbc2a40b9c2ec",
+          "bytes": 1002888
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": "hurdat2.nhc@python:pandas",
+        "packages": {
+          "pandas": "3.0.6"
+        },
+        "script_sha256": "5f1db132536efa25ff69b355798477254cf5f449c88653fab5842d8bf8934dd7"
+      },
+      "provenance": ".hydroclaw/runs/2026-10-29T16-02-54-826Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "storms"
+    },
+    {
+      "question": "q2",
+      "step": "storms"
+    },
+    {
+      "question": "q3",
+      "step": "storms"
+    }
+  ],
+  "current": "v1"
+}

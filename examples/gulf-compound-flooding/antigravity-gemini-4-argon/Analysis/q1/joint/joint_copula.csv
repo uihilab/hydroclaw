@@ -1,0 +1,4 @@
+"marginal_return_period_years","copula_family","copula_code","par","par2","aic","kendall_tau","and_return_period_years","or_return_period_years","indep_and_return_period_years"
+10,"Independence",0,0,0,0,0,99.9999999999999,5.26315789473684,100
+50,"Independence",0,0,0,0,0,2500.00000000028,25.2525252525252,2500
+100,"Independence",0,0,0,0,0,10000.0000000011,50.251256281407,10000

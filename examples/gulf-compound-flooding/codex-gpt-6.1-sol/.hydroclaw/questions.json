@@ -1,0 +1,56 @@
+{
+  "active": "q1",
+  "questions": [
+    {
+      "id": "q1",
+      "places": [
+        "8771450",
+        "08066500"
+      ],
+      "period": null,
+      "variables": [
+        "storm_surge",
+        "discharge"
+      ],
+      "text": "At Galveston Bay, how large are storm-surge extremes and how often do high surge and Trinity River discharge occur together?",
+      "createdAt": "2026-10-29T15:18:09.643Z"
+    },
+    {
+      "id": "q2",
+      "places": [
+        "8729840",
+        "02375500"
+      ],
+      "period": null,
+      "variables": [
+        "storm_surge",
+        "discharge"
+      ],
+      "text": "At Pensacola Bay, how large are storm-surge extremes and how often do high surge and Escambia River discharge occur together?",
+      "createdAt": "2026-10-29T15:21:12.835Z"
+    },
+    {
+      "id": "q3",
+      "places": null,
+      "period": null,
+      "variables": null,
+      "text": "Across the study's estuaries, how do surge extremes, their dependence on river discharge, its timing and the storms behind them compare?",
+      "kind": "synthesis",
+      "createdAt": "2026-10-29T15:21:12.880Z"
+    },
+    {
+      "id": "q4",
+      "places": [
+        "8728690",
+        "02359170"
+      ],
+      "period": null,
+      "variables": [
+        "storm_surge",
+        "discharge"
+      ],
+      "text": "At Apalachicola Bay, how large are storm-surge extremes and how often do high surge and Apalachicola River discharge occur together?",
+      "createdAt": "2026-10-29T15:21:21.454Z"
+    }
+  ]
+}

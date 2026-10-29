@@ -1,0 +1,67 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287562209-3b4131",
+    "step": "chi_curve",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T15:27:18.461Z",
+  "finishedAt": "2026-10-29T15:27:19.869Z",
+  "exitCode": 0,
+  "params": {
+    "name": "chi_curve",
+    "method_id": "taildep.chi@r:evd",
+    "packages": [
+      "evd"
+    ],
+    "script": "library(evd)\np <- inputs()\nd <- read.csv(p$file)\nx <- as.matrix(d[,c(\"skew_surge_m\",\"flow_cfs\")])\nx[,2] <- x[,2]*0.028316846592\nif(nrow(x)<100) fail(\"Too few complete pairs for tail dependence\")\n# evd supplies chi, chi-bar and its delta-method intervals; do not save diagnostic device.\npdf(NULL)\nz <- evd::chiplot(x,nq=1000,conf=0.95,ask=FALSE)\ndev.off()\nqs <- if(!is.null(p$quantiles)) unlist(p$quantiles) else c(.95,.99)\ngetv <- function(a,j,u) approx(z$quantile,as.matrix(a)[,j],xout=u,rule=1)$y\nresult <- data.frame(u=qs,\n chi=getv(z$chi,1,qs),chi_low=getv(z$chi,2,qs),chi_high=getv(z$chi,3,qs),\n chibar=getv(z$chibar,1,qs),chibar_low=getv(z$chibar,2,qs),chibar_high=getv(z$chibar,3,qs))\nresult$joint_days <- sapply(qs,function(u) sum(x[,1]>quantile(x[,1],u)&x[,2]>quantile(x[,2],u)))\nresult$joint_probability <- result$joint_days/nrow(x)\nresult$surge_threshold_m <- sapply(qs,function(u) quantile(x[,1],u))\nresult$discharge_threshold_m3s <- sapply(qs,function(u) quantile(x[,2],u))\npath <- out(\"tail_dependence.csv\")\nwrite.csv(result,path,row.names=FALSE)\ncomplete(list(output_file=path,paired_days=nrow(x),confidence=.95,interval_assumption=\"evd delta method assumes independent observations; serial dependence may widen uncertainty\",unsupported_thresholds=result$u[is.na(result$chi)]))\n",
+    "inputs": {
+      "file": "Analysis\\q4\\pairs\\daily_pairs.csv",
+      "quantiles": [
+        0.8,
+        0.85,
+        0.9,
+        0.925,
+        0.95,
+        0.97,
+        0.98,
+        0.99,
+        0.995
+      ],
+      "confidence": 0.95
+    },
+    "output_dir": "Analysis/q4/chi_curve",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q4/chi_curve/tail_dependence.csv": "e992b35a22a677241fe42e6a8908f39eaee1774bdfa9af128590d7d0d0eca457"
+  },
+  "result": {
+    "output_file": "Analysis/q4/chi_curve/tail_dependence.csv",
+    "paired_days": 12202,
+    "confidence": 0.95,
+    "interval_assumption": "evd delta method assumes independent observations; serial dependence may widen uncertainty",
+    "unsupported_thresholds": [],
+    "script": ".hydroclaw/scripts/20261029T152719Z_chi_curve.R",
+    "packages": {
+      "evd": "2.3.7.1"
+    },
+    "method_id": "taildep.chi@r:evd",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

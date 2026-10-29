@@ -1,0 +1,129 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287927577-4496b3",
+    "step": "surge_comparison",
+    "questionId": "q3"
+  },
+  "startedAt": "2026-10-29T15:32:09.763Z",
+  "finishedAt": "2026-10-29T15:32:18.832Z",
+  "exitCode": 0,
+  "params": {
+    "name": "surge_comparison",
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "import json\nimport numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\np=inputs()\napply_publication_style()\ndef load_group(key):\n    records=p[key]\n    if not isinstance(records,list) or not records:\n        fail('Expected cross-question records for '+key)\n    result={}\n    for r in records:\n        q=r['question']\n        matches=[d for d in p['domains'] if str(d.get('station')) in [str(v) for v in r['places']]]\n        if len(matches)!=1: fail('Cannot identify estuary for '+q)\n        result[q]=(matches[0]['name'],pd.read_csv(r['value']),r['value'])\n    if len(result)<2: fail('Synthesis requires multiple estuaries')\n    return result\ndef export(group,name):\n    frames=[]\n    for q,(place,d,source) in group.items():\n        t=d.copy();t.insert(0,'estuary',place);t.insert(0,'question',q);t['source_file']=source;frames.append(t)\n    path=out(name+'.csv');pd.concat(frames,ignore_index=True).to_csv(path,index=False)\n    return str(path)\nfigures=[]\ndef save(fig,name):\n    finalize_figure(fig,out(name))\n    plt.close(fig)\n    figures.append(str(out(name+'.png')))\ndef finish(table,caption,extra=None):\n    path=out('captions.json')\n    with open(path,'w') as f: json.dump({'figures':figures,'caption':caption},f,indent=2)\n    result={'output_file':table,'figures':figures,'caption_file':str(path)}\n    if extra: result.update(extra)\n    complete(result)\nblue=PALETTE['blue_main']\nred=PALETTE['red_strong']\n\nlevels=load_group('files');annual=load_group('annual_max')\nif set(levels)!=set(annual): fail('Mismatched questions')\nfig,axs=plt.subplots(1,len(levels),figsize=(13,4.5),sharex=True,sharey=True,squeeze=False)\nfor ax,(q,(place,d,source)) in zip(axs[0],levels.items()):\n    d=d.sort_values('return_period_years')\n    ax.plot(d.return_period_years,show(d.return_level_m,'water_level'),color=blue,marker='o',label='GEV estimate')\n    ax.fill_between(d.return_period_years,show(d.ci_low_m,'water_level'),show(d.ci_high_m,'water_level'),color=blue,alpha=.2,label='95% interval')\n    a=annual[q][1].dropna(subset=['skew_surge_m']).sort_values('skew_surge_m',ascending=False)\n    n=len(a)\n    ax.scatter((n+1)/np.arange(1,n+1),show(a.skew_surge_m,'water_level'),s=14,color=red,label='Annual maxima')\n    ax.axvline(n,color='0.5',linestyle=':',label='Usable record length')\n    ax.set_xscale('log');ax.set_xlabel('Return period (years)')\n    ax.set_ylabel(label('Skew surge','water_level'))\n    ax.text(.04,.96,place,transform=ax.transAxes,va='top')\naxs[0,0].legend(loc='upper left',bbox_to_anchor=(0,-.22),ncol=2,fontsize=8)\nfig.subplots_adjust(bottom=.30,wspace=.12)\nsave(fig,'surge_return_levels')\ntable=export(levels,'surge_return_levels');export(annual,'annual_surge_maxima')\nfinish(table,'Stationary GEV surge return levels and 95% parametric bootstrap percentile intervals; observed annual maxima use Weibull plotting positions. Dotted lines mark usable record lengths; longer return periods are extrapolations. NOAA CO-OPS, study period 1990–2023. Heights use study reporting units.')\n",
+    "inputs": {
+      "files": [
+        {
+          "question": "q1",
+          "places": [
+            "8771450",
+            "08066500"
+          ],
+          "value": "Analysis\\q1\\surge_levels\\return_levels.csv"
+        },
+        {
+          "question": "q2",
+          "places": [
+            "8729840",
+            "02375500"
+          ],
+          "value": "Analysis\\q2\\surge_levels\\return_levels.csv"
+        },
+        {
+          "question": "q4",
+          "places": [
+            "8728690",
+            "02359170"
+          ],
+          "value": "Analysis\\q4\\surge_levels\\return_levels.csv"
+        }
+      ],
+      "annual_max": [
+        {
+          "question": "q1",
+          "places": [
+            "8771450",
+            "08066500"
+          ],
+          "value": "Analysis\\q1\\annual_max\\annual_max.csv"
+        },
+        {
+          "question": "q2",
+          "places": [
+            "8729840",
+            "02375500"
+          ],
+          "value": "Analysis\\q2\\annual_max\\annual_max.csv"
+        },
+        {
+          "question": "q4",
+          "places": [
+            "8728690",
+            "02359170"
+          ],
+          "value": "Analysis\\q4\\annual_max\\annual_max.csv"
+        }
+      ],
+      "domains": [
+        {
+          "id": "galveston_bay",
+          "name": "Galveston Bay",
+          "site": "08066500",
+          "station": "8771450"
+        },
+        {
+          "id": "pensacola_bay",
+          "name": "Pensacola Bay",
+          "site": "02375500",
+          "station": "8729840"
+        },
+        {
+          "id": "apalachicola_bay",
+          "name": "Apalachicola Bay",
+          "site": "02359170",
+          "station": "8728690"
+        }
+      ]
+    },
+    "output_dir": "Analysis/q3/surge_comparison",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q3\\surge_comparison\\surge_return_levels.csv": "cece1860ba751315e2e3e77270210459071664c366ac80d5db01e51a9c874af7"
+  },
+  "result": {
+    "output_file": "Analysis\\q3\\surge_comparison\\surge_return_levels.csv",
+    "figures": [
+      "Analysis\\q3\\surge_comparison\\surge_return_levels.png"
+    ],
+    "caption_file": "Analysis\\q3\\surge_comparison\\captions.json",
+    "script": ".hydroclaw/scripts/20261029T153213Z_surge_comparison.py",
+    "script_sha256": "0c618cd2ac58d4caade5cc886c4d63d61fb77d1f64c1adc830b79ddcd85cb9b5",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "type": "complete"
+  }
+}

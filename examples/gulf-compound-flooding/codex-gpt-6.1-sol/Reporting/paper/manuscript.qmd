@@ -1,0 +1,71 @@
+---
+title: "Coastal Storm Surge & Compound Flooding"
+author:
+  - name: "Author Name"
+date: "2026-10-29"
+bibliography: references.bib
+format:
+  docx: default
+  pdf:
+    documentclass: article
+    cite-method: natbib
+---
+
+## Abstract {.unnumbered}
+
+<!-- SLOT:abstract -->
+*[Abstract: the author's, written last]*
+<!-- /SLOT:abstract -->
+
+## Introduction
+
+<!-- SLOT:introduction -->
+*[Introduction: the author's (motivation, prior work, gap, objective)]*
+<!-- /SLOT:introduction -->
+
+## Study Area and Data
+
+<!-- SLOT:data -->
+The study examined storm-surge extremes and their concurrence with elevated river discharge in Galveston Bay, Pensacola Bay, and Apalachicola Bay on the Gulf Coast over the period 1 January 1990–31 December 2023. Each estuary was represented by a coastal water-level station and a river discharge gage. Galveston Bay was represented by the NOAA Galveston Pier 21 tide station (8771450) and the USGS Trinity River at Romayor, Texas, gage (08066500). Pensacola Bay was represented by the NOAA Pensacola tide station (8729840) and the USGS Escambia River near Century, Florida, gage (02375500). Apalachicola Bay was represented by the NOAA Apalachicola tide station (8728690) and the USGS Apalachicola River near Sumatra, Florida, gage (02359170). These station pairs provided the coastal and river observations used to compare surge extremes, surge–discharge dependence, event timing, and associated tropical cyclones across the estuaries [@NOAACOOPS; @USGS_NWIS].
+
+Observed hourly water levels and astronomical tide predictions were obtained from the NOAA Center for Operational Oceanographic Products and Services Data API using the noaa-coops package. Both products were requested relative to mean sea level, in metric units and Greenwich Mean Time, for the common study period. Observations and predictions provided the inputs for estimating skew surge, defined as the maximum observed water level within a tidal cycle minus the corresponding predicted high water [@NOAACOOPS; @Williams2016; @PughWoodworth2014]. Daily river discharge records for the paired gages were obtained from the USGS National Water Information System through the USGS Water Data OGC API [@USGS_NWIS]. Daily maximum skew surge and daily discharge were paired on common observation dates for the compound-event analyses.
+
+Atlantic tropical-cyclone best tracks were obtained from the National Hurricane Center HURDAT2 database for the study period. The records contain storm identifiers and names together with six-hourly positions, storm status, maximum sustained wind, and minimum pressure. These data supported the attribution of surge extremes and compound events to nearby tropical cyclones [@Landsea2013]. Water levels and discharge are reported in feet and cubic feet per second, respectively.
+<!-- /SLOT:data -->
+
+## Methods
+
+<!-- SLOT:methods -->
+*[Methods: drafted by the agent from facts.md, approved by the author]*
+<!-- /SLOT:methods -->
+
+## Results
+
+<!-- SLOT:results -->
+*[Results: drafted by the agent from facts.md, approved by the author]*
+<!-- /SLOT:results -->
+
+## Discussion
+
+<!-- SLOT:discussion -->
+*[Discussion: the author's (interpretation against prior studies, limitations, implications)]*
+<!-- /SLOT:discussion -->
+
+## Conclusions
+
+<!-- SLOT:conclusions -->
+*[Conclusions: the author's]*
+<!-- /SLOT:conclusions -->
+
+## Data Availability
+
+The data were retrieved from public services: coops hourly_height, 8728690 (retrieved 2026-10-29); coops predictions, 8728690 (retrieved 2026-10-29); coops hourly_height, 8729840 (retrieved 2026-10-29); coops predictions, 8729840 (retrieved 2026-10-29); coops hourly_height, 8771450 (retrieved 2026-10-29); coops predictions, 8771450 (retrieved 2026-10-29); storm_tracks  (retrieved 2026-10-29); streamflow.daily daily, 02359170 (retrieved 2026-10-29); streamflow.daily daily, 02375500 (retrieved 2026-10-29); streamflow.daily daily, 08066500 (retrieved 2026-10-29); streamflow.daily daily, {scope.site} (retrieved ). Each dataset's request, version and file checksums are kept with the study.
+
+## Software and Code Availability
+
+Analyses were run with HydroClaw (commit b761f6df15) using Python 3.13.7, noaa-coops 1.0.0, hatyan 2.14.0, pandas 3.0.6, scipy 1.18.1, Rscript (R) version 4.6.0 (2026-04-24), evd 2.3.7.1, VineCopula 2.6.1, stats 4.6.0, matplotlib 3.11.2. Each result links to the exact script and package versions in its run record (`.hydroclaw/runs/`); the scripts are in `.hydroclaw/scripts/`.
+
+## References
+
+::: {#refs}
+:::

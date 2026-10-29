@@ -1,0 +1,39 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-10-29T15:35:31.491Z",
+  "finishedAt": "2026-10-29T15:35:34.054Z",
+  "exitCode": 0,
+  "params": {
+    "script": "from pathlib import Path\nt = Path(inputs()['facts']).read_text(encoding='utf-8')\ncomplete({'metrics': {'text': t[22000:24081]}})",
+    "name": "facts_excerpt_22000",
+    "inputs": {
+      "facts": "Reporting/paper/facts.md"
+    }
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "metrics": {
+      "text": "(u) and chi-bar(u) over thresholds u = 0.80 to 0.995 with 95% intervals (chi_curve)\n\nKey results: paired days = 12,202; confidence = 0.95.\n\n#### Annual surge maxima and compound days (both above their 95th percentiles, declustered to one per 3 days) attributed to tropical cyclones within 300 km and 2 days (events)\n\nKey results: events = 78; station = 8728690; surge threshold m = 0.333; discharge threshold m3s = 1,430.\n\n#### Monthly occurrence, mean date and concentration of surge extremes, discharge extremes and compound days (95th percentiles) (seasonality)\n\nKey results: quantile = 0.95; confidence = 0.95; bootstrap = 500 calendar-year block resamples; occurrence = Exceedance days; monthly fractions normalized by paired observed days.\n\n## References available\n\n- @Box2008: Box et al. (2008). Time Series Analysis\n- @Burn1997: Burn (1997). Catchment similarity for regional flood frequency analysis using seasonality measures\n- @Coles1999: Coles et al. (1999). Dependence Measures for Extreme Value Analyses\n- @Coles2001: Coles (2001). An Introduction to Statistical Modeling of Extreme Values\n- @Efron1979: Efron (1979). Bootstrap Methods: Another Look at the Jackknife\n- @GenestFavre2007: Genest and Favre (2007). Everything You Always Wanted to Know about Copula Modeling but Were Afraid to Ask\n- @Landsea2013: Landsea and Franklin (2013). Atlantic hurricane database uncertainty and presentation of a new database format\n- @NOAACOOPS: NOAA Center for Operational Oceanographic Products and Services. (2024). CO-OPS Data API and Metadata API. NOAA National Ocean Service.\n- @Nelsen2006: ? (2006). An Introduction to Copulas\n- @PughWoodworth2014: Pugh and Woodworth (2014). Sea-Level Science\n- @USGS_NLDI: U.S. Geological Survey. (n.d.). Hydro Network-Linked Data Index (NLDI). USGS Water Data for the Nation blog.\n- @USGS_NWIS: U.S. Geological Survey (2016). National Water Information System data available on the World Wide Web ({USGS} Water Data for the Nation)\n- @Williams2016: Williams et al. (2016). Tide and skew surge independence: New insights for flood risk\n"
+    },
+    "script": ".hydroclaw/scripts/20261029T153533Z_facts_excerpt_22000.py",
+    "script_sha256": "f79a2b44a102c8b015986506d1aba4670c16d6b89b7e5d68b7d5f0ba7d2ae0a8",
+    "packages": {},
+    "method_id": null,
+    "type": "complete"
+  }
+}

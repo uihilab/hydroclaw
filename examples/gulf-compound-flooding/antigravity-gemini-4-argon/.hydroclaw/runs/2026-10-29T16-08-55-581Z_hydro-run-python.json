@@ -1,0 +1,64 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290026221-ecb71d",
+    "step": "seasonality",
+    "questionId": "q3"
+  },
+  "startedAt": "2026-10-29T16:08:55.581Z",
+  "finishedAt": "2026-10-29T16:08:57.410Z",
+  "exitCode": 0,
+  "params": {
+    "name": "seasonality",
+    "method_id": "seasonality.circular@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\n\ninp = inputs()\ndf = pd.read_csv(inp['file'])\ndf['dt'] = pd.to_datetime(df['date'])\ndf['month'] = df['dt'].dt.month\ndf['doy'] = df['dt'].dt.dayofyear\n\nthresholds = inp.get('thresholds', [0.95])\nq = float(thresholds[0]) if isinstance(thresholds, (list, tuple)) else float(thresholds)\n\ns_thr = df['skew_surge_m'].quantile(q)\nf_thr = df['flow_cfs'].quantile(q)\n\ndf['is_surge'] = df['skew_surge_m'] > s_thr\ndf['is_flow'] = df['flow_cfs'] > f_thr\ndf['is_comp'] = df['is_surge'] & df['is_flow']\n\ngrp = df.groupby('month').agg(\n    surge_days=('is_surge', 'sum'),\n    flow_days=('is_flow', 'sum'),\n    compound_days=('is_comp', 'sum')\n).reindex(range(1, 13), fill_value=0).reset_index()\n\nfor col in ['surge_days', 'flow_days', 'compound_days']:\n    grp[col] = grp[col].astype(int)\n\ndef circ_stats(sub):\n    if len(sub) == 0:\n        return None, None\n    theta = 2.0 * np.pi * sub['doy'].values / 365.25\n    C = np.mean(np.cos(theta))\n    S = np.mean(np.sin(theta))\n    R = float(np.hypot(C, S))\n    mean_angle = float(np.arctan2(S, C))\n    if mean_angle < 0:\n        mean_angle += 2.0 * np.pi\n    mean_doy = float(mean_angle * 365.25 / (2.0 * np.pi))\n    return round(mean_doy, 1), round(R, 4)\n\ns_doy, s_r = circ_stats(df[df['is_surge']])\nf_doy, f_r = circ_stats(df[df['is_flow']])\nc_doy, c_r = circ_stats(df[df['is_comp']])\n\nout_path = out('seasonality.csv')\ngrp.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'surge_mean_doy': s_doy,\n    'surge_concentration_r': s_r,\n    'flow_mean_doy': f_doy,\n    'flow_concentration_r': f_r,\n    'compound_mean_doy': c_doy,\n    'compound_concentration_r': c_r,\n    'peak_compound_month': int(grp.loc[grp['compound_days'].idxmax(), 'month'])\n})\n",
+    "inputs": {
+      "file": "Analysis\\q3\\pairs\\pairs.csv",
+      "thresholds": [
+        0.95
+      ]
+    },
+    "output_dir": "Analysis/q3/seasonality",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q3\\seasonality\\seasonality.csv": "83a4e368ac006547eb311d1bcf37600544e993f8d5f9900875b25ed2b4ff420b"
+  },
+  "result": {
+    "output_file": "Analysis\\q3\\seasonality\\seasonality.csv",
+    "surge_mean_doy": 13.1,
+    "surge_concentration_r": 0.4484,
+    "flow_mean_doy": 58,
+    "flow_concentration_r": 0.6276,
+    "compound_mean_doy": 40.8,
+    "compound_concentration_r": 0.6869,
+    "peak_compound_month": 2,
+    "script": ".hydroclaw/scripts/20261029T160856Z_seasonality.py",
+    "script_sha256": "31a20b41566aee0c21814fe6c65c35586faa769ac3b07c03412ccf37efd779b5",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "seasonality.circular@python:pandas",
+    "type": "complete"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287562209-3b4131",
+    "step": "annual_max",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T15:27:11.775Z",
+  "finishedAt": "2026-10-29T15:27:23.476Z",
+  "exitCode": 0,
+  "params": {
+    "name": "annual_max",
+    "method_id": "block_maxima.pyextremes@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\np=inputs(); d=pd.read_csv(p['file'],parse_dates=['date']).set_index('date').sort_index()\nrows=[]; coverage=[]\nfor year,g in d.groupby(d.index.year):\n    # Cycle bounds preserve expected cycles even where observations are absent.\n    full=pd.date_range(str(year)+'-01-01',str(year+1)+'-01-01',freq='h',inclusive='left')\n    valid=set()\n    for _,r in g.dropna(subset=['skew_surge_m']).iterrows():\n        valid.update(pd.date_range(pd.Timestamp(r['cycle_start']),pd.Timestamp(r['cycle_end']),freq='h'))\n    fraction=len(set(full)&valid)/len(full)\n    coverage.append({'year':int(year),'coverage':fraction,'included':fraction>=float(p.get('min_coverage',.9))})\n    if fraction>=float(p.get('min_coverage',.9)):\n        t=g.skew_surge_m.idxmax()\n        rows.append({'date':t,'year':int(year),'skew_surge_m':g.loc[t,'skew_surge_m'],'coverage':fraction})\npd.DataFrame(coverage).to_csv(out('annual_coverage.csv'),index=False)\nresult=pd.DataFrame(rows,columns=['date','year','skew_surge_m','coverage'])\npath=out('annual_max.csv');result.to_csv(path,index=False)\nif len(result)<10: fail('Fewer than 10 years meet 90% annual coverage; review data before extreme-value fitting')\ncomplete({'output_file':str(path),'years':len(result),'coverage_file':str(out('annual_coverage.csv'))})",
+    "inputs": {
+      "file": "Analysis\\q4\\surge\\skew_surge.csv",
+      "block": "annual",
+      "min_coverage": 0.9
+    },
+    "output_dir": "Analysis/q4/annual_max",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q4\\annual_max\\annual_max.csv": "b87c2bc5053444a4634c64f70a20621ccb991681f58c1137a008b5205609b986"
+  },
+  "result": {
+    "output_file": "Analysis\\q4\\annual_max\\annual_max.csv",
+    "years": 34,
+    "coverage_file": "Analysis\\q4\\annual_max\\annual_coverage.csv",
+    "script": ".hydroclaw/scripts/20261029T152712Z_annual_max.py",
+    "script_sha256": "28a1b79fa6cae499df93292f7815e49b52c148826965cffd2ca27c7bbb520d9f",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "block_maxima.pyextremes@python:pandas",
+    "type": "complete"
+  }
+}

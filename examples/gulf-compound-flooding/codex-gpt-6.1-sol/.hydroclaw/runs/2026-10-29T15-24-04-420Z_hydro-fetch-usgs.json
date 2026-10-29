@@ -1,0 +1,76 @@
+{
+  "skill": "hydro-fetch-usgs",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "f3dadccdfe34b6ab28397ee58607ec511538e8b59fb969c616b888c8e729b413",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.daily",
+    "fetch.streamflow.peaks",
+    "fetch.site.metadata"
+  ],
+  "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+  "references": [
+    "USGS_NWIS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287444214-a688f1",
+    "step": "flow",
+    "questionId": "q2"
+  },
+  "startedAt": "2026-10-29T15:24:04.420Z",
+  "finishedAt": "2026-10-29T15:24:06.687Z",
+  "exitCode": 0,
+  "params": {
+    "product": "daily",
+    "site": "02375500",
+    "start": "1990-01-01",
+    "end": "2023-12-31",
+    "output_dir": "Data/streamflow-daily_02375500_daily_1990-01-01_2023-12-31"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-daily_02375500_daily_1990-01-01_2023-12-31\\usgs_02375500_daily.csv": "e3ede3cffc3e0a23ad9c85cef0f8373e7fe9eefef3d57c7bc299ed45c0b301d7"
+  },
+  "result": {
+    "type": "complete",
+    "site": "USGS-02375500",
+    "parameter_code": "00060",
+    "source": "USGS Water Data OGC API v1",
+    "site_info": {
+      "name": "ESCAMBIA RIVER NEAR CENTURY, FL",
+      "lat": 30.9651830434272,
+      "lon": -87.2341395490261,
+      "state": "Florida",
+      "huc": "031403050402",
+      "drainage_area_mi2": 3817,
+      "drainage_area_km2": 9886,
+      "drainage_area_type": "total"
+    },
+    "outputs": [
+      "Data\\streamflow-daily_02375500_daily_1990-01-01_2023-12-31\\usgs_02375500_daily.csv"
+    ],
+    "daily": {
+      "file": "Data\\streamflow-daily_02375500_daily_1990-01-01_2023-12-31\\usgs_02375500_daily.csv",
+      "start": "1990-01-01",
+      "end": "2023-12-31",
+      "n_days": 12418,
+      "missing_days": 0,
+      "completeness": 1,
+      "fraction_approved": 1,
+      "record_years": 34
+    },
+    "output_file": "Data\\streamflow-daily_02375500_daily_1990-01-01_2023-12-31\\usgs_02375500_daily.csv",
+    "claim_result": {
+      "record_gt_10yr": true,
+      "record_gt_30yr": true,
+      "daily_completeness_gt_95pct": true
+    }
+  }
+}

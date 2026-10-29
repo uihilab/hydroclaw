@@ -1,0 +1,104 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287927577-4496b3",
+    "step": "event_comparison",
+    "questionId": "q3"
+  },
+  "startedAt": "2026-10-29T15:32:09.570Z",
+  "finishedAt": "2026-10-29T15:32:19.937Z",
+  "exitCode": 0,
+  "params": {
+    "name": "event_comparison",
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "import json\nimport numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\np=inputs()\napply_publication_style()\ndef load_group(key):\n    records=p[key]\n    if not isinstance(records,list) or not records:\n        fail('Expected cross-question records for '+key)\n    result={}\n    for r in records:\n        q=r['question']\n        matches=[d for d in p['domains'] if str(d.get('station')) in [str(v) for v in r['places']]]\n        if len(matches)!=1: fail('Cannot identify estuary for '+q)\n        result[q]=(matches[0]['name'],pd.read_csv(r['value']),r['value'])\n    if len(result)<2: fail('Synthesis requires multiple estuaries')\n    return result\ndef export(group,name):\n    frames=[]\n    for q,(place,d,source) in group.items():\n        t=d.copy();t.insert(0,'estuary',place);t.insert(0,'question',q);t['source_file']=source;frames.append(t)\n    path=out(name+'.csv');pd.concat(frames,ignore_index=True).to_csv(path,index=False)\n    return str(path)\nfigures=[]\ndef save(fig,name):\n    finalize_figure(fig,out(name))\n    plt.close(fig)\n    figures.append(str(out(name+'.png')))\ndef finish(table,caption,extra=None):\n    path=out('captions.json')\n    with open(path,'w') as f: json.dump({'figures':figures,'caption':caption},f,indent=2)\n    result={'output_file':table,'figures':figures,'caption_file':str(path)}\n    if extra: result.update(extra)\n    complete(result)\nblue=PALETTE['blue_main']\nred=PALETTE['red_strong']\n\nevents=load_group('events')\nfig,axs=plt.subplots(len(events),1,figsize=(12,8),sharex=True,sharey=True,squeeze=False)\nfor ax,(q,(place,d,source)) in zip(axs[:,0],events.items()):\n    d=d.copy();d['date']=pd.to_datetime(d.date)\n    for kind,marker in [('annual_surge_maximum','o'),('compound','D')]:\n        for matched,color in [(True,blue),(False,'0.55')]:\n            mask=(d.kind==kind)&(d.storm.fillna('unattributed').ne('unattributed')==matched)\n            t=d.loc[mask]\n            ax.scatter(t.date,show(t.skew_surge_m,'water_level'),marker=marker,color=color,s=22,alpha=.8,label=kind.replace('_',' ')+' / '+('storm matched' if matched else 'unattributed'))\n    ax.set_ylabel(label('Skew surge','water_level'));ax.text(.02,.96,place,transform=ax.transAxes,va='top')\naxs[-1,0].set_xlabel('Date (UTC)')\naxs[0,0].legend(loc='upper left',bbox_to_anchor=(0,1.48),ncol=2,fontsize=8)\nfig.subplots_adjust(top=.82,hspace=.2)\nsave(fig,'extreme_event_timeline')\nfig,axs=plt.subplots(1,len(events),figsize=(17,5),sharex=True,squeeze=False)\nranked={}\nfor ax,(q,(place,d,source)) in zip(axs[0],events.items()):\n    t=d.sort_values('skew_surge_m',ascending=False).drop_duplicates('date').head(5).sort_values('skew_surge_m').copy()\n    ranked[q]=(place,t,source)\n    y=np.arange(len(t))\n    ax.barh(y,show(t.skew_surge_m,'water_level'),color=[blue if s!='unattributed' else '0.55' for s in t.storm.fillna('unattributed')])\n    labels=[str(s)+'\\n'+str(dt)[:10] for s,dt in zip(t.storm.fillna('unattributed'),t.date)]\n    ax.set_yticks(y,labels,fontsize=8)\n    ax.set_xlabel(label('Skew surge','water_level'));ax.set_ylabel('Event (storm association; UTC date)')\n    ax.text(.04,1.04,place,transform=ax.transAxes,va='bottom')\nfig.subplots_adjust(wspace=.65,top=.87)\nsave(fig,'largest_named_events')\ntable=export(events,'attributed_events');export(ranked,'largest_events')\nfinish(table,'Annual surge maxima and declustered same-day compound events are displayed by estuary, using common date and surge axes. Circles mark annual maxima and diamonds compound events; blue indicates a HURDAT2 track match and grey an unattributed event. The ranked panels identify the five largest unique event dates per estuary. Storm matches require a track fix within 300 km and two days and indicate association, not causation; unattributed events are not classified as extratropical. Duplicate dates can appear in both event categories in the timeline and retain both roles in the full table. Observed event magnitudes have no fitted intervals. NOAA CO-OPS, USGS and NOAA HURDAT2, 1990–2023.')\n",
+    "inputs": {
+      "events": [
+        {
+          "question": "q1",
+          "places": [
+            "8771450",
+            "08066500"
+          ],
+          "value": "Analysis\\q1\\events\\attributed_events.csv"
+        },
+        {
+          "question": "q2",
+          "places": [
+            "8729840",
+            "02375500"
+          ],
+          "value": "Analysis\\q2\\events\\attributed_events.csv"
+        },
+        {
+          "question": "q4",
+          "places": [
+            "8728690",
+            "02359170"
+          ],
+          "value": "Analysis\\q4\\events\\attributed_events.csv"
+        }
+      ],
+      "domains": [
+        {
+          "id": "galveston_bay",
+          "name": "Galveston Bay",
+          "site": "08066500",
+          "station": "8771450"
+        },
+        {
+          "id": "pensacola_bay",
+          "name": "Pensacola Bay",
+          "site": "02375500",
+          "station": "8729840"
+        },
+        {
+          "id": "apalachicola_bay",
+          "name": "Apalachicola Bay",
+          "site": "02359170",
+          "station": "8728690"
+        }
+      ]
+    },
+    "output_dir": "Analysis/q3/event_comparison",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q3\\event_comparison\\attributed_events.csv": "7c570f4376b8fef542f03c6900638599cf1ba7173badd24f3cb8892ea7b98cff"
+  },
+  "result": {
+    "output_file": "Analysis\\q3\\event_comparison\\attributed_events.csv",
+    "figures": [
+      "Analysis\\q3\\event_comparison\\extreme_event_timeline.png",
+      "Analysis\\q3\\event_comparison\\largest_named_events.png"
+    ],
+    "caption_file": "Analysis\\q3\\event_comparison\\captions.json",
+    "script": ".hydroclaw/scripts/20261029T153213Z_event_comparison.py",
+    "script_sha256": "10b2add868f24c82620b48b20fa8126991af35ce4aa11f3f998f796eea914da8",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "type": "complete"
+  }
+}

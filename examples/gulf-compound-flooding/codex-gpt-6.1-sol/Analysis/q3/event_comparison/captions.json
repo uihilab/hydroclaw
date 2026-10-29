@@ -1,0 +1,7 @@
+{
+  "figures": [
+    "Analysis\\q3\\event_comparison\\extreme_event_timeline.png",
+    "Analysis\\q3\\event_comparison\\largest_named_events.png"
+  ],
+  "caption": "Annual surge maxima and declustered same-day compound events are displayed by estuary, using common date and surge axes. Circles mark annual maxima and diamonds compound events; blue indicates a HURDAT2 track match and grey an unattributed event. The ranked panels identify the five largest unique event dates per estuary. Storm matches require a track fix within 300 km and two days and indicate association, not causation; unattributed events are not classified as extratropical. Duplicate dates can appear in both event categories in the timeline and retain both roles in the full table. Observed event magnitudes have no fitted intervals. NOAA CO-OPS, USGS and NOAA HURDAT2, 1990\u20132023."
+}

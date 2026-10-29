@@ -1,0 +1,143 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287927577-4496b3",
+    "step": "timing_comparison",
+    "questionId": "q3"
+  },
+  "startedAt": "2026-10-29T15:32:09.623Z",
+  "finishedAt": "2026-10-29T15:32:19.160Z",
+  "exitCode": 1,
+  "params": {
+    "name": "timing_comparison",
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "import json\nimport numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\np=inputs()\napply_publication_style()\ndef load_group(key):\n    records=p[key]\n    if not isinstance(records,list) or not records:\n        fail('Expected cross-question records for '+key)\n    result={}\n    for r in records:\n        q=r['question']\n        matches=[d for d in p['domains'] if str(d.get('station')) in [str(v) for v in r['places']]]\n        if len(matches)!=1: fail('Cannot identify estuary for '+q)\n        result[q]=(matches[0]['name'],pd.read_csv(r['value']),r['value'])\n    if len(result)<2: fail('Synthesis requires multiple estuaries')\n    return result\ndef export(group,name):\n    frames=[]\n    for q,(place,d,source) in group.items():\n        t=d.copy();t.insert(0,'estuary',place);t.insert(0,'question',q);t['source_file']=source;frames.append(t)\n    path=out(name+'.csv');pd.concat(frames,ignore_index=True).to_csv(path,index=False)\n    return str(path)\nfigures=[]\ndef save(fig,name):\n    finalize_figure(fig,out(name))\n    plt.close(fig)\n    figures.append(str(out(name+'.png')))\ndef finish(table,caption,extra=None):\n    path=out('captions.json')\n    with open(path,'w') as f: json.dump({'figures':figures,'caption':caption},f,indent=2)\n    result={'output_file':table,'figures':figures,'caption_file':str(path)}\n    if extra: result.update(extra)\n    complete(result)\nblue=PALETTE['blue_main']\nred=PALETTE['red_strong']\n\nlags=load_group('lags');monthly=load_group('monthly');circular=load_group('circular')\nif set(lags)!=set(monthly) or set(lags)!=set(circular): fail('Mismatched questions')\nfig,axs=plt.subplots(1,len(lags),figsize=(13,4.5),sharex=True,sharey=True,squeeze=False)\nfor ax,(q,(place,d,source)) in zip(axs[0],lags.items()):\n    d=d.sort_values('lag_days')\n    ax.plot(d.lag_days,d.r,color=blue)\n    ax.fill_between(d.lag_days,d.ci_low,d.ci_high,color=blue,alpha=.2)\n    ax.axhline(0,color='0.5',linewidth=.7);ax.axvline(0,color='0.5',linewidth=.7)\n    ax.set_xlabel('Discharge lag after surge (days)');ax.set_ylabel('Pearson correlation (dimensionless)')\n    ax.text(.04,.96,place,transform=ax.transAxes,va='top')\nsave(fig,'lag_correlations')\nfig,axs=plt.subplots(1,len(monthly),figsize=(13,4.5),sharex=True,sharey=True,squeeze=False)\nfor ax,(q,(place,d,source)) in zip(axs[0],monthly.items()):\n    d=d.sort_values('month')\n    for key,color,style,name in [('surge',blue,'-','Surge'),('flow',red,'--','Discharge'),('compound','0.3',':','Both')]:\n        ax.plot(d.month,d[key+'_fraction'],color=color,linestyle=style,marker='o',markersize=3,label=name)\n    ax.set_xlabel('Calendar month (number)');ax.set_ylabel('Exceedance-day fraction (dimensionless)')\n    ax.set_xticks([1,3,5,7,9,11]);ax.text(.04,.96,place,transform=ax.transAxes,va='top')\naxs[0,0].legend(loc='upper left',bbox_to_anchor=(0,-.2),ncol=3,fontsize=8)\nfig.subplots_adjust(bottom=.27)\nsave(fig,'monthly_exceedance_fractions')\nfig,axs=plt.subplots(1,len(circular),figsize=(13,4.5),sharex=True,sharey=True,squeeze=False)\nkinds=['surge','flow','compound']\nfor ax,(q,(place,d,source)) in zip(axs[0],circular.items()):\n    d=d.set_index('kind').reindex(kinds)\n    for i,(_,r) in enumerate(d.iterrows()):\n        if not np.isfinite(r.get('concentration',np.nan)): continue\n        ax.vlines(i,r.concentration_low,r.concentration_high,color=blue)\n        ax.scatter(i,r.concentration,color=blue,s=25)\n    ax.set_xticks(range(3),['Surge','Discharge','Both'])\n    ax.set_xlabel('Exceedance category');ax.set_ylabel('Circular concentration (dimensionless)')\n    ax.text(.04,.96,place,transform=ax.transAxes,va='top')\nsave(fig,'seasonal_concentration')\ntable=export(lags,'lag_correlations');export(monthly,'monthly_occurrence');export(circular,'circular_seasonality')\nfinish(table,'Lag correlations show saved 95% intervals from 500 moving-block bootstrap replicates of 30 paired days; positive lag means discharge follows surge. Monthly fractions use observed paired days in each month and local 95th-percentile thresholds; these descriptive fractions have no uncertainty bands. Circular concentration shows saved 95% calendar-year bootstrap intervals; phase estimates and their wrapped offsets are retained in the accompanying circular-seasonality table. NOAA CO-OPS and USGS, 1990–2023; USGS daily dates do not resolve subdaily timing.')\n",
+    "inputs": {
+      "lags": [
+        {
+          "question": "q1",
+          "places": [
+            "8771450",
+            "08066500"
+          ],
+          "value": "Analysis/q1/lags/lag_correlation.csv"
+        },
+        {
+          "question": "q2",
+          "places": [
+            "8729840",
+            "02375500"
+          ],
+          "value": "Analysis/q2/lags/lag_correlation.csv"
+        },
+        {
+          "question": "q4",
+          "places": [
+            "8728690",
+            "02359170"
+          ],
+          "value": "Analysis/q4/lags/lag_correlation.csv"
+        }
+      ],
+      "monthly": [
+        {
+          "question": "q1",
+          "places": [
+            "8771450",
+            "08066500"
+          ],
+          "value": "Analysis\\q1\\seasonality\\monthly_occurrence.csv"
+        },
+        {
+          "question": "q2",
+          "places": [
+            "8729840",
+            "02375500"
+          ],
+          "value": "Analysis\\q2\\seasonality\\monthly_occurrence.csv"
+        },
+        {
+          "question": "q4",
+          "places": [
+            "8728690",
+            "02359170"
+          ],
+          "value": "Analysis\\q4\\seasonality\\monthly_occurrence.csv"
+        }
+      ],
+      "circular": [
+        {
+          "question": "q1",
+          "places": [
+            "8771450",
+            "08066500"
+          ],
+          "value": "Analysis\\q1\\seasonality\\circular_seasonality.csv"
+        },
+        {
+          "question": "q2",
+          "places": [
+            "8729840",
+            "02375500"
+          ],
+          "value": "Analysis\\q2\\seasonality\\circular_seasonality.csv"
+        },
+        {
+          "question": "q4",
+          "places": [
+            "8728690",
+            "02359170"
+          ],
+          "value": "Analysis\\q4\\seasonality\\circular_seasonality.csv"
+        }
+      ],
+      "domains": [
+        {
+          "id": "galveston_bay",
+          "name": "Galveston Bay",
+          "site": "08066500",
+          "station": "8771450"
+        },
+        {
+          "id": "pensacola_bay",
+          "name": "Pensacola Bay",
+          "site": "02375500",
+          "station": "8729840"
+        },
+        {
+          "id": "apalachicola_bay",
+          "name": "Apalachicola Bay",
+          "site": "02359170",
+          "station": "8728690"
+        }
+      ]
+    },
+    "output_dir": "Analysis/q3/timing_comparison",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "type": "error",
+    "message": "FigureRuleError: Analysis\\q3\\timing_comparison\\monthly_exceedance_fractions.png breaks the figure rules: text 'Exceedance-day fraction (dimensionless)' runs off the figure\nTraceback (most recent call last):\n  File \"<hydroclaw>\\compute\\skills\\hydro-run-python\\run.py\", line 76, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261029T153213Z_timing_comparison.py\", line 60, in <module>\n    save(fig,'monthly_exceedance_fractions')\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261029T153213Z_timing_comparison.py\", line 28, in save\n    finalize_figure(fig,out(name))\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"<hydroclaw>\\compute\\skills\\_shared\\hydro_style.py\", line 153, in finalize_figure\n    fig.savefig(str(p), **save_kw)\n    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\nfigure_checks.FigureRuleError: Analysis\\q3\\timing_comparison\\monthly_exceedance_fractions.png breaks the figure rules: text 'Exceedance-day fraction (dimensionless)' runs off the figure\n"
+  }
+}

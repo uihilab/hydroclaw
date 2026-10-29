@@ -1,0 +1,841 @@
+{
+  "version": 1,
+  "question": {
+    "id": "q3",
+    "text": "Across the study's estuaries, how do surge extremes, their dependence on river discharge, its timing and the storms behind them compare?",
+    "kind": "synthesis"
+  },
+  "recipe": null,
+  "title": "Cross-estuary surge, compound dependence, timing and storm comparison",
+  "goal": null,
+  "createdAt": "2026-10-29T15:33:43.726Z",
+  "status": "ready",
+  "scope": {
+    "confirmed": true,
+    "name": "Galveston Bay, Pensacola Bay, and Apalachicola Bay, Gulf Coast",
+    "type": null,
+    "site": null,
+    "lat": null,
+    "lon": null,
+    "bbox": null,
+    "areaKm2": null,
+    "period": {
+      "start": "1990-01-01",
+      "end": "2023-12-31"
+    },
+    "sites": [
+      "08066500",
+      "02375500",
+      "02359170"
+    ],
+    "stations": [
+      "8771450",
+      "8729840",
+      "8728690"
+    ],
+    "huc": null,
+    "state": null,
+    "variables": [
+      {
+        "id": "water_level"
+      },
+      {
+        "id": "storm_surge"
+      },
+      {
+        "id": "discharge"
+      }
+    ],
+    "units": "us",
+    "datasets": [
+      {
+        "id": "noaa_coops",
+        "name": "NOAA CO-OPS tide gauges",
+        "role": "observation"
+      },
+      {
+        "id": "usgs_nwis",
+        "name": "USGS NWIS discharge",
+        "role": "observation"
+      },
+      {
+        "id": "hurdat2",
+        "name": "NOAA HURDAT2 storm tracks",
+        "role": "input"
+      }
+    ],
+    "domains": [
+      {
+        "id": "galveston_bay",
+        "name": "Galveston Bay",
+        "site": "08066500",
+        "station": "8771450"
+      },
+      {
+        "id": "pensacola_bay",
+        "name": "Pensacola Bay",
+        "site": "02375500",
+        "station": "8729840"
+      },
+      {
+        "id": "apalachicola_bay",
+        "name": "Apalachicola Bay",
+        "site": "02359170",
+        "station": "8728690"
+      }
+    ],
+    "strata": []
+  },
+  "missingScope": [],
+  "waitingOn": [],
+  "environment": {
+    "python": "Python 3.13.7",
+    "r": "Rscript (R) version 4.6.0 (2026-04-24)",
+    "node": "node v22.19.0",
+    "quarto": null
+  },
+  "steps": [
+    {
+      "id": "surge_comparison",
+      "baseId": "surge_comparison",
+      "each": null,
+      "capability": "figure.multipanel",
+      "label": "Multi-panel figure comparing places on shared axes",
+      "purpose": "Surge return levels and 95% confidence intervals",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "surge_comparison",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\np=inputs()\napply_publication_style()\ndef load_group(key):\n    records=p[key]\n    if not isinstance(records,list) or not records:\n        fail('Expected cross-question records for '+key)\n    result={}\n    for r in records:\n        q=r['question']\n        matches=[d for d in p['domains'] if str(d.get('station')) in [str(v) for v in r['places']]]\n        if len(matches)!=1: fail('Cannot identify estuary for '+q)\n        result[q]=(matches[0]['name'],pd.read_csv(r['value']),r['value'])\n    if len(result)<2: fail('Synthesis requires multiple estuaries')\n    return result\ndef export(group,name):\n    frames=[]\n    for q,(place,d,source) in group.items():\n        t=d.copy();t.insert(0,'estuary',place);t.insert(0,'question',q);t['source_file']=source;frames.append(t)\n    path=out(name+'.csv');pd.concat(frames,ignore_index=True).to_csv(path,index=False)\n    return str(path)\nfigures=[]\ndef save(fig,name):\n    finalize_figure(fig,out(name))\n    plt.close(fig)\n    figures.append(str(out(name+'.png')))\ndef finish(table,caption,extra=None):\n    path=out('captions.json')\n    with open(path,'w') as f: json.dump({'figures':figures,'caption':caption},f,indent=2)\n    result={'output_file':table,'figures':figures,'caption_file':str(path)}\n    if extra: result.update(extra)\n    complete(result)\nblue=PALETTE['blue_main']\nred=PALETTE['red_strong']\n\nlevels=load_group('files');annual=load_group('annual_max')\nif set(levels)!=set(annual): fail('Mismatched questions')\nfig,axs=plt.subplots(1,len(levels),figsize=(13,4.5),sharex=True,sharey=True,squeeze=False)\nfor ax,(q,(place,d,source)) in zip(axs[0],levels.items()):\n    d=d.sort_values('return_period_years')\n    ax.plot(d.return_period_years,show(d.return_level_m,'water_level'),color=blue,marker='o',label='GEV estimate')\n    ax.fill_between(d.return_period_years,show(d.ci_low_m,'water_level'),show(d.ci_high_m,'water_level'),color=blue,alpha=.2,label='95% interval')\n    a=annual[q][1].dropna(subset=['skew_surge_m']).sort_values('skew_surge_m',ascending=False)\n    n=len(a)\n    ax.scatter((n+1)/np.arange(1,n+1),show(a.skew_surge_m,'water_level'),s=14,color=red,label='Annual maxima')\n    ax.axvline(n,color='0.5',linestyle=':',label='Usable record length')\n    ax.set_xscale('log');ax.set_xlabel('Return period (years)')\n    ax.set_ylabel(label('Skew surge','water_level'))\n    ax.text(.04,.96,place,transform=ax.transAxes,va='top')\naxs[0,0].legend(loc='upper left',bbox_to_anchor=(0,-.22),ncol=2,fontsize=8)\nfig.subplots_adjust(bottom=.30,wspace=.12)\nsave(fig,'surge_return_levels')\ntable=export(levels,'surge_return_levels');export(annual,'annual_surge_maxima')\nfinish(table,'Stationary GEV surge return levels and 95% parametric bootstrap percentile intervals; observed annual maxima use Weibull plotting positions. Dotted lines mark usable record lengths; longer return periods are extrapolations. NOAA CO-OPS, study period 1990–2023. Heights use study reporting units.')\n",
+        "inputs": {
+          "files": [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Analysis\\q1\\surge_levels\\return_levels.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Analysis\\q2\\surge_levels\\return_levels.csv"
+            },
+            {
+              "question": "q4",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Analysis\\q4\\surge_levels\\return_levels.csv"
+            }
+          ],
+          "annual_max": [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Analysis\\q1\\annual_max\\annual_max.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Analysis\\q2\\annual_max\\annual_max.csv"
+            },
+            {
+              "question": "q4",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Analysis\\q4\\annual_max\\annual_max.csv"
+            }
+          ],
+          "domains": [
+            {
+              "id": "galveston_bay",
+              "name": "Galveston Bay",
+              "site": "08066500",
+              "station": "8771450"
+            },
+            {
+              "id": "pensacola_bay",
+              "name": "Pensacola Bay",
+              "site": "02375500",
+              "station": "8729840"
+            },
+            {
+              "id": "apalachicola_bay",
+              "name": "Apalachicola Bay",
+              "site": "02359170",
+              "station": "8728690"
+            }
+          ]
+        },
+        "output_dir": "Analysis/q3/surge_comparison",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [
+        "q1",
+        "q2",
+        "q4"
+      ],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.multipanel.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.multipanel.matplotlib@python:matplotlib",
+        "runtime": "python",
+        "method": "Multi-panel comparison",
+        "function": "matplotlib.pyplot.subplots",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: matplotlib.pyplot.subplots",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "dependence_comparison",
+      "baseId": "dependence_comparison",
+      "each": null,
+      "capability": "figure.multipanel",
+      "label": "Multi-panel figure comparing places on shared axes",
+      "purpose": "Daily joint observations and annual componentwise AND/OR return periods with saved 95% intervals",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "dependence_comparison",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\np=inputs()\napply_publication_style()\ndef load_group(key):\n    records=p[key]\n    if not isinstance(records,list) or not records:\n        fail('Expected cross-question records for '+key)\n    result={}\n    for r in records:\n        q=r['question']\n        matches=[d for d in p['domains'] if str(d.get('station')) in [str(v) for v in r['places']]]\n        if len(matches)!=1: fail('Cannot identify estuary for '+q)\n        result[q]=(matches[0]['name'],pd.read_csv(r['value']),r['value'])\n    if len(result)<2: fail('Synthesis requires multiple estuaries')\n    return result\ndef export(group,name):\n    frames=[]\n    for q,(place,d,source) in group.items():\n        t=d.copy();t.insert(0,'estuary',place);t.insert(0,'question',q);t['source_file']=source;frames.append(t)\n    path=out(name+'.csv');pd.concat(frames,ignore_index=True).to_csv(path,index=False)\n    return str(path)\nfigures=[]\ndef save(fig,name):\n    finalize_figure(fig,out(name))\n    plt.close(fig)\n    figures.append(str(out(name+'.png')))\ndef finish(table,caption,extra=None):\n    path=out('captions.json')\n    with open(path,'w') as f: json.dump({'figures':figures,'caption':caption},f,indent=2)\n    result={'output_file':table,'figures':figures,'caption_file':str(path)}\n    if extra: result.update(extra)\n    complete(result)\nblue=PALETTE['blue_main']\nred=PALETTE['red_strong']\n\npairs=load_group('pairs');joint=load_group('joint')\nif set(pairs)!=set(joint): fail('Mismatched questions')\nfig,axs=plt.subplots(1,len(pairs),figsize=(13,4.5),sharex=True,sharey=True,squeeze=False)\nfor ax,(q,(place,d,source)) in zip(axs[0],pairs.items()):\n    ax.scatter(show(d.skew_surge_m,'water_level'),show(d.discharge_m3s,'discharge'),s=3,alpha=.2,color=blue,rasterized=True)\n    ax.set_xlabel(label('Daily maximum skew surge','water_level'));ax.set_ylabel(label('Daily mean discharge','discharge'))\n    ax.text(.04,.96,place,transform=ax.transAxes,va='top')\nsave(fig,'daily_joint_observations')\nfig,axs=plt.subplots(2,len(joint),figsize=(13,7),sharex=True,sharey='row',squeeze=False)\nfor j,(q,(place,d,source)) in enumerate(joint.items()):\n    d=d.sort_values('marginal_return_period_years')\n    for i,kind in enumerate(['AND','OR']):\n        ax=axs[i,j];x=d.marginal_return_period_years\n        ax.plot(x,d[kind+'_years'],marker='o',color=blue)\n        ax.fill_between(x,d[kind+'_low'],d[kind+'_high'],color=blue,alpha=.2)\n        ax.set_xscale('log');ax.set_yscale('log')\n        ax.set_xlabel('Marginal return period (years)');ax.set_ylabel(kind+' return period (years)')\n        ax.text(.04,.96,place,transform=ax.transAxes,va='top')\nsave(fig,'annual_joint_return_periods')\ntable=export(joint,'annual_joint_return_periods')\nfinish(table,'Daily surge–discharge pairs are observed values without fitted uncertainty. Annual AND/OR co-exceedance return periods compare componentwise annual maxima, with saved 95% copula bootstrap percentile intervals; they do not measure same-day compound events. NOAA CO-OPS and USGS, 1990–2023. Daily plots share surge and discharge axes across estuaries. Saved tail-dependence curves are excluded because labelled estimates fall outside labelled confidence limits.',{'tail_dependence_status':'Excluded pending upstream output-column audit'})\n",
+        "inputs": {
+          "pairs": [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Analysis\\q1\\pairs\\daily_pairs.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Analysis\\q2\\pairs\\daily_pairs.csv"
+            },
+            {
+              "question": "q4",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Analysis\\q4\\pairs\\daily_pairs.csv"
+            }
+          ],
+          "joint": [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Analysis/q1/joint/joint_return_periods.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Analysis/q2/joint/joint_return_periods.csv"
+            },
+            {
+              "question": "q4",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Analysis/q4/joint/joint_return_periods.csv"
+            }
+          ],
+          "domains": [
+            {
+              "id": "galveston_bay",
+              "name": "Galveston Bay",
+              "site": "08066500",
+              "station": "8771450"
+            },
+            {
+              "id": "pensacola_bay",
+              "name": "Pensacola Bay",
+              "site": "02375500",
+              "station": "8729840"
+            },
+            {
+              "id": "apalachicola_bay",
+              "name": "Apalachicola Bay",
+              "site": "02359170",
+              "station": "8728690"
+            }
+          ]
+        },
+        "output_dir": "Analysis/q3/dependence_comparison",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [
+        "q1",
+        "q2",
+        "q4"
+      ],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.multipanel.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.multipanel.matplotlib@python:matplotlib",
+        "runtime": "python",
+        "method": "Multi-panel comparison",
+        "function": "matplotlib.pyplot.subplots",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: matplotlib.pyplot.subplots",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "timing_comparison",
+      "baseId": "timing_comparison",
+      "each": null,
+      "capability": "figure.multipanel",
+      "label": "Multi-panel figure comparing places on shared axes",
+      "purpose": "Lag correlations and seasonal occurrence with existing confidence intervals",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "timing_comparison",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\np=inputs()\napply_publication_style()\ndef load_group(key):\n    records=p[key]\n    if not isinstance(records,list) or not records:\n        fail('Expected cross-question records for '+key)\n    result={}\n    for r in records:\n        q=r['question']\n        matches=[d for d in p['domains'] if str(d.get('station')) in [str(v) for v in r['places']]]\n        if len(matches)!=1: fail('Cannot identify estuary for '+q)\n        result[q]=(matches[0]['name'],pd.read_csv(r['value']),r['value'])\n    if len(result)<2: fail('Synthesis requires multiple estuaries')\n    return result\ndef export(group,name):\n    frames=[]\n    for q,(place,d,source) in group.items():\n        t=d.copy();t.insert(0,'estuary',place);t.insert(0,'question',q);t['source_file']=source;frames.append(t)\n    path=out(name+'.csv');pd.concat(frames,ignore_index=True).to_csv(path,index=False)\n    return str(path)\nfigures=[]\ndef save(fig,name):\n    finalize_figure(fig,out(name))\n    plt.close(fig)\n    figures.append(str(out(name+'.png')))\ndef finish(table,caption,extra=None):\n    path=out('captions.json')\n    with open(path,'w') as f: json.dump({'figures':figures,'caption':caption},f,indent=2)\n    result={'output_file':table,'figures':figures,'caption_file':str(path)}\n    if extra: result.update(extra)\n    complete(result)\nblue=PALETTE['blue_main']\nred=PALETTE['red_strong']\n\nlags=load_group('lags');monthly=load_group('monthly');circular=load_group('circular')\nif set(lags)!=set(monthly) or set(lags)!=set(circular): fail('Mismatched questions')\nfig,axs=plt.subplots(1,len(lags),figsize=(13,5.6),sharex=True,sharey=True,squeeze=False)\nfor ax,(q,(place,d,source)) in zip(axs[0],lags.items()):\n    d=d.sort_values('lag_days')\n    ax.plot(d.lag_days,d.r,color=blue)\n    ax.fill_between(d.lag_days,d.ci_low,d.ci_high,color=blue,alpha=.2)\n    ax.axhline(0,color='0.5',linewidth=.7);ax.axvline(0,color='0.5',linewidth=.7)\n    ax.set_xlabel('Discharge lag after surge (days)');ax.set_ylabel('Pearson correlation\\n(dimensionless)')\n    ax.text(.04,.96,place,transform=ax.transAxes,va='top')\nsave(fig,'lag_correlations')\nfig,axs=plt.subplots(1,len(monthly),figsize=(13,5.6),sharex=True,sharey=True,squeeze=False)\nfor ax,(q,(place,d,source)) in zip(axs[0],monthly.items()):\n    d=d.sort_values('month')\n    for key,color,style,name in [('surge',blue,'-','Surge'),('flow',red,'--','Discharge'),('compound','0.3',':','Both')]:\n        ax.plot(d.month,d[key+'_fraction'],color=color,linestyle=style,marker='o',markersize=3,label=name)\n    ax.set_xlabel('Calendar month (number)');ax.set_ylabel('Exceedance-day fraction\\n(dimensionless)')\n    ax.set_xticks([1,3,5,7,9,11]);ax.text(.04,.96,place,transform=ax.transAxes,va='top')\naxs[0,0].legend(loc='upper left',bbox_to_anchor=(0,-.2),ncol=3,fontsize=8)\nfig.subplots_adjust(bottom=.27)\nsave(fig,'monthly_exceedance_fractions')\nfig,axs=plt.subplots(1,len(circular),figsize=(13,5.6),sharex=True,sharey=True,squeeze=False)\nkinds=['surge','flow','compound']\nfor ax,(q,(place,d,source)) in zip(axs[0],circular.items()):\n    d=d.set_index('kind').reindex(kinds)\n    for i,(_,r) in enumerate(d.iterrows()):\n        if not np.isfinite(r.get('concentration',np.nan)): continue\n        ax.vlines(i,r.concentration_low,r.concentration_high,color=blue)\n        ax.scatter(i,r.concentration,color=blue,s=25)\n    ax.set_xticks(range(3),['Surge','Discharge','Both'])\n    ax.set_xlabel('Exceedance category');ax.set_ylabel('Circular concentration\\n(dimensionless)')\n    ax.text(.04,.96,place,transform=ax.transAxes,va='top')\nsave(fig,'seasonal_concentration')\ntable=export(lags,'lag_correlations');export(monthly,'monthly_occurrence');export(circular,'circular_seasonality')\nfinish(table,'Lag correlations show saved 95% intervals from 500 moving-block bootstrap replicates of 30 paired days; positive lag means discharge follows surge. Monthly fractions use observed paired days in each month and local 95th-percentile thresholds; these descriptive fractions have no uncertainty bands. Circular concentration shows saved 95% calendar-year bootstrap intervals; phase estimates and their wrapped offsets are retained in the accompanying circular-seasonality table. NOAA CO-OPS and USGS, 1990–2023; USGS daily dates do not resolve subdaily timing.')\n",
+        "inputs": {
+          "lags": [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Analysis/q1/lags/lag_correlation.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Analysis/q2/lags/lag_correlation.csv"
+            },
+            {
+              "question": "q4",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Analysis/q4/lags/lag_correlation.csv"
+            }
+          ],
+          "monthly": [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Analysis\\q1\\seasonality\\monthly_occurrence.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Analysis\\q2\\seasonality\\monthly_occurrence.csv"
+            },
+            {
+              "question": "q4",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Analysis\\q4\\seasonality\\monthly_occurrence.csv"
+            }
+          ],
+          "circular": [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Analysis\\q1\\seasonality\\circular_seasonality.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Analysis\\q2\\seasonality\\circular_seasonality.csv"
+            },
+            {
+              "question": "q4",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Analysis\\q4\\seasonality\\circular_seasonality.csv"
+            }
+          ],
+          "domains": [
+            {
+              "id": "galveston_bay",
+              "name": "Galveston Bay",
+              "site": "08066500",
+              "station": "8771450"
+            },
+            {
+              "id": "pensacola_bay",
+              "name": "Pensacola Bay",
+              "site": "02375500",
+              "station": "8729840"
+            },
+            {
+              "id": "apalachicola_bay",
+              "name": "Apalachicola Bay",
+              "site": "02359170",
+              "station": "8728690"
+            }
+          ]
+        },
+        "output_dir": "Analysis/q3/timing_comparison",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [
+        "q1",
+        "q2",
+        "q4"
+      ],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.multipanel.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.multipanel.matplotlib@python:matplotlib",
+        "runtime": "python",
+        "method": "Multi-panel comparison",
+        "function": "matplotlib.pyplot.subplots",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: matplotlib.pyplot.subplots",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "event_comparison",
+      "baseId": "event_comparison",
+      "each": null,
+      "capability": "figure.multipanel",
+      "label": "Multi-panel figure comparing places on shared axes",
+      "purpose": "Attributed extreme-event timeline and cross-estuary event table",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "event_comparison",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\np=inputs()\napply_publication_style()\ndef load_group(key):\n    records=p[key]\n    if not isinstance(records,list) or not records:\n        fail('Expected cross-question records for '+key)\n    result={}\n    for r in records:\n        q=r['question']\n        matches=[d for d in p['domains'] if str(d.get('station')) in [str(v) for v in r['places']]]\n        if len(matches)!=1: fail('Cannot identify estuary for '+q)\n        result[q]=(matches[0]['name'],pd.read_csv(r['value']),r['value'])\n    if len(result)<2: fail('Synthesis requires multiple estuaries')\n    return result\ndef export(group,name):\n    frames=[]\n    for q,(place,d,source) in group.items():\n        t=d.copy();t.insert(0,'estuary',place);t.insert(0,'question',q);t['source_file']=source;frames.append(t)\n    path=out(name+'.csv');pd.concat(frames,ignore_index=True).to_csv(path,index=False)\n    return str(path)\nfigures=[]\ndef save(fig,name):\n    finalize_figure(fig,out(name))\n    plt.close(fig)\n    figures.append(str(out(name+'.png')))\ndef finish(table,caption,extra=None):\n    path=out('captions.json')\n    with open(path,'w') as f: json.dump({'figures':figures,'caption':caption},f,indent=2)\n    result={'output_file':table,'figures':figures,'caption_file':str(path)}\n    if extra: result.update(extra)\n    complete(result)\nblue=PALETTE['blue_main']\nred=PALETTE['red_strong']\n\nevents=load_group('events')\nfig,axs=plt.subplots(len(events),1,figsize=(12,8),sharex=True,sharey=True,squeeze=False)\nfor ax,(q,(place,d,source)) in zip(axs[:,0],events.items()):\n    d=d.copy();d['date']=pd.to_datetime(d.date)\n    for kind,marker in [('annual_surge_maximum','o'),('compound','D')]:\n        for matched,color in [(True,blue),(False,'0.55')]:\n            mask=(d.kind==kind)&(d.storm.fillna('unattributed').ne('unattributed')==matched)\n            t=d.loc[mask]\n            ax.scatter(t.date,show(t.skew_surge_m,'water_level'),marker=marker,color=color,s=22,alpha=.8,label=kind.replace('_',' ')+' / '+('storm matched' if matched else 'unattributed'))\n    ax.set_ylabel(label('Skew surge','water_level'));ax.text(.02,.96,place,transform=ax.transAxes,va='top')\naxs[-1,0].set_xlabel('Date (UTC)')\naxs[0,0].legend(loc='upper left',bbox_to_anchor=(0,1.48),ncol=2,fontsize=8)\nfig.subplots_adjust(top=.82,hspace=.2)\nsave(fig,'extreme_event_timeline')\nfig,axs=plt.subplots(1,len(events),figsize=(17,5),sharex=True,squeeze=False)\nranked={}\nfor ax,(q,(place,d,source)) in zip(axs[0],events.items()):\n    t=d.sort_values('skew_surge_m',ascending=False).drop_duplicates('date').head(5).sort_values('skew_surge_m').copy()\n    ranked[q]=(place,t,source)\n    y=np.arange(len(t))\n    ax.barh(y,show(t.skew_surge_m,'water_level'),color=[blue if s!='unattributed' else '0.55' for s in t.storm.fillna('unattributed')])\n    labels=[str(s)+'\\n'+str(dt)[:10] for s,dt in zip(t.storm.fillna('unattributed'),t.date)]\n    ax.set_yticks(y,labels,fontsize=8)\n    ax.set_xlabel(label('Skew surge','water_level'));ax.set_ylabel('Event (storm association; UTC date)')\n    ax.text(.04,1.04,place,transform=ax.transAxes,va='bottom')\nfig.subplots_adjust(wspace=.65,top=.87)\nsave(fig,'largest_named_events')\ntable=export(events,'attributed_events');export(ranked,'largest_events')\nfinish(table,'Annual surge maxima and declustered same-day compound events are displayed by estuary, using common date and surge axes. Circles mark annual maxima and diamonds compound events; blue indicates a HURDAT2 track match and grey an unattributed event. The ranked panels identify the five largest unique event dates per estuary. Storm matches require a track fix within 300 km and two days and indicate association, not causation; unattributed events are not classified as extratropical. Duplicate dates can appear in both event categories in the timeline and retain both roles in the full table. Observed event magnitudes have no fitted intervals. NOAA CO-OPS, USGS and NOAA HURDAT2, 1990–2023.')\n",
+        "inputs": {
+          "events": [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Analysis\\q1\\events\\attributed_events.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Analysis\\q2\\events\\attributed_events.csv"
+            },
+            {
+              "question": "q4",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Analysis\\q4\\events\\attributed_events.csv"
+            }
+          ],
+          "domains": [
+            {
+              "id": "galveston_bay",
+              "name": "Galveston Bay",
+              "site": "08066500",
+              "station": "8771450"
+            },
+            {
+              "id": "pensacola_bay",
+              "name": "Pensacola Bay",
+              "site": "02375500",
+              "station": "8729840"
+            },
+            {
+              "id": "apalachicola_bay",
+              "name": "Apalachicola Bay",
+              "site": "02359170",
+              "station": "8728690"
+            }
+          ]
+        },
+        "output_dir": "Analysis/q3/event_comparison",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [
+        "q1",
+        "q2",
+        "q4"
+      ],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.multipanel.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.multipanel.matplotlib@python:matplotlib",
+        "runtime": "python",
+        "method": "Multi-panel comparison",
+        "function": "matplotlib.pyplot.subplots",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: matplotlib.pyplot.subplots",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "study_map",
+      "baseId": "study_map",
+      "each": null,
+      "capability": "map.study_area",
+      "label": "Study area map",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "optional": true,
+      "dependsOn": [],
+      "params": {
+        "output_dir": "Analysis/q3/study_map",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-map-study-area",
+        "skill": "hydro-map-study-area",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "USGS_NLDI",
+          "NOAACOOPS"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "data_overview",
+      "baseId": "data_overview",
+      "each": null,
+      "capability": "figure.data_coverage",
+      "label": "Data coverage overview",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "optional": true,
+      "dependsOn": [],
+      "params": {
+        "datasets": [],
+        "output_dir": "Analysis/q3/data_overview",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-data-overview",
+        "skill": "hydro-data-overview",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 15,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "alternatives": [],
+      "status": "ready"
+    }
+  ],
+  "recipeSteps": [
+    {
+      "id": "surge_comparison",
+      "capability": "figure.multipanel",
+      "purpose": "Surge return levels and 95% confidence intervals",
+      "params": {
+        "files": "{questions.*.steps.surge_levels.output_file}",
+        "annual_max": "{questions.*.steps.annual_max.output_file}",
+        "domains": "{scope.domains}"
+      },
+      "dependsOn": []
+    },
+    {
+      "id": "dependence_comparison",
+      "capability": "figure.multipanel",
+      "purpose": "Daily joint observations and annual componentwise AND/OR return periods with saved 95% intervals",
+      "params": {
+        "pairs": "{questions.*.steps.pairs.output_file}",
+        "joint": "{questions.*.steps.joint.output_file}",
+        "domains": "{scope.domains}"
+      },
+      "dependsOn": []
+    },
+    {
+      "id": "timing_comparison",
+      "capability": "figure.multipanel",
+      "purpose": "Lag correlations and seasonal occurrence with existing confidence intervals",
+      "params": {
+        "lags": "{questions.*.steps.lags.output_file}",
+        "monthly": "{questions.*.steps.seasonality.output_file}",
+        "circular": "{questions.*.steps.seasonality.circular_file}",
+        "domains": "{scope.domains}"
+      },
+      "dependsOn": []
+    },
+    {
+      "id": "event_comparison",
+      "capability": "figure.multipanel",
+      "purpose": "Attributed extreme-event timeline and cross-estuary event table",
+      "params": {
+        "events": "{questions.*.steps.events.output_file}",
+        "domains": "{scope.domains}"
+      },
+      "dependsOn": []
+    },
+    {
+      "id": "study_map",
+      "capability": "map.study_area",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "params": {},
+      "dependsOn": []
+    },
+    {
+      "id": "data_overview",
+      "capability": "figure.data_coverage",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "params": {
+        "datasets": []
+      },
+      "dependsOn": []
+    }
+  ],
+  "holes": [],
+  "estimatedSeconds": 165,
+  "warnings": [],
+  "scriptBriefs": null,
+  "runs": [
+    {
+      "swarmId": "swarm-1793288032513-c7f07a",
+      "startedAt": "2026-10-29T15:33:52.517Z"
+    }
+  ]
+}

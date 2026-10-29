@@ -1,0 +1,57 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793289768246-d3c20e",
+    "step": "storms",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-10-29T16:02:54.826Z",
+  "finishedAt": "2026-10-29T16:03:07.400Z",
+  "exitCode": 0,
+  "params": {
+    "name": "storms",
+    "method_id": "hurdat2.nhc@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport urllib.request\n\ninp = inputs()\nstart_dt = pd.to_datetime(inp.get('start', '1990-01-01'))\nend_dt = pd.to_datetime(inp.get('end', '2023-12-31')) + pd.Timedelta(days=1)\n\nurl = \"https://www.nhc.noaa.gov/data/hurdat/hurdat2-1851-2023-051124.txt\"\ntry:\n    with urllib.request.urlopen(url, timeout=30) as resp:\n        lines = resp.read().decode('utf-8', errors='ignore').splitlines()\nexcept Exception:\n    url_fallback = \"https://www.nhc.noaa.gov/data/hurdat/hurdat2-1851-2022-050423.txt\"\n    with urllib.request.urlopen(url_fallback, timeout=30) as resp:\n        lines = resp.read().decode('utf-8', errors='ignore').splitlines()\n\nrows = []\ncurr_id = None\ncurr_name = None\n\nfor line in lines:\n    parts = [p.strip() for p in line.split(',')]\n    if not parts or len(parts) < 3:\n        continue\n    if parts[0].startswith('AL') and len(parts[0]) == 8 and len(parts) <= 5:\n        curr_id = parts[0]\n        curr_name = parts[1]\n    elif curr_id is not None and len(parts) >= 8 and len(parts[0]) == 8 and parts[0].isdigit():\n        ymd = parts[0]\n        yr = int(ymd[:4])\n        if yr < start_dt.year - 1 or yr > end_dt.year + 1:\n            continue\n        hhmm = parts[1].zfill(4)\n        dt_str = f\"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]} {hhmm[:2]}:{hhmm[2:4]}:00\"\n        lat_s = parts[4]\n        lon_s = parts[5]\n        if not lat_s or not lon_s:\n            continue\n        lat = float(lat_s[:-1]) * (-1.0 if lat_s[-1] == 'S' else 1.0)\n        lon = float(lon_s[:-1]) * (-1.0 if lon_s[-1] == 'W' else 1.0)\n        wind = float(parts[6]) if parts[6] and parts[6] != '-999' else None\n        pres = float(parts[7]) if parts[7] and parts[7] != '-999' else None\n        rows.append({\n            'storm_id': curr_id,\n            'name': curr_name,\n            'time': dt_str,\n            'lat': lat,\n            'lon': lon,\n            'max_wind_kt': wind,\n            'min_pressure_mb': pres\n        })\n\ndf = pd.DataFrame(rows)\ndf['dt'] = pd.to_datetime(df['time'])\ndf = df[(df['dt'] >= start_dt) & (df['dt'] <= end_dt)].drop(columns=['dt']).reset_index(drop=True)\n\nout_path = out('storms.csv')\ndf.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'n_track_points': int(len(df)),\n    'n_storms': int(df['storm_id'].nunique()) if len(df) else 0\n})\n",
+    "inputs": {
+      "basin": "atlantic",
+      "start": "1990-01-01",
+      "end": "2023-12-31"
+    },
+    "output_dir": "Data/storm_tracks_1990-01-01_2023-12-31_c7628f"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\storm_tracks_1990-01-01_2023-12-31_c7628f\\storms.csv": "c7244416a532780b562c32a78cf451781baaad9de71f641df6ecbc2a40b9c2ec"
+  },
+  "result": {
+    "output_file": "Data\\storm_tracks_1990-01-01_2023-12-31_c7628f\\storms.csv",
+    "n_track_points": 16962,
+    "n_storms": 561,
+    "script": ".hydroclaw/scripts/20261029T160257Z_storms.py",
+    "script_sha256": "5f1db132536efa25ff69b355798477254cf5f449c88653fab5842d8bf8934dd7",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "hurdat2.nhc@python:pandas",
+    "type": "complete"
+  }
+}

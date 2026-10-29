@@ -1,0 +1,111 @@
+{
+  "skill": "hydro-plot-compare",
+  "skillVersion": "1.0.1",
+  "entrypointSha256": "4a000a1bfdf5a1e52352287bceb1d7e5ace184f6d212203442e298bbe4e20acb",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.multipanel"
+  ],
+  "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290766050-2d0e18",
+    "step": "fig_events",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T16:19:37.712Z",
+  "finishedAt": "2026-10-29T16:19:42.543Z",
+  "exitCode": 0,
+  "params": {
+    "events": [
+      {
+        "question": "q1",
+        "places": [
+          "8771450",
+          "08066500"
+        ],
+        "value": "Analysis\\q1\\events\\events.csv"
+      },
+      {
+        "question": "q2",
+        "places": [
+          "8729840",
+          "02375500"
+        ],
+        "value": "Analysis\\q2\\events\\events.csv"
+      },
+      {
+        "question": "q3",
+        "places": [
+          "8728690",
+          "02359170"
+        ],
+        "value": "Analysis\\q3\\events\\events.csv"
+      }
+    ],
+    "figure": {
+      "name": "extreme_events_timeline",
+      "layout": "panels",
+      "columns": 1,
+      "panel_size": [
+        11,
+        3.2
+      ],
+      "panels": [
+        {
+          "x": {
+            "label": "Year",
+            "kind": "date"
+          },
+          "y": {
+            "label": "Estuary"
+          },
+          "layers": [
+            {
+              "input": "events",
+              "kind": "timeline",
+              "x": [
+                "date"
+              ],
+              "color_by": [
+                "kind"
+              ],
+              "filled_if": [
+                "storm"
+              ],
+              "unfilled_label": "No tropical cyclone within 300 km"
+            }
+          ]
+        }
+      ]
+    },
+    "output_dir": "Analysis/q4/fig_events",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q4/fig_events/extreme_events_timeline.png": "8787133c87d836d2ba098676b806e17d03b5eecc4733a018d612bd050a2f2ef9",
+    "Analysis/q4/fig_events/extreme_events_timeline.csv": "b0ada2ea05c14500be8b63d12da364db86aa0bc234cdf8b8ade3aac2b87b19f0"
+  },
+  "result": {
+    "output_file": "Analysis/q4/fig_events/extreme_events_timeline.png",
+    "outputs": [
+      "Analysis/q4/fig_events/extreme_events_timeline.png",
+      "Analysis/q4/fig_events/extreme_events_timeline.csv"
+    ],
+    "places": [
+      "Galveston Pier 21",
+      "Pensacola",
+      "Apalachicola"
+    ],
+    "n_values": 199,
+    "type": "complete"
+  }
+}

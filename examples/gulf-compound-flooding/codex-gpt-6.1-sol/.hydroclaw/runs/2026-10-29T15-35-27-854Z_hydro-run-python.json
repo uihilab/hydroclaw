@@ -1,0 +1,39 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-10-29T15:35:27.854Z",
+  "finishedAt": "2026-10-29T15:35:31.162Z",
+  "exitCode": 0,
+  "params": {
+    "script": "from pathlib import Path\nt = Path(inputs()['facts']).read_text(encoding='utf-8')\ncomplete({'metrics': {'text': t[6800:8500]}})",
+    "name": "facts_excerpt_6800",
+    "inputs": {
+      "facts": "Reporting/paper/facts.md"
+    }
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "metrics": {
+      "text": "empirical copula.\n\n- Implementation: `VineCopula::BiCopSelect` (VineCopula 2.6.1)\n- References: @GenestFavre2007, @Nelsen2006\n- Used in: q1/joint, q2/joint, q4/joint\n\n### Sample cross-correlation function\n\nCompute the correlation between x(t+k) and y(t) for lags -max_lag..max_lag with the standard biased estimator; approximate 95 % limits ±1.96/sqrt(n) apply to white-noise series.\n\n- Implementation: `stats::ccf` (stats 4.6.0)\n- References: @Box2008\n- Used in: q1/lags, q2/lags, q4/lags\n\n### NHC HURDAT2 best tracks\n\nDownload the National Hurricane Center's HURDAT2 best-track file for the basin and parse each storm's header (identifier, name) and its six-hourly fixes (time, status, latitude, longitude, maximum sustained wind, minimum pressure), keeping storms in the period.\n\n- Implementation: `pandas.read_csv` (pandas 3.0.6)\n- References: @Landsea2013\n- Used in: q1/storms, q2/storms, q4/storms\n\n### Attribution by distance and time window\n\nFor each event date, find the tropical cyclone fixes within a set great-circle distance of the place and a set number of days of the event; attribute the event to the storm whose track passed closest, recording its name, the distance and its intensity at closest approach, and leave events with no such storm unattributed.\n\n- Implementation: `pandas.merge_asof` (pandas 3.0.6)\n- References: @Landsea2013\n- Used in: q1/events, q2/events, q4/events\n\n### Monthly occurrence and circular seasonality statistics\n\nCount events by calendar month; express each event date as an angle on the annual circle and compute the mean date of occurrence and the concentration of occurrence (the mean resultant length, from 0 for events spread evenly through the year "
+    },
+    "script": ".hydroclaw/scripts/20261029T153530Z_facts_excerpt_6800.py",
+    "script_sha256": "becbfecde2f682098fb2b94f32e2c289e6870083cd483e5c7569335bdd65f9ff",
+    "packages": {},
+    "method_id": null,
+    "type": "complete"
+  }
+}

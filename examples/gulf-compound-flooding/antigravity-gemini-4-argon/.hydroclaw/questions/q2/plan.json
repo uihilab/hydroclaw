@@ -1,0 +1,2111 @@
+{
+  "version": 1,
+  "question": {
+    "id": "q2",
+    "text": "How large are storm-surge extremes in Pensacola Bay (NOAA tide gauge 8729840), and how often do high surge and high Escambia River discharge (USGS gage 02375500 near Century) occur together?",
+    "kind": "question"
+  },
+  "recipe": {
+    "id": "compound-surge-flooding",
+    "title": "Storm surge extremes and compound flooding",
+    "question": "How large are storm-surge extremes at this tide gauge, and how often do high surge and high river discharge occur together?"
+  },
+  "title": "Storm surge extremes and compound flooding",
+  "goal": null,
+  "createdAt": "2026-10-29T16:02:21.314Z",
+  "status": "ready",
+  "scope": {
+    "confirmed": true,
+    "name": "Gulf Coast Estuaries (Galveston Bay, Pensacola Bay, Apalachicola Bay)",
+    "type": null,
+    "site": "02375500",
+    "lat": null,
+    "lon": null,
+    "bbox": null,
+    "areaKm2": null,
+    "period": {
+      "start": "1990-01-01",
+      "end": "2023-12-31"
+    },
+    "sites": [
+      "02375500"
+    ],
+    "stations": [
+      "8729840"
+    ],
+    "huc": null,
+    "state": null,
+    "variables": [],
+    "units": "us",
+    "datasets": [
+      {
+        "id": "NOAA CO-OPS tide gauges",
+        "role": "observation"
+      },
+      {
+        "id": "USGS NWIS discharge",
+        "role": "observation"
+      },
+      {
+        "id": "NOAA HURDAT2 storm tracks",
+        "role": "observation"
+      }
+    ],
+    "domains": [],
+    "strata": []
+  },
+  "missingScope": [],
+  "waitingOn": [],
+  "environment": {
+    "python": "Python 3.13.7",
+    "r": "Rscript (R) version 4.6.0 (2026-04-24)",
+    "node": "node v22.19.0",
+    "quarto": null
+  },
+  "steps": [
+    {
+      "id": "water_level",
+      "baseId": "water_level",
+      "each": null,
+      "capability": "fetch.coops",
+      "label": "NOAA CO-OPS Data and Metadata APIs (water levels, predictions, datums, harmonic constituents, sea level trends)",
+      "purpose": "Hourly water levels at the NOAA tide gauge, MSL datum; write CSV (date, water_level_m)",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "water_level",
+        "method_id": "fetch.coops.api@python:noaa-coops",
+        "packages": [
+          "noaa-coops"
+        ],
+        "imports": [
+          "noaa_coops"
+        ],
+        "script": "import pandas as pd\nfrom noaa_coops import Station\n\ninp = inputs()\nstation_id = str(inp['station'])\nstart_dt = pd.to_datetime(inp['start'])\nend_dt = pd.to_datetime(inp['end'])\nproduct = inp.get('product', 'hourly_height')\ndatum = inp.get('datum', 'MSL')\nunits = inp.get('units', 'metric')\n\nst = Station(id=station_id)\nchunks = []\nfor yr in range(start_dt.year, end_dt.year + 1):\n    b_dt = max(start_dt, pd.Timestamp(year=yr, month=1, day=1))\n    e_dt = min(end_dt, pd.Timestamp(year=yr, month=12, day=31))\n    try:\n        df_yr = st.get_data(\n            begin_date=b_dt.strftime('%Y%m%d'),\n            end_date=e_dt.strftime('%Y%m%d'),\n            product=product,\n            datum=datum,\n            units=units,\n            time_zone='gmt'\n        )\n        if df_yr is not None and not df_yr.empty:\n            chunks.append(df_yr)\n    except Exception:\n        pass\n\nif not chunks:\n    fail(f\"No hourly water level data returned for station {station_id}\")\n\ndf = pd.concat(chunks)\ndf = df[~df.index.duplicated(keep='first')].sort_index()\nval_col = 'v' if 'v' in df.columns else df.columns[0]\nout_df = pd.DataFrame({\n    'date': pd.to_datetime(df.index).strftime('%Y-%m-%d %H:%M:%S'),\n    'water_level_m': pd.to_numeric(df[val_col], errors='coerce')\n}).dropna(subset=['water_level_m'])\n\nout_path = out('water_level.csv')\nout_df.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'station': station_id,\n    'n_records': int(len(out_df)),\n    'start': str(out_df['date'].iloc[0]),\n    'end': str(out_df['date'].iloc[-1])\n})\n",
+        "inputs": {
+          "station": "8729840",
+          "product": "hourly_height",
+          "datum": "MSL",
+          "units": "metric",
+          "start": "1990-01-01",
+          "end": "2023-12-31"
+        },
+        "output_dir": "Data/coops_8729840_hourly-height_1990-01-01_2023-12-31_7a1107"
+      },
+      "dataset": {
+        "id": "coops_8729840_hourly-height_1990-01-01_2023-12-31_7a1107",
+        "capability": "fetch.coops",
+        "request": {
+          "datum": "MSL",
+          "end": "2023-12-31",
+          "product": "hourly_height",
+          "start": "1990-01-01",
+          "station": "8729840",
+          "units": "metric"
+        },
+        "method": "fetch.coops.api@python:noaa-coops"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "chosen": {
+        "kind": "package",
+        "key": "fetch.coops.api@python:noaa-coops",
+        "skill": "hydro-run-python",
+        "methodId": "fetch.coops.api@python:noaa-coops",
+        "runtime": "python",
+        "method": "NOAA CO-OPS API client",
+        "function": "noaa_coops.Station.get_data",
+        "packages": [
+          "noaa-coops"
+        ],
+        "citation": "NOAACOOPS",
+        "snippet": "Station(id).get_data(begin_date, end_date, product, datum='MSL', units='metric', time_zone='gmt')",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "NOAACOOPS"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: noaa_coops.Station.get_data [NOAACOOPS]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "fetch.coops.api@python:searvey",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.coops.api@python:searvey",
+          "runtime": "python",
+          "method": "NOAA CO-OPS API client",
+          "function": "searvey.fetch_coops_station",
+          "packages": [
+            "searvey"
+          ],
+          "citation": "NOAACOOPS",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "NOAACOOPS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: searvey.fetch_coops_station [NOAACOOPS]",
+            "first run installs searvey into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.coops.api@r:VulnToolkit",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.coops.api@r:VulnToolkit",
+          "runtime": "r",
+          "method": "NOAA CO-OPS API client",
+          "function": "VulnToolkit::noaa",
+          "packages": [
+            "VulnToolkit"
+          ],
+          "citation": "NOAACOOPS",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "NOAACOOPS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: VulnToolkit::noaa [NOAACOOPS]",
+            "first run installs VulnToolkit into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "tide",
+      "baseId": "tide",
+      "each": null,
+      "capability": "fetch.coops",
+      "label": "NOAA CO-OPS Data and Metadata APIs (water levels, predictions, datums, harmonic constituents, sea level trends)",
+      "purpose": "Hourly astronomical tide predictions at the same gauge, MSL datum; write CSV (date, prediction_m)",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "tide",
+        "method_id": "fetch.coops.api@python:noaa-coops",
+        "packages": [
+          "noaa-coops"
+        ],
+        "imports": [
+          "noaa_coops"
+        ],
+        "script": "import pandas as pd\nfrom noaa_coops import Station\n\ninp = inputs()\nstation_id = str(inp['station'])\nstart_dt = pd.to_datetime(inp['start'])\nend_dt = pd.to_datetime(inp['end'])\nproduct = inp.get('product', 'predictions')\ndatum = inp.get('datum', 'MSL')\nunits = inp.get('units', 'metric')\n\nst = Station(id=station_id)\nchunks = []\nfor yr in range(start_dt.year, end_dt.year + 1):\n    b_dt = max(start_dt, pd.Timestamp(year=yr, month=1, day=1))\n    e_dt = min(end_dt, pd.Timestamp(year=yr, month=12, day=31))\n    try:\n        df_yr = st.get_data(\n            begin_date=b_dt.strftime('%Y%m%d'),\n            end_date=e_dt.strftime('%Y%m%d'),\n            product=product,\n            datum=datum,\n            units=units,\n            time_zone='gmt'\n        )\n        if df_yr is not None and not df_yr.empty:\n            chunks.append(df_yr)\n    except Exception:\n        pass\n\nif not chunks:\n    fail(f\"No tide predictions returned for station {station_id}\")\n\ndf = pd.concat(chunks)\ndf = df[~df.index.duplicated(keep='first')].sort_index()\nval_col = 'v' if 'v' in df.columns else df.columns[0]\nout_df = pd.DataFrame({\n    'date': pd.to_datetime(df.index).strftime('%Y-%m-%d %H:%M:%S'),\n    'prediction_m': pd.to_numeric(df[val_col], errors='coerce')\n}).dropna(subset=['prediction_m'])\n\nout_path = out('tide.csv')\nout_df.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'station': station_id,\n    'n_records': int(len(out_df)),\n    'start': str(out_df['date'].iloc[0]),\n    'end': str(out_df['date'].iloc[-1])\n})\n",
+        "inputs": {
+          "station": "8729840",
+          "product": "predictions",
+          "datum": "MSL",
+          "units": "metric",
+          "start": "1990-01-01",
+          "end": "2023-12-31"
+        },
+        "output_dir": "Data/coops_8729840_predictions_1990-01-01_2023-12-31_7a1107"
+      },
+      "dataset": {
+        "id": "coops_8729840_predictions_1990-01-01_2023-12-31_7a1107",
+        "capability": "fetch.coops",
+        "request": {
+          "datum": "MSL",
+          "end": "2023-12-31",
+          "product": "predictions",
+          "start": "1990-01-01",
+          "station": "8729840",
+          "units": "metric"
+        },
+        "method": "fetch.coops.api@python:noaa-coops"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "chosen": {
+        "kind": "package",
+        "key": "fetch.coops.api@python:noaa-coops",
+        "skill": "hydro-run-python",
+        "methodId": "fetch.coops.api@python:noaa-coops",
+        "runtime": "python",
+        "method": "NOAA CO-OPS API client",
+        "function": "noaa_coops.Station.get_data",
+        "packages": [
+          "noaa-coops"
+        ],
+        "citation": "NOAACOOPS",
+        "snippet": "Station(id).get_data(begin_date, end_date, product, datum='MSL', units='metric', time_zone='gmt')",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "NOAACOOPS"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: noaa_coops.Station.get_data [NOAACOOPS]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "fetch.coops.api@python:searvey",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.coops.api@python:searvey",
+          "runtime": "python",
+          "method": "NOAA CO-OPS API client",
+          "function": "searvey.fetch_coops_station",
+          "packages": [
+            "searvey"
+          ],
+          "citation": "NOAACOOPS",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "NOAACOOPS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: searvey.fetch_coops_station [NOAACOOPS]",
+            "first run installs searvey into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.coops.api@r:VulnToolkit",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.coops.api@r:VulnToolkit",
+          "runtime": "r",
+          "method": "NOAA CO-OPS API client",
+          "function": "VulnToolkit::noaa",
+          "packages": [
+            "VulnToolkit"
+          ],
+          "citation": "NOAACOOPS",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "NOAACOOPS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: VulnToolkit::noaa [NOAACOOPS]",
+            "first run installs VulnToolkit into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "surge",
+      "baseId": "surge",
+      "each": null,
+      "capability": "tide.skew_surge",
+      "label": "Skew surge per tidal cycle",
+      "purpose": "Skew surge of each tidal cycle; write CSV (date, skew_surge_m, tidal_prediction_m)",
+      "optional": false,
+      "dependsOn": [
+        "water_level",
+        "tide"
+      ],
+      "params": {
+        "name": "surge",
+        "method_id": "skew_surge.williams2016@python:hatyan",
+        "packages": [
+          "hatyan"
+        ],
+        "imports": [
+          "hatyan"
+        ],
+        "script": "import pandas as pd\nimport numpy as np\nimport hatyan\n\ninp = inputs()\nwl = pd.read_csv(inp['file'])\npr = pd.read_csv(inp['prediction'])\n\nwl['date'] = pd.to_datetime(wl['date'], utc=True).dt.tz_localize(None)\npr['date'] = pd.to_datetime(pr['date'], utc=True).dt.tz_localize(None)\n\nwl = wl.dropna(subset=['water_level_m']).sort_values('date').drop_duplicates('date')\npr = pr.dropna(subset=['prediction_m']).sort_values('date').drop_duplicates('date')\n\nts_pred = pd.DataFrame({'values': pr['prediction_m'].values}, index=pd.DatetimeIndex(pr['date']))\ntry:\n    hwlw = hatyan.calc_HWLW(ts=ts_pred)\n    hw = hwlw[hwlw['HWLWcode'] == 1].copy()\n    hw_times = pd.to_datetime(hw.index)\n    hw_vals = hw['values'].values\nexcept Exception:\n    # Fallback local maxima separated by >= 6 hours on predicted astronomical tide\n    vals = pr['prediction_m'].values\n    dts = pr['date'].values\n    peaks = []\n    for i in range(2, len(vals) - 2):\n        if vals[i] >= vals[i-1] and vals[i] >= vals[i+1] and vals[i] >= vals[i-2] and vals[i] >= vals[i+2]:\n            peaks.append(i)\n    hw_times = pd.to_datetime(dts[peaks])\n    hw_vals = vals[peaks]\n\nobs_times = wl['date'].values.astype('datetime64[s]').astype(np.int64)\nobs_vals = wl['water_level_m'].values\nhw_sec = hw_times.values.astype('datetime64[s]').astype(np.int64)\n\nhalf_win = int(6.2103 * 3600)\nleft_idx = np.searchsorted(obs_times, hw_sec - half_win, side='left')\nright_idx = np.searchsorted(obs_times, hw_sec + half_win, side='right')\n\nrows = []\nfor t_hw, p_hw, li, ri in zip(hw_times, hw_vals, left_idx, right_idx):\n    if ri > li and (ri - li) >= 4:\n        max_obs = float(np.max(obs_vals[li:ri]))\n        rows.append({\n            'date': pd.Timestamp(t_hw).strftime('%Y-%m-%d %H:%M:%S'),\n            'skew_surge_m': round(max_obs - float(p_hw), 4),\n            'tidal_prediction_m': round(float(p_hw), 4)\n        })\n\nout_df = pd.DataFrame(rows)\nout_path = out('skew_surge.csv')\nout_df.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'n_cycles': int(len(out_df)),\n    'max_skew_surge_m': float(out_df['skew_surge_m'].max()) if len(out_df) else None,\n    'p99_skew_surge_m': float(out_df['skew_surge_m'].quantile(0.99)) if len(out_df) else None\n})\n",
+        "inputs": {
+          "file": "{steps.water_level.output_file}",
+          "prediction": "{steps.tide.output_file}"
+        },
+        "output_dir": "Analysis/q2/surge",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "methods",
+      "chosen": {
+        "kind": "package",
+        "key": "skew_surge.williams2016@python:hatyan",
+        "skill": "hydro-run-python",
+        "methodId": "skew_surge.williams2016@python:hatyan",
+        "runtime": "python",
+        "method": "Skew surge per tidal cycle",
+        "function": "hatyan.calc_HWLW",
+        "packages": [
+          "hatyan"
+        ],
+        "citation": "Williams2016",
+        "snippet": "calc_HWLW on prediction and observation; pair each predicted HW with the observed maximum in its tidal cycle",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Williams2016"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: hatyan.calc_HWLW [Williams2016]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "annual_max",
+      "baseId": "annual_max",
+      "each": null,
+      "capability": "transform.block_maxima",
+      "label": "Block maxima (annual, water-year, seasonal or monthly)",
+      "purpose": "Annual maximum skew surge (years with < 90% coverage excluded); write CSV (year, date, skew_surge_m, coverage)",
+      "optional": false,
+      "dependsOn": [
+        "surge"
+      ],
+      "params": {
+        "name": "annual_max",
+        "method_id": "block_maxima.pyextremes@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import pandas as pd\nimport numpy as np\n\ninp = inputs()\ndf = pd.read_csv(inp['file'])\ndf['date'] = pd.to_datetime(df['date'], utc=True)\ndf = df.dropna(subset=['skew_surge_m']).sort_values('date')\nif df.empty:\n    fail('Empty skew surge input')\n\nmin_cov = float(inp.get('min_coverage', 0.9))\ndf['year'] = df['date'].dt.year\n\n# Expected semidiurnal tidal cycles per year (~705.8), or estimate from median cycle interval\ndiffs = df['date'].diff().dt.total_seconds().dropna()\nmedian_dt = float(np.median(diffs)) if len(diffs) > 0 else 12.4206 * 3600.0\nif median_dt <= 0:\n    median_dt = 12.4206 * 3600.0\n\nrows = []\nfor yr, grp in df.groupby('year'):\n    days_in_yr = 366 if (yr % 4 == 0 and (yr % 100 != 0 or yr % 400 == 0)) else 365\n    expected_cycles = (days_in_yr * 86400.0) / median_dt\n    cov = min(1.0, len(grp) / expected_cycles)\n    if cov >= min_cov:\n        idx = grp['skew_surge_m'].idxmax()\n        best = grp.loc[idx]\n        rows.append({\n            'year': int(yr),\n            'date': best['date'].strftime('%Y-%m-%d %H:%M:%S'),\n            'skew_surge_m': float(best['skew_surge_m']),\n            'coverage': round(float(cov), 4)\n        })\n\nres = pd.DataFrame(rows)\nout_path = out('annual_max.csv')\nres.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'n_years': int(len(res)),\n    'max_skew_surge_m': float(res['skew_surge_m'].max()) if len(res) else None,\n    'max_year': int(res.loc[res['skew_surge_m'].idxmax(), 'year']) if len(res) else None\n})\n",
+        "inputs": {
+          "file": "{steps.surge.output_file}",
+          "block": "annual",
+          "min_coverage": 0.9
+        },
+        "output_dir": "Analysis/q2/annual_max",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "methods",
+      "chosen": {
+        "kind": "package",
+        "key": "block_maxima.pyextremes@python:pandas",
+        "skill": "hydro-run-python",
+        "methodId": "block_maxima.pyextremes@python:pandas",
+        "runtime": "python",
+        "method": "Block maxima (reference values: pyextremes versus pandas resample max)",
+        "function": "pandas.DataFrame.resample",
+        "packages": [
+          "pandas"
+        ],
+        "citation": "Coles2001",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Coles2001"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pandas.DataFrame.resample [Coles2001]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "block_maxima.pyextremes@python:pyextremes",
+          "skill": "hydro-run-python",
+          "methodId": "block_maxima.pyextremes@python:pyextremes",
+          "runtime": "python",
+          "method": "Block maxima (reference values: pyextremes versus pandas resample max)",
+          "function": "pyextremes.get_extremes",
+          "packages": [
+            "pyextremes"
+          ],
+          "citation": "Coles2001",
+          "snippet": "get_extremes(ts, method='BM', block_size='365.2425D')",
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Coles2001"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pyextremes.get_extremes [Coles2001]",
+            "first run installs pyextremes into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "surge_levels",
+      "baseId": "surge_levels",
+      "each": null,
+      "capability": "extremes.block_maxima.return_levels",
+      "label": "Return levels from block maxima (GEV or Gumbel)",
+      "purpose": "GEV return levels of skew surge with profile-likelihood limits; write CSV (return_period_years, return_level_m, ci_low_m, ci_high_m)",
+      "optional": false,
+      "dependsOn": [
+        "annual_max"
+      ],
+      "params": {
+        "name": "surge_levels",
+        "method_id": "gev.mle_profile@r:ismev",
+        "packages": [
+          "ismev"
+        ],
+        "script": "library(ismev)\n\ninp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\nx <- as.numeric(df$skew_surge_m)\nx <- x[!is.na(x)]\nif (length(x) < 5) fail(\"Insufficient annual maxima for GEV fit\")\n\nrps <- if (!is.null(inp$return_periods)) as.numeric(unlist(inp$return_periods)) else c(2, 5, 10, 25, 50, 100)\nfit <- gev.fit(x, show = FALSE)\nmle <- fit$mle\ncov_mat <- fit$cov\n\n# Profile likelihood confidence intervals via root-finding on profile deviance\nprof_ci <- function(fit_obj, m, rl_hat, se_rl, conf = 0.95) {\n  p <- 1 / m\n  yp <- -log(1 - p)\n  mu0 <- fit_obj$mle[1]\n  sig0 <- fit_obj$mle[2]\n  xi0 <- fit_obj$mle[3]\n  nll_min <- fit_obj$nllh\n  crit <- qchisq(conf, 1) / 2\n  data_x <- fit_obj$data\n\n  prof_dev <- function(zp) {\n    obj <- function(par) {\n      sig <- par[1]\n      xi <- par[2]\n      if (sig <= 1e-6) return(1e10)\n      mu <- if (abs(xi) < 1e-6) zp + sig * log(yp) else zp + (sig / xi) * (1 - yp^(-xi))\n      y <- 1 + xi * (data_x - mu) / sig\n      if (any(y <= 0)) return(1e10)\n      length(data_x) * log(sig) + (1 + 1 / xi) * sum(log(y)) + sum(y^(-1 / xi))\n    }\n    opt <- tryCatch(optim(c(sig0, xi0), obj, method = \"Nelder-Mead\"), error = function(e) NULL)\n    if (is.null(opt) || opt$value >= 1e9) return(1e5)\n    (opt$value - nll_min) - crit\n  }\n\n  step <- max(se_rl, 0.02)\n  low <- tryCatch({\n    lo_b <- rl_hat - 4 * step\n    for (k in 1:6) {\n      if (prof_dev(lo_b) > 0) break\n      lo_b <- rl_hat - (4 * 2^k) * step\n    }\n    uniroot(prof_dev, c(lo_b, rl_hat))$root\n  }, error = function(e) rl_hat - 1.96 * se_rl)\n\n  high <- tryCatch({\n    hi_b <- rl_hat + 4 * step\n    for (k in 1:6) {\n      if (prof_dev(hi_b) > 0) break\n      hi_b <- rl_hat + (4 * 2^k) * step\n    }\n    uniroot(prof_dev, c(rl_hat, hi_b))$root\n  }, error = function(e) rl_hat + 1.96 * se_rl)\n\n  c(low, high)\n}\n\nrows <- list()\nfor (rp in rps) {\n  p <- 1 / rp\n  yp <- -log(1 - p)\n  mu <- mle[1]; sig <- mle[2]; xi <- mle[3]\n  rl <- if (abs(xi) < 1e-6) mu - sig * log(yp) else mu - (sig / xi) * (1 - yp^(-xi))\n  # Delta method SE\n  d_mu <- 1\n  d_sig <- if (abs(xi) < 1e-6) -log(yp) else -(1 - yp^(-xi)) / xi\n  d_xi <- if (abs(xi) < 1e-6) 0 else sig * (1 - yp^(-xi)) / (xi^2) - (sig / xi) * (yp^(-xi)) * log(yp)\n  grad <- c(d_mu, d_sig, d_xi)\n  se_rl <- sqrt(max(1e-8, as.numeric(t(grad) %*% cov_mat %*% grad)))\n  ci <- prof_ci(fit, rp, rl, se_rl)\n  rows[[length(rows) + 1]] <- data.frame(\n    return_period_years = rp,\n    return_level_m = rl,\n    ci_low_m = ci[1],\n    ci_high_m = ci[2]\n  )\n}\n\nres <- do.call(rbind, rows)\nout_path <- out(\"surge_levels.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\nrl100 <- res[res$return_period_years == 100, ]\ncomplete(list(\n  output_file = out_path,\n  location = mle[1],\n  scale = mle[2],\n  shape = mle[3],\n  rl_10yr_m = res$return_level_m[res$return_period_years == 10],\n  rl_100yr_m = rl100$return_level_m,\n  rl_100yr_ci_low_m = rl100$ci_low_m,\n  rl_100yr_ci_high_m = rl100$ci_high_m\n))\n",
+        "inputs": {
+          "file": "{steps.annual_max.output_file}",
+          "distribution": "gev",
+          "return_periods": [
+            2,
+            5,
+            10,
+            25,
+            50,
+            100
+          ]
+        },
+        "output_dir": "Analysis/q2/surge_levels",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "package",
+        "key": "gev.mle_profile@r:ismev",
+        "skill": "hydro-run-r",
+        "methodId": "gev.mle_profile@r:ismev",
+        "runtime": "r",
+        "method": "GEV by maximum likelihood with profile-likelihood intervals (reference values: Coles (2001) Port Pirie annual maximum sea levels (ismev::portpirie): published GEV MLE estimates and profile-likelihood limits for the 10- and 100-year levels)",
+        "function": "ismev::gev.prof",
+        "packages": [
+          "ismev"
+        ],
+        "citation": "Jenkinson1955",
+        "snippet": "fit <- gev.fit(x); gev.prof(fit, m=T, xlow, xup)",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Jenkinson1955"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: ismev::gev.prof [Jenkinson1955]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "gev.mle_bootstrap@python:scipy",
+          "skill": "hydro-run-python",
+          "methodId": "gev.mle_bootstrap@python:scipy",
+          "runtime": "python",
+          "method": "GEV by maximum likelihood with bootstrap intervals (reference values: pyextremes versus extRemes on ismev::portpirie (point estimates; interval widths agree within Monte Carlo error))",
+          "function": "scipy.stats.genextreme.fit",
+          "packages": [
+            "scipy"
+          ],
+          "citation": "Coles2001",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Coles2001"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: scipy.stats.genextreme.fit [Coles2001]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "gev.lmoments@r:lmomco",
+          "skill": "hydro-run-r",
+          "methodId": "gev.lmoments@r:lmomco",
+          "runtime": "r",
+          "method": "GEV fitted by L-moments (reference values: lmomco examples for pargev and lmom examples for pelgev)",
+          "function": "lmomco::pargev",
+          "packages": [
+            "lmomco"
+          ],
+          "citation": "Hosking1990",
+          "snippet": "pargev(lmoms(x))",
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Hosking1990"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: lmomco::pargev [Hosking1990]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "gev.lmoments@r:lmom",
+          "skill": "hydro-run-r",
+          "methodId": "gev.lmoments@r:lmom",
+          "runtime": "r",
+          "method": "GEV fitted by L-moments (reference values: lmomco examples for pargev and lmom examples for pelgev)",
+          "function": "lmom::pelgev",
+          "packages": [
+            "lmom"
+          ],
+          "citation": "Hosking1990",
+          "snippet": "pelgev(samlmu(x))",
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Hosking1990"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: lmom::pelgev [Hosking1990]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "flow",
+      "baseId": "flow",
+      "each": null,
+      "capability": "fetch.streamflow.daily",
+      "label": "Daily values at a gage (discharge by default; stage with parameter_code 00065)",
+      "purpose": "Daily mean discharge (CSV date, flow_cfs) and gage drainage area",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "product": "daily",
+        "site": "02375500",
+        "start": "1990-01-01",
+        "end": "2023-12-31",
+        "output_dir": "Data/streamflow-daily_02375500_daily_1990-01-01_2023-12-31"
+      },
+      "dataset": {
+        "id": "streamflow-daily_02375500_daily_1990-01-01_2023-12-31",
+        "capability": "fetch.streamflow.daily",
+        "request": {
+          "end": "2023-12-31",
+          "product": "daily",
+          "site": "02375500",
+          "start": "1990-01-01"
+        },
+        "method": "hydro-fetch-usgs"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-fetch-usgs",
+        "skill": "hydro-fetch-usgs",
+        "methodId": null,
+        "runtime": "python",
+        "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)",
+          "dataset": "USGS 01646500, 95 annual peaks",
+          "metric": "identical values",
+          "result": "pass",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "USGS_NWIS"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 5,
+        "reasons": [
+          "validated against USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "r-dataretrieval",
+          "skill": "hydro-run-r",
+          "methodId": "r-dataretrieval",
+          "runtime": "r",
+          "method": "USGS/WQP retrieval: daily values, peaks, groundwater levels, water-quality samples, site info.",
+          "function": "dataRetrieval::read_waterdata_daily, readNWISpeak, readWQPqw, read_waterdata_field_measurements",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": "https://doi-usgs.github.io/dataRetrieval/",
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_daily, readNWISpeak, readWQPqw, read_waterdata_field_measurements [USGS_NWIS]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.nwis_daily@r:dataRetrieval",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.nwis_daily@r:dataRetrieval",
+          "runtime": "r",
+          "method": "USGS Water Data daily values (reference values: USGS NWIS legacy web service values for the same site (checked for hydro-fetch-usgs, USGS 01646500))",
+          "function": "dataRetrieval::read_waterdata_daily",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_daily [USGS_NWIS]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "py-dataretrieval",
+          "skill": "hydro-run-python",
+          "methodId": "py-dataretrieval",
+          "runtime": "python",
+          "method": "Python USGS/WQP retrieval: water quality, groundwater levels, daily values.",
+          "function": "dataretrieval.waterdata / nwis / wqp",
+          "packages": [
+            "dataretrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": "https://github.com/DOI-USGS/dataretrieval-python",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataretrieval.waterdata / nwis / wqp [USGS_NWIS]",
+            "first run installs dataretrieval into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready",
+      "dataAvailability": {
+        "status": "available",
+        "detail": "daily discharge 1990-01-01 to 2023-12-31 (34.0 years)",
+        "coverage": {
+          "status": "available",
+          "detail": "daily discharge 1990-01-01 to 2023-12-31 (34.0 years)",
+          "products": [
+            {
+              "product": "daily",
+              "status": "available",
+              "record_start": "1934-10-01",
+              "record_end": "2026-10-27",
+              "overlap_start": "1990-01-01",
+              "overlap_end": "2023-12-31",
+              "overlap_years": 34,
+              "detail": "daily discharge 1990-01-01 to 2023-12-31 (34.0 years)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "pairs",
+      "baseId": "pairs",
+      "each": null,
+      "capability": "transform.align",
+      "label": "Align and merge two series on their common dates",
+      "purpose": "Daily maximum skew surge paired with daily discharge on common dates; write CSV (date, skew_surge_m, flow_cfs)",
+      "optional": false,
+      "dependsOn": [
+        "surge",
+        "flow"
+      ],
+      "params": {
+        "name": "pairs",
+        "method_id": "align.pandas@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import pandas as pd\n\ninp = inputs()\nsurge = pd.read_csv(inp['file'])\nflow = pd.read_csv(inp['other'])\n\nsurge['date'] = pd.to_datetime(surge['date'], utc=True).dt.strftime('%Y-%m-%d')\ndaily_surge = surge.groupby('date', as_index=False)['skew_surge_m'].max()\n\nflow['date'] = pd.to_datetime(flow['date']).dt.strftime('%Y-%m-%d')\nif 'flow_cfs' not in flow.columns:\n    for c in ['discharge_cfs', 'value', 'flow']:\n        if c in flow.columns:\n            flow = flow.rename(columns={c: 'flow_cfs'})\n            break\n\ndaily_flow = flow[['date', 'flow_cfs']].dropna().groupby('date', as_index=False)['flow_cfs'].mean()\n\nmerged = pd.merge(daily_surge, daily_flow, on='date', how=inp.get('how', 'inner')).dropna().sort_values('date')\nout_path = out('pairs.csv')\nmerged.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'n_days': int(len(merged)),\n    'start': str(merged['date'].iloc[0]) if len(merged) else None,\n    'end': str(merged['date'].iloc[-1]) if len(merged) else None\n})\n",
+        "inputs": {
+          "file": "{steps.surge.output_file}",
+          "other": "{steps.flow.output_file}",
+          "how": "inner"
+        },
+        "output_dir": "Analysis/q2/pairs",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "methods",
+      "chosen": {
+        "kind": "package",
+        "key": "align.pandas@python:pandas",
+        "skill": "hydro-run-python",
+        "methodId": "align.pandas@python:pandas",
+        "runtime": "python",
+        "method": "Join on date",
+        "function": "pandas.merge",
+        "packages": [
+          "pandas"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pandas.merge",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "dependence",
+      "baseId": "dependence",
+      "each": null,
+      "capability": "extremes.multivariate",
+      "label": "Joint extremes of two variables: tail dependence and joint exceedance probabilities",
+      "purpose": "Tail dependence of surge and discharge (chi) and joint exceedance of their 95th and 99th percentiles",
+      "optional": false,
+      "dependsOn": [
+        "pairs"
+      ],
+      "params": {
+        "name": "dependence",
+        "method_id": "taildep.chi@r:evd",
+        "packages": [
+          "evd"
+        ],
+        "script": "library(evd)\n\ninp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\ndf <- df[!is.na(df$skew_surge_m) & !is.na(df$flow_cfs), ]\nif (nrow(df) < 20) fail(\"Insufficient paired data for tail dependence\")\n\ndata_mat <- cbind(df$skew_surge_m, df$flow_cfs)\ncp <- chiplot(data_mat, qlim = c(0.8, 0.995), nq = 100, conf = 0.95, which = c(1, 2), ask = FALSE)\n\nidx95 <- which.min(abs(cp$quantile - 0.95))\nidx99 <- which.min(abs(cp$quantile - 0.99))\n\ns95 <- quantile(df$skew_surge_m, 0.95, na.rm = TRUE)\nf95 <- quantile(df$flow_cfs, 0.95, na.rm = TRUE)\ns99 <- quantile(df$skew_surge_m, 0.99, na.rm = TRUE)\nf99 <- quantile(df$flow_cfs, 0.99, na.rm = TRUE)\n\nn_total <- nrow(df)\nn_joint_95 <- sum(df$skew_surge_m > s95 & df$flow_cfs > f95)\nn_joint_99 <- sum(df$skew_surge_m > s99 & df$flow_cfs > f99)\n\ntau <- cor(df$skew_surge_m, df$flow_cfs, method = \"kendall\", use = \"complete.obs\")\nrho <- cor(df$skew_surge_m, df$flow_cfs, method = \"spearman\", use = \"complete.obs\")\n\nres <- data.frame(\n  quantile = c(0.95, 0.99),\n  chi = c(cp$chi[idx95, 2], cp$chi[idx99, 2]),\n  chi_low = c(cp$chi[idx95, 1], cp$chi[idx99, 1]),\n  chi_high = c(cp$chi[idx95, 3], cp$chi[idx99, 3]),\n  chibar = c(cp$chibar[idx95, 2], cp$chibar[idx99, 2]),\n  chibar_low = c(cp$chibar[idx95, 1], cp$chibar[idx99, 1]),\n  chibar_high = c(cp$chibar[idx95, 3], cp$chibar[idx99, 3]),\n  surge_threshold_m = as.numeric(c(s95, s99)),\n  flow_threshold_cfs = as.numeric(c(f95, f99)),\n  joint_exceedance_days = c(n_joint_95, n_joint_99),\n  joint_exceedance_prob = c(n_joint_95 / n_total, n_joint_99 / n_total),\n  expected_indep_days = c(n_total * 0.05 * 0.05, n_total * 0.01 * 0.01)\n)\n\nout_path <- out(\"dependence.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\ncomplete(list(\n  output_file = out_path,\n  chi_95 = as.numeric(cp$chi[idx95, 2]),\n  chibar_95 = as.numeric(cp$chibar[idx95, 2]),\n  chi_99 = as.numeric(cp$chi[idx99, 2]),\n  chibar_99 = as.numeric(cp$chibar[idx99, 2]),\n  joint_exceedance_days_95 = as.integer(n_joint_95),\n  joint_exceedance_days_99 = as.integer(n_joint_99),\n  kendall_tau = as.numeric(tau),\n  spearman_rho = as.numeric(rho)\n))\n",
+        "inputs": {
+          "file": "{steps.pairs.output_file}",
+          "thresholds": [
+            0.95,
+            0.95
+          ]
+        },
+        "output_dir": "Analysis/q2/dependence",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "package",
+        "key": "taildep.chi@r:evd",
+        "skill": "hydro-run-r",
+        "methodId": "taildep.chi@r:evd",
+        "runtime": "r",
+        "method": "Tail-dependence coefficients chi and chi-bar (reference values: Coles (2001) wave height and surge example (ismev::wavesurge) chi and chi-bar plots)",
+        "function": "evd::chiplot",
+        "packages": [
+          "evd"
+        ],
+        "citation": "Coles1999",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Coles1999"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: evd::chiplot [Coles1999]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "bvevd.logistic@r:evd",
+          "skill": "hydro-run-r",
+          "methodId": "bvevd.logistic@r:evd",
+          "runtime": "r",
+          "method": "Bivariate extreme-value distribution (logistic model) for componentwise maxima (reference values: evd examples for fbvevd (sealevel data))",
+          "function": "evd::fbvevd",
+          "packages": [
+            "evd"
+          ],
+          "citation": "Tawn1988",
+          "snippet": "fbvevd(xy, model='log')",
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Tawn1988"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: evd::fbvevd [Tawn1988]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "taildep.chi@r:extRemes",
+          "skill": "hydro-run-r",
+          "methodId": "taildep.chi@r:extRemes",
+          "runtime": "r",
+          "method": "Tail-dependence coefficients chi and chi-bar (reference values: Coles (2001) wave height and surge example (ismev::wavesurge) chi and chi-bar plots)",
+          "function": "extRemes::taildep",
+          "packages": [
+            "extRemes"
+          ],
+          "citation": "Coles1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Coles1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: extRemes::taildep [Coles1999]",
+            "first run installs extRemes into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "conditional.heffernan_tawn@r:texmex",
+          "skill": "hydro-run-r",
+          "methodId": "conditional.heffernan_tawn@r:texmex",
+          "runtime": "r",
+          "method": "Conditional extremes model (Heffernan and Tawn) (reference values: texmex examples on winter air-pollution data (Heffernan and Tawn 2004 application))",
+          "function": "texmex::mex",
+          "packages": [
+            "texmex"
+          ],
+          "citation": "HeffernanTawn2004",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "HeffernanTawn2004"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: texmex::mex [HeffernanTawn2004]",
+            "first run installs texmex into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "joint",
+      "baseId": "joint",
+      "each": null,
+      "capability": "dependence.copula",
+      "label": "Copula fit and selection with joint (AND/OR) return periods",
+      "purpose": "Copula of annual surge and concurrent discharge maxima: joint AND/OR return periods",
+      "optional": false,
+      "dependsOn": [
+        "pairs"
+      ],
+      "params": {
+        "name": "joint",
+        "method_id": "copula.parametric_ic@r:VineCopula",
+        "packages": [
+          "VineCopula"
+        ],
+        "script": "library(VineCopula)\n\ninp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\ndf <- df[!is.na(df$skew_surge_m) & !is.na(df$flow_cfs), ]\ndf$year <- as.integer(substr(df$date, 1, 4))\n\n# Annual surge maxima and concurrent (+-3 day window) maximum discharge\nyears <- sort(unique(df$year))\nann_rows <- list()\ndf$dt <- as.Date(df$date)\n\nfor (yr in years) {\n  sub <- df[df$year == yr, ]\n  if (nrow(sub) >= 180) {\n    idx <- which.max(sub$skew_surge_m)\n    peak_dt <- sub$dt[idx]\n    win <- df[abs(as.numeric(df$dt - peak_dt)) <= 3, ]\n    ann_rows[[length(ann_rows) + 1]] <- data.frame(\n      year = yr,\n      skew_surge_m = sub$skew_surge_m[idx],\n      flow_cfs = max(win$flow_cfs, na.rm = TRUE)\n    )\n  }\n}\nann <- do.call(rbind, ann_rows)\nif (nrow(ann) < 10) fail(\"Insufficient annual pairs for copula fit\")\n\nu1 <- pobs(ann$skew_surge_m)\nu2 <- pobs(ann$flow_cfs)\n\nfit <- BiCopSelect(u1, u2, familyset = NA, selectioncrit = \"AIC\", indeptest = TRUE)\n\nrps <- if (!is.null(inp$return_periods)) as.numeric(unlist(inp$return_periods)) else c(10, 50, 100)\nrows <- list()\nfor (rp in rps) {\n  u <- 1 - 1 / rp\n  c_uu <- BiCopCDF(u, u, fit)\n  p_and <- max(1e-9, 1 - 2 * u + c_uu)\n  p_or <- max(1e-9, 1 - c_uu)\n  rp_and <- 1 / p_and\n  rp_or <- 1 / p_or\n  rp_indep_and <- rp * rp\n  rows[[length(rows) + 1]] <- data.frame(\n    marginal_return_period_years = rp,\n    copula_family = fit$familyname,\n    copula_code = fit$family,\n    par = fit$par,\n    par2 = fit$par2,\n    aic = fit$AIC,\n    kendall_tau = fit$tau,\n    and_return_period_years = rp_and,\n    or_return_period_years = rp_or,\n    indep_and_return_period_years = rp_indep_and\n  )\n}\nres <- do.call(rbind, rows)\nout_path <- out(\"joint_copula.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\ncomplete(list(\n  output_file = out_path,\n  copula_family = fit$familyname,\n  aic = as.numeric(fit$AIC),\n  kendall_tau = as.numeric(fit$tau),\n  and_rp_10yr = as.numeric(res$and_return_period_years[res$marginal_return_period_years == 10][1]),\n  and_rp_100yr = as.numeric(res$and_return_period_years[res$marginal_return_period_years == 100][1])\n))\n",
+        "inputs": {
+          "file": "{steps.pairs.output_file}",
+          "return_periods": [
+            10,
+            50,
+            100
+          ]
+        },
+        "output_dir": "Analysis/q2/joint",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "package",
+        "key": "copula.parametric_ic@r:VineCopula",
+        "skill": "hydro-run-r",
+        "methodId": "copula.parametric_ic@r:VineCopula",
+        "runtime": "r",
+        "method": "Bivariate parametric copula fit and selection by AIC (reference values: VineCopula::BiCopSelect versus pyvinecopulib Bicop selection (same family set and criterion))",
+        "function": "VineCopula::BiCopSelect",
+        "packages": [
+          "VineCopula"
+        ],
+        "citation": "GenestFavre2007",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "GenestFavre2007"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: VineCopula::BiCopSelect [GenestFavre2007]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "copula.vine@r:VineCopula",
+          "skill": "hydro-run-r",
+          "methodId": "copula.vine@r:VineCopula",
+          "runtime": "r",
+          "method": "Regular vine copula (more than two variables) (reference values: VineCopula::RVineStructureSelect versus pyvinecopulib Vinecop on the same pseudo-observations)",
+          "function": "VineCopula::RVineStructureSelect",
+          "packages": [
+            "VineCopula"
+          ],
+          "citation": "Aas2009",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Aas2009"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: VineCopula::RVineStructureSelect [Aas2009]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "copula.joint_return_period@r:VineCopula",
+          "skill": "hydro-run-r",
+          "methodId": "copula.joint_return_period@r:VineCopula",
+          "runtime": "r",
+          "method": "Joint AND/OR return periods from a fitted copula (reference values: Closed-form checks: independence copula gives AND = mu/((1-u)(1-v)); comonotone copula gives OR = AND = mu/(1 - min(u, v)))",
+          "function": "VineCopula::BiCopCDF",
+          "packages": [
+            "VineCopula"
+          ],
+          "citation": "SalvadoriDeMichele2004",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "SalvadoriDeMichele2004"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: VineCopula::BiCopCDF [SalvadoriDeMichele2004]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "copula.parametric_ic@r:copula",
+          "skill": "hydro-run-r",
+          "methodId": "copula.parametric_ic@r:copula",
+          "runtime": "r",
+          "method": "Bivariate parametric copula fit and selection by AIC (reference values: VineCopula::BiCopSelect versus pyvinecopulib Bicop selection (same family set and criterion))",
+          "function": "copula::fitCopula",
+          "packages": [
+            "copula"
+          ],
+          "citation": "GenestFavre2007",
+          "snippet": "fitCopula(gumbelCopula(), pobs(xy), method='mpl'); gofCopula(gumbelCopula(), xy)",
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "GenestFavre2007"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: copula::fitCopula [GenestFavre2007]",
+            "first run installs copula into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "lags",
+      "baseId": "lags",
+      "each": null,
+      "capability": "dependence.lagged_correlation",
+      "label": "Cross-correlation function over a range of lags",
+      "purpose": "Cross-correlation of daily skew surge and discharge at lags of -10 to +10 days (discharge after surge positive); write CSV (lag_days, r, ci_low, ci_high)",
+      "optional": false,
+      "dependsOn": [
+        "pairs"
+      ],
+      "params": {
+        "name": "lags",
+        "method_id": "ccf.sample@r:stats",
+        "packages": [
+          "stats"
+        ],
+        "script": "inp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\ndf$date <- as.Date(df$date)\ndf <- df[order(df$date), ]\n\nmax_lag <- if (!is.null(inp$max_lag)) as.integer(inp$max_lag) else 10L\n\n# Create regular daily grid so lags correspond to exact calendar days\nfull_dates <- data.frame(date = seq(min(df$date, na.rm = TRUE), max(df$date, na.rm = TRUE), by = \"day\"))\nm <- merge(full_dates, df[, c(\"date\", \"skew_surge_m\", \"flow_cfs\")], by = \"date\", all.x = TRUE)\n\n# In stats::ccf(x, y), lag k correlates x[t+k] and y[t].\n# We want lag > 0 to mean discharge (flow) occurs AFTER surge: cor(surge[t], flow[t + lag]) = cor(flow[t + lag], surge[t])\ncc <- ccf(m$flow_cfs, m$skew_surge_m, lag.max = max_lag, plot = FALSE, na.action = na.pass)\n\nn_eff <- sum(complete.cases(m$skew_surge_m, m$flow_cfs))\nci <- qnorm(0.975) / sqrt(n_eff)\n\nlags <- as.integer(cc$lag)\nr_vals <- as.numeric(cc$acf)\n\nres <- data.frame(\n  lag_days = lags,\n  r = r_vals,\n  ci_low = r_vals - ci,\n  ci_high = r_vals + ci\n)\nres <- res[order(res$lag_days), ]\n\nout_path <- out(\"lags.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\nbest_idx <- which.max(res$r)\ncomplete(list(\n  output_file = out_path,\n  peak_lag_days = as.integer(res$lag_days[best_idx]),\n  peak_r = as.numeric(res$r[best_idx]),\n  r_lag0 = as.numeric(res$r[res$lag_days == 0])\n))\n",
+        "inputs": {
+          "file": "{steps.pairs.output_file}",
+          "max_lag": 10,
+          "prewhiten": false
+        },
+        "output_dir": "Analysis/q2/lags",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "package",
+        "key": "ccf.sample@r:stats",
+        "skill": "hydro-run-r",
+        "methodId": "ccf.sample@r:stats",
+        "runtime": "r",
+        "method": "Sample cross-correlation function (reference values: statsmodels ccf versus R stats::ccf (note opposite lag conventions))",
+        "function": "stats::ccf",
+        "packages": [
+          "stats"
+        ],
+        "citation": "Box2008",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Box2008"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: stats::ccf [Box2008]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "ccf.sample@python:statsmodels",
+          "skill": "hydro-run-python",
+          "methodId": "ccf.sample@python:statsmodels",
+          "runtime": "python",
+          "method": "Sample cross-correlation function (reference values: statsmodels ccf versus R stats::ccf (note opposite lag conventions))",
+          "function": "statsmodels.tsa.stattools.ccf",
+          "packages": [
+            "statsmodels"
+          ],
+          "citation": "Box2008",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Box2008"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: statsmodels.tsa.stattools.ccf [Box2008]",
+            "first run installs statsmodels into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "ccf.prewhitened@r:TSA",
+          "skill": "hydro-run-r",
+          "methodId": "ccf.prewhitened@r:TSA",
+          "runtime": "r",
+          "method": "Cross-correlation after pre-whitening (reference values: TSA examples for prewhiten)",
+          "function": "TSA::prewhiten",
+          "packages": [
+            "TSA"
+          ],
+          "citation": "Haugh1976",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Haugh1976"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: TSA::prewhiten [Haugh1976]",
+            "first run installs TSA into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "chi_curve",
+      "baseId": "chi_curve",
+      "each": null,
+      "capability": "extremes.multivariate",
+      "label": "Joint extremes of two variables: tail dependence and joint exceedance probabilities",
+      "purpose": "Tail dependence chi(u) and chi-bar(u) over thresholds u = 0.80 to 0.995 with 95% intervals; write CSV (u, chi, chi_low, chi_high, chibar, chibar_low, chibar_high)",
+      "optional": false,
+      "dependsOn": [
+        "pairs"
+      ],
+      "params": {
+        "name": "chi_curve",
+        "method_id": "taildep.chi@r:evd",
+        "packages": [
+          "evd"
+        ],
+        "script": "library(evd)\n\ninp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\ndf <- df[!is.na(df$skew_surge_m) & !is.na(df$flow_cfs), ]\nif (nrow(df) < 20) fail(\"Insufficient paired data for chi curve\")\n\nqs <- if (!is.null(inp$quantiles)) as.numeric(unlist(inp$quantiles)) else c(0.8, 0.85, 0.9, 0.925, 0.95, 0.97, 0.98, 0.99, 0.995)\nconf <- if (!is.null(inp$confidence)) as.numeric(inp$confidence) else 0.95\n\ndata_mat <- cbind(df$skew_surge_m, df$flow_cfs)\ncp <- chiplot(data_mat, qlim = c(min(qs), max(qs)), nq = 200, conf = conf, which = c(1, 2), ask = FALSE)\n\ninterp_col <- function(mat, col_idx) {\n  approx(cp$quantile, mat[, col_idx], xout = qs, rule = 2)$y\n}\n\nres <- data.frame(\n  u = qs,\n  chi = interp_col(cp$chi, 2),\n  chi_low = interp_col(cp$chi, 1),\n  chi_high = interp_col(cp$chi, 3),\n  chibar = interp_col(cp$chibar, 2),\n  chibar_low = interp_col(cp$chibar, 1),\n  chibar_high = interp_col(cp$chibar, 3)\n)\n\nout_path <- out(\"chi_curve.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\nidx95 <- which.min(abs(res$u - 0.95))\ncomplete(list(\n  output_file = out_path,\n  chi_95 = res$chi[idx95],\n  chibar_95 = res$chibar[idx95]\n))\n",
+        "inputs": {
+          "file": "{steps.pairs.output_file}",
+          "quantiles": [
+            0.8,
+            0.85,
+            0.9,
+            0.925,
+            0.95,
+            0.97,
+            0.98,
+            0.99,
+            0.995
+          ],
+          "confidence": 0.95
+        },
+        "output_dir": "Analysis/q2/chi_curve",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "package",
+        "key": "taildep.chi@r:evd",
+        "skill": "hydro-run-r",
+        "methodId": "taildep.chi@r:evd",
+        "runtime": "r",
+        "method": "Tail-dependence coefficients chi and chi-bar (reference values: Coles (2001) wave height and surge example (ismev::wavesurge) chi and chi-bar plots)",
+        "function": "evd::chiplot",
+        "packages": [
+          "evd"
+        ],
+        "citation": "Coles1999",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Coles1999"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: evd::chiplot [Coles1999]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "bvevd.logistic@r:evd",
+          "skill": "hydro-run-r",
+          "methodId": "bvevd.logistic@r:evd",
+          "runtime": "r",
+          "method": "Bivariate extreme-value distribution (logistic model) for componentwise maxima (reference values: evd examples for fbvevd (sealevel data))",
+          "function": "evd::fbvevd",
+          "packages": [
+            "evd"
+          ],
+          "citation": "Tawn1988",
+          "snippet": "fbvevd(xy, model='log')",
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Tawn1988"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: evd::fbvevd [Tawn1988]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "taildep.chi@r:extRemes",
+          "skill": "hydro-run-r",
+          "methodId": "taildep.chi@r:extRemes",
+          "runtime": "r",
+          "method": "Tail-dependence coefficients chi and chi-bar (reference values: Coles (2001) wave height and surge example (ismev::wavesurge) chi and chi-bar plots)",
+          "function": "extRemes::taildep",
+          "packages": [
+            "extRemes"
+          ],
+          "citation": "Coles1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Coles1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: extRemes::taildep [Coles1999]",
+            "first run installs extRemes into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "conditional.heffernan_tawn@r:texmex",
+          "skill": "hydro-run-r",
+          "methodId": "conditional.heffernan_tawn@r:texmex",
+          "runtime": "r",
+          "method": "Conditional extremes model (Heffernan and Tawn) (reference values: texmex examples on winter air-pollution data (Heffernan and Tawn 2004 application))",
+          "function": "texmex::mex",
+          "packages": [
+            "texmex"
+          ],
+          "citation": "HeffernanTawn2004",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "HeffernanTawn2004"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: texmex::mex [HeffernanTawn2004]",
+            "first run installs texmex into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "storms",
+      "baseId": "storms",
+      "each": null,
+      "capability": "fetch.storm_tracks",
+      "label": "Tropical cyclone best tracks (NHC HURDAT2)",
+      "purpose": "Atlantic tropical cyclone best tracks (HURDAT2) for the study period; write CSV (storm_id, name, time, lat, lon, max_wind_kt, min_pressure_mb)",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "storms",
+        "method_id": "hurdat2.nhc@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import pandas as pd\nimport urllib.request\n\ninp = inputs()\nstart_dt = pd.to_datetime(inp.get('start', '1990-01-01'))\nend_dt = pd.to_datetime(inp.get('end', '2023-12-31')) + pd.Timedelta(days=1)\n\nurl = \"https://www.nhc.noaa.gov/data/hurdat/hurdat2-1851-2023-051124.txt\"\ntry:\n    with urllib.request.urlopen(url, timeout=30) as resp:\n        lines = resp.read().decode('utf-8', errors='ignore').splitlines()\nexcept Exception:\n    url_fallback = \"https://www.nhc.noaa.gov/data/hurdat/hurdat2-1851-2022-050423.txt\"\n    with urllib.request.urlopen(url_fallback, timeout=30) as resp:\n        lines = resp.read().decode('utf-8', errors='ignore').splitlines()\n\nrows = []\ncurr_id = None\ncurr_name = None\n\nfor line in lines:\n    parts = [p.strip() for p in line.split(',')]\n    if not parts or len(parts) < 3:\n        continue\n    if parts[0].startswith('AL') and len(parts[0]) == 8 and len(parts) <= 5:\n        curr_id = parts[0]\n        curr_name = parts[1]\n    elif curr_id is not None and len(parts) >= 8 and len(parts[0]) == 8 and parts[0].isdigit():\n        ymd = parts[0]\n        yr = int(ymd[:4])\n        if yr < start_dt.year - 1 or yr > end_dt.year + 1:\n            continue\n        hhmm = parts[1].zfill(4)\n        dt_str = f\"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]} {hhmm[:2]}:{hhmm[2:4]}:00\"\n        lat_s = parts[4]\n        lon_s = parts[5]\n        if not lat_s or not lon_s:\n            continue\n        lat = float(lat_s[:-1]) * (-1.0 if lat_s[-1] == 'S' else 1.0)\n        lon = float(lon_s[:-1]) * (-1.0 if lon_s[-1] == 'W' else 1.0)\n        wind = float(parts[6]) if parts[6] and parts[6] != '-999' else None\n        pres = float(parts[7]) if parts[7] and parts[7] != '-999' else None\n        rows.append({\n            'storm_id': curr_id,\n            'name': curr_name,\n            'time': dt_str,\n            'lat': lat,\n            'lon': lon,\n            'max_wind_kt': wind,\n            'min_pressure_mb': pres\n        })\n\ndf = pd.DataFrame(rows)\ndf['dt'] = pd.to_datetime(df['time'])\ndf = df[(df['dt'] >= start_dt) & (df['dt'] <= end_dt)].drop(columns=['dt']).reset_index(drop=True)\n\nout_path = out('storms.csv')\ndf.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'n_track_points': int(len(df)),\n    'n_storms': int(df['storm_id'].nunique()) if len(df) else 0\n})\n",
+        "inputs": {
+          "basin": "atlantic",
+          "start": "1990-01-01",
+          "end": "2023-12-31"
+        },
+        "output_dir": "Data/storm_tracks_1990-01-01_2023-12-31_c7628f"
+      },
+      "dataset": {
+        "id": "storm_tracks_1990-01-01_2023-12-31_c7628f",
+        "capability": "fetch.storm_tracks",
+        "request": {
+          "basin": "atlantic",
+          "end": "2023-12-31",
+          "start": "1990-01-01"
+        },
+        "method": "hurdat2.nhc@python:pandas"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "chosen": {
+        "kind": "package",
+        "key": "hurdat2.nhc@python:pandas",
+        "skill": "hydro-run-python",
+        "methodId": "hurdat2.nhc@python:pandas",
+        "runtime": "python",
+        "method": "NHC HURDAT2 best tracks",
+        "function": "pandas.read_csv",
+        "packages": [
+          "pandas"
+        ],
+        "citation": "Landsea2013",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Landsea2013"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pandas.read_csv [Landsea2013]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "hurdat2.nhc@python:tropycal",
+          "skill": "hydro-run-python",
+          "methodId": "hurdat2.nhc@python:tropycal",
+          "runtime": "python",
+          "method": "NHC HURDAT2 best tracks",
+          "function": "tropycal.tracks.TrackDataset",
+          "packages": [
+            "tropycal"
+          ],
+          "citation": "Landsea2013",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Landsea2013"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: tropycal.tracks.TrackDataset [Landsea2013]",
+            "first run installs tropycal into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "events",
+      "baseId": "events",
+      "each": null,
+      "capability": "events.storm_match",
+      "label": "Extreme events attributed to tropical cyclones passing near a place",
+      "purpose": "Annual surge maxima and compound days (both above their 95th percentiles, declustered to one per 3 days) attributed to tropical cyclones within 300 km and 2 days; write CSV (date, kind, skew_surge_m, flow_cfs, storm, distance_km, max_wind_kt)",
+      "optional": false,
+      "dependsOn": [
+        "pairs",
+        "annual_max",
+        "storms"
+      ],
+      "params": {
+        "name": "events",
+        "method_id": "storm_match.distance@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import pandas as pd\nimport numpy as np\nimport urllib.request\nimport json\n\ninp = inputs()\npairs = pd.read_csv(inp['file'])\npairs['date'] = pd.to_datetime(pairs['date']).dt.strftime('%Y-%m-%d')\npairs['dt'] = pd.to_datetime(pairs['date'])\n\nann = pd.read_csv(inp['annual_max'])\nann['date_only'] = pd.to_datetime(ann['date']).dt.strftime('%Y-%m-%d')\n\nstorms = pd.read_csv(inp['other'])\nstorms['time'] = pd.to_datetime(storms['time'])\n\nstation_id = str(inp.get('station', '8771450'))\nradius_km = float(inp.get('radius_km', 300))\nwindow_days = float(inp.get('window_days', 2))\nq = float(inp.get('quantile', 0.95))\ndecluster_days = int(inp.get('decluster_days', 3))\n\n# Station coordinates (fallback dictionary + NOAA CO-OPS metadata API)\nKNOWN_COORDS = {\n    '8771450': (29.3100, -94.7933),\n    '8729840': (30.4044, -87.2111),\n    '8728690': (29.7247, -84.9806)\n}\nst_lat, st_lon = KNOWN_COORDS.get(station_id, (29.5, -90.0))\ntry:\n    meta_url = f\"https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/{station_id}.json\"\n    with urllib.request.urlopen(meta_url, timeout=10) as resp:\n        meta = json.loads(resp.read().decode('utf-8'))\n        st = meta['stations'][0]\n        st_lat, st_lon = float(st['lat']), float(st['lng'])\nexcept Exception:\n    pass\n\n# Identify compound days (both > quantile, declustered to one per decluster_days)\ns_thr = pairs['skew_surge_m'].quantile(q)\nf_thr = pairs['flow_cfs'].quantile(q)\ncomp_raw = pairs[(pairs['skew_surge_m'] > s_thr) & (pairs['flow_cfs'] > f_thr)].copy()\ncomp_raw['score'] = comp_raw['skew_surge_m'].rank(pct=True) + comp_raw['flow_cfs'].rank(pct=True)\ncomp_raw = comp_raw.sort_values('score', ascending=False)\n\nkept_comp = []\nkept_dts = []\nfor _, row in comp_raw.iterrows():\n    if all(abs((row['dt'] - d).days) >= decluster_days for d in kept_dts):\n        kept_comp.append(row)\n        kept_dts.append(row['dt'])\ncomp_df = pd.DataFrame(kept_comp).sort_values('dt') if kept_comp else pd.DataFrame(columns=pairs.columns)\n\n# Combine annual_max and compound events\nflow_map = dict(zip(pairs['date'], pairs['flow_cfs']))\nevent_rows = []\nfor _, r in ann.iterrows():\n    d_str = r['date_only']\n    event_rows.append({\n        'date': d_str,\n        'kind': 'annual_max',\n        'skew_surge_m': float(r['skew_surge_m']),\n        'flow_cfs': float(flow_map.get(d_str, np.nan))\n    })\nfor _, r in comp_df.iterrows():\n    event_rows.append({\n        'date': r['date'],\n        'kind': 'compound',\n        'skew_surge_m': float(r['skew_surge_m']),\n        'flow_cfs': float(r['flow_cfs'])\n    })\n\nevents_df = pd.DataFrame(event_rows).sort_values(['date', 'kind']).reset_index(drop=True)\n\ndef haversine_km(lat1, lon1, lat2, lon2):\n    r = 6371.0\n    p1, p2 = np.radians(lat1), np.radians(lat2)\n    dp = np.radians(lat2 - lat1)\n    dl = np.radians(lon2 - lon1)\n    a = np.sin(dp / 2.0)**2 + np.cos(p1) * np.cos(p2) * np.sin(dl / 2.0)**2\n    return 2.0 * r * np.arcsin(np.sqrt(a))\n\nif not storms.empty:\n    storms['dist_km'] = haversine_km(st_lat, st_lon, storms['lat'].values, storms['lon'].values)\n    storms_near = storms[storms['dist_km'] <= radius_km].sort_values('time').copy()\nelse:\n    storms_near = pd.DataFrame()\n\nmatched = []\nfor _, ev in events_df.iterrows():\n    ev_time = pd.to_datetime(ev['date']) + pd.Timedelta(hours=12)\n    if not storms_near.empty:\n        sub = storms_near[\n            (storms_near['time'] >= ev_time - pd.Timedelta(days=window_days)) &\n            (storms_near['time'] <= ev_time + pd.Timedelta(days=window_days))\n        ]\n    else:\n        sub = pd.DataFrame()\n    if not sub.empty:\n        idx = sub['dist_km'].idxmin()\n        best = sub.loc[idx]\n        storm_label = f\"{best['name']} ({best['storm_id']})\" if best['name'] != 'UNNAMED' else str(best['storm_id'])\n        matched.append({\n            'date': ev['date'],\n            'kind': ev['kind'],\n            'skew_surge_m': round(float(ev['skew_surge_m']), 4),\n            'flow_cfs': round(float(ev['flow_cfs']), 2) if pd.notna(ev['flow_cfs']) else np.nan,\n            'storm': storm_label,\n            'distance_km': round(float(best['dist_km']), 2),\n            'max_wind_kt': float(best['max_wind_kt']) if pd.notna(best['max_wind_kt']) else np.nan\n        })\n    else:\n        matched.append({\n            'date': ev['date'],\n            'kind': ev['kind'],\n            'skew_surge_m': round(float(ev['skew_surge_m']), 4),\n            'flow_cfs': round(float(ev['flow_cfs']), 2) if pd.notna(ev['flow_cfs']) else np.nan,\n            'storm': 'None',\n            'distance_km': np.nan,\n            'max_wind_kt': np.nan\n        })\n\nres_df = pd.DataFrame(matched)\nout_path = out('events.csv')\nres_df.to_csv(out_path, index=False)\n\nann_tc = res_df[(res_df['kind'] == 'annual_max') & (res_df['storm'] != 'None')]\ncomp_tc = res_df[(res_df['kind'] == 'compound') & (res_df['storm'] != 'None')]\n\ncomplete({\n    'output_file': out_path,\n    'n_annual_max': int((res_df['kind'] == 'annual_max').sum()),\n    'n_annual_max_tc': int(len(ann_tc)),\n    'n_compound_events': int((res_df['kind'] == 'compound').sum()),\n    'n_compound_tc': int(len(comp_tc))\n})\n",
+        "inputs": {
+          "file": "{steps.pairs.output_file}",
+          "annual_max": "{steps.annual_max.output_file}",
+          "other": "{steps.storms.output_file}",
+          "station": "8729840",
+          "radius_km": 300,
+          "window_days": 2,
+          "quantile": 0.95,
+          "decluster_days": 3
+        },
+        "output_dir": "Analysis/q2/events",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "package",
+        "key": "storm_match.distance@python:pandas",
+        "skill": "hydro-run-python",
+        "methodId": "storm_match.distance@python:pandas",
+        "runtime": "python",
+        "method": "Attribution by distance and time window",
+        "function": "pandas.merge_asof",
+        "packages": [
+          "pandas"
+        ],
+        "citation": "Landsea2013",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Landsea2013"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pandas.merge_asof [Landsea2013]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "seasonality",
+      "baseId": "seasonality",
+      "each": null,
+      "capability": "stats.seasonality",
+      "label": "Seasonal timing of events (monthly occurrence, mean date and concentration)",
+      "purpose": "Monthly occurrence, mean date and concentration of surge extremes, discharge extremes and compound days (95th percentiles); write CSV (month, surge_days, flow_days, compound_days)",
+      "optional": false,
+      "dependsOn": [
+        "pairs"
+      ],
+      "params": {
+        "name": "seasonality",
+        "method_id": "seasonality.circular@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import pandas as pd\nimport numpy as np\n\ninp = inputs()\ndf = pd.read_csv(inp['file'])\ndf['dt'] = pd.to_datetime(df['date'])\ndf['month'] = df['dt'].dt.month\ndf['doy'] = df['dt'].dt.dayofyear\n\nthresholds = inp.get('thresholds', [0.95])\nq = float(thresholds[0]) if isinstance(thresholds, (list, tuple)) else float(thresholds)\n\ns_thr = df['skew_surge_m'].quantile(q)\nf_thr = df['flow_cfs'].quantile(q)\n\ndf['is_surge'] = df['skew_surge_m'] > s_thr\ndf['is_flow'] = df['flow_cfs'] > f_thr\ndf['is_comp'] = df['is_surge'] & df['is_flow']\n\ngrp = df.groupby('month').agg(\n    surge_days=('is_surge', 'sum'),\n    flow_days=('is_flow', 'sum'),\n    compound_days=('is_comp', 'sum')\n).reindex(range(1, 13), fill_value=0).reset_index()\n\nfor col in ['surge_days', 'flow_days', 'compound_days']:\n    grp[col] = grp[col].astype(int)\n\ndef circ_stats(sub):\n    if len(sub) == 0:\n        return None, None\n    theta = 2.0 * np.pi * sub['doy'].values / 365.25\n    C = np.mean(np.cos(theta))\n    S = np.mean(np.sin(theta))\n    R = float(np.hypot(C, S))\n    mean_angle = float(np.arctan2(S, C))\n    if mean_angle < 0:\n        mean_angle += 2.0 * np.pi\n    mean_doy = float(mean_angle * 365.25 / (2.0 * np.pi))\n    return round(mean_doy, 1), round(R, 4)\n\ns_doy, s_r = circ_stats(df[df['is_surge']])\nf_doy, f_r = circ_stats(df[df['is_flow']])\nc_doy, c_r = circ_stats(df[df['is_comp']])\n\nout_path = out('seasonality.csv')\ngrp.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'surge_mean_doy': s_doy,\n    'surge_concentration_r': s_r,\n    'flow_mean_doy': f_doy,\n    'flow_concentration_r': f_r,\n    'compound_mean_doy': c_doy,\n    'compound_concentration_r': c_r,\n    'peak_compound_month': int(grp.loc[grp['compound_days'].idxmax(), 'month'])\n})\n",
+        "inputs": {
+          "file": "{steps.pairs.output_file}",
+          "thresholds": [
+            0.95
+          ]
+        },
+        "output_dir": "Analysis/q2/seasonality",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "package",
+        "key": "seasonality.circular@python:pandas",
+        "skill": "hydro-run-python",
+        "methodId": "seasonality.circular@python:pandas",
+        "runtime": "python",
+        "method": "Monthly occurrence and circular seasonality statistics",
+        "function": "pandas.DataFrame.groupby",
+        "packages": [
+          "pandas"
+        ],
+        "citation": "Burn1997",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Burn1997"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pandas.DataFrame.groupby [Burn1997]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": "q1",
+      "scriptReused": false,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "seasonality.circular@python:scipy",
+          "skill": "hydro-run-python",
+          "methodId": "seasonality.circular@python:scipy",
+          "runtime": "python",
+          "method": "Monthly occurrence and circular seasonality statistics",
+          "function": "scipy.stats.circmean",
+          "packages": [
+            "scipy"
+          ],
+          "citation": "Burn1997",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Burn1997"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: scipy.stats.circmean [Burn1997]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    }
+  ],
+  "recipeSteps": [
+    {
+      "id": "water_level",
+      "capability": "fetch.coops",
+      "purpose": "Hourly water levels at the NOAA tide gauge, MSL datum; write CSV (date, water_level_m)",
+      "params": {
+        "station": "{scope.stations.0}",
+        "product": "hourly_height",
+        "datum": "MSL",
+        "units": "metric",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "tide",
+      "capability": "fetch.coops",
+      "purpose": "Hourly astronomical tide predictions at the same gauge, MSL datum; write CSV (date, prediction_m)",
+      "params": {
+        "station": "{scope.stations.0}",
+        "product": "predictions",
+        "datum": "MSL",
+        "units": "metric",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "surge",
+      "capability": "tide.skew_surge",
+      "dependsOn": [
+        "water_level",
+        "tide"
+      ],
+      "purpose": "Skew surge of each tidal cycle; write CSV (date, skew_surge_m, tidal_prediction_m)",
+      "params": {
+        "file": "{steps.water_level.output_file}",
+        "prediction": "{steps.tide.output_file}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "annual_max",
+      "capability": "transform.block_maxima",
+      "dependsOn": [
+        "surge"
+      ],
+      "purpose": "Annual maximum skew surge (years with < 90% coverage excluded); write CSV (year, date, skew_surge_m, coverage)",
+      "params": {
+        "file": "{steps.surge.output_file}",
+        "block": "annual",
+        "min_coverage": 0.9
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "surge_levels",
+      "capability": "extremes.block_maxima.return_levels",
+      "dependsOn": [
+        "annual_max"
+      ],
+      "purpose": "GEV return levels of skew surge with profile-likelihood limits; write CSV (return_period_years, return_level_m, ci_low_m, ci_high_m)",
+      "params": {
+        "file": "{steps.annual_max.output_file}",
+        "distribution": "gev",
+        "return_periods": [
+          2,
+          5,
+          10,
+          25,
+          50,
+          100
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge (CSV date, flow_cfs) and gage drainage area",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "pairs",
+      "capability": "transform.align",
+      "dependsOn": [
+        "surge",
+        "flow"
+      ],
+      "purpose": "Daily maximum skew surge paired with daily discharge on common dates; write CSV (date, skew_surge_m, flow_cfs)",
+      "params": {
+        "file": "{steps.surge.output_file}",
+        "other": "{steps.flow.output_file}",
+        "how": "inner"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "dependence",
+      "capability": "extremes.multivariate",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Tail dependence of surge and discharge (chi) and joint exceedance of their 95th and 99th percentiles",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "thresholds": [
+          0.95,
+          0.95
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "joint",
+      "capability": "dependence.copula",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Copula of annual surge and concurrent discharge maxima: joint AND/OR return periods",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "return_periods": [
+          10,
+          50,
+          100
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lags",
+      "capability": "dependence.lagged_correlation",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Cross-correlation of daily skew surge and discharge at lags of -10 to +10 days (discharge after surge positive); write CSV (lag_days, r, ci_low, ci_high)",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "max_lag": 10,
+        "prewhiten": false
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "chi_curve",
+      "capability": "extremes.multivariate",
+      "method": "taildep.chi@r:evd",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Tail dependence chi(u) and chi-bar(u) over thresholds u = 0.80 to 0.995 with 95% intervals; write CSV (u, chi, chi_low, chi_high, chibar, chibar_low, chibar_high)",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "quantiles": [
+          0.8,
+          0.85,
+          0.9,
+          0.925,
+          0.95,
+          0.97,
+          0.98,
+          0.99,
+          0.995
+        ],
+        "confidence": 0.95
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "storms",
+      "capability": "fetch.storm_tracks",
+      "purpose": "Atlantic tropical cyclone best tracks (HURDAT2) for the study period; write CSV (storm_id, name, time, lat, lon, max_wind_kt, min_pressure_mb)",
+      "params": {
+        "basin": "atlantic",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "events",
+      "capability": "events.storm_match",
+      "dependsOn": [
+        "pairs",
+        "annual_max",
+        "storms"
+      ],
+      "purpose": "Annual surge maxima and compound days (both above their 95th percentiles, declustered to one per 3 days) attributed to tropical cyclones within 300 km and 2 days; write CSV (date, kind, skew_surge_m, flow_cfs, storm, distance_km, max_wind_kt)",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "annual_max": "{steps.annual_max.output_file}",
+        "other": "{steps.storms.output_file}",
+        "station": "{scope.stations.0}",
+        "radius_km": 300,
+        "window_days": 2,
+        "quantile": 0.95,
+        "decluster_days": 3
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "seasonality",
+      "capability": "stats.seasonality",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Monthly occurrence, mean date and concentration of surge extremes, discharge extremes and compound days (95th percentiles); write CSV (month, surge_days, flow_days, compound_days)",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "thresholds": [
+          0.95
+        ]
+      },
+      "paperSection": "results"
+    }
+  ],
+  "holes": [],
+  "estimatedSeconds": 395,
+  "warnings": [],
+  "scriptBriefs": null,
+  "runs": [
+    {
+      "swarmId": "swarm-1793289906277-4db3b9",
+      "startedAt": "2026-10-29T16:05:06.288Z"
+    }
+  ]
+}

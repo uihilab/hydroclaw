@@ -1,0 +1,37 @@
+{
+  "id": "streamflow-daily_08066500_daily_1990-01-01_2023-12-31",
+  "source": "fetch.streamflow.daily",
+  "request": {
+    "end": "2023-12-31",
+    "product": "daily",
+    "site": "08066500",
+    "start": "1990-01-01"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-10-29T15:22:03.771Z",
+      "files": {
+        "usgs_08066500_daily.csv": {
+          "sha256": "d25f3b19341742201ced621ab81b829e33119f422f01f62b6b34fef484c7076a",
+          "bytes": 365023
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": null,
+        "packages": null,
+        "script_sha256": null
+      },
+      "provenance": ".hydroclaw/runs/2026-10-29T15-22-01-040Z_hydro-fetch-usgs.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "flow"
+    }
+  ],
+  "current": "v1"
+}

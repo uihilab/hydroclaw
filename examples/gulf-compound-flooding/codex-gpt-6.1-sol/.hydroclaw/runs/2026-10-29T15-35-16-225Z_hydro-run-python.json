@@ -1,0 +1,39 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-10-29T15:35:16.225Z",
+  "finishedAt": "2026-10-29T15:35:19.627Z",
+  "exitCode": 0,
+  "params": {
+    "script": "from pathlib import Path\nt = Path(inputs()['facts']).read_text(encoding='utf-8')\ncomplete({'metrics': {'text': t[1400:1900]}})",
+    "name": "facts_excerpt_1400",
+    "inputs": {
+      "facts": "Reporting/paper/facts.md"
+    }
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "metrics": {
+      "text": " TX | 30.43 | -94.85 | 44,457 |\n| 02375500 | USGS gage | ESCAMBIA RIVER NEAR CENTURY, FL | 30.97 | -87.23 | 9,945 |\n| 02359170 | USGS gage | APALACHICOLA RIVER NR SUMATRA,FLA. | 29.95 | -85.02 | 49,806 |\n| 8771450 | NOAA tide station | Galveston Pier 21 | 29.31 | -94.79 |  |\n| 8729840 | NOAA tide station | Pensacola | 30.4 | -87.21 |  |\n| 8728690 | NOAA tide station | Apalachicola | 29.72 | -84.98 |  |\n\n## Datasets\n\n| dataset | source | request | version | retrieved | records | used by |\n|---|--"
+    },
+    "script": ".hydroclaw/scripts/20261029T153519Z_facts_excerpt_1400.py",
+    "script_sha256": "19849d9580247601ec9206499f2ca855627a26ab3d3d1542b2a0e7fecdeec9d5",
+    "packages": {},
+    "method_id": null,
+    "type": "complete"
+  }
+}

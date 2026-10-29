@@ -1,0 +1,7 @@
+{
+  "figures": [
+    "Analysis\\q3\\dependence_comparison\\daily_joint_observations.png",
+    "Analysis\\q3\\dependence_comparison\\annual_joint_return_periods.png"
+  ],
+  "caption": "Daily surge\u2013discharge pairs are observed values without fitted uncertainty. Annual AND/OR co-exceedance return periods compare componentwise annual maxima, with saved 95% copula bootstrap percentile intervals; they do not measure same-day compound events. NOAA CO-OPS and USGS, 1990\u20132023. Daily plots share surge and discharge axes across estuaries. Saved tail-dependence curves are excluded because labelled estimates fall outside labelled confidence limits."
+}

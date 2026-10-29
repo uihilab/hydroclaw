@@ -1,0 +1,182 @@
+{
+  "skill": "hydro-plot-compare",
+  "skillVersion": "1.0.1",
+  "entrypointSha256": "4a000a1bfdf5a1e52352287bceb1d7e5ace184f6d212203442e298bbe4e20acb",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.multipanel"
+  ],
+  "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290766050-2d0e18",
+    "step": "fig_joint",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T16:19:29.551Z",
+  "finishedAt": "2026-10-29T16:19:37.174Z",
+  "exitCode": 0,
+  "params": {
+    "pairs": [
+      {
+        "question": "q1",
+        "places": [
+          "8771450",
+          "08066500"
+        ],
+        "value": "Analysis\\q1\\pairs\\pairs.csv"
+      },
+      {
+        "question": "q2",
+        "places": [
+          "8729840",
+          "02375500"
+        ],
+        "value": "Analysis\\q2\\pairs\\pairs.csv"
+      },
+      {
+        "question": "q3",
+        "places": [
+          "8728690",
+          "02359170"
+        ],
+        "value": "Analysis\\q3\\pairs\\pairs.csv"
+      }
+    ],
+    "events": [
+      {
+        "question": "q1",
+        "places": [
+          "8771450",
+          "08066500"
+        ],
+        "value": "Analysis\\q1\\events\\events.csv"
+      },
+      {
+        "question": "q2",
+        "places": [
+          "8729840",
+          "02375500"
+        ],
+        "value": "Analysis\\q2\\events\\events.csv"
+      },
+      {
+        "question": "q3",
+        "places": [
+          "8728690",
+          "02359170"
+        ],
+        "value": "Analysis\\q3\\events\\events.csv"
+      }
+    ],
+    "figure": {
+      "name": "surge_discharge_joint",
+      "layout": "per_place",
+      "panels": [
+        {
+          "x": {
+            "label": "Discharge",
+            "quantity": "discharge",
+            "scale": "log"
+          },
+          "y": {
+            "label": "Skew surge",
+            "quantity": "length"
+          },
+          "layers": [
+            {
+              "input": "pairs",
+              "kind": "points",
+              "x": [
+                "discharge_m3s",
+                "flow_cms",
+                "flow_cfs"
+              ],
+              "y": [
+                "skew_surge_m"
+              ],
+              "label": "Daily pairs",
+              "color": "neutral",
+              "size": 5,
+              "alpha": 0.5
+            },
+            {
+              "input": "pairs",
+              "kind": "quantile",
+              "x": [
+                "discharge_m3s",
+                "flow_cms",
+                "flow_cfs"
+              ],
+              "q": [
+                0.95,
+                0.99
+              ],
+              "label": "discharge percentile"
+            },
+            {
+              "input": "pairs",
+              "kind": "quantile",
+              "y": [
+                "skew_surge_m"
+              ],
+              "q": [
+                0.95,
+                0.99
+              ],
+              "label": "surge percentile"
+            },
+            {
+              "input": "events",
+              "kind": "points",
+              "x": [
+                "discharge_m3s",
+                "flow_cms",
+                "flow_cfs"
+              ],
+              "y": [
+                "skew_surge_m"
+              ],
+              "where": {
+                "kind": [
+                  "compound"
+                ]
+              },
+              "label": "Compound days",
+              "color": "red_strong",
+              "size": 30
+            }
+          ]
+        }
+      ]
+    },
+    "output_dir": "Analysis/q4/fig_joint",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q4/fig_joint/surge_discharge_joint.png": "4fdb085ebe5df81b13f7db4449006f4effd8e191667185f9d039d9b165dc617d",
+    "Analysis/q4/fig_joint/surge_discharge_joint.csv": "00c0ab1c95fa5eb5014fd3190df4fa93a419eddfafeaaacd28097b33a9db2412"
+  },
+  "result": {
+    "output_file": "Analysis/q4/fig_joint/surge_discharge_joint.png",
+    "outputs": [
+      "Analysis/q4/fig_joint/surge_discharge_joint.png",
+      "Analysis/q4/fig_joint/surge_discharge_joint.csv"
+    ],
+    "places": [
+      "Galveston Pier 21",
+      "Pensacola",
+      "Apalachicola"
+    ],
+    "n_values": 36405,
+    "type": "complete"
+  }
+}

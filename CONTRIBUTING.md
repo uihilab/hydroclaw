@@ -58,10 +58,10 @@ A reviewer checks that the capability is not a duplicate of an existing one unde
 
 - **Datasets** follow [compute/graph/README.md](compute/graph/README.md) §5: what they produce (typed), their scope keys, coverage, access URL and authentication, and the `fetch` capability that downloads them. HydroClaw never asks for or stores credentials.
 - **Implementations of existing methods** are added to the method's `implementations`. Code that is not in a package can be brought in by induction (register the source, map its inputs, validate against reference values, promote), described in §10 of the graph README.
-- **Compute skills** live in `compute/skills/<id>/` with a `skill.json` manifest; see [CLAUDE.md](CLAUDE.md) for the conventions.
+- **Compute skills** live in `compute/skills/<id>/` with a `skill.json` manifest; see [AGENTS.md](AGENTS.md) for the conventions.
 
 ## Development
 
 - Frontend: React and Vite (`src/`). Backend: Express (`server/`). MCP server: `core/src/mcp_server.ts`.
 - Checks: `npm run typecheck`, `cd core && npx tsc --noEmit -p .`, `node --check <file>` for server modules, `node scripts/check-graph.mjs`. The server serves `dist/`, so run `npm run build` after frontend changes.
-- [CLAUDE.md](CLAUDE.md) describes the layout and conventions.
+- [AGENTS.md](AGENTS.md) describes the layout and conventions.

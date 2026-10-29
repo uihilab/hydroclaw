@@ -154,7 +154,7 @@ export default function AppContent() {
     <div className="fixed inset-0 flex flex-col bg-background text-foreground">
       <Sidebar {...sidebarSharedProps} modalsOnly />
       <TopBar selectedProject={selectedProject} activeTab={activeTab} onSection={openSection} onSettings={() => setShowSettings(true)} />
-      {selectedProject && <StudyHeader project={selectedProject} activeTab={activeTab} onTab={setActiveTab} />}
+      {selectedProject && <StudyHeader project={selectedProject} activeTab={activeTab} onTab={setActiveTab} onStudies={() => openSection('dashboard')} />}
       <div className="min-h-0 flex-1">
         <MainContent
           {...mainContentProps}

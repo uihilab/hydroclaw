@@ -1,0 +1,61 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290026221-ecb71d",
+    "step": "joint",
+    "questionId": "q3"
+  },
+  "startedAt": "2026-10-29T16:08:51.067Z",
+  "finishedAt": "2026-10-29T16:08:52.020Z",
+  "exitCode": 0,
+  "params": {
+    "name": "joint",
+    "method_id": "copula.parametric_ic@r:VineCopula",
+    "packages": [
+      "VineCopula"
+    ],
+    "script": "library(VineCopula)\n\ninp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\ndf <- df[!is.na(df$skew_surge_m) & !is.na(df$flow_cfs), ]\ndf$year <- as.integer(substr(df$date, 1, 4))\n\n# Annual surge maxima and concurrent (+-3 day window) maximum discharge\nyears <- sort(unique(df$year))\nann_rows <- list()\ndf$dt <- as.Date(df$date)\n\nfor (yr in years) {\n  sub <- df[df$year == yr, ]\n  if (nrow(sub) >= 180) {\n    idx <- which.max(sub$skew_surge_m)\n    peak_dt <- sub$dt[idx]\n    win <- df[abs(as.numeric(df$dt - peak_dt)) <= 3, ]\n    ann_rows[[length(ann_rows) + 1]] <- data.frame(\n      year = yr,\n      skew_surge_m = sub$skew_surge_m[idx],\n      flow_cfs = max(win$flow_cfs, na.rm = TRUE)\n    )\n  }\n}\nann <- do.call(rbind, ann_rows)\nif (nrow(ann) < 10) fail(\"Insufficient annual pairs for copula fit\")\n\nu1 <- pobs(ann$skew_surge_m)\nu2 <- pobs(ann$flow_cfs)\n\nfit <- BiCopSelect(u1, u2, familyset = NA, selectioncrit = \"AIC\", indeptest = TRUE)\n\nrps <- if (!is.null(inp$return_periods)) as.numeric(unlist(inp$return_periods)) else c(10, 50, 100)\nrows <- list()\nfor (rp in rps) {\n  u <- 1 - 1 / rp\n  c_uu <- BiCopCDF(u, u, fit)\n  p_and <- max(1e-9, 1 - 2 * u + c_uu)\n  p_or <- max(1e-9, 1 - c_uu)\n  rp_and <- 1 / p_and\n  rp_or <- 1 / p_or\n  rp_indep_and <- rp * rp\n  rows[[length(rows) + 1]] <- data.frame(\n    marginal_return_period_years = rp,\n    copula_family = fit$familyname,\n    copula_code = fit$family,\n    par = fit$par,\n    par2 = fit$par2,\n    aic = fit$AIC,\n    kendall_tau = fit$tau,\n    and_return_period_years = rp_and,\n    or_return_period_years = rp_or,\n    indep_and_return_period_years = rp_indep_and\n  )\n}\nres <- do.call(rbind, rows)\nout_path <- out(\"joint_copula.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\ncomplete(list(\n  output_file = out_path,\n  copula_family = fit$familyname,\n  aic = as.numeric(fit$AIC),\n  kendall_tau = as.numeric(fit$tau),\n  and_rp_10yr = as.numeric(res$and_return_period_years[res$marginal_return_period_years == 10][1]),\n  and_rp_100yr = as.numeric(res$and_return_period_years[res$marginal_return_period_years == 100][1])\n))\n",
+    "inputs": {
+      "file": "Analysis\\q3\\pairs\\pairs.csv",
+      "return_periods": [
+        10,
+        50,
+        100
+      ]
+    },
+    "output_dir": "Analysis/q3/joint",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q3/joint/joint_copula.csv": "98dfe0715533b564b84401c296c87c118168d295532cbd1b07e865f08b9eb6f2"
+  },
+  "result": {
+    "output_file": "Analysis/q3/joint/joint_copula.csv",
+    "copula_family": "Independence",
+    "aic": 0,
+    "kendall_tau": 0,
+    "and_rp_10yr": 99.9999999999999,
+    "and_rp_100yr": 10000.0000000011,
+    "script": ".hydroclaw/scripts/20261029T160851Z_joint.R",
+    "packages": {
+      "VineCopula": "2.6.1"
+    },
+    "method_id": "copula.parametric_ic@r:VineCopula",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

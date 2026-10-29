@@ -1,0 +1,76 @@
+{
+  "skill": "hydro-fetch-usgs",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "f3dadccdfe34b6ab28397ee58607ec511538e8b59fb969c616b888c8e729b413",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.daily",
+    "fetch.streamflow.peaks",
+    "fetch.site.metadata"
+  ],
+  "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+  "references": [
+    "USGS_NWIS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793289768246-d3c20e",
+    "step": "flow",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-10-29T16:02:49.088Z",
+  "finishedAt": "2026-10-29T16:02:54.009Z",
+  "exitCode": 0,
+  "params": {
+    "product": "daily",
+    "site": "08066500",
+    "start": "1990-01-01",
+    "end": "2023-12-31",
+    "output_dir": "Data/streamflow-daily_08066500_daily_1990-01-01_2023-12-31"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-daily_08066500_daily_1990-01-01_2023-12-31\\usgs_08066500_daily.csv": "d25f3b19341742201ced621ab81b829e33119f422f01f62b6b34fef484c7076a"
+  },
+  "result": {
+    "type": "complete",
+    "site": "USGS-08066500",
+    "parameter_code": "00060",
+    "source": "USGS Water Data OGC API v1",
+    "site_info": {
+      "name": "Trinity Rv at Romayor, TX",
+      "lat": 30.4252067030472,
+      "lon": -94.8507622457548,
+      "state": "Texas",
+      "huc": "12030202",
+      "drainage_area_mi2": 17186,
+      "drainage_area_km2": 44511.5,
+      "drainage_area_type": "contributing"
+    },
+    "outputs": [
+      "Data\\streamflow-daily_08066500_daily_1990-01-01_2023-12-31\\usgs_08066500_daily.csv"
+    ],
+    "daily": {
+      "file": "Data\\streamflow-daily_08066500_daily_1990-01-01_2023-12-31\\usgs_08066500_daily.csv",
+      "start": "1990-01-01",
+      "end": "2023-12-31",
+      "n_days": 12418,
+      "missing_days": 0,
+      "completeness": 1,
+      "fraction_approved": 1,
+      "record_years": 34
+    },
+    "output_file": "Data\\streamflow-daily_08066500_daily_1990-01-01_2023-12-31\\usgs_08066500_daily.csv",
+    "claim_result": {
+      "record_gt_10yr": true,
+      "record_gt_30yr": true,
+      "daily_completeness_gt_95pct": true
+    }
+  }
+}

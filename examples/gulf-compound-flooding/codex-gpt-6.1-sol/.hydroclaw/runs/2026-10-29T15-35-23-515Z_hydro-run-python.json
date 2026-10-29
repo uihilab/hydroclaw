@@ -1,0 +1,39 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-10-29T15:35:23.515Z",
+  "finishedAt": "2026-10-29T15:35:27.055Z",
+  "exitCode": 0,
+  "params": {
+    "script": "from pathlib import Path\nt = Path(inputs()['facts']).read_text(encoding='utf-8')\ncomplete({'metrics': {'text': t[5100:6800]}})",
+    "name": "facts_excerpt_5100",
+    "inputs": {
+      "facts": "Reporting/paper/facts.md"
+    }
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "metrics": {
+      "text": "intervals\n\nFit the GEV by maximum likelihood; return levels are GEV quantiles at 1 - 1/T. Confidence limits are percentiles of the return levels refitted to n_boot resamples of the block maxima.\n\n- Implementation: `scipy.stats.genextreme.fit` (scipy 1.18.1)\n- References: @Coles2001, @Efron1979\n- Used in: q1/surge_levels, q2/surge_levels, q4/surge_levels\n\n### USGS Streamflow Fetch\n\nStreamflow at USGS gage USGS-08066500 (Trinity Rv at Romayor, TX; drainage area 44,512 km²) was retrieved from the USGS National Water Information System [@USGS_NWIS] through the USGS Water Data OGC API.\n\n- Implementation: —\n- References: @USGS_NWIS\n- Used in: q1/flow, q2/flow, q4/flow\n\n### Daily maximum skew surge paired with daily discharge on common dates\n\n\n\n- Implementation: — (pandas 3.0.6)\n- References: —\n- Used in: q1/pairs, q2/pairs, q4/pairs\n\n### Tail-dependence coefficients chi and chi-bar\n\nTransform both margins to uniform by ranks; estimate chi(u) = P(V > u | U > u) and chi-bar(u) over high quantiles u with confidence bands; chi tending to a positive limit indicates asymptotic dependence and chi-bar tending to 1 otherwise; joint exceedance probabilities at high quantiles follow from chi.\n\n- Implementation: `evd::chiplot` (evd 2.3.7.1)\n- References: @Coles1999\n- Used in: q1/chi_curve, q1/dependence, q2/chi_curve, q2/dependence, q4/chi_curve, q4/dependence\n\n### Bivariate parametric copula fit and selection by AIC\n\nTransform both margins to pseudo-observations by ranks (or fitted marginal distributions); fit each candidate one-parameter or two-parameter copula family by maximum (pseudo-)likelihood; select by AIC or BIC and check fit with the Cramer-von Mises goodness-of-fit test on the "
+    },
+    "script": ".hydroclaw/scripts/20261029T153526Z_facts_excerpt_5100.py",
+    "script_sha256": "f655657f30320659413dc567e5b883b630ddb68fa120f697dbb5cb9db1c74fca",
+    "packages": {},
+    "method_id": null,
+    "type": "complete"
+  }
+}

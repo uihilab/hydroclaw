@@ -8,10 +8,11 @@ import {
   MenuIcon, MethodsIcon, PlusIcon, SettingsIcon, ShellIcon, StudiesIcon, StudyIcon, ThemeIcon,
 } from '../icons/HydroIcons';
 
-// The HydroClaw frame (after FluxCell): a header with the wordmark, the current
-// study and the sections; inside a study, its name and place over a slim
-// navigation (the study, its data sources, and the workbench), the page, and
-// the agent docked on the right. Below 1024 px the agent opens over the page,
+// The HydroClaw frame (after FluxCell): a header with the wordmark and the
+// sections in groups (research, reference, settings); inside a study, a tinted
+// bar with the study under Studies, its pages (the study and its data sources),
+// and the workbench (files, shell, versions, compute) as a labeled group; the
+// page; and the agent docked on the right. Below 1024 px the agent opens over the page,
 // and below 768 px the sections move into a menu.
 
 /** True below the width where the agent can dock beside the page. */
@@ -28,13 +29,19 @@ export function useNarrow(query = '(max-width: 1023px)') {
 }
 
 type Section = { tab: AppTab; label: string; Icon: (p: { size?: number }) => JSX.Element };
-const SECTIONS: Section[] = [
-  { tab: 'dashboard', label: 'Studies', Icon: StudiesIcon },
-  { tab: 'skills', label: 'Methods', Icon: MethodsIcon },
-  { tab: 'news', label: 'Literature', Icon: LiteratureIcon },
-  { tab: 'benchmark', label: 'Benchmark', Icon: BenchmarkIcon },
-  { tab: 'docs', label: 'Docs', Icon: DocsIcon },
+// Research sections, then reference.
+const SECTION_GROUPS: Section[][] = [
+  [
+    { tab: 'dashboard', label: 'Studies', Icon: StudiesIcon },
+    { tab: 'skills', label: 'Methods', Icon: MethodsIcon },
+    { tab: 'news', label: 'Literature', Icon: LiteratureIcon },
+  ],
+  [
+    { tab: 'benchmark', label: 'Benchmark', Icon: BenchmarkIcon },
+    { tab: 'docs', label: 'Docs', Icon: DocsIcon },
+  ],
 ];
+const SECTIONS = SECTION_GROUPS.flat();
 const STUDY_TABS: Section[] = [
   { tab: 'researchlab', label: 'Study', Icon: StudyIcon },
   { tab: 'hydroworkspace', label: 'Data sources', Icon: GaugeIcon },
@@ -53,7 +60,7 @@ export function TopBar({ selectedProject, activeTab, onSection, onSettings }: {
   const current = selectedProject ? 'dashboard' : activeTab;
   const [menu, setMenu] = useState(false);
   const go = (tab: AppTab) => { setMenu(false); onSection(tab); };
-  const isCurrent = (tab: AppTab) => current === tab && !(selectedProject && tab === 'dashboard');
+  const isCurrent = (tab: AppTab) => current === tab;
   return (
     <header className="hc-caps relative flex items-center justify-between gap-4 border-b border-border px-4 py-2.5 text-[13px] md:items-end md:gap-8 md:px-6 md:pb-3 md:pt-4">
       <div className="flex min-w-0 items-baseline gap-4">
@@ -64,11 +71,16 @@ export function TopBar({ selectedProject, activeTab, onSection, onSettings }: {
         <span className="hidden truncate text-muted-foreground xl:inline">Water research, computed and recorded</span>
       </div>
       <nav className="hidden items-center gap-5 whitespace-nowrap md:flex lg:gap-6">
-        {SECTIONS.map(({ tab, label, Icon }) => (
-          <button key={tab} onClick={() => go(tab)} aria-current={isCurrent(tab) ? 'page' : undefined} title={label}
-            className="hc-link flex items-center gap-1.5">
-            <Icon size={16} /><span className="hidden lg:inline">{label}</span>
-          </button>
+        {SECTION_GROUPS.map((group, i) => (
+          <div key={i} className="flex items-center gap-5 lg:gap-6">
+            {i > 0 && <span className="h-4 border-l border-border" />}
+            {group.map(({ tab, label, Icon }) => (
+              <button key={tab} onClick={() => go(tab)} aria-current={isCurrent(tab) ? 'page' : undefined} title={label}
+                className="hc-link flex items-center gap-1.5">
+                <Icon size={16} /><span className="hidden lg:inline">{label}</span>
+              </button>
+            ))}
+          </div>
         ))}
         <span className="h-4 border-l border-border" />
         <button onClick={onSettings} className="hc-link flex items-center gap-1.5" title="Settings"><SettingsIcon size={16} /><span className="hidden lg:inline">Settings</span></button>
@@ -115,7 +127,9 @@ export function AppFooter() {
   );
 }
 
-export function StudyHeader({ project, activeTab, onTab }: { project: Project; activeTab: AppTab; onTab: (tab: AppTab) => void }) {
+export function StudyHeader({ project, activeTab, onTab, onStudies }: {
+  project: Project; activeTab: AppTab; onTab: (tab: AppTab) => void; onStudies: () => void;
+}) {
   const shown = activeTab === 'chat' ? 'researchlab' : activeTab;
   const link = ({ tab, label, Icon }: Section) => (
     <button key={tab} onClick={() => onTab(tab)} aria-current={shown === tab ? 'page' : undefined} className="hc-link flex items-center gap-1.5">
@@ -123,15 +137,19 @@ export function StudyHeader({ project, activeTab, onTab }: { project: Project; a
     </button>
   );
   return (
-    <div className="hc-caps flex flex-col gap-1.5 border-b border-border px-4 py-2 text-[13px] md:flex-row md:items-baseline md:justify-between md:gap-6 md:px-6 md:py-2.5">
-      <div className="flex min-w-0 items-baseline gap-3">
+    <div className="hc-caps flex flex-col gap-1.5 border-b border-border bg-muted/40 px-4 py-2 text-[13px] md:flex-row md:items-center md:justify-between md:gap-6 md:px-6 md:py-2">
+      <div className="flex min-w-0 items-baseline gap-2">
+        <button onClick={onStudies} className="hc-link shrink-0 text-[12px] text-muted-foreground" title="All studies">Studies</button>
+        <span className="text-muted-foreground/60" aria-hidden>/</span>
         <span className="truncate text-[15px] font-semibold tracking-[.02em] text-foreground md:text-[17px]">{project.displayName}</span>
       </div>
       {/* On a phone the study's sections scroll sideways. */}
-      <nav className="scrollbar-hide -mx-4 flex items-center gap-5 overflow-x-auto whitespace-nowrap px-4 md:mx-0 md:px-0">
+      <nav className="scrollbar-hide -mx-4 flex items-center gap-5 overflow-x-auto whitespace-nowrap px-4 md:mx-0 md:px-0" aria-label="Study">
         {STUDY_TABS.map(link)}
-        <span className="text-[11px] text-muted-foreground/70">Workbench</span>
-        {WORKBENCH.map(link)}
+        <div role="group" aria-label="Workbench" className="flex shrink-0 items-center gap-4 rounded-sm border border-border bg-background px-3 py-1">
+          <span className="border-r border-border pr-3 text-[11px] font-semibold text-muted-foreground">Workbench</span>
+          {WORKBENCH.map(link)}
+        </div>
       </nav>
     </div>
   );

@@ -1,0 +1,64 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287444214-a688f1",
+    "step": "tide",
+    "questionId": "q2"
+  },
+  "startedAt": "2026-10-29T15:24:06.258Z",
+  "finishedAt": "2026-10-29T15:24:19.864Z",
+  "exitCode": 0,
+  "params": {
+    "name": "tide",
+    "method_id": "fetch.coops.api@python:noaa-coops",
+    "packages": [
+      "noaa-coops"
+    ],
+    "imports": [
+      "noaa_coops"
+    ],
+    "script": "import pandas as pd\nfrom noaa_coops import Station\np=inputs()\nstation=Station(id=str(p['station']))\nstart=pd.Timestamp(p['start']); end=pd.Timestamp(p['end'])+pd.Timedelta(days=1)-pd.Timedelta(seconds=1)\nchunks=[]; gaps=[]\nfor year in range(start.year,end.year+1):\n    a=max(start,pd.Timestamp(year,1,1)); b=min(end,pd.Timestamp(year,12,31,23,59))\n    try:\n        kw=dict(begin_date=a.strftime('%Y%m%d'),end_date=b.strftime('%Y%m%d'),product=p['product'],datum=p.get('datum','MSL'),units='metric',time_zone='gmt')\n        if p['product']=='predictions': kw['interval']='h'\n        df=station.get_data(**kw)\n        if df is None or df.empty: gaps.append(year); continue\n        chunks.append(df)\n    except Exception as exc:\n        if 'No data' in str(exc) or 'No Data' in str(exc): gaps.append(year)\n        else: raise\nif not chunks: fail('No NOAA data returned for requested station and period')\ndf=pd.concat(chunks).sort_index()\ncol='prediction_m' if p['product']=='predictions' else 'water_level_m'\nvalue=next((c for c in ['v','Prediction','prediction','value'] if c in df.columns),None)\nif value is None: fail('Unknown NOAA value schema: '+str(list(df.columns)))\ndf.index=pd.to_datetime(df.index,utc=True).tz_localize(None)\ndf=df[~df.index.duplicated(keep='last')]\ndf=df.loc[(df.index>=start)&(df.index<=end)]\nresult=pd.DataFrame({'date':df.index,col:pd.to_numeric(df[value],errors='coerce').to_numpy()})\nif 'q' in df: result['quality_flag']=df['q'].to_numpy()\npath=out(col+'.csv'); result.to_csv(path,index=False)\ncomplete({'output_file':str(path),'station':str(p['station']),'datum':'MSL','time_zone':'UTC','units':'m','rows':len(result),'empty_years':gaps})\n",
+    "inputs": {
+      "station": "8729840",
+      "product": "predictions",
+      "datum": "MSL",
+      "units": "metric",
+      "start": "1990-01-01",
+      "end": "2023-12-31"
+    },
+    "output_dir": "Data/coops_8729840_predictions_1990-01-01_2023-12-31_7a1107"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\coops_8729840_predictions_1990-01-01_2023-12-31_7a1107\\prediction_m.csv": "5b3bf661cf41280f499217cb7054f1ed9f493d9c8408bb7e7f828ad23162a38f"
+  },
+  "result": {
+    "output_file": "Data\\coops_8729840_predictions_1990-01-01_2023-12-31_7a1107\\prediction_m.csv",
+    "station": "8729840",
+    "datum": "MSL",
+    "time_zone": "UTC",
+    "units": "m",
+    "rows": 297250,
+    "empty_years": [],
+    "script": ".hydroclaw/scripts/20261029T152407Z_tide.py",
+    "script_sha256": "90b2a3349690dc523976c87da7f14ae42585b72493383e478d914f07a86a81ea",
+    "packages": {
+      "noaa-coops": "1.0.0"
+    },
+    "method_id": "fetch.coops.api@python:noaa-coops",
+    "type": "complete"
+  }
+}

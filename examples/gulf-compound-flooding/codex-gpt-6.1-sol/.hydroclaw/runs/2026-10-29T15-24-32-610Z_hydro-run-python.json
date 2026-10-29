@@ -1,0 +1,58 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287444214-a688f1",
+    "step": "surge",
+    "questionId": "q2"
+  },
+  "startedAt": "2026-10-29T15:24:32.610Z",
+  "finishedAt": "2026-10-29T15:24:51.654Z",
+  "exitCode": 0,
+  "params": {
+    "name": "surge",
+    "method_id": "skew_surge.williams2016@python:hatyan",
+    "packages": [
+      "hatyan"
+    ],
+    "imports": [
+      "hatyan"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\nimport hatyan\np=inputs()\nobs=pd.read_csv(p['file'],parse_dates=['date']).set_index('date')['water_level_m'].sort_index()\npred=pd.read_csv(p['prediction'],parse_dates=['date']).set_index('date')['prediction_m'].sort_index()\n# No interpolation across gaps; each prediction segment is analysed separately.\nsegments=pred.to_frame('values')\nsegments['group']=segments.index.to_series().diff().gt(pd.Timedelta(hours=1)).cumsum().to_numpy()\nrows=[]\nfor _,g in segments.groupby('group'):\n    ts=g[['values']].dropna()\n    if len(ts)<72: continue\n    ext=hatyan.calc_HWLW(ts)\n    lows=ext.index[ext['HWLWcode']==2]\n    highs=ext.loc[ext['HWLWcode']==1]\n    for t,h in highs.iterrows():\n        before=lows[lows<t]; after=lows[lows>t]\n        if len(before)==0 or len(after)==0: continue\n        left=before[-1]; right=after[0]\n        expected=pd.date_range(left,right,freq='h')\n        o=obs.reindex(expected)\n        good=o.notna().mean()>=0.9\n        if good and o.notna().any():\n            maximum=o.max(); peak=o.idxmax()\n            skew=float(maximum-h['values'])\n        else: skew=np.nan; peak=pd.NaT\n        rows.append({'date':t,'skew_surge_m':skew,'tidal_prediction_m':h['values'],'observed_peak_date':peak,'cycle_start':left,'cycle_end':right,'coverage':o.notna().mean()})\ndf=pd.DataFrame(rows)\nif df.empty: fail('No complete tidal cycles detected; inspect tidal regime and record')\npath=out('skew_surge.csv'); df.to_csv(path,index=False)\ncomplete({'output_file':str(path),'cycles':len(df),'valid_cycles':int(df.skew_surge_m.notna().sum()),'definition':'Maximum observed level minus predicted high water between bracketing predicted low waters; 90% hourly coverage required'})",
+    "inputs": {
+      "file": "Data\\coops_8729840_hourly-height_1990-01-01_2023-12-31_7a1107\\water_level_m.csv",
+      "prediction": "Data\\coops_8729840_predictions_1990-01-01_2023-12-31_7a1107\\prediction_m.csv"
+    },
+    "output_dir": "Analysis/q2/surge",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q2\\surge\\skew_surge.csv": "98ff0411c27cd38571757df8a3c6e298393b73e547018222a02c4dd0f8166471"
+  },
+  "result": {
+    "output_file": "Analysis\\q2\\surge\\skew_surge.csv",
+    "cycles": 12781,
+    "valid_cycles": 12450,
+    "definition": "Maximum observed level minus predicted high water between bracketing predicted low waters; 90% hourly coverage required",
+    "script": ".hydroclaw/scripts/20261029T152433Z_surge.py",
+    "script_sha256": "176a3c2ad24adfda44e692953d67960ac6b7fe8ea1d2b68700f472b6ce3860a5",
+    "packages": {
+      "hatyan": "2.14.0"
+    },
+    "method_id": "skew_surge.williams2016@python:hatyan",
+    "type": "complete"
+  }
+}

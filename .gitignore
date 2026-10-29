@@ -108,7 +108,6 @@ temp/
 .serena/
 # Research-project scaffolding must never appear in the HydroClaw repo itself
 # (server/projects.js isHydroclawInstallPath guards against it).
-/AGENTS.md
 /GEMINI.md
 /instance.json
 /.agents/

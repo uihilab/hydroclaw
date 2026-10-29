@@ -6,11 +6,12 @@
 
 <p align="center">
 <a href="https://github.com/uihilab/hydroclaw/blob/dev/LICENSE">
-<img src="https://img.shields.io/badge/License-GPL--3.0%20%2B%20AGPL--3.0-blue?style=for-the-badge" alt="License: GPL-3.0 + AGPL-3.0" />
 </a>
 </p>
 
 HydroClaw sits between language-model agents and hydrological compute tools. The agent scopes the question, chooses methods and explains results; HydroClaw fetches the data, runs established and validated methods in private environments, records the provenance of every number, and assembles the manuscript from the run records.
+
+![The study page: questions with the state of their plans and runs, the next step, token use against the study's budget, and the agent docked beside the study.](docs/images/study.png)
 
 ## How a study works
 
@@ -22,20 +23,30 @@ A study is the work behind one paper: its questions, the places it covers (one s
 4. **Results.** Tables, figures and assumption checks, each traced to its run record in `.hydroclaw/runs/`.
 5. **Manuscript.** `Reporting/paper/manuscript.qmd` is written from the run records (study area, data, methods with parameters and references, results, data and software availability). The agent writes only the narrative sections.
 
+![The plan of one question: datasets on the left, methods from the method graph in the middle, figures and checks on the right.](docs/images/plan.png)
+
+![Figures that compare the places of a study on shared axes, drawn by a skill from the recipe's figure specifications, with the study map and data coverage.](docs/images/comparison.png)
+
 The agent is docked beside the study and is asked only when you choose to. It works through the `hydroclaw` MCP tools (`get_study`, `find_tools`, `set_scope`, `plan_study`, `run_plan`, and `hydro` for the rest), never through ad-hoc scripts.
 
 ## The method graph
 
 Everything HydroClaw can plan with is data in `compute/graph/`: variables, typed capabilities (hyperedges between data types such as `series<daily,point>[discharge]`), methods with their procedures, implementations in established packages, validation cases and references, datasets with access and coverage, and assumptions linked to the diagnostics that test them. Planning is a hyperpath search over this graph. When a method has no implementation, the agent registers the code that implements it (a paper's repository, a package, a local folder), HydroClaw indexes it and wraps the function as a skill, and the skill is checked against published values. Until it passes, plans can use it but rank it below validated tools and mark it "Induced, not yet validated". See [compute/graph/README.md](compute/graph/README.md).
 
+![The Methods page: one capability of the method graph with the datasets and transforms that feed it, and the assumption checks and analyses that use it.](docs/images/method-graph.png)
+
 Compute skills (`compute/skills/<id>/`) wrap validated implementations in Python, R or Node. Agent skills (`skills/hydro-*/SKILL.md`) are short procedures the agent reads for data access, analysis choices, figures and writing; each names the graph capabilities it routes to.
+
+## Example study
+
+[examples/gulf-compound-flooding](examples/gulf-compound-flooding) holds a complete study: storm-surge extremes and their dependence on river discharge at Galveston, Pensacola and Apalachicola bays, 1990–2023. It was run twice, by Codex and by Antigravity under the same requests, and each instance keeps its plans, scripts, tables, figures, provenance records and token use. The data are not included; each dataset record holds its request, so running the plans retrieves them again. The study is the case study of the HydroClaw paper.
 
 ## Agents
 
 Settings → Agent lists the providers:
 
-- **Signed-in assistants:** Claude Code, Codex, Gemini CLI.
-- **Your endpoint:** any job or OpenAI-compatible endpoint (for example a lab-hosted model); HydroClaw runs the agent loop itself.
+- **Signed-in assistants:** Claude Code, Codex, Antigravity (Gemini).
+- **Your endpoint or key:** an OpenAI API key, or any job or OpenAI-compatible endpoint (for example a lab-hosted model); HydroClaw runs the agent loop itself.
 - **On this machine:** Ollama, LM Studio.
 - **API key in `.env`:** Groq, Together AI, Mistral, Fireworks.
 
@@ -68,7 +79,7 @@ The user guide is in [docs/guide](docs/guide/index.md) and on the Docs page of t
 
 - Frontend: React and Vite (`src/`). Backend: Express (`server/`). MCP server: `core/src/mcp_server.ts`.
 - Checks: `npm run typecheck`, `cd core && npx tsc --noEmit -p .`, `node scripts/check-graph.mjs` (`--verify-refs` resolves DOIs on Crossref).
-- [CLAUDE.md](CLAUDE.md) describes the layout and conventions for working on HydroClaw.
+- [AGENTS.md](AGENTS.md) describes the layout and conventions for working on HydroClaw.
 - [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose a capability, dataset or implementation.
 
 ## License
@@ -77,4 +88,4 @@ This repository contains components under the GNU General Public License v3.0 (G
 
 ## Acknowledgments
 
-HydroClaw derives from [Claude Code UI](https://github.com/siteboon/claudecodeui) through Dr. Claw; see [NOTICE](NOTICE). It uses [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/), [Leaflet](https://leafletjs.com/) with [OpenFreeMap](https://openfreemap.org/) tiles, and [CodeMirror](https://codemirror.net/).
+HydroClaw's web interface began as a fork of [Dr. Claw](https://github.com/OpenLAIR/dr-claw) and [Claude Code UI](https://github.com/siteboon/claudecodeui); see [NOTICE](NOTICE). It uses [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/), [Leaflet](https://leafletjs.com/) with [OpenFreeMap](https://openfreemap.org/) tiles, and [CodeMirror](https://codemirror.net/).

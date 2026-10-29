@@ -1,0 +1,160 @@
+{
+  "skill": "hydro-map-study-area",
+  "skillVersion": "1.0.4",
+  "entrypointSha256": "0a790a3da1267c18e492b24dc775808e9c7dca66741db040e6396abd196dc081",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "map.study_area"
+  ],
+  "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+  "references": [
+    "USGS_NLDI",
+    "NOAACOOPS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290141540-14ab73",
+    "step": "study_map",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T16:09:08.899Z",
+  "finishedAt": "2026-10-29T16:09:35.142Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q4/study_map",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q4/study_map/study_map.png": "8a8aac4787a0433d3b0051dfd41c27ccbd4ff3cc3cca8fed9a09a6524f141098",
+    "Analysis/q4/study_map/places.csv": "f12e152ed72641edeb8f20bf6c8795ae3e166221bff1efc4db63e1d2fd9a2e83"
+  },
+  "result": {
+    "output_file": "Analysis/q4/study_map/study_map.png",
+    "outputs": [
+      "Analysis/q4/study_map/study_map.png",
+      "Analysis/q4/study_map/places.csv"
+    ],
+    "places": [
+      {
+        "id": "08066500",
+        "kind": "USGS gage",
+        "name": "Trinity Rv at Romayor, TX",
+        "lat": 30.4252067,
+        "lon": -94.8507622,
+        "basin_km2": 44457.2
+      },
+      {
+        "id": "02375500",
+        "kind": "USGS gage",
+        "name": "ESCAMBIA RIVER NEAR CENTURY, FL",
+        "lat": 30.96518304,
+        "lon": -87.2341395,
+        "basin_km2": 9944.7
+      },
+      {
+        "id": "02359170",
+        "kind": "USGS gage",
+        "name": "APALACHICOLA RIVER NR SUMATRA,FLA.",
+        "lat": 29.94937094,
+        "lon": -85.0154686,
+        "basin_km2": 49805.8
+      },
+      {
+        "id": "8771450",
+        "kind": "NOAA tide station",
+        "name": "Galveston Pier 21",
+        "lat": 29.31,
+        "lon": -94.7933,
+        "basin_km2": null
+      },
+      {
+        "id": "8729840",
+        "kind": "NOAA tide station",
+        "name": "Pensacola",
+        "lat": 30.4044,
+        "lon": -87.2112,
+        "basin_km2": null
+      },
+      {
+        "id": "8728690",
+        "kind": "NOAA tide station",
+        "name": "Apalachicola",
+        "lat": 29.724445,
+        "lon": -84.98055,
+        "basin_km2": null
+      }
+    ],
+    "basemap": "cartopy",
+    "tables": [
+      {
+        "name": "Study places",
+        "columns": [
+          "id",
+          "kind",
+          "name",
+          "lat",
+          "lon",
+          "basin_mi2"
+        ],
+        "rows": [
+          [
+            "08066500",
+            "USGS gage",
+            "Trinity Rv at Romayor, TX",
+            30.4252,
+            -94.8508,
+            17165
+          ],
+          [
+            "02375500",
+            "USGS gage",
+            "ESCAMBIA RIVER NEAR CENTURY, FL",
+            30.9652,
+            -87.2341,
+            3839.7
+          ],
+          [
+            "02359170",
+            "USGS gage",
+            "APALACHICOLA RIVER NR SUMATRA,FLA.",
+            29.9494,
+            -85.0155,
+            19230.1
+          ],
+          [
+            "8771450",
+            "NOAA tide station",
+            "Galveston Pier 21",
+            29.31,
+            -94.7933,
+            null
+          ],
+          [
+            "8729840",
+            "NOAA tide station",
+            "Pensacola",
+            30.4044,
+            -87.2112,
+            null
+          ],
+          [
+            "8728690",
+            "NOAA tide station",
+            "Apalachicola",
+            29.7244,
+            -84.9805,
+            null
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

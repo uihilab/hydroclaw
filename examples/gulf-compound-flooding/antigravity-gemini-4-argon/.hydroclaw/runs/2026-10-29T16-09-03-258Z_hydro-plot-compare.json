@@ -1,0 +1,164 @@
+{
+  "skill": "hydro-plot-compare",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "f9c0502096967ec17db856149371fc80dff72b2c96080a7c4efdb508c8291412",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.multipanel"
+  ],
+  "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290141540-14ab73",
+    "step": "fig_dependence",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T16:09:03.258Z",
+  "finishedAt": "2026-10-29T16:09:06.032Z",
+  "exitCode": 0,
+  "params": {
+    "chi": [
+      {
+        "question": "q1",
+        "places": [
+          "8771450",
+          "08066500"
+        ],
+        "value": "Analysis/q1/chi_curve/chi_curve.csv"
+      },
+      {
+        "question": "q2",
+        "places": [
+          "8729840",
+          "02375500"
+        ],
+        "value": "Analysis/q2/chi_curve/chi_curve.csv"
+      },
+      {
+        "question": "q3",
+        "places": [
+          "8728690",
+          "02359170"
+        ],
+        "value": "Analysis/q3/chi_curve/chi_curve.csv"
+      }
+    ],
+    "lags": [
+      {
+        "question": "q1",
+        "places": [
+          "8771450",
+          "08066500"
+        ],
+        "value": "Analysis/q1/lags/lags.csv"
+      },
+      {
+        "question": "q2",
+        "places": [
+          "8729840",
+          "02375500"
+        ],
+        "value": "Analysis/q2/lags/lags.csv"
+      },
+      {
+        "question": "q3",
+        "places": [
+          "8728690",
+          "02359170"
+        ],
+        "value": "Analysis/q3/lags/lags.csv"
+      }
+    ],
+    "figure": {
+      "name": "surge_discharge_dependence",
+      "layout": "panels",
+      "panels": [
+        {
+          "title": "Tail dependence",
+          "x": {
+            "label": "Threshold quantile u"
+          },
+          "y": {
+            "label": "χ(u)"
+          },
+          "layers": [
+            {
+              "input": "chi",
+              "kind": "line",
+              "x": [
+                "u"
+              ],
+              "y": [
+                "chi"
+              ],
+              "lo": [
+                "chi_low"
+              ],
+              "hi": [
+                "chi_high"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Cross-correlation",
+          "x": {
+            "label": "Lag of discharge",
+            "unit": "days"
+          },
+          "y": {
+            "label": "Correlation r",
+            "zero_line": true
+          },
+          "layers": [
+            {
+              "input": "lags",
+              "kind": "line",
+              "x": [
+                "lag_days",
+                "lag"
+              ],
+              "y": [
+                "r"
+              ],
+              "lo": [
+                "ci_low"
+              ],
+              "hi": [
+                "ci_high"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "output_dir": "Analysis/q4/fig_dependence",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q4/fig_dependence/surge_discharge_dependence.png": "59afd00ce87186c67279bef582dd91888cd8ba3d50d200024218616f9d75907c",
+    "Analysis/q4/fig_dependence/surge_discharge_dependence.csv": "9fe7181e39678bb6b9e17df548133a6558f31d3ed28f5537d4a68082c144d75b"
+  },
+  "result": {
+    "output_file": "Analysis/q4/fig_dependence/surge_discharge_dependence.png",
+    "outputs": [
+      "Analysis/q4/fig_dependence/surge_discharge_dependence.png",
+      "Analysis/q4/fig_dependence/surge_discharge_dependence.csv"
+    ],
+    "places": [
+      "8771450",
+      "8729840",
+      "8728690"
+    ],
+    "n_values": 90,
+    "type": "complete"
+  }
+}

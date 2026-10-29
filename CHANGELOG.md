@@ -14,4 +14,4 @@
 
 ## 2026-09-04
 
-- First HydroClaw codebase, derived from Dr. Claw (see NOTICE).
+- First HydroClaw codebase (see NOTICE for the upstream projects).

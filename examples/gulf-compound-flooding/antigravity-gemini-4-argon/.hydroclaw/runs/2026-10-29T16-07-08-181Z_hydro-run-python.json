@@ -1,0 +1,62 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290026221-ecb71d",
+    "step": "tide",
+    "questionId": "q3"
+  },
+  "startedAt": "2026-10-29T16:07:08.181Z",
+  "finishedAt": "2026-10-29T16:08:33.167Z",
+  "exitCode": 0,
+  "params": {
+    "name": "tide",
+    "method_id": "fetch.coops.api@python:noaa-coops",
+    "packages": [
+      "noaa-coops"
+    ],
+    "imports": [
+      "noaa_coops"
+    ],
+    "script": "import pandas as pd\nfrom noaa_coops import Station\n\ninp = inputs()\nstation_id = str(inp['station'])\nstart_dt = pd.to_datetime(inp['start'])\nend_dt = pd.to_datetime(inp['end'])\nproduct = inp.get('product', 'predictions')\ndatum = inp.get('datum', 'MSL')\nunits = inp.get('units', 'metric')\n\nst = Station(id=station_id)\nchunks = []\nfor yr in range(start_dt.year, end_dt.year + 1):\n    b_dt = max(start_dt, pd.Timestamp(year=yr, month=1, day=1))\n    e_dt = min(end_dt, pd.Timestamp(year=yr, month=12, day=31))\n    try:\n        df_yr = st.get_data(\n            begin_date=b_dt.strftime('%Y%m%d'),\n            end_date=e_dt.strftime('%Y%m%d'),\n            product=product,\n            datum=datum,\n            units=units,\n            time_zone='gmt'\n        )\n        if df_yr is not None and not df_yr.empty:\n            chunks.append(df_yr)\n    except Exception:\n        pass\n\nif not chunks:\n    fail(f\"No tide predictions returned for station {station_id}\")\n\ndf = pd.concat(chunks)\ndf = df[~df.index.duplicated(keep='first')].sort_index()\nval_col = 'v' if 'v' in df.columns else df.columns[0]\nout_df = pd.DataFrame({\n    'date': pd.to_datetime(df.index).strftime('%Y-%m-%d %H:%M:%S'),\n    'prediction_m': pd.to_numeric(df[val_col], errors='coerce')\n}).dropna(subset=['prediction_m'])\n\nout_path = out('tide.csv')\nout_df.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'station': station_id,\n    'n_records': int(len(out_df)),\n    'start': str(out_df['date'].iloc[0]),\n    'end': str(out_df['date'].iloc[-1])\n})\n",
+    "inputs": {
+      "station": "8728690",
+      "product": "predictions",
+      "datum": "MSL",
+      "units": "metric",
+      "start": "1990-01-01",
+      "end": "2023-12-31"
+    },
+    "output_dir": "Data/coops_8728690_predictions_1990-01-01_2023-12-31_7a1107"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\coops_8728690_predictions_1990-01-01_2023-12-31_7a1107\\tide.csv": "5494b570f9c037d4ff728f7e333500dfc10a1496fda67962d313dd5e464f799c"
+  },
+  "result": {
+    "output_file": "Data\\coops_8728690_predictions_1990-01-01_2023-12-31_7a1107\\tide.csv",
+    "station": "8728690",
+    "n_records": 2972194,
+    "start": "1990-01-01 00:00:00",
+    "end": "2023-12-31 00:00:00",
+    "script": ".hydroclaw/scripts/20261029T160709Z_tide.py",
+    "script_sha256": "fbd533af7af0472326a6eb6a496c8b446e97f300332acab17bc5baca7c8e7768",
+    "packages": {
+      "noaa-coops": "1.0.0"
+    },
+    "method_id": "fetch.coops.api@python:noaa-coops",
+    "type": "complete"
+  }
+}

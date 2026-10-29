@@ -1,0 +1,117 @@
+{
+  "skill": "hydro-data-overview",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "72516cac788a0d0a942787485809b63ec641976c5d89ca190df706ce63001e1b",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.data_coverage"
+  ],
+  "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287320855-ceaf0a",
+    "step": "data_overview",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-10-29T15:22:31.909Z",
+  "finishedAt": "2026-10-29T15:22:34.681Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/data_overview",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/data_overview/data_coverage.png": "e9d571085fe08d5411fbfb602ea3135dc27cd4c5751fcf2efb99329d64bcae10",
+    "Analysis/q1/data_overview/datasets.csv": "4e96bf92658ebddfd8865e1b890f6419be858d7ffcd12772ac219524b00c6c86"
+  },
+  "result": {
+    "output_file": "Analysis/q1/data_overview/data_coverage.png",
+    "outputs": [
+      "Analysis/q1/data_overview/data_coverage.png",
+      "Analysis/q1/data_overview/datasets.csv"
+    ],
+    "n_datasets": 4,
+    "min_completeness_pct": 34.1,
+    "tables": [
+      {
+        "name": "Datasets",
+        "columns": [
+          "label",
+          "source",
+          "interval",
+          "first",
+          "last",
+          "records",
+          "completeness_pct",
+          "longest_gap_days",
+          "version",
+          "retrieved",
+          "questions"
+        ],
+        "rows": [
+          [
+            "Q1  08066500 daily",
+            "fetch.streamflow.daily",
+            "daily",
+            "1990-01-01",
+            "2023-12-31",
+            12418,
+            100,
+            0,
+            "v1",
+            "2026-10-29",
+            "q1"
+          ],
+          [
+            "Q1  8771450 hourly height",
+            "fetch.coops",
+            "hourly",
+            "1990-01-01",
+            "2023-12-31",
+            297245,
+            99.7,
+            1,
+            "v1",
+            "2026-10-29",
+            "q1"
+          ],
+          [
+            "Q1  8771450 predictions",
+            "fetch.coops",
+            "hourly",
+            "1990-01-01",
+            "2023-12-31",
+            297250,
+            99.7,
+            1,
+            "v1",
+            "2026-10-29",
+            "q1"
+          ],
+          [
+            "Q1  storm_tracks_1990-01-01_2023-12-31_c7628f storm tracks",
+            "fetch.storm_tracks",
+            "daily",
+            "1990-05-24",
+            "2023-10-31",
+            16962,
+            34.1,
+            282.8,
+            "v1",
+            "2026-10-29",
+            "q1, q2, q4"
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

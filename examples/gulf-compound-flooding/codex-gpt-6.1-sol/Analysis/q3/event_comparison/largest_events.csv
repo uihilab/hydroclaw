@@ -1,0 +1,16 @@
+question,estuary,date,skew_surge_m,flow_cfs,kind,storm,storm_id,distance_km,max_wind_kt,storm_time,discharge_m3s,source_file
+q1,Galveston Bay,2023-01-25,0.871,8600.0,annual_surge_maximum,unattributed,,,,,243.5248806912,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2020-08-27,1.127,1450.0,annual_surge_maximum,LAURA,AL132020,154.37491181052965,130.0,2020-08-27 06:00:00,41.0594275584,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2003-07-15,1.135,1380.0,annual_surge_maximum,CLAUDETTE,AL042003,131.73488146765243,75.0,2003-07-15 12:00:00,39.07724829696,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1998-09-10,1.142,1950.0,annual_surge_maximum,FRANCES,AL061998,204.27656829664488,30.0,1998-09-12 00:00:00,55.2178508544,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2008-09-12,2.39,731.0,annual_surge_maximum,IKE,AL092008,9.114919179306328,95.0,2008-09-13 07:00:00,20.699614858752,Analysis\q1\events\attributed_events.csv
+q2,Pensacola Bay,1998-09-28,1.039,16700.0,annual_surge_maximum,GEORGES,AL071998,53.12356039285876,30.0,1998-09-30 00:00:00,472.8913380864,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1995-10-05,1.073,48200.0,compound,OPAL,AL171995,15.767515190476164,100.0,1995-10-04 22:00:00,1364.8720057344,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1995-10-04,1.366,4630.0,annual_surge_maximum,OPAL,AL171995,15.767515190476164,100.0,1995-10-04 22:00:00,131.10699972096,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2005-08-29,1.436,4990.0,annual_surge_maximum,KATRINA,AL122005,230.4514557919531,105.0,2005-08-29 14:45:00,141.30106449408,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2020-09-16,1.585,11100.0,annual_surge_maximum,SALLY,AL192020,38.75517774293268,85.0,2020-09-16 12:00:00,314.3169971712,Analysis\q2\events\attributed_events.csv
+q4,Apalachicola Bay,2004-09-16,1.012,31100.0,annual_surge_maximum,IVAN,AL092004,283.1804519648195,105.0,2004-09-16 06:00:00,880.6539290112,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1998-09-03,1.285,23800.0,annual_surge_maximum,EARL,AL051998,80.94588445675058,70.0,1998-09-03 06:00:00,673.9409488896,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1995-10-05,1.464,14300.0,annual_surge_maximum,OPAL,AL171995,213.86869962665327,100.0,1995-10-04 22:00:00,404.9309062656,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2005-07-10,1.941,31200.0,annual_surge_maximum,DENNIS,AL042005,186.2112417413757,110.0,2005-07-10 18:00:00,883.4856136704,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2018-10-10,2.199,6300.0,annual_surge_maximum,MICHAEL,AL142018,58.719193913406215,140.0,2018-10-10 17:30:00,178.3961335296,Analysis\q4\events\attributed_events.csv

@@ -1,0 +1,140 @@
+{
+  "id": "q4",
+  "text": "Across the study's estuaries, how do surge extremes, their dependence on river discharge, its timing and the storms behind them compare?",
+  "kind": "synthesis",
+  "recipe": "compound-surge-flooding",
+  "plan": ".hydroclaw/questions/q4/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "08066500",
+        "02375500",
+        "02359170"
+      ],
+      "stations": [
+        "8771450",
+        "8729840",
+        "8728690"
+      ],
+      "domains": []
+    },
+    "period": {
+      "start": "1990-01-01",
+      "end": "2023-12-31"
+    },
+    "variables": [],
+    "units": "us"
+  },
+  "datasets": [],
+  "steps": [
+    {
+      "id": "fig_surge_levels",
+      "what": "Skew-surge return levels with 95% intervals and the annual maxima, one panel per estuary on shared axes",
+      "method": "hydro-plot-compare",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": [
+          "q1",
+          "q2",
+          "q3"
+        ]
+      },
+      "folder": "Analysis/q4/fig_surge_levels"
+    },
+    {
+      "id": "fig_dependence",
+      "what": "Tail dependence chi(u) with 95% intervals and the surge-discharge cross-correlation by lag, estuaries compared in each panel",
+      "method": "hydro-plot-compare",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": [
+          "q1",
+          "q2",
+          "q3"
+        ]
+      },
+      "folder": "Analysis/q4/fig_dependence"
+    },
+    {
+      "id": "fig_joint",
+      "what": "Daily skew surge against discharge with the 95th and 99th percentile thresholds and the named storms of the joint extremes, one panel per estuary",
+      "method": "hydro-plot-compare",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": [
+          "q1",
+          "q2",
+          "q3"
+        ]
+      },
+      "folder": "Analysis/q4/fig_joint"
+    },
+    {
+      "id": "fig_seasonality",
+      "what": "Monthly occurrence of surge extremes, discharge extremes and compound days, one panel per estuary",
+      "method": "hydro-plot-compare",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": [
+          "q1",
+          "q2",
+          "q3"
+        ]
+      },
+      "folder": "Analysis/q4/fig_seasonality"
+    },
+    {
+      "id": "fig_events",
+      "what": "Timeline of compound days and surge maxima with their storms at each estuary",
+      "method": "hydro-plot-compare",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": [
+          "q1",
+          "q2",
+          "q3"
+        ]
+      },
+      "folder": "Analysis/q4/fig_events"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q4/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": [
+          "q1",
+          "q2",
+          "q3"
+        ]
+      },
+      "folder": "Analysis/q4/data_overview"
+    }
+  ],
+  "updatedAt": "2026-10-29T16:19:26.027Z"
+}

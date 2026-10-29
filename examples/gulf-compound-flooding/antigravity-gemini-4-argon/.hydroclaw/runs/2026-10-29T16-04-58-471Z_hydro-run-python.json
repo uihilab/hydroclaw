@@ -1,0 +1,65 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793289768246-d3c20e",
+    "step": "events",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-10-29T16:04:58.471Z",
+  "finishedAt": "2026-10-29T16:05:02.922Z",
+  "exitCode": 0,
+  "params": {
+    "name": "events",
+    "method_id": "storm_match.distance@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\nimport urllib.request\nimport json\n\ninp = inputs()\npairs = pd.read_csv(inp['file'])\npairs['date'] = pd.to_datetime(pairs['date']).dt.strftime('%Y-%m-%d')\npairs['dt'] = pd.to_datetime(pairs['date'])\n\nann = pd.read_csv(inp['annual_max'])\nann['date_only'] = pd.to_datetime(ann['date']).dt.strftime('%Y-%m-%d')\n\nstorms = pd.read_csv(inp['other'])\nstorms['time'] = pd.to_datetime(storms['time'])\n\nstation_id = str(inp.get('station', '8771450'))\nradius_km = float(inp.get('radius_km', 300))\nwindow_days = float(inp.get('window_days', 2))\nq = float(inp.get('quantile', 0.95))\ndecluster_days = int(inp.get('decluster_days', 3))\n\n# Station coordinates (fallback dictionary + NOAA CO-OPS metadata API)\nKNOWN_COORDS = {\n    '8771450': (29.3100, -94.7933),\n    '8729840': (30.4044, -87.2111),\n    '8728690': (29.7247, -84.9806)\n}\nst_lat, st_lon = KNOWN_COORDS.get(station_id, (29.5, -90.0))\ntry:\n    meta_url = f\"https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/{station_id}.json\"\n    with urllib.request.urlopen(meta_url, timeout=10) as resp:\n        meta = json.loads(resp.read().decode('utf-8'))\n        st = meta['stations'][0]\n        st_lat, st_lon = float(st['lat']), float(st['lng'])\nexcept Exception:\n    pass\n\n# Identify compound days (both > quantile, declustered to one per decluster_days)\ns_thr = pairs['skew_surge_m'].quantile(q)\nf_thr = pairs['flow_cfs'].quantile(q)\ncomp_raw = pairs[(pairs['skew_surge_m'] > s_thr) & (pairs['flow_cfs'] > f_thr)].copy()\ncomp_raw['score'] = comp_raw['skew_surge_m'].rank(pct=True) + comp_raw['flow_cfs'].rank(pct=True)\ncomp_raw = comp_raw.sort_values('score', ascending=False)\n\nkept_comp = []\nkept_dts = []\nfor _, row in comp_raw.iterrows():\n    if all(abs((row['dt'] - d).days) >= decluster_days for d in kept_dts):\n        kept_comp.append(row)\n        kept_dts.append(row['dt'])\ncomp_df = pd.DataFrame(kept_comp).sort_values('dt') if kept_comp else pd.DataFrame(columns=pairs.columns)\n\n# Combine annual_max and compound events\nflow_map = dict(zip(pairs['date'], pairs['flow_cfs']))\nevent_rows = []\nfor _, r in ann.iterrows():\n    d_str = r['date_only']\n    event_rows.append({\n        'date': d_str,\n        'kind': 'annual_max',\n        'skew_surge_m': float(r['skew_surge_m']),\n        'flow_cfs': float(flow_map.get(d_str, np.nan))\n    })\nfor _, r in comp_df.iterrows():\n    event_rows.append({\n        'date': r['date'],\n        'kind': 'compound',\n        'skew_surge_m': float(r['skew_surge_m']),\n        'flow_cfs': float(r['flow_cfs'])\n    })\n\nevents_df = pd.DataFrame(event_rows).sort_values(['date', 'kind']).reset_index(drop=True)\n\ndef haversine_km(lat1, lon1, lat2, lon2):\n    r = 6371.0\n    p1, p2 = np.radians(lat1), np.radians(lat2)\n    dp = np.radians(lat2 - lat1)\n    dl = np.radians(lon2 - lon1)\n    a = np.sin(dp / 2.0)**2 + np.cos(p1) * np.cos(p2) * np.sin(dl / 2.0)**2\n    return 2.0 * r * np.arcsin(np.sqrt(a))\n\nif not storms.empty:\n    storms['dist_km'] = haversine_km(st_lat, st_lon, storms['lat'].values, storms['lon'].values)\n    storms_near = storms[storms['dist_km'] <= radius_km].sort_values('time').copy()\nelse:\n    storms_near = pd.DataFrame()\n\nmatched = []\nfor _, ev in events_df.iterrows():\n    ev_time = pd.to_datetime(ev['date']) + pd.Timedelta(hours=12)\n    if not storms_near.empty:\n        sub = storms_near[\n            (storms_near['time'] >= ev_time - pd.Timedelta(days=window_days)) &\n            (storms_near['time'] <= ev_time + pd.Timedelta(days=window_days))\n        ]\n    else:\n        sub = pd.DataFrame()\n    if not sub.empty:\n        idx = sub['dist_km'].idxmin()\n        best = sub.loc[idx]\n        storm_label = f\"{best['name']} ({best['storm_id']})\" if best['name'] != 'UNNAMED' else str(best['storm_id'])\n        matched.append({\n            'date': ev['date'],\n            'kind': ev['kind'],\n            'skew_surge_m': round(float(ev['skew_surge_m']), 4),\n            'flow_cfs': round(float(ev['flow_cfs']), 2) if pd.notna(ev['flow_cfs']) else np.nan,\n            'storm': storm_label,\n            'distance_km': round(float(best['dist_km']), 2),\n            'max_wind_kt': float(best['max_wind_kt']) if pd.notna(best['max_wind_kt']) else np.nan\n        })\n    else:\n        matched.append({\n            'date': ev['date'],\n            'kind': ev['kind'],\n            'skew_surge_m': round(float(ev['skew_surge_m']), 4),\n            'flow_cfs': round(float(ev['flow_cfs']), 2) if pd.notna(ev['flow_cfs']) else np.nan,\n            'storm': 'None',\n            'distance_km': np.nan,\n            'max_wind_kt': np.nan\n        })\n\nres_df = pd.DataFrame(matched)\nout_path = out('events.csv')\nres_df.to_csv(out_path, index=False)\n\nann_tc = res_df[(res_df['kind'] == 'annual_max') & (res_df['storm'] != 'None')]\ncomp_tc = res_df[(res_df['kind'] == 'compound') & (res_df['storm'] != 'None')]\n\ncomplete({\n    'output_file': out_path,\n    'n_annual_max': int((res_df['kind'] == 'annual_max').sum()),\n    'n_annual_max_tc': int(len(ann_tc)),\n    'n_compound_events': int((res_df['kind'] == 'compound').sum()),\n    'n_compound_tc': int(len(comp_tc))\n})\n",
+    "inputs": {
+      "file": "Analysis\\q1\\pairs\\pairs.csv",
+      "annual_max": "Analysis\\q1\\annual_max\\annual_max.csv",
+      "other": "Data\\storm_tracks_1990-01-01_2023-12-31_c7628f\\storms.csv",
+      "station": "8771450",
+      "radius_km": 300,
+      "window_days": 2,
+      "quantile": 0.95,
+      "decluster_days": 3
+    },
+    "output_dir": "Analysis/q1/events",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\events\\events.csv": "496a283c450c1effff9dab8b3ccf39f9f8bcda86760dd07085c8e64fdfd4de37"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\events\\events.csv",
+    "n_annual_max": 13,
+    "n_annual_max_tc": 3,
+    "n_compound_events": 39,
+    "n_compound_tc": 3,
+    "script": ".hydroclaw/scripts/20261029T160500Z_events.py",
+    "script_sha256": "c3a31ef4cd3668c3ddee9480ba2868adf042cb8f9e32773b25589fbcd0f57a04",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "storm_match.distance@python:pandas",
+    "type": "complete"
+  }
+}

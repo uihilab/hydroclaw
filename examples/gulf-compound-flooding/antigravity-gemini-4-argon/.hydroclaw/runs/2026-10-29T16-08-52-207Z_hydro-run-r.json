@@ -1,0 +1,56 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290026221-ecb71d",
+    "step": "lags",
+    "questionId": "q3"
+  },
+  "startedAt": "2026-10-29T16:08:52.207Z",
+  "finishedAt": "2026-10-29T16:08:52.954Z",
+  "exitCode": 0,
+  "params": {
+    "name": "lags",
+    "method_id": "ccf.sample@r:stats",
+    "packages": [
+      "stats"
+    ],
+    "script": "inp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\ndf$date <- as.Date(df$date)\ndf <- df[order(df$date), ]\n\nmax_lag <- if (!is.null(inp$max_lag)) as.integer(inp$max_lag) else 10L\n\n# Create regular daily grid so lags correspond to exact calendar days\nfull_dates <- data.frame(date = seq(min(df$date, na.rm = TRUE), max(df$date, na.rm = TRUE), by = \"day\"))\nm <- merge(full_dates, df[, c(\"date\", \"skew_surge_m\", \"flow_cfs\")], by = \"date\", all.x = TRUE)\n\n# In stats::ccf(x, y), lag k correlates x[t+k] and y[t].\n# We want lag > 0 to mean discharge (flow) occurs AFTER surge: cor(surge[t], flow[t + lag]) = cor(flow[t + lag], surge[t])\ncc <- ccf(m$flow_cfs, m$skew_surge_m, lag.max = max_lag, plot = FALSE, na.action = na.pass)\n\nn_eff <- sum(complete.cases(m$skew_surge_m, m$flow_cfs))\nci <- qnorm(0.975) / sqrt(n_eff)\n\nlags <- as.integer(cc$lag)\nr_vals <- as.numeric(cc$acf)\n\nres <- data.frame(\n  lag_days = lags,\n  r = r_vals,\n  ci_low = r_vals - ci,\n  ci_high = r_vals + ci\n)\nres <- res[order(res$lag_days), ]\n\nout_path <- out(\"lags.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\nbest_idx <- which.max(res$r)\ncomplete(list(\n  output_file = out_path,\n  peak_lag_days = as.integer(res$lag_days[best_idx]),\n  peak_r = as.numeric(res$r[best_idx]),\n  r_lag0 = as.numeric(res$r[res$lag_days == 0])\n))\n",
+    "inputs": {
+      "file": "Analysis\\q3\\pairs\\pairs.csv",
+      "max_lag": 10,
+      "prewhiten": false
+    },
+    "output_dir": "Analysis/q3/lags",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q3/lags/lags.csv": "ad0c4aa60d454f172c7790fb1472f1afa73dfbd203061fd42bd22883e9666b9c"
+  },
+  "result": {
+    "output_file": "Analysis/q3/lags/lags.csv",
+    "peak_lag_days": 9,
+    "peak_r": 0.245479406666221,
+    "r_lag0": 0.205235034510474,
+    "script": ".hydroclaw/scripts/20261029T160852Z_lags.R",
+    "packages": {
+      "stats": "4.6.0"
+    },
+    "method_id": "ccf.sample@r:stats",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

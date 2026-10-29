@@ -1,0 +1,111 @@
+---
+title: "Coastal Storm Surge & Compound Flooding"
+author:
+  - name: "Author Name"
+date: "2026-10-29"
+bibliography: references.bib
+format:
+  docx: default
+  pdf:
+    documentclass: article
+    cite-method: natbib
+---
+
+## Abstract {.unnumbered}
+
+<!-- SLOT:abstract -->
+*[Abstract: the author's, written last]*
+<!-- /SLOT:abstract -->
+
+## Introduction
+
+<!-- SLOT:introduction -->
+*[Introduction: the author's (motivation, prior work, gap, objective)]*
+<!-- /SLOT:introduction -->
+
+## Study Area and Data
+
+<!-- SLOT:data -->
+*[Study area and data: drafted by the agent from facts.md, approved by the author]*
+<!-- /SLOT:data -->
+
+## Methods
+
+<!-- SLOT:methods -->
+### Skew Surge Extraction and Extreme Value Analysis
+
+Hourly observed water levels and astronomical tide predictions referenced to Mean Sea Level (MSL) were retrieved in GMT from the National Oceanic and Atmospheric Administration (NOAA) Center for Operational Oceanographic Products and Services (CO-OPS) Data and Metadata APIs [@NOAACOOPS] using the `noaa-coops` package (`noaa_coops.Station.get_data`). To separate meteorological forcing from astronomical tidal phase variations and avoid artificial tide–surge timing residuals [@PughWoodworth2014; @Williams2016], tidal-cycle skew surge was computed using the `hatyan` package (`hatyan.calc_HWLW`). For each predicted astronomical high water, the maximum observed water level within the corresponding tidal cycle was identified, and skew surge was defined as the observed tidal-cycle maximum minus the predicted astronomical high water [@Williams2016; @PughWoodworth2014].
+
+Annual block maxima of tidal-cycle skew surge were extracted over the 1990–2023 study period using `pandas`, excluding calendar years with less than 90% observational coverage to prevent downward bias from incomplete annual records. A Generalized Extreme Value (GEV) distribution [@Jenkinson1955; @Coles2001] was fitted to the annual skew-surge maxima by maximum likelihood estimation using the `ismev` package (`ismev::gev.prof`) [@Coles2001; @GillelandKatz2016]. Return levels corresponding to non-exceedance probabilities $1 - 1/T$ (including the 10-year and 100-year return periods) were estimated alongside 95% confidence limits obtained from the profile likelihood, re-parameterizing the GEV model in terms of each target return level and inverting the $\chi^2(1)$ likelihood-ratio test [@Coles2001; @GillelandKatz2016].
+
+### Compound Surge–Discharge Dependence and Joint Return Periods
+
+Daily mean river discharge records retrieved from the U.S. Geological Survey (USGS) National Water Information System [@USGS_NWIS] were paired with daily maximum skew surge on common calendar dates using `pandas`. Overall bivariate rank correlation between concurrent daily maximum skew surge and daily discharge was quantified using Kendall's $\tau$ and Spearman's $\rho$. Asymptotic upper-tail dependence was evaluated using the tail-dependence coefficients $\chi(u) = P(V > u \mid U > u)$ and $\bar{\chi}(u)$ across high uniform rank thresholds $u$ with 95% confidence intervals—and specifically at the 95th and 99th marginal percentiles—using the `evd` package (`evd::chiplot`) [@Coles1999], where $\chi(u)$ approaching a positive limit indicates asymptotic dependence and $\bar{\chi}(u)$ measures residual tail association under asymptotic independence [@Coles1999]. Empirical joint exceedance days were also counted above the concurrent 95th and 99th marginal percentiles.
+
+To account for catchment response times and meteorological lead–lag structure between coastal surge and fluvial runoff, the sample cross-correlation function between daily maximum skew surge and daily river discharge was calculated for lags from $-10$ to $+10$ days (with positive lags denoting river discharge following skew surge) using the `stats` package (`stats::ccf`), evaluated against approximate white-noise 95% confidence bounds [@Box2008]. At the annual scale, annual skew-surge maxima and concurrent discharge maxima were transformed to empirical pseudo-observations by ranks and fitted to candidate one- and two-parameter bivariate copula families by maximum pseudo-likelihood using the `VineCopula` package (`VineCopula::BiCopSelect`) [@Nelsen2006; @GenestFavre2007]. The optimal parametric family at each estuary was selected by the Akaike Information Criterion (AIC) and checked via the Cramér–von Mises goodness-of-fit test on the empirical copula [@GenestFavre2007], yielding joint ("AND") return periods for 10-year and 100-year marginal exceedance levels [@Nelsen2006].
+
+### Tropical Cyclone Attribution and Seasonality
+
+Daily compound flood occurrences—defined as days on which both daily maximum skew surge and daily discharge exceeded their 95th percentiles—were declustered to at most 1 event per 3 days to ensure independence across multi-day storm episodes. Both annual skew-surge maxima and declustered compound events were matched against six-hourly Atlantic tropical cyclone best-track fixes from the National Hurricane Center HURDAT2 database [@Landsea2013] using `pandas` (`pandas.read_csv` and `pandas.merge_asof`). Each extreme event was attributed to the tropical cyclone whose track passed closest to the tide station within a great-circle distance of 300 km and a temporal window of 2 days, leaving events with no qualifying track unattributed [@Landsea2013].
+
+Finally, the seasonality of extreme skew surge, extreme river discharge, and compound days (above their 95th percentiles) was quantified using `pandas` (`pandas.DataFrame.groupby`) through monthly occurrence counts and directional circular statistics [@Burn1997]. Event dates were mapped onto the annual unit circle to compute the circular mean day of year and the concentration of occurrence (mean resultant length $r$, ranging from 0 for events distributed uniformly across the year to 1 for events concentrated on a single date) [@Burn1997]. Study-area basin boundaries and station locations were compiled from the USGS Hydro Network-Linked Data Index [@USGS_NLDI] and NOAA CO-OPS station metadata [@NOAACOOPS].
+<!-- /SLOT:methods -->
+
+## Results
+
+<!-- SLOT:results -->
+### Storm-Surge Extremes and GEV Return Levels
+
+Across the 1990–2023 study period, tidal-cycle skew surge calculated from NOAA CO-OPS hourly water-level and astronomical tide records [@NOAACOOPS] with `hatyan` [@Williams2016; @PughWoodworth2014] encompassed 18,307 tidal cycles at Galveston Pier 21 (NOAA station 8771450), 12,505 tidal cycles at Pensacola (NOAA station 8729840), and 22,729 tidal cycles at Apalachicola (NOAA station 8728690). Routine upper-tail skew-surge magnitudes were similar across the three Gulf Coast estuaries, with the 99th-percentile tidal-cycle skew surge reaching 1.71 ft at Galveston Pier 21, 1.48 ft at Pensacola, and 1.58 ft at Apalachicola. However, the single largest observed skew surge over the record occurred at Galveston Pier 21 at 9.21 ft, followed by Apalachicola at 7.21 ft and Pensacola at 5.60 ft.
+
+After excluding calendar years with less than 90% observational coverage using `pandas`, Generalized Extreme Value (GEV) distributions [@Jenkinson1955; @Coles2001] were fitted to the retained annual skew-surge maxima (`n = 13` years at Galveston Pier 21, `n = 33` years at Pensacola, and `n = 31` years at Apalachicola) via maximum likelihood with profile-likelihood confidence limits in `ismev` [@Coles2001; @GillelandKatz2016] (@fig-q4-fig-surge-levels). At Galveston Pier 21, the fitted GEV distribution exhibited a slightly negative shape parameter ($\xi = -0.07843$, with location $\mu = 1.89$ ft and scale $\sigma = 0.548$ ft), yielding a 10-year return level of 3.03 ft and a 100-year return level of 4.01 ft (95% profile-likelihood confidence interval: 3.23–12.94 ft), where the wide upper confidence bound reflects parameter uncertainty across the 13 complete annual blocks. In contrast, both eastern Gulf estuaries exhibited positive GEV shape parameters indicative of heavy-tailed Fréchet behavior [@Jenkinson1955; @Coles2001]: Pensacola yielded $\xi = 0.2575$ ($\mu = 1.64$ ft, $\sigma = 0.504$ ft), corresponding to a 10-year return level of 3.17 ft and a 100-year return level of 6.08 ft (95% confidence interval: 4.00–8.03 ft), whereas Apalachicola yielded $\xi = 0.2669$ ($\mu = 2.09$ ft, $\sigma = 0.665$ ft), producing the steepest return-level curve with a 10-year return level of 4.14 ft and a 100-year return level of 8.11 ft (95% confidence interval: 5.29–10.66 ft) (@fig-q4-fig-surge-levels).
+
+![Generalized Extreme Value (GEV) return-level curves (solid lines), 95% profile-likelihood confidence intervals (shaded bands), and empirical annual skew-surge maxima (points, in ft) across return periods from 1 to 100 years for Galveston Pier 21, Pensacola, and Apalachicola.](../../Analysis/q4/fig_surge_levels/surge_return_levels.png){#fig-q4-fig-surge-levels}
+
+### Surge–Discharge Dependence, Lag Structure, and Joint Return Periods
+
+Pairing daily maximum skew surge with concurrent daily river discharge from the USGS National Water Information System [@USGS_NWIS] at the Trinity River at Romayor (USGS gage 08066500), Escambia River near Century (USGS gage 02375500), and Apalachicola River near Sumatra (USGS gage 02359170) revealed modest but positive overall rank correlation across all three estuaries. Kendall's $\tau$ and Spearman's $\rho$ were lowest in Pensacola Bay ($\tau = 0.08469$, $\rho = 0.1266$), intermediate in Galveston Bay ($\tau = 0.09885$, $\rho = 0.1475$), and highest in Apalachicola Bay ($\tau = 0.1345$, $\rho = 0.2$). Upper-tail dependence estimated with `evd` [@Coles1999] showed a consistent ordering across high quantile thresholds $u$ (@fig-q4-fig-dependence). At the 95th percentile threshold, the empirical tail-dependence coefficients were $\chi_{0.95} = 0.07641$ ($\bar{\chi}_{0.95} = 0.167$; curve estimate $\chi = 0.07429$, $\bar{\chi} = 0.1662$) at Galveston Pier 21, $\chi_{0.95} = 0.05144$ ($\bar{\chi}_{0.95} = 0.1321$; curve estimate $\chi = 0.05602$, $\bar{\chi} = 0.1341$) at Pensacola, and $\chi_{0.95} = 0.1076$ ($\bar{\chi}_{0.95} = 0.2205$; curve estimate $\chi = 0.1064$, $\bar{\chi} = 0.2194$) at Apalachicola. At the 99th percentile threshold, tail dependence reached $\chi_{0.99} = 0.05391$ ($\bar{\chi}_{0.99} = 0.2099$) at Galveston Pier 21, $\chi_{0.99} = 0.06355$ ($\bar{\chi}_{0.99} = 0.2385$) at Pensacola, and $\chi_{0.99} = 0.07557$ ($\bar{\chi}_{0.99} = 0.2714$) at Apalachicola.
+
+Sample cross-correlation functions computed over lags of $-10$ to $+10$ days with `stats` [@Box2008] demonstrated that maximum fluvial discharge systematically lagged coastal skew surge at all three sites (@fig-q4-fig-dependence). Same-day (lag-0) correlation was $r = 0.1271$ at Galveston Pier 21, $r = 0.09461$ at Pensacola, and $r = 0.2052$ at Apalachicola. At both Galveston Pier 21 and Pensacola, cross-correlation peaked at a lag of $+3$ days (discharge following surge), rising to $r = 0.1729$ and $r = 0.2074$, respectively. In the Apalachicola estuary, cross-correlation increased more gradually to a peak of $r = 0.2455$ at a lag of $+9$ days, reflecting prolonged downstream flood-wave propagation from the upper basin.
+
+![Upper-tail dependence coefficient $\chi(u)$ across high quantile thresholds $u$ with 95% confidence bands (left) and sample cross-correlation $r$ between daily maximum skew surge and daily river discharge across lags from $-10$ to $+10$ days (right, with positive lags denoting discharge following surge) for Galveston Pier 21, Pensacola, and Apalachicola.](../../Analysis/q4/fig_dependence/surge_discharge_dependence.png){#fig-q4-fig-dependence}
+
+Direct counts of concurrent daily joint exceedances (@fig-q4-fig-joint) identified 72 days above the joint 95th percentile and 4 days above the joint 99th percentile in Galveston Bay, 60 days above the joint 95th percentile and 8 days above the joint 99th percentile in Pensacola Bay, and 90 days above the joint 95th percentile and 9 days above the joint 99th percentile in Apalachicola Bay. When bivariate parametric copulas were fitted to annual skew-surge maxima and concurrent discharge maxima using `VineCopula` [@Nelsen2006; @GenestFavre2007], AIC selection favored the Independence copula ($\text{AIC} = 0$, Kendall's $\tau = 0$) for both Galveston Bay and Apalachicola Bay, implying that annual peak skew surge and same-day discharge behaved independently at the annual-maximum scale (yielding joint "AND" return periods of 100 years for 10-year marginal extremes and 10,000 years for 100-year marginal extremes). Conversely, in Pensacola Bay, AIC selected the Survival Clayton copula ($\text{AIC} = -5.415$, Kendall's $\tau = 0.2906$), capturing upper-tail coupling between annual surge maxima and Escambia River discharge and reducing the joint "AND" return period of 10-year marginal extremes to 21.17 years and of 100-year marginal extremes to 229.8 years.
+
+![Daily maximum skew surge (ft) versus concurrent daily mean river discharge ($\text{ft}^3/\text{s}$, logarithmic scale) for Galveston Pier 21, Pensacola, and Apalachicola, showing all daily pairs (gray points), 95th and 99th marginal percentile thresholds (dashed and dotted lines), and compound flood days exceeding both 95th percentiles (red points).](../../Analysis/q4/fig_joint/surge_discharge_joint.png){#fig-q4-fig-joint}
+
+### Seasonality and Tropical Cyclone Attribution of Compound Events
+
+Circular seasonality statistics [@Burn1997] and monthly occurrence counts computed with `pandas` revealed that 95th-percentile skew-surge extremes, river-discharge extremes, and compound days were concentrated primarily during the cool-season and spring months rather than late-summer tropical cyclone season (@fig-q4-fig-seasonality). Circular mean occurrence dates for 95th-percentile skew surge fell in mid-January across all three estuaries: day of year (DOY) 14.5 at Galveston Pier 21 (concentration $r = 0.2055$), DOY 8.7 at Pensacola ($r = 0.3277$), and DOY 13.1 at Apalachicola ($r = 0.4484$). Extreme river discharge (above the 95th percentile) peaked later in late February, with mean occurrence at DOY 60 ($r = 0.2748$) on the Trinity River, DOY 51 ($r = 0.5456$) on the Escambia River, and DOY 58 ($r = 0.6276$) on the Apalachicola River. Consequently, compound flood days clustered in winter and spring with increasing seasonal concentration from west to east: Galveston Bay exhibited a circular mean compound date of DOY 48.3 ($r = 0.2439$) and a secondary spring maximum with peak compound occurrence in May (month 5), Pensacola Bay centered at DOY 14.8 ($r = 0.5158$) with peak compound occurrence in January (month 1), and Apalachicola Bay centered at DOY 40.8 with the strongest seasonal concentration ($r = 0.6869$) and peak compound occurrence in February (month 2) (@fig-q4-fig-seasonality).
+
+![Monthly occurrence counts of days exceeding the 95th percentile of skew surge (blue), river discharge (teal), and both variables concurrently (compound days, red) from January to December for Galveston Pier 21, Pensacola, and Apalachicola.](../../Analysis/q4/fig_seasonality/extremes_by_month.png){#fig-q4-fig-seasonality}
+
+Attribution of declustered compound flood events (95th-percentile joint exceedances separated by at least 3 days) and annual skew-surge maxima to Atlantic tropical cyclone tracks in HURDAT2 [@Landsea2013] within 300 km and 2 days confirmed the contrasting meteorological drivers of single-variable surge peaks versus compound events (@fig-q4-fig-events). Tropical cyclones accounted for roughly one-quarter to one-third of annual skew-surge maxima across the study sites: 3 of 13 annual maxima at Galveston Pier 21, 11 of 33 annual maxima at Pensacola, and 10 of 31 annual maxima at Apalachicola. In contrast, declustered compound flood events were predominantly non-tropical: only 3 of 39 compound events in Galveston Bay, 4 of 33 compound events in Pensacola Bay, and 0 of 50 compound events in Apalachicola Bay occurred within 300 km and 2 days of a tropical cyclone (@fig-q4-fig-events).
+
+![Timeline of declustered compound flood events (blue circles) and annual skew-surge maxima (red circles) from 1990 to 2023 at Galveston Pier 21, Pensacola, and Apalachicola, where filled symbols denote events attributed to a HURDAT2 tropical cyclone track within 300 km and 2 days and open symbols denote events with no tropical cyclone within 300 km.](../../Analysis/q4/fig_events/extreme_events_timeline.png){#fig-q4-fig-events}
+<!-- /SLOT:results -->
+
+## Discussion
+
+<!-- SLOT:discussion -->
+*[Discussion: the author's (interpretation against prior studies, limitations, implications)]*
+<!-- /SLOT:discussion -->
+
+## Conclusions
+
+<!-- SLOT:conclusions -->
+*[Conclusions: the author's]*
+<!-- /SLOT:conclusions -->
+
+## Data Availability
+
+The data were retrieved from public services: coops hourly_height, 8728690 (retrieved 2026-10-29); coops predictions, 8728690 (retrieved 2026-10-29); coops hourly_height, 8729840 (retrieved 2026-10-29); coops predictions, 8729840 (retrieved 2026-10-29); coops hourly_height, 8771450 (retrieved 2026-10-29); coops predictions, 8771450 (retrieved 2026-10-29); storm_tracks  (retrieved 2026-10-29); streamflow.daily daily, 02359170 (retrieved 2026-10-29); streamflow.daily daily, 02375500 (retrieved 2026-10-29); streamflow.daily daily, 08066500 (retrieved 2026-10-29); streamflow.daily daily, {scope.site} (retrieved ). Each dataset's request, version and file checksums are kept with the study.
+
+## Software and Code Availability
+
+Analyses were run with HydroClaw (commit b761f6df15) using Python 3.13.7, noaa-coops 1.0.0, hatyan 2.14.0, pandas 3.0.6, Rscript (R) version 4.6.0 (2026-04-24), ismev 1.43, evd 2.3.7.1, VineCopula 2.6.1, stats 4.6.0. Each result links to the exact script and package versions in its run record (`.hydroclaw/runs/`); the scripts are in `.hydroclaw/scripts/`.
+
+## References
+
+::: {#refs}
+:::

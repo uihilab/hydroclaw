@@ -1,0 +1,73 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287562209-3b4131",
+    "step": "surge_levels",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T15:27:24.626Z",
+  "finishedAt": "2026-10-29T15:28:29.570Z",
+  "exitCode": 0,
+  "params": {
+    "name": "surge_levels",
+    "method_id": "gev.mle_bootstrap@python:scipy",
+    "packages": [
+      "scipy"
+    ],
+    "imports": [
+      "scipy"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\nfrom scipy.stats import genextreme\np=inputs();d=pd.read_csv(p['file']); x=d.skew_surge_m.dropna().to_numpy()\nif len(x)<10: fail('Too few annual maxima for GEV estimation')\nperiods=np.asarray(p.get('return_periods',[2,5,10,25,50,100]),float)\nfit=genextreme.fit(x); estimate=genextreme.ppf(1-1/periods,*fit)\nrng=np.random.default_rng(41821); draws=[]\nfor b in range(1000):\n    try:\n        sample=genextreme.rvs(*fit,size=len(x),random_state=rng)\n        theta=genextreme.fit(sample)\n        q=genextreme.ppf(1-1/periods,*theta)\n        if np.isfinite(q).all(): draws.append(q)\n    except (ValueError,RuntimeError,FloatingPointError): pass\nif len(draws)<900: fail('More than 10% of GEV bootstrap fits failed')\nci=np.quantile(draws,[.025,.975],axis=0)\ntable=pd.DataFrame({'return_period_years':periods,'return_level_m':estimate,'ci_low_m':ci[0],'ci_high_m':ci[1]})\npath=out('return_levels.csv');table.to_csv(path,index=False)\ncomplete({'output_file':str(path),'n_years':len(x),'bootstrap_successes':len(draws),'confidence':.95,'method':'Stationary GEV MLE; parametric bootstrap percentile intervals','parameters_scipy_shape_loc_scale':list(fit),'caution':'Return periods exceeding record length are extrapolations'})",
+    "inputs": {
+      "file": "Analysis\\q4\\annual_max\\annual_max.csv",
+      "distribution": "gev",
+      "return_periods": [
+        2,
+        5,
+        10,
+        25,
+        50,
+        100
+      ]
+    },
+    "output_dir": "Analysis/q4/surge_levels",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q4\\surge_levels\\return_levels.csv": "6c75b3b546b8a3517817b0b78c20f418ad6ed1c26e10a889c8e539607407fdde"
+  },
+  "result": {
+    "output_file": "Analysis\\q4\\surge_levels\\return_levels.csv",
+    "n_years": 34,
+    "bootstrap_successes": 1000,
+    "confidence": 0.95,
+    "method": "Stationary GEV MLE; parametric bootstrap percentile intervals",
+    "parameters_scipy_shape_loc_scale": [
+      -0.28307336327477794,
+      0.6242963073604052,
+      0.19024508833943277
+    ],
+    "caution": "Return periods exceeding record length are extrapolations",
+    "script": ".hydroclaw/scripts/20261029T152728Z_surge_levels.py",
+    "script_sha256": "79a8f26abf526fa50b99102d33b2feb296da60e77c8e7d8fa42133d6cfbd5a6a",
+    "packages": {
+      "scipy": "1.18.1"
+    },
+    "method_id": "gev.mle_bootstrap@python:scipy",
+    "type": "complete"
+  }
+}

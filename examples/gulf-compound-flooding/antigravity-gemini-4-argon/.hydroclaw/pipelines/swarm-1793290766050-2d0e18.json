@@ -1,0 +1,1138 @@
+{
+  "swarmId": "swarm-1793290766050-2d0e18",
+  "objective": "Storm surge extremes and compound flooding",
+  "projectPath": ".",
+  "planFile": ".hydroclaw/questions/q4/plan.json",
+  "questionId": "q4",
+  "status": "complete",
+  "startedAt": "2026-10-29T16:19:26.051Z",
+  "completedAt": "2026-10-29T16:19:42.559Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 60
+  },
+  "tasks": [
+    {
+      "id": "fig_surge_levels",
+      "skill": "hydro-plot-compare",
+      "capability": "figure.multipanel",
+      "purpose": "Skew-surge return levels with 95% intervals and the annual maxima, one panel per estuary on shared axes",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "params": {
+        "levels": [
+          {
+            "question": "q1",
+            "places": [
+              "8771450",
+              "08066500"
+            ],
+            "value": "Analysis/q1/surge_levels/surge_levels.csv"
+          },
+          {
+            "question": "q2",
+            "places": [
+              "8729840",
+              "02375500"
+            ],
+            "value": "Analysis/q2/surge_levels/surge_levels.csv"
+          },
+          {
+            "question": "q3",
+            "places": [
+              "8728690",
+              "02359170"
+            ],
+            "value": "Analysis/q3/surge_levels/surge_levels.csv"
+          }
+        ],
+        "annual_max": [
+          {
+            "question": "q1",
+            "places": [
+              "8771450",
+              "08066500"
+            ],
+            "value": "Analysis\\q1\\annual_max\\annual_max.csv"
+          },
+          {
+            "question": "q2",
+            "places": [
+              "8729840",
+              "02375500"
+            ],
+            "value": "Analysis\\q2\\annual_max\\annual_max.csv"
+          },
+          {
+            "question": "q3",
+            "places": [
+              "8728690",
+              "02359170"
+            ],
+            "value": "Analysis\\q3\\annual_max\\annual_max.csv"
+          }
+        ],
+        "figure": {
+          "name": "surge_return_levels",
+          "layout": "per_place",
+          "panels": [
+            {
+              "x": {
+                "label": "Return period",
+                "unit": "years",
+                "scale": "log"
+              },
+              "y": {
+                "label": "Skew surge",
+                "quantity": "length"
+              },
+              "layers": [
+                {
+                  "input": "levels",
+                  "kind": "line",
+                  "x": [
+                    "return_period_years",
+                    "return_period_yr",
+                    "return_period"
+                  ],
+                  "y": [
+                    "return_level_m",
+                    "level_m"
+                  ],
+                  "lo": [
+                    "ci_low_m",
+                    "ci_lower_95_m",
+                    "lower_m"
+                  ],
+                  "hi": [
+                    "ci_high_m",
+                    "ci_upper_95_m",
+                    "upper_m"
+                  ],
+                  "label": "GEV, 95% interval",
+                  "color": "blue_main"
+                },
+                {
+                  "input": "annual_max",
+                  "kind": "points",
+                  "x": "@return_period",
+                  "y": [
+                    "skew_surge_m",
+                    "annual_max_m"
+                  ],
+                  "label": "Annual maxima",
+                  "color": "neutral_dark"
+                }
+              ]
+            }
+          ]
+        },
+        "output_dir": "Analysis/q4/fig_surge_levels",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-29T16:19:26.056Z",
+      "completedAt": "2026-10-29T16:19:35.973Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-29T16-19-29-835Z_hydro-plot-compare.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q4/fig_surge_levels/surge_return_levels.png",
+        "outputs": [
+          "Analysis/q4/fig_surge_levels/surge_return_levels.png",
+          "Analysis/q4/fig_surge_levels/surge_return_levels.csv"
+        ],
+        "places": [
+          "Galveston Pier 21",
+          "Pensacola",
+          "Apalachicola"
+        ],
+        "n_values": 95,
+        "type": "complete"
+      }
+    },
+    {
+      "id": "fig_dependence",
+      "skill": "hydro-plot-compare",
+      "capability": "figure.multipanel",
+      "purpose": "Tail dependence chi(u) with 95% intervals and the surge-discharge cross-correlation by lag, estuaries compared in each panel",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "params": {
+        "chi": [
+          {
+            "question": "q1",
+            "places": [
+              "8771450",
+              "08066500"
+            ],
+            "value": "Analysis/q1/chi_curve/chi_curve.csv"
+          },
+          {
+            "question": "q2",
+            "places": [
+              "8729840",
+              "02375500"
+            ],
+            "value": "Analysis/q2/chi_curve/chi_curve.csv"
+          },
+          {
+            "question": "q3",
+            "places": [
+              "8728690",
+              "02359170"
+            ],
+            "value": "Analysis/q3/chi_curve/chi_curve.csv"
+          }
+        ],
+        "lags": [
+          {
+            "question": "q1",
+            "places": [
+              "8771450",
+              "08066500"
+            ],
+            "value": "Analysis/q1/lags/lags.csv"
+          },
+          {
+            "question": "q2",
+            "places": [
+              "8729840",
+              "02375500"
+            ],
+            "value": "Analysis/q2/lags/lags.csv"
+          },
+          {
+            "question": "q3",
+            "places": [
+              "8728690",
+              "02359170"
+            ],
+            "value": "Analysis/q3/lags/lags.csv"
+          }
+        ],
+        "figure": {
+          "name": "surge_discharge_dependence",
+          "layout": "panels",
+          "panels": [
+            {
+              "title": "Tail dependence",
+              "x": {
+                "label": "Threshold quantile u"
+              },
+              "y": {
+                "label": "χ(u)"
+              },
+              "layers": [
+                {
+                  "input": "chi",
+                  "kind": "line",
+                  "x": [
+                    "u"
+                  ],
+                  "y": [
+                    "chi"
+                  ],
+                  "lo": [
+                    "chi_low"
+                  ],
+                  "hi": [
+                    "chi_high"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Cross-correlation",
+              "x": {
+                "label": "Lag of discharge",
+                "unit": "days"
+              },
+              "y": {
+                "label": "Correlation r",
+                "zero_line": true
+              },
+              "layers": [
+                {
+                  "input": "lags",
+                  "kind": "line",
+                  "x": [
+                    "lag_days",
+                    "lag"
+                  ],
+                  "y": [
+                    "r"
+                  ],
+                  "lo": [
+                    "ci_low"
+                  ],
+                  "hi": [
+                    "ci_high"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "output_dir": "Analysis/q4/fig_dependence",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-29T16:19:26.056Z",
+      "completedAt": "2026-10-29T16:19:35.062Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-29T16-19-29-609Z_hydro-plot-compare.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q4/fig_dependence/surge_discharge_dependence.png",
+        "outputs": [
+          "Analysis/q4/fig_dependence/surge_discharge_dependence.png",
+          "Analysis/q4/fig_dependence/surge_discharge_dependence.csv"
+        ],
+        "places": [
+          "Galveston Pier 21",
+          "Pensacola",
+          "Apalachicola"
+        ],
+        "n_values": 90,
+        "type": "complete"
+      }
+    },
+    {
+      "id": "fig_joint",
+      "skill": "hydro-plot-compare",
+      "capability": "figure.multipanel",
+      "purpose": "Daily skew surge against discharge with the 95th and 99th percentile thresholds and the named storms of the joint extremes, one panel per estuary",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "params": {
+        "pairs": [
+          {
+            "question": "q1",
+            "places": [
+              "8771450",
+              "08066500"
+            ],
+            "value": "Analysis\\q1\\pairs\\pairs.csv"
+          },
+          {
+            "question": "q2",
+            "places": [
+              "8729840",
+              "02375500"
+            ],
+            "value": "Analysis\\q2\\pairs\\pairs.csv"
+          },
+          {
+            "question": "q3",
+            "places": [
+              "8728690",
+              "02359170"
+            ],
+            "value": "Analysis\\q3\\pairs\\pairs.csv"
+          }
+        ],
+        "events": [
+          {
+            "question": "q1",
+            "places": [
+              "8771450",
+              "08066500"
+            ],
+            "value": "Analysis\\q1\\events\\events.csv"
+          },
+          {
+            "question": "q2",
+            "places": [
+              "8729840",
+              "02375500"
+            ],
+            "value": "Analysis\\q2\\events\\events.csv"
+          },
+          {
+            "question": "q3",
+            "places": [
+              "8728690",
+              "02359170"
+            ],
+            "value": "Analysis\\q3\\events\\events.csv"
+          }
+        ],
+        "figure": {
+          "name": "surge_discharge_joint",
+          "layout": "per_place",
+          "panels": [
+            {
+              "x": {
+                "label": "Discharge",
+                "quantity": "discharge",
+                "scale": "log"
+              },
+              "y": {
+                "label": "Skew surge",
+                "quantity": "length"
+              },
+              "layers": [
+                {
+                  "input": "pairs",
+                  "kind": "points",
+                  "x": [
+                    "discharge_m3s",
+                    "flow_cms",
+                    "flow_cfs"
+                  ],
+                  "y": [
+                    "skew_surge_m"
+                  ],
+                  "label": "Daily pairs",
+                  "color": "neutral",
+                  "size": 5,
+                  "alpha": 0.5
+                },
+                {
+                  "input": "pairs",
+                  "kind": "quantile",
+                  "x": [
+                    "discharge_m3s",
+                    "flow_cms",
+                    "flow_cfs"
+                  ],
+                  "q": [
+                    0.95,
+                    0.99
+                  ],
+                  "label": "discharge percentile"
+                },
+                {
+                  "input": "pairs",
+                  "kind": "quantile",
+                  "y": [
+                    "skew_surge_m"
+                  ],
+                  "q": [
+                    0.95,
+                    0.99
+                  ],
+                  "label": "surge percentile"
+                },
+                {
+                  "input": "events",
+                  "kind": "points",
+                  "x": [
+                    "discharge_m3s",
+                    "flow_cms",
+                    "flow_cfs"
+                  ],
+                  "y": [
+                    "skew_surge_m"
+                  ],
+                  "where": {
+                    "kind": [
+                      "compound"
+                    ]
+                  },
+                  "label": "Compound days",
+                  "color": "red_strong",
+                  "size": 30
+                }
+              ]
+            }
+          ]
+        },
+        "output_dir": "Analysis/q4/fig_joint",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-29T16:19:26.056Z",
+      "completedAt": "2026-10-29T16:19:37.189Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-29T16-19-29-551Z_hydro-plot-compare.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q4/fig_joint/surge_discharge_joint.png",
+        "outputs": [
+          "Analysis/q4/fig_joint/surge_discharge_joint.png",
+          "Analysis/q4/fig_joint/surge_discharge_joint.csv"
+        ],
+        "places": [
+          "Galveston Pier 21",
+          "Pensacola",
+          "Apalachicola"
+        ],
+        "n_values": 36405,
+        "type": "complete"
+      }
+    },
+    {
+      "id": "fig_seasonality",
+      "skill": "hydro-plot-compare",
+      "capability": "figure.multipanel",
+      "purpose": "Monthly occurrence of surge extremes, discharge extremes and compound days, one panel per estuary",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "params": {
+        "seasonality": [
+          {
+            "question": "q1",
+            "places": [
+              "8771450",
+              "08066500"
+            ],
+            "value": "Analysis\\q1\\seasonality\\seasonality.csv"
+          },
+          {
+            "question": "q2",
+            "places": [
+              "8729840",
+              "02375500"
+            ],
+            "value": "Analysis\\q2\\seasonality\\seasonality.csv"
+          },
+          {
+            "question": "q3",
+            "places": [
+              "8728690",
+              "02359170"
+            ],
+            "value": "Analysis\\q3\\seasonality\\seasonality.csv"
+          }
+        ],
+        "figure": {
+          "name": "extremes_by_month",
+          "layout": "per_place",
+          "panels": [
+            {
+              "x": {
+                "label": "Month",
+                "kind": "month"
+              },
+              "y": {
+                "label": "Days above the 95th percentile"
+              },
+              "layers": [
+                {
+                  "input": "seasonality",
+                  "kind": "bars",
+                  "x": [
+                    "month"
+                  ],
+                  "y": [
+                    "surge_days"
+                  ],
+                  "label": "Surge",
+                  "color": "blue_main"
+                },
+                {
+                  "input": "seasonality",
+                  "kind": "bars",
+                  "x": [
+                    "month"
+                  ],
+                  "y": [
+                    "flow_days"
+                  ],
+                  "label": "Discharge",
+                  "color": "teal"
+                },
+                {
+                  "input": "seasonality",
+                  "kind": "bars",
+                  "x": [
+                    "month"
+                  ],
+                  "y": [
+                    "compound_days"
+                  ],
+                  "label": "Compound",
+                  "color": "red_strong"
+                }
+              ]
+            }
+          ]
+        },
+        "output_dir": "Analysis/q4/fig_seasonality",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-29T16:19:26.056Z",
+      "completedAt": "2026-10-29T16:19:35.559Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-29T16-19-29-579Z_hydro-plot-compare.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q4/fig_seasonality/extremes_by_month.png",
+        "outputs": [
+          "Analysis/q4/fig_seasonality/extremes_by_month.png",
+          "Analysis/q4/fig_seasonality/extremes_by_month.csv"
+        ],
+        "places": [
+          "Galveston Pier 21",
+          "Pensacola",
+          "Apalachicola"
+        ],
+        "n_values": 108,
+        "type": "complete"
+      }
+    },
+    {
+      "id": "fig_events",
+      "skill": "hydro-plot-compare",
+      "capability": "figure.multipanel",
+      "purpose": "Timeline of compound days and surge maxima with their storms at each estuary",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "params": {
+        "events": [
+          {
+            "question": "q1",
+            "places": [
+              "8771450",
+              "08066500"
+            ],
+            "value": "Analysis\\q1\\events\\events.csv"
+          },
+          {
+            "question": "q2",
+            "places": [
+              "8729840",
+              "02375500"
+            ],
+            "value": "Analysis\\q2\\events\\events.csv"
+          },
+          {
+            "question": "q3",
+            "places": [
+              "8728690",
+              "02359170"
+            ],
+            "value": "Analysis\\q3\\events\\events.csv"
+          }
+        ],
+        "figure": {
+          "name": "extreme_events_timeline",
+          "layout": "panels",
+          "columns": 1,
+          "panel_size": [
+            11,
+            3.2
+          ],
+          "panels": [
+            {
+              "x": {
+                "label": "Year",
+                "kind": "date"
+              },
+              "y": {
+                "label": "Estuary"
+              },
+              "layers": [
+                {
+                  "input": "events",
+                  "kind": "timeline",
+                  "x": [
+                    "date"
+                  ],
+                  "color_by": [
+                    "kind"
+                  ],
+                  "filled_if": [
+                    "storm"
+                  ],
+                  "unfilled_label": "No tropical cyclone within 300 km"
+                }
+              ]
+            }
+          ]
+        },
+        "output_dir": "Analysis/q4/fig_events",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-29T16:19:35.062Z",
+      "completedAt": "2026-10-29T16:19:42.558Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-29T16-19-37-712Z_hydro-plot-compare.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q4/fig_events/extreme_events_timeline.png",
+        "outputs": [
+          "Analysis/q4/fig_events/extreme_events_timeline.png",
+          "Analysis/q4/fig_events/extreme_events_timeline.csv"
+        ],
+        "places": [
+          "Galveston Pier 21",
+          "Pensacola",
+          "Apalachicola"
+        ],
+        "n_values": 199,
+        "type": "complete"
+      }
+    },
+    {
+      "id": "study_map",
+      "skill": "hydro-map-study-area",
+      "capability": "map.study_area",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "params": {
+        "output_dir": "Analysis/q4/study_map",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-29T16:19:35.559Z",
+      "completedAt": "2026-10-29T16:19:35.564Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-29T16-09-08-899Z_hydro-map-study-area.json",
+      "cached": true,
+      "output": {
+        "output_file": "Analysis/q4/study_map/study_map.png",
+        "outputs": [
+          "Analysis/q4/study_map/study_map.png",
+          "Analysis/q4/study_map/places.csv"
+        ],
+        "places": [
+          {
+            "id": "08066500",
+            "kind": "USGS gage",
+            "name": "Trinity Rv at Romayor, TX",
+            "lat": 30.4252067,
+            "lon": -94.8507622,
+            "basin_km2": 44457.2
+          },
+          {
+            "id": "02375500",
+            "kind": "USGS gage",
+            "name": "ESCAMBIA RIVER NEAR CENTURY, FL",
+            "lat": 30.96518304,
+            "lon": -87.2341395,
+            "basin_km2": 9944.7
+          },
+          {
+            "id": "02359170",
+            "kind": "USGS gage",
+            "name": "APALACHICOLA RIVER NR SUMATRA,FLA.",
+            "lat": 29.94937094,
+            "lon": -85.0154686,
+            "basin_km2": 49805.8
+          },
+          {
+            "id": "8771450",
+            "kind": "NOAA tide station",
+            "name": "Galveston Pier 21",
+            "lat": 29.31,
+            "lon": -94.7933,
+            "basin_km2": null
+          },
+          {
+            "id": "8729840",
+            "kind": "NOAA tide station",
+            "name": "Pensacola",
+            "lat": 30.4044,
+            "lon": -87.2112,
+            "basin_km2": null
+          },
+          {
+            "id": "8728690",
+            "kind": "NOAA tide station",
+            "name": "Apalachicola",
+            "lat": 29.724445,
+            "lon": -84.98055,
+            "basin_km2": null
+          }
+        ],
+        "basemap": "cartopy",
+        "tables": [
+          {
+            "name": "Study places",
+            "columns": [
+              "id",
+              "kind",
+              "name",
+              "lat",
+              "lon",
+              "basin_mi2"
+            ],
+            "rows": [
+              [
+                "08066500",
+                "USGS gage",
+                "Trinity Rv at Romayor, TX",
+                30.4252,
+                -94.8508,
+                17165
+              ],
+              [
+                "02375500",
+                "USGS gage",
+                "ESCAMBIA RIVER NEAR CENTURY, FL",
+                30.9652,
+                -87.2341,
+                3839.7
+              ],
+              [
+                "02359170",
+                "USGS gage",
+                "APALACHICOLA RIVER NR SUMATRA,FLA.",
+                29.9494,
+                -85.0155,
+                19230.1
+              ],
+              [
+                "8771450",
+                "NOAA tide station",
+                "Galveston Pier 21",
+                29.31,
+                -94.7933,
+                null
+              ],
+              [
+                "8729840",
+                "NOAA tide station",
+                "Pensacola",
+                30.4044,
+                -87.2112,
+                null
+              ],
+              [
+                "8728690",
+                "NOAA tide station",
+                "Apalachicola",
+                29.7244,
+                -84.9805,
+                null
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    },
+    {
+      "id": "data_overview",
+      "skill": "hydro-data-overview",
+      "capability": "figure.data_coverage",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "params": {
+        "datasets": [
+          [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Data\\coops_8771450_hourly-height_1990-01-01_2023-12-31_7a1107\\water_level.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Data\\coops_8729840_hourly-height_1990-01-01_2023-12-31_7a1107\\water_level.csv"
+            },
+            {
+              "question": "q3",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Data\\coops_8728690_hourly-height_1990-01-01_2023-12-31_7a1107\\water_level.csv"
+            }
+          ],
+          [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Data\\coops_8771450_predictions_1990-01-01_2023-12-31_7a1107\\tide.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Data\\coops_8729840_predictions_1990-01-01_2023-12-31_7a1107\\tide.csv"
+            },
+            {
+              "question": "q3",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Data\\coops_8728690_predictions_1990-01-01_2023-12-31_7a1107\\tide.csv"
+            }
+          ],
+          [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Data\\streamflow-daily_08066500_daily_1990-01-01_2023-12-31\\usgs_08066500_daily.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Data\\streamflow-daily_02375500_daily_1990-01-01_2023-12-31\\usgs_02375500_daily.csv"
+            },
+            {
+              "question": "q3",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Data\\streamflow-daily_02359170_daily_1990-01-01_2023-12-31\\usgs_02359170_daily.csv"
+            }
+          ],
+          [
+            {
+              "question": "q1",
+              "places": [
+                "8771450",
+                "08066500"
+              ],
+              "value": "Data\\storm_tracks_1990-01-01_2023-12-31_c7628f\\storms.csv"
+            },
+            {
+              "question": "q2",
+              "places": [
+                "8729840",
+                "02375500"
+              ],
+              "value": "Data\\storm_tracks_1990-01-01_2023-12-31_c7628f\\storms.csv"
+            },
+            {
+              "question": "q3",
+              "places": [
+                "8728690",
+                "02359170"
+              ],
+              "value": "Data\\storm_tracks_1990-01-01_2023-12-31_c7628f\\storms.csv"
+            }
+          ]
+        ],
+        "output_dir": "Analysis/q4/data_overview",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-29T16:19:35.565Z",
+      "completedAt": "2026-10-29T16:19:35.883Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-29T16-09-10-937Z_hydro-data-overview.json",
+      "cached": true,
+      "output": {
+        "output_file": "Analysis/q4/data_overview/data_coverage.png",
+        "outputs": [
+          "Analysis/q4/data_overview/data_coverage.png",
+          "Analysis/q4/data_overview/datasets.csv"
+        ],
+        "n_datasets": 10,
+        "min_completeness_pct": 34.1,
+        "tables": [
+          {
+            "name": "Datasets",
+            "columns": [
+              "label",
+              "source",
+              "interval",
+              "first",
+              "last",
+              "records",
+              "completeness_pct",
+              "longest_gap_days",
+              "version",
+              "retrieved",
+              "questions"
+            ],
+            "rows": [
+              [
+                "Q1  08066500 daily",
+                "fetch.streamflow.daily",
+                "daily",
+                "1990-01-01",
+                "2023-12-31",
+                12418,
+                100,
+                0,
+                "v1",
+                "2026-10-29",
+                "q1"
+              ],
+              [
+                "Q1  8771450 hourly height",
+                "fetch.coops",
+                "hourly",
+                "1990-01-01",
+                "2023-12-31",
+                297245,
+                99.7,
+                1,
+                "v1",
+                "2026-10-29",
+                "q1"
+              ],
+              [
+                "Q1  8771450 predictions",
+                "fetch.coops",
+                "hourly",
+                "1990-01-01",
+                "2023-12-31",
+                2972194,
+                99.7,
+                1,
+                "v1",
+                "2026-10-29",
+                "q1"
+              ],
+              [
+                "Q1  storm_tracks_1990-01-01_2023-12-31_c7628f storm tracks",
+                "fetch.storm_tracks",
+                "daily",
+                "1990-05-24",
+                "2023-10-31",
+                16962,
+                34.1,
+                282.8,
+                "v1",
+                "2026-10-29",
+                "q1, q2, q3"
+              ],
+              [
+                "Q2  02375500 daily",
+                "fetch.streamflow.daily",
+                "daily",
+                "1990-01-01",
+                "2023-12-31",
+                12418,
+                100,
+                0,
+                "v1",
+                "2026-10-29",
+                "q2"
+              ],
+              [
+                "Q2  8729840 hourly height",
+                "fetch.coops",
+                "hourly",
+                "1990-01-01",
+                "2023-12-31",
+                289764,
+                97.2,
+                111.5,
+                "v1",
+                "2026-10-29",
+                "q2"
+              ],
+              [
+                "Q2  8729840 predictions",
+                "fetch.coops",
+                "hourly",
+                "1990-01-01",
+                "2023-12-31",
+                2972194,
+                99.7,
+                1,
+                "v1",
+                "2026-10-29",
+                "q2"
+              ],
+              [
+                "Q3  02359170 daily",
+                "fetch.streamflow.daily",
+                "daily",
+                "1990-01-01",
+                "2023-12-31",
+                12412,
+                100,
+                3,
+                "v1",
+                "2026-10-29",
+                "q3"
+              ],
+              [
+                "Q3  8728690 hourly height",
+                "fetch.coops",
+                "hourly",
+                "1990-01-01",
+                "2023-12-31",
+                294477,
+                98.8,
+                46.3,
+                "v1",
+                "2026-10-29",
+                "q3"
+              ],
+              [
+                "Q3  8728690 predictions",
+                "fetch.coops",
+                "hourly",
+                "1990-01-01",
+                "2023-12-31",
+                2972194,
+                99.7,
+                1,
+                "v1",
+                "2026-10-29",
+                "q3"
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    }
+  ]
+}

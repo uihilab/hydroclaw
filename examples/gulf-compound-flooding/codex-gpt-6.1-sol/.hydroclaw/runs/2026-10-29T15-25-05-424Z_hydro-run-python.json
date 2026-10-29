@@ -1,0 +1,66 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287444214-a688f1",
+    "step": "events",
+    "questionId": "q2"
+  },
+  "startedAt": "2026-10-29T15:25:05.424Z",
+  "finishedAt": "2026-10-29T15:25:09.318Z",
+  "exitCode": 0,
+  "params": {
+    "name": "events",
+    "method_id": "storm_match.distance@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\nimport json\nfrom urllib.request import urlopen\np=inputs();d=pd.read_csv(p['file'],parse_dates=['date']).sort_values('date')\nannual=pd.read_csv(p['annual_max'],parse_dates=['date'])\nstorms=pd.read_csv(p['other'],parse_dates=['time']).sort_values('time')\nmeta=json.load(urlopen('https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/'+str(p['station'])+'.json',timeout=60))['stations'][0]\nlat,lon=float(meta['lat']),float(meta['lng'])\ndef distance(latitudes,longitudes):\n    a=np.radians(latitudes);b=np.radians(longitudes)\n    h=np.sin((a-np.radians(lat))/2)**2+np.cos(a)*np.cos(np.radians(lat))*np.sin((b-np.radians(lon))/2)**2\n    return 6371.0088*2*np.arcsin(np.sqrt(np.clip(h,0,1)))\nstorms['distance_km']=distance(storms.lat.to_numpy(),storms.lon.to_numpy())\nq=float(p.get('quantile',.95));sx=d.skew_surge_m.quantile(q);qx=d.flow_cfs.quantile(q)\nc=d.loc[(d.skew_surge_m>sx)&(d.flow_cfs>qx)].copy()\nif len(c):\n    c['cluster']=c.date.diff().dt.total_seconds().div(86400).gt(float(p.get('decluster_days',3))).cumsum()\n    c=c.loc[c.groupby('cluster').skew_surge_m.idxmax()].copy()\nc['kind']='compound'\na=annual[['date','skew_surge_m']].copy();a['date']=a.date.dt.normalize()\na=a.merge(d[['date','flow_cfs']],on='date',how='left');a['kind']='annual_surge_maximum'\nevents=pd.concat([a,c[['date','skew_surge_m','flow_cfs','kind']]],ignore_index=True).sort_values('date')\nradius=float(p.get('radius_km',300));window=pd.Timedelta(days=float(p.get('window_days',2)))\nrows=[]\nfor _,row in events.iterrows():\n    candidates=storms.loc[(storms.time>=row.date-window)&(storms.time<=row.date+window)&(storms.distance_km<=radius)].sort_values('time')\n    result=row.to_dict()\n    if candidates.empty:\n        result.update(storm='unattributed',storm_id=None,distance_km=np.nan,max_wind_kt=np.nan,storm_time=pd.NaT)\n    else:\n        # merge_asof gives a candidate temporal match; all fixes in the stated window\n        # are then considered to select the nearest storm track spatially.\n        pd.merge_asof(pd.DataFrame({'date':[row.date]}),candidates,left_on='date',right_on='time',direction='nearest',tolerance=window)\n        match=candidates.loc[candidates.distance_km.idxmin()]\n        result.update(storm=match['name'],storm_id=match.storm_id,distance_km=match.distance_km,max_wind_kt=match.max_wind_kt,storm_time=match.time)\n    result['discharge_m3s']=result.get('flow_cfs',np.nan)*.028316846592\n    rows.append(result)\nresult=pd.DataFrame(rows)\npath=out('attributed_events.csv');result.to_csv(path,index=False)\ncomplete({'output_file':str(path),'events':len(result),'station':str(p['station']),'surge_threshold_m':sx,'discharge_threshold_m3s':qx*.028316846592,'attribution':'Track fix within 300 km and 2 days; association does not demonstrate causation. Unattributed events are not classified as extratropical without independent evidence.'})",
+    "inputs": {
+      "file": "Analysis\\q2\\pairs\\daily_pairs.csv",
+      "annual_max": "Analysis\\q2\\annual_max\\annual_max.csv",
+      "other": "Data\\storm_tracks_1990-01-01_2023-12-31_c7628f\\hurdat2.csv",
+      "station": "8729840",
+      "radius_km": 300,
+      "window_days": 2,
+      "quantile": 0.95,
+      "decluster_days": 3
+    },
+    "output_dir": "Analysis/q2/events",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q2\\events\\attributed_events.csv": "e967d75e18f41c0d8b312ece3f441464af3fb7ec60187eb6dff9a7c38fa6d857"
+  },
+  "result": {
+    "output_file": "Analysis\\q2\\events\\attributed_events.csv",
+    "events": 58,
+    "station": "8729840",
+    "surge_threshold_m": 0.304,
+    "discharge_threshold_m3s": 501.2081846784,
+    "attribution": "Track fix within 300 km and 2 days; association does not demonstrate causation. Unattributed events are not classified as extratropical without independent evidence.",
+    "script": ".hydroclaw/scripts/20261029T152507Z_events.py",
+    "script_sha256": "d29127d2c1fa57ad3e786813af89559a4cd2491e9796429ba15439cf69fd3ddb",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "storm_match.distance@python:pandas",
+    "type": "complete"
+  }
+}

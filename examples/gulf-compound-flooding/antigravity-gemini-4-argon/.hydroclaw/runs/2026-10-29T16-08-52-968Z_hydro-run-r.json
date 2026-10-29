@@ -1,0 +1,65 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793290026221-ecb71d",
+    "step": "chi_curve",
+    "questionId": "q3"
+  },
+  "startedAt": "2026-10-29T16:08:52.968Z",
+  "finishedAt": "2026-10-29T16:08:54.360Z",
+  "exitCode": 0,
+  "params": {
+    "name": "chi_curve",
+    "method_id": "taildep.chi@r:evd",
+    "packages": [
+      "evd"
+    ],
+    "script": "library(evd)\n\ninp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\ndf <- df[!is.na(df$skew_surge_m) & !is.na(df$flow_cfs), ]\nif (nrow(df) < 20) fail(\"Insufficient paired data for chi curve\")\n\nqs <- if (!is.null(inp$quantiles)) as.numeric(unlist(inp$quantiles)) else c(0.8, 0.85, 0.9, 0.925, 0.95, 0.97, 0.98, 0.99, 0.995)\nconf <- if (!is.null(inp$confidence)) as.numeric(inp$confidence) else 0.95\n\ndata_mat <- cbind(df$skew_surge_m, df$flow_cfs)\ncp <- chiplot(data_mat, qlim = c(min(qs), max(qs)), nq = 200, conf = conf, which = c(1, 2), ask = FALSE)\n\ninterp_col <- function(mat, col_idx) {\n  approx(cp$quantile, mat[, col_idx], xout = qs, rule = 2)$y\n}\n\nres <- data.frame(\n  u = qs,\n  chi = interp_col(cp$chi, 2),\n  chi_low = interp_col(cp$chi, 1),\n  chi_high = interp_col(cp$chi, 3),\n  chibar = interp_col(cp$chibar, 2),\n  chibar_low = interp_col(cp$chibar, 1),\n  chibar_high = interp_col(cp$chibar, 3)\n)\n\nout_path <- out(\"chi_curve.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\nidx95 <- which.min(abs(res$u - 0.95))\ncomplete(list(\n  output_file = out_path,\n  chi_95 = res$chi[idx95],\n  chibar_95 = res$chibar[idx95]\n))\n",
+    "inputs": {
+      "file": "Analysis\\q3\\pairs\\pairs.csv",
+      "quantiles": [
+        0.8,
+        0.85,
+        0.9,
+        0.925,
+        0.95,
+        0.97,
+        0.98,
+        0.99,
+        0.995
+      ],
+      "confidence": 0.95
+    },
+    "output_dir": "Analysis/q3/chi_curve",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q3/chi_curve/chi_curve.csv": "5d99b76c74b5509e5516ad0db657dd120bcf9c51bd8390753ab243b9366bfc5f"
+  },
+  "result": {
+    "output_file": "Analysis/q3/chi_curve/chi_curve.csv",
+    "chi_95": 0.106382709380836,
+    "chibar_95": 0.219387566402519,
+    "script": ".hydroclaw/scripts/20261029T160853Z_chi_curve.R",
+    "packages": {
+      "evd": "2.3.7.1"
+    },
+    "method_id": "taildep.chi@r:evd",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-10-29T15:34:26.052Z",
+  "finishedAt": "2026-10-29T15:34:26.722Z",
+  "exitCode": 0,
+  "params": {
+    "script": "from pathlib import Path\np = inputs()['facts']\nprint(Path(p).read_text(encoding='utf-8'))\ncomplete({'read': 'facts.md'})",
+    "name": "read_manuscript_facts",
+    "inputs": {
+      "facts": "Reporting/paper/facts.md"
+    }
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "read": "facts.md",
+    "script": ".hydroclaw/scripts/20261029T153426Z_read_manuscript_facts.py",
+    "script_sha256": "835b1997cfb135fe2d81458c00d0b2c8b589fc828bf9a330e21ce57d01b8f9cc",
+    "packages": {},
+    "method_id": null,
+    "type": "complete"
+  }
+}

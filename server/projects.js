@@ -100,8 +100,8 @@ function clearProjectDirectoryCache() {
 
 // Load project configuration file
 // HydroClaw keeps its own project list in ~/.hydroclaw. The shared
-// ~/.claude/project-config.json also holds other apps' settings (Dr. Claw set
-// its workspace root there), so it is read once, only for studies that live
+// ~/.claude/project-config.json also holds other apps' settings (an earlier
+// version set its workspace root there), so it is read once, only for studies that live
 // under ~/HydroClaw, and never written.
 const PROJECT_CONFIG_DIR = path.join(os.homedir(), '.hydroclaw');
 const PROJECT_CONFIG_PATH = path.join(PROJECT_CONFIG_DIR, 'project-config.json');

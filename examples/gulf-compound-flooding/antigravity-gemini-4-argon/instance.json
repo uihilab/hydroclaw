@@ -1,0 +1,23 @@
+{
+  "instance_id": "Gulf-antigravity-argon_2026-10-29T15-59-20-418Z",
+  "idea_maturity": "",
+  "created_at": "2026-10-29T15:59:20.418Z",
+  "instance": ".\\instance.json",
+  "category": "",
+  "Data": {
+    "Spatial": ".\\Data\\Spatial",
+    "Timeseries": ".\\Data\\Timeseries",
+    "references": ".\\Data\\references"
+  },
+  "Models": {
+    "Weights": ".\\Models\\Weights",
+    "core_code": ".\\Models\\core_code"
+  },
+  "Analysis": {
+    "Hydrographs": ".\\Analysis\\Hydrographs",
+    "Metrics": ".\\Analysis\\Metrics"
+  },
+  "Reporting": {
+    "paper": ".\\Reporting\\paper"
+  }
+}

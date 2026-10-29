@@ -1,0 +1,11 @@
+dataset,label,source,interval,first,last,records,completeness_pct,longest_gap_days,version,retrieved,questions
+streamflow-daily_08066500_daily_1990-01-01_2023-12-31,Q1  08066500 daily,fetch.streamflow.daily,daily,1990-01-01,2023-12-31,12418,100.0,0.0,v1,2026-10-29,q1
+coops_8771450_hourly-height_1990-01-01_2023-12-31_7a1107,Q1  8771450 hourly height,fetch.coops,hourly,1990-01-01,2023-12-31,297245,99.7,1.0,v1,2026-10-29,q1
+coops_8771450_predictions_1990-01-01_2023-12-31_7a1107,Q1  8771450 predictions,fetch.coops,hourly,1990-01-01,2023-12-31,2972194,99.7,1.0,v1,2026-10-29,q1
+storm_tracks_1990-01-01_2023-12-31_c7628f,Q1  storm_tracks_1990-01-01_2023-12-31_c7628f storm tracks,fetch.storm_tracks,daily,1990-05-24,2023-10-31,16962,34.1,282.8,v1,2026-10-29,"q1, q2, q3"
+streamflow-daily_02375500_daily_1990-01-01_2023-12-31,Q2  02375500 daily,fetch.streamflow.daily,daily,1990-01-01,2023-12-31,12418,100.0,0.0,v1,2026-10-29,q2
+coops_8729840_hourly-height_1990-01-01_2023-12-31_7a1107,Q2  8729840 hourly height,fetch.coops,hourly,1990-01-01,2023-12-31,289764,97.2,111.5,v1,2026-10-29,q2
+coops_8729840_predictions_1990-01-01_2023-12-31_7a1107,Q2  8729840 predictions,fetch.coops,hourly,1990-01-01,2023-12-31,2972194,99.7,1.0,v1,2026-10-29,q2
+streamflow-daily_02359170_daily_1990-01-01_2023-12-31,Q3  02359170 daily,fetch.streamflow.daily,daily,1990-01-01,2023-12-31,12412,100.0,3.0,v1,2026-10-29,q3
+coops_8728690_hourly-height_1990-01-01_2023-12-31_7a1107,Q3  8728690 hourly height,fetch.coops,hourly,1990-01-01,2023-12-31,294477,98.8,46.3,v1,2026-10-29,q3
+coops_8728690_predictions_1990-01-01_2023-12-31_7a1107,Q3  8728690 predictions,fetch.coops,hourly,1990-01-01,2023-12-31,2972194,99.7,1.0,v1,2026-10-29,q3

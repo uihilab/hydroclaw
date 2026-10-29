@@ -1,0 +1,63 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793289768246-d3c20e",
+    "step": "dependence",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-10-29T16:04:53.073Z",
+  "finishedAt": "2026-10-29T16:04:59.171Z",
+  "exitCode": 0,
+  "params": {
+    "name": "dependence",
+    "method_id": "taildep.chi@r:evd",
+    "packages": [
+      "evd"
+    ],
+    "script": "library(evd)\n\ninp <- inputs()\ndf <- read.csv(inp$file, stringsAsFactors = FALSE)\ndf <- df[!is.na(df$skew_surge_m) & !is.na(df$flow_cfs), ]\nif (nrow(df) < 20) fail(\"Insufficient paired data for tail dependence\")\n\ndata_mat <- cbind(df$skew_surge_m, df$flow_cfs)\ncp <- chiplot(data_mat, qlim = c(0.8, 0.995), nq = 100, conf = 0.95, which = c(1, 2), ask = FALSE)\n\nidx95 <- which.min(abs(cp$quantile - 0.95))\nidx99 <- which.min(abs(cp$quantile - 0.99))\n\ns95 <- quantile(df$skew_surge_m, 0.95, na.rm = TRUE)\nf95 <- quantile(df$flow_cfs, 0.95, na.rm = TRUE)\ns99 <- quantile(df$skew_surge_m, 0.99, na.rm = TRUE)\nf99 <- quantile(df$flow_cfs, 0.99, na.rm = TRUE)\n\nn_total <- nrow(df)\nn_joint_95 <- sum(df$skew_surge_m > s95 & df$flow_cfs > f95)\nn_joint_99 <- sum(df$skew_surge_m > s99 & df$flow_cfs > f99)\n\ntau <- cor(df$skew_surge_m, df$flow_cfs, method = \"kendall\", use = \"complete.obs\")\nrho <- cor(df$skew_surge_m, df$flow_cfs, method = \"spearman\", use = \"complete.obs\")\n\nres <- data.frame(\n  quantile = c(0.95, 0.99),\n  chi = c(cp$chi[idx95, 2], cp$chi[idx99, 2]),\n  chi_low = c(cp$chi[idx95, 1], cp$chi[idx99, 1]),\n  chi_high = c(cp$chi[idx95, 3], cp$chi[idx99, 3]),\n  chibar = c(cp$chibar[idx95, 2], cp$chibar[idx99, 2]),\n  chibar_low = c(cp$chibar[idx95, 1], cp$chibar[idx99, 1]),\n  chibar_high = c(cp$chibar[idx95, 3], cp$chibar[idx99, 3]),\n  surge_threshold_m = as.numeric(c(s95, s99)),\n  flow_threshold_cfs = as.numeric(c(f95, f99)),\n  joint_exceedance_days = c(n_joint_95, n_joint_99),\n  joint_exceedance_prob = c(n_joint_95 / n_total, n_joint_99 / n_total),\n  expected_indep_days = c(n_total * 0.05 * 0.05, n_total * 0.01 * 0.01)\n)\n\nout_path <- out(\"dependence.csv\")\nwrite.csv(res, out_path, row.names = FALSE)\n\ncomplete(list(\n  output_file = out_path,\n  chi_95 = as.numeric(cp$chi[idx95, 2]),\n  chibar_95 = as.numeric(cp$chibar[idx95, 2]),\n  chi_99 = as.numeric(cp$chi[idx99, 2]),\n  chibar_99 = as.numeric(cp$chibar[idx99, 2]),\n  joint_exceedance_days_95 = as.integer(n_joint_95),\n  joint_exceedance_days_99 = as.integer(n_joint_99),\n  kendall_tau = as.numeric(tau),\n  spearman_rho = as.numeric(rho)\n))\n",
+    "inputs": {
+      "file": "Analysis\\q1\\pairs\\pairs.csv",
+      "thresholds": [
+        0.95,
+        0.95
+      ]
+    },
+    "output_dir": "Analysis/q1/dependence",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/dependence/dependence.csv": "ce91cec786359dc7be46d539539622e91d5fe994cbb47fb50e12adff54db546a"
+  },
+  "result": {
+    "output_file": "Analysis/q1/dependence/dependence.csv",
+    "chi_95": 0.0764052791077241,
+    "chibar_95": 0.166962745957891,
+    "chi_99": 0.0539146547584901,
+    "chibar_99": 0.20993509028993,
+    "joint_exceedance_days_95": 72,
+    "joint_exceedance_days_99": 4,
+    "kendall_tau": 0.0988536409172087,
+    "spearman_rho": 0.147458617038372,
+    "script": ".hydroclaw/scripts/20261029T160454Z_dependence.R",
+    "packages": {
+      "evd": "2.3.7.1"
+    },
+    "method_id": "taildep.chi@r:evd",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

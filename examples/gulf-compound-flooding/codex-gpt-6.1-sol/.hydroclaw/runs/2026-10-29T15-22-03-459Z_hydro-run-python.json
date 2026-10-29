@@ -1,0 +1,59 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287320855-ceaf0a",
+    "step": "storms",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-10-29T15:22:03.459Z",
+  "finishedAt": "2026-10-29T15:22:23.472Z",
+  "exitCode": 0,
+  "params": {
+    "name": "storms",
+    "method_id": "hurdat2.nhc@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\nimport re,io,hashlib\nfrom urllib.request import urlopen\nfrom urllib.parse import urljoin\np=inputs()\nindex='https://www.nhc.noaa.gov/data/'\nhtml=urlopen(index,timeout=60).read().decode()\nlinks=re.findall(r'href=[\"\\']([^\"\\']*hurdat2-1851-[^\"\\']+\\.txt)[\"\\']',html,re.I)\nif not links: fail('Atlantic HURDAT2 link missing from official NHC archive')\nurl=urljoin(index,links[0]);raw=urlopen(url,timeout=120).read();text=raw.decode()\nrows=[];storm_id=name=None\nfor line in text.splitlines():\n    fields=[v.strip() for v in line.split(',')]\n    if re.fullmatch(r'AL\\d{6}',fields[0]):\n        storm_id,name=fields[0],fields[1];continue\n    if not storm_id or len(fields)<8: continue\n    stamp=pd.to_datetime(fields[0]+fields[1],format='%Y%m%d%H%M',errors='coerce')\n    if pd.isna(stamp) or not (pd.Timestamp(p['start'])<=stamp<pd.Timestamp(p['end'])+pd.Timedelta(days=1)):continue\n    lat=float(fields[4][:-1])*(-1 if fields[4][-1]=='S' else 1)\n    lon=float(fields[5][:-1])*(-1 if fields[5][-1]=='W' else 1)\n    rows.append([storm_id,name,stamp,lat,lon,float(fields[6]),float(fields[7])])\nd=pd.DataFrame(rows,columns=['storm_id','name','time','lat','lon','max_wind_kt','min_pressure_mb'])\nd.loc[d.max_wind_kt<0,'max_wind_kt']=np.nan;d.loc[d.min_pressure_mb<0,'min_pressure_mb']=np.nan\n# pandas supplies a conventional CSV read/write round-trip for the parsed official format.\nd=pd.read_csv(io.StringIO(d.to_csv(index=False)))\npath=out('hurdat2.csv');d.to_csv(path,index=False)\ncomplete({'output_file':str(path),'source':url,'sha256':hashlib.sha256(raw).hexdigest(),'track_points':len(d),'storms':int(d.storm_id.nunique())})",
+    "inputs": {
+      "basin": "atlantic",
+      "start": "1990-01-01",
+      "end": "2023-12-31"
+    },
+    "output_dir": "Data/storm_tracks_1990-01-01_2023-12-31_c7628f"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\storm_tracks_1990-01-01_2023-12-31_c7628f\\hurdat2.csv": "c7244416a532780b562c32a78cf451781baaad9de71f641df6ecbc2a40b9c2ec"
+  },
+  "result": {
+    "output_file": "Data\\storm_tracks_1990-01-01_2023-12-31_c7628f\\hurdat2.csv",
+    "source": "https://www.nhc.noaa.gov/data/hurdat/hurdat2-1851-2025-092326.txt",
+    "sha256": "75202780ce56c8458f16fbef5fb8a026b99b00878dbb95c458211b3e6ef125b4",
+    "track_points": 16962,
+    "storms": 561,
+    "script": ".hydroclaw/scripts/20261029T152206Z_storms.py",
+    "script_sha256": "4b594256f7ead394e2de5eee867d15ad9ac8f599aee617a6f3183065ebfbf90c",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "hurdat2.nhc@python:pandas",
+    "type": "complete"
+  }
+}

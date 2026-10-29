@@ -1,0 +1,6 @@
+{
+  "figures": [
+    "Analysis\\q3\\surge_comparison\\surge_return_levels.png"
+  ],
+  "caption": "Stationary GEV surge return levels and 95% parametric bootstrap percentile intervals; observed annual maxima use Weibull plotting positions. Dotted lines mark usable record lengths; longer return periods are extrapolations. NOAA CO-OPS, study period 1990\u20132023. Heights use study reporting units."
+}

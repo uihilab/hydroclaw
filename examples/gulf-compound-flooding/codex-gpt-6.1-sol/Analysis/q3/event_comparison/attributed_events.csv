@@ -1,0 +1,204 @@
+question,estuary,date,skew_surge_m,flow_cfs,kind,storm,storm_id,distance_km,max_wind_kt,storm_time,discharge_m3s,source_file
+q1,Galveston Bay,1990-03-14,0.495,15900.0,annual_surge_maximum,unattributed,,,,,450.2378608128,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1990-06-01,0.4029999999999999,49600.0,compound,unattributed,,,,,1404.5155909632,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1991-01-15,0.694,47100.0,annual_surge_maximum,unattributed,,,,,1333.7234744832,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1991-01-15,0.694,47100.0,compound,unattributed,,,,,1333.7234744832,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1992-01-12,0.609,53000.0,annual_surge_maximum,unattributed,,,,,1500.792869376,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1992-01-12,0.609,53000.0,compound,unattributed,,,,,1500.792869376,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1992-02-05,0.487,46300.0,compound,unattributed,,,,,1311.0699972096,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1993-06-20,0.544,14100.0,annual_surge_maximum,unattributed,,,,,399.2675369472,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1994-01-17,0.354,1900.0,annual_surge_maximum,unattributed,,,,,53.8020085248,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1995-07-30,0.688,2700.0,annual_surge_maximum,DEAN,AL041995,39.88858598910317,40.0,1995-07-31 00:00:00,76.4554857984,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1996-10-06,0.644,1100.0,annual_surge_maximum,unattributed,,,,,31.1485312512,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1997-04-05,0.6559999999999999,26200.0,annual_surge_maximum,unattributed,,,,,741.9013807104001,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1998-09-10,1.142,1950.0,annual_surge_maximum,FRANCES,AL061998,204.27656829664488,30.0,1998-09-12 00:00:00,55.2178508544,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,1999-01-22,0.4589999999999999,3110.0,annual_surge_maximum,unattributed,,,,,88.06539290112,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2000-01-28,0.566,1130.0,annual_surge_maximum,unattributed,,,,,31.99803664896,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2001-03-15,0.4669999999999999,62900.0,compound,unattributed,,,,,1781.1296506368,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2001-06-05,0.582,6940.0,annual_surge_maximum,ALLISON,AL012001,49.14474036687715,45.0,2001-06-06 00:00:00,196.51891534848,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2002-09-07,0.761,1460.0,annual_surge_maximum,FAY,AL062002,155.85980417823583,50.0,2002-09-07 06:00:00,41.34259602432,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2003-07-15,1.135,1380.0,annual_surge_maximum,CLAUDETTE,AL042003,131.73488146765243,75.0,2003-07-15 12:00:00,39.07724829696,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2004-02-05,0.513,3300.0,annual_surge_maximum,unattributed,,,,,93.4455937536,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2005-02-09,0.433,42400.0,compound,unattributed,,,,,1200.6342955008,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2005-09-23,0.571,879.0,annual_surge_maximum,RITA,AL182005,114.34527402576052,100.0,2005-09-24 07:40:00,24.890508154368,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2005-09-25,0.478,47300.0,compound,RITA,AL182005,114.34527402576052,100.0,2005-09-24 07:40:00,1339.3868438016,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2006-10-16,0.7370000000000001,7220.0,annual_surge_maximum,unattributed,,,,,204.44763239424,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2007-01-21,0.496,39000.0,annual_surge_maximum,unattributed,,,,,1104.357017088,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2008-09-12,2.39,731.0,annual_surge_maximum,IKE,AL092008,9.114919179306328,95.0,2008-09-13 07:00:00,20.699614858752,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2009-12-12,0.6419999999999999,17100.0,annual_surge_maximum,unattributed,,,,,484.2180767232,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2010-02-11,0.493,41000.0,compound,unattributed,,,,,1160.990710272,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2010-07-01,0.718,2770.0,annual_surge_maximum,unattributed,,,,,78.43766505984,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2011-01-09,0.581,2630.0,annual_surge_maximum,unattributed,,,,,74.47330653696,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2012-03-20,0.55,3820.0,annual_surge_maximum,unattributed,,,,,108.17035398144,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2013-01-09,0.544,1320.0,annual_surge_maximum,unattributed,,,,,37.378237501440005,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2014-11-23,0.454,1350.0,annual_surge_maximum,unattributed,,,,,38.2277428992,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2015-05-26,0.391,60300.0,compound,unattributed,,,,,1707.5058494976,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2015-06-16,0.6960000000000001,65800.0,compound,BILL,AL022015,187.29959066736689,50.0,2015-06-16 12:00:00,1863.2485057536,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2015-11-01,0.408,42000.0,compound,unattributed,,,,,1189.307556864,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2015-11-18,0.4609999999999999,52200.0,compound,unattributed,,,,,1478.1393921024,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2015-12-16,0.4669999999999999,69200.0,compound,unattributed,,,,,1959.5257841664,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2015-12-28,0.753,51300.0,compound,unattributed,,,,,1452.6542301696,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2015-12-28,0.753,51300.0,annual_surge_maximum,unattributed,,,,,1452.6542301696,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2016-01-06,0.675,48900.0,compound,unattributed,,,,,1384.6937983488,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2016-03-12,0.437,62000.0,compound,unattributed,,,,,1755.644488704,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2016-05-02,0.755,68700.0,annual_surge_maximum,unattributed,,,,,1945.3673608704,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2016-05-02,0.755,68700.0,compound,unattributed,,,,,1945.3673608704,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2016-06-03,0.4249999999999999,55100.0,compound,unattributed,,,,,1560.2582472192,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2017-06-21,0.835,1950.0,annual_surge_maximum,CINDY,AL032017,116.08334567896596,45.0,2017-06-22 06:00:00,55.2178508544,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2017-08-29,0.814,91200.0,compound,HARVEY,AL092017,106.72976931209286,45.0,2017-08-30 00:00:00,2582.4964091904,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2018-03-29,0.453,51200.0,compound,unattributed,,,,,1449.8225455104,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2018-10-19,0.4309999999999999,78400.0,compound,unattributed,,,,,2220.0407728128,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2018-10-24,0.6679999999999999,55000.0,compound,unattributed,,,,,1557.42656256,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2018-11-01,0.5680000000000001,45900.0,compound,unattributed,,,,,1299.7432585728,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2018-11-12,0.4269999999999999,55000.0,compound,unattributed,,,,,1557.42656256,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2018-12-08,0.494,45300.0,compound,unattributed,,,,,1282.7531506176,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2018-12-27,0.781,31600.0,annual_surge_maximum,unattributed,,,,,894.8123523072001,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2018-12-28,0.5249999999999999,58100.0,compound,unattributed,,,,,1645.2087869952,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2019-01-12,0.393,59300.0,compound,unattributed,,,,,1679.1890029056,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2019-01-22,0.448,43300.0,compound,unattributed,,,,,1226.1194574336,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2019-02-19,0.6619999999999999,10400.0,annual_surge_maximum,unattributed,,,,,294.4952045568,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2019-05-10,0.596,60700.0,compound,unattributed,,,,,1718.8325881344,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2019-05-21,0.534,46700.0,compound,unattributed,,,,,1322.3967358464,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2019-05-29,0.4429999999999999,46900.0,compound,unattributed,,,,,1328.0601051648,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2020-04-05,0.502,41200.0,compound,unattributed,,,,,1166.6540795904,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2020-08-27,1.127,1450.0,annual_surge_maximum,LAURA,AL132020,154.37491181052965,130.0,2020-08-27 06:00:00,41.0594275584,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2021-05-22,0.812,45800.0,compound,unattributed,,,,,1296.9115739136,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2021-05-22,0.812,45800.0,annual_surge_maximum,unattributed,,,,,1296.9115739136,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2022-12-20,0.7889999999999999,11400.0,annual_surge_maximum,unattributed,,,,,322.8120511488,Analysis\q1\events\attributed_events.csv
+q1,Galveston Bay,2023-01-25,0.871,8600.0,annual_surge_maximum,unattributed,,,,,243.5248806912,Analysis\q1\events\attributed_events.csv
+q2,Pensacola Bay,1990-03-16,0.471,15700.0,annual_surge_maximum,unattributed,,,,,444.5744914944,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1991-05-23,0.373,7300.0,annual_surge_maximum,unattributed,,,,,206.7129801216,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1992-02-05,0.494,9380.0,annual_surge_maximum,unattributed,,,,,265.61202103296,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1992-02-19,0.324,23100.0,compound,unattributed,,,,,654.1191562752,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1992-02-25,0.315,19300.0,compound,unattributed,,,,,546.5151392256,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1993-12-14,0.429,3630.0,annual_surge_maximum,unattributed,,,,,102.79015312896,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1994-10-02,0.515,3530.0,annual_surge_maximum,unattributed,,,,,99.95846846976,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1995-10-04,1.366,4630.0,annual_surge_maximum,OPAL,AL171995,15.767515190476164,100.0,1995-10-04 22:00:00,131.10699972096,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1995-10-05,1.073,48200.0,compound,OPAL,AL171995,15.767515190476164,100.0,1995-10-04 22:00:00,1364.8720057344,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1996-12-01,0.476,3490.0,annual_surge_maximum,unattributed,,,,,98.82579460608,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1997-07-19,0.3849999999999999,2720.0,annual_surge_maximum,DANNY,AL051997,27.70171088078081,45.0,1997-07-20 06:00:00,77.02182273024,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1998-03-09,0.5780000000000001,99600.0,compound,unattributed,,,,,2820.3579205632,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1998-03-17,0.503,42400.0,compound,unattributed,,,,,1200.6342955008,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1998-09-28,1.039,16700.0,annual_surge_maximum,GEORGES,AL071998,53.12356039285876,30.0,1998-09-30 00:00:00,472.8913380864,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1998-09-29,0.736,63800.0,compound,GEORGES,AL071998,53.12356039285876,30.0,1998-09-30 00:00:00,1806.6148125696,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,1999-01-23,0.599,4640.0,annual_surge_maximum,unattributed,,,,,131.39016818688,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2000-11-25,0.375,4570.0,annual_surge_maximum,unattributed,,,,,129.40798892544,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2001-10-14,0.398,3560.0,annual_surge_maximum,unattributed,,,,,100.80797386752,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2002-09-26,0.849,10800.0,annual_surge_maximum,ISIDORE,AL102002,262.272801131425,55.0,2002-09-26 12:00:00,305.8219431936,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2002-09-27,0.6399999999999999,21400.0,compound,ISIDORE,AL102002,262.272801131425,55.0,2002-09-26 12:00:00,605.9805170688,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2003-11-19,0.438,2530.0,annual_surge_maximum,unattributed,,,,,71.64162187776,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2005-04-07,0.431,50700.0,compound,unattributed,,,,,1435.6641222144,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2005-04-12,0.3460000000000001,36300.0,compound,unattributed,,,,,1027.9015312896,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2005-08-29,1.436,4990.0,annual_surge_maximum,KATRINA,AL122005,230.4514557919531,105.0,2005-08-29 14:45:00,141.30106449408,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2006-10-17,0.492,1170.0,annual_surge_maximum,unattributed,,,,,33.13071051264,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2007-03-02,0.312,4520.0,annual_surge_maximum,unattributed,,,,,127.99214659584,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2008-09-01,0.908,11500.0,annual_surge_maximum,unattributed,,,,,325.64373580800003,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2009-04-02,0.423,41500.0,compound,unattributed,,,,,1175.149133568,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2009-11-10,0.8160000000000001,7700.0,annual_surge_maximum,IDA,AL112009,21.776210942387337,30.0,2009-11-10 18:00:00,218.0397187584,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2009-12-25,0.725,35900.0,compound,unattributed,,,,,1016.5747926528,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2010-01-25,0.4989999999999999,29800.0,compound,unattributed,,,,,843.8420284416001,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2010-01-25,0.4989999999999999,29800.0,annual_surge_maximum,unattributed,,,,,843.8420284416001,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2010-01-30,0.4319999999999999,31100.0,compound,unattributed,,,,,880.6539290112,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2010-02-05,0.394,26400.0,compound,unattributed,,,,,747.5647500288001,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2011-09-04,0.462,814.0,annual_surge_maximum,LEE,AL132011,160.06564103390053,40.0,2011-09-05 18:00:00,23.049913125888,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2012-08-28,0.679,1090.0,annual_surge_maximum,ISAAC,AL092012,252.77337075196965,70.0,2012-08-28 18:00:00,30.86536278528,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2013-02-13,0.363,18600.0,compound,unattributed,,,,,526.6933466112,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2013-02-26,0.471,22300.0,compound,unattributed,,,,,631.4656790016,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2014-04-30,0.503,13400.0,annual_surge_maximum,unattributed,,,,,379.4457443328,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2015-10-27,0.686,1660.0,annual_surge_maximum,unattributed,,,,,47.00596534272,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2015-12-29,0.5049999999999999,43100.0,compound,unattributed,,,,,1220.4560881152,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2016-01-08,0.449,21000.0,compound,unattributed,,,,,594.653778432,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2016-01-31,0.3979999999999999,18000.0,compound,unattributed,,,,,509.703238656,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2016-02-24,0.61,8310.0,annual_surge_maximum,unattributed,,,,,235.31299517952,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2017-01-03,0.418,24500.0,compound,unattributed,,,,,693.762741504,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2017-01-11,0.4329999999999999,26300.0,compound,unattributed,,,,,744.7330653696,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2017-06-22,0.482,28800.0,compound,unattributed,,,,,815.5251818496,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2017-10-08,0.8310000000000001,3370.0,annual_surge_maximum,NATE,AL162017,162.2286785623496,60.0,2017-10-08 06:00:00,95.42777301504,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2018-10-10,0.6990000000000001,2440.0,annual_surge_maximum,MICHAEL,AL142018,170.48300072905928,140.0,2018-10-10 17:30:00,69.09310568448001,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2019-01-24,0.5259999999999999,11300.0,annual_surge_maximum,unattributed,,,,,319.9803664896,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2020-01-19,0.453,24800.0,compound,unattributed,,,,,702.2577954816,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2020-02-13,0.42,19800.0,compound,unattributed,,,,,560.6735625216,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2020-09-16,1.585,11100.0,annual_surge_maximum,SALLY,AL192020,38.75517774293268,85.0,2020-09-16 12:00:00,314.3169971712,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2020-09-17,0.666,35800.0,compound,SALLY,AL192020,38.75517774293268,85.0,2020-09-16 12:00:00,1013.7431079936,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2021-08-29,0.662,3270.0,annual_surge_maximum,unattributed,,,,,92.59608835584,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2022-03-23,0.416,20300.0,compound,unattributed,,,,,574.8319858176001,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2022-12-15,0.634,4030.0,annual_surge_maximum,unattributed,,,,,114.11689176576,Analysis\q2\events\attributed_events.csv
+q2,Pensacola Bay,2023-01-25,0.5499999999999999,8860.0,annual_surge_maximum,unattributed,,,,,250.88726080512,Analysis\q2\events\attributed_events.csv
+q4,Apalachicola Bay,1990-02-23,0.431,55000.0,compound,unattributed,,,,,1557.42656256,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1990-03-02,0.4509999999999999,62900.0,annual_surge_maximum,unattributed,,,,,1781.1296506368,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1990-03-02,0.4509999999999999,62900.0,compound,unattributed,,,,,1781.1296506368,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1991-03-03,0.521,28200.0,annual_surge_maximum,unattributed,,,,,798.5350738944,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1991-03-13,0.379,74900.0,compound,unattributed,,,,,2120.9318097408,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1992-10-03,0.7390000000000001,19300.0,annual_surge_maximum,unattributed,,,,,546.5151392256,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1993-01-22,0.3419999999999999,62400.0,compound,unattributed,,,,,1766.9712273408,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1993-02-26,0.575,38600.0,annual_surge_maximum,unattributed,,,,,1093.0302784512,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1993-04-09,0.504,60700.0,compound,unattributed,,,,,1718.8325881344,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1994-07-16,0.362,174000.0,compound,unattributed,,,,,4927.1313070080005,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1994-10-02,0.841,36000.0,annual_surge_maximum,unattributed,,,,,1019.406477312,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1995-10-05,1.464,14300.0,annual_surge_maximum,OPAL,AL171995,213.86869962665327,100.0,1995-10-04 22:00:00,404.9309062656,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1996-12-01,0.552,18200.0,annual_surge_maximum,unattributed,,,,,515.3666079744,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1997-02-14,0.384,31000.0,annual_surge_maximum,unattributed,,,,,877.822244352,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1998-01-07,0.6549999999999999,57800.0,compound,unattributed,,,,,1636.7137330176,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1998-02-11,0.395,93900.0,compound,unattributed,,,,,2658.9518949888,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1998-02-17,0.645,65200.0,compound,unattributed,,,,,1846.2583977984,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1998-02-22,0.537,58900.0,compound,unattributed,,,,,1667.8622642688,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1998-02-27,0.643,63800.0,compound,unattributed,,,,,1806.6148125696,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1998-03-08,0.6659999999999999,54100.0,compound,unattributed,,,,,1531.9414006272,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1998-03-18,0.615,170000.0,compound,unattributed,,,,,4813.86392064,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1998-09-03,1.285,23800.0,annual_surge_maximum,EARL,AL051998,80.94588445675058,70.0,1998-09-03 06:00:00,673.9409488896,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,1999-01-23,0.528,18000.0,annual_surge_maximum,unattributed,,,,,509.703238656,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2000-11-25,0.558,10300.0,annual_surge_maximum,unattributed,,,,,291.6635198976,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2001-03-20,0.339,56900.0,compound,unattributed,,,,,1611.2285710848,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2001-03-29,0.426,68700.0,compound,unattributed,,,,,1945.3673608704,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2001-12-24,0.43,8500.0,annual_surge_maximum,unattributed,,,,,240.693196032,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2002-09-26,0.7710000000000001,13100.0,annual_surge_maximum,unattributed,,,,,370.9506903552,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2003-03-17,0.3949999999999999,53600.0,compound,unattributed,,,,,1517.7829773312,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2003-11-19,0.633,13400.0,annual_surge_maximum,unattributed,,,,,379.4457443328,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2004-09-16,1.012,31100.0,annual_surge_maximum,IVAN,AL092004,283.1804519648195,105.0,2004-09-16 06:00:00,880.6539290112,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2005-04-07,0.497,163000.0,compound,unattributed,,,,,4615.645994496,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2005-07-10,1.941,31200.0,annual_surge_maximum,DENNIS,AL042005,186.2112417413757,110.0,2005-07-10 18:00:00,883.4856136704,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2006-03-10,0.5399999999999999,31900.0,annual_surge_maximum,unattributed,,,,,903.3074062848,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2007-02-01,0.5489999999999999,22900.0,annual_surge_maximum,unattributed,,,,,648.4557869568,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2008-10-24,0.677,8320.0,annual_surge_maximum,unattributed,,,,,235.59616364544,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2009-04-03,0.45,126000.0,compound,unattributed,,,,,3567.922670592,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2009-04-14,0.404,83100.0,compound,unattributed,,,,,2353.1299517952,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2009-11-10,0.902,28700.0,annual_surge_maximum,IDA,AL112009,129.5842682470417,25.0,2009-11-11 06:00:00,812.6934971904,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2009-12-19,0.456,93700.0,compound,unattributed,,,,,2653.2885256704,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2009-12-25,0.73,103000.0,compound,unattributed,,,,,2916.635198976,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2010-01-25,0.545,58500.0,compound,unattributed,,,,,1656.535525632,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2010-01-30,0.4469999999999999,89300.0,compound,unattributed,,,,,2528.6944006656,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2010-02-05,0.6459999999999999,80400.0,compound,unattributed,,,,,2276.6744659968,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2010-02-05,0.6459999999999999,80400.0,annual_surge_maximum,unattributed,,,,,2276.6744659968,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2010-03-21,0.502,55300.0,compound,unattributed,,,,,1565.9216165376,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2011-10-19,0.555,8570.0,annual_surge_maximum,unattributed,,,,,242.67537529344,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2012-08-28,0.972,8960.0,annual_surge_maximum,unattributed,,,,,253.71894546432,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2013-02-26,0.524,51400.0,compound,unattributed,,,,,1455.4859148288,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2013-11-26,0.632,11500.0,annual_surge_maximum,unattributed,,,,,325.64373580800003,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2014-04-15,0.346,91000.0,compound,unattributed,,,,,2576.833039872,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2014-04-29,0.3949999999999999,60800.0,compound,unattributed,,,,,1721.6642727936,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2014-12-24,0.6459999999999999,21300.0,annual_surge_maximum,unattributed,,,,,603.1488324096,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2015-10-27,0.6479999999999999,7740.0,annual_surge_maximum,unattributed,,,,,219.17239262208,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2015-12-29,0.488,97200.0,compound,unattributed,,,,,2752.3974887424,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2016-01-09,0.6599999999999999,121000.0,compound,unattributed,,,,,3426.338437632,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2016-02-01,0.43,51200.0,compound,unattributed,,,,,1449.8225455104,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2016-09-02,0.8669999999999999,6810.0,annual_surge_maximum,HERMINE,AL092016,82.43304906362579,70.0,2016-09-02 00:00:00,192.83772529152,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2017-10-08,0.7919999999999998,9910.0,annual_surge_maximum,unattributed,,,,,280.61994972672,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2018-10-10,2.199,6300.0,annual_surge_maximum,MICHAEL,AL142018,58.719193913406215,140.0,2018-10-10 17:30:00,178.3961335296,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2018-12-09,0.6120000000000001,60400.0,compound,unattributed,,,,,1710.3375341568,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2018-12-14,0.8099999999999999,62800.0,compound,unattributed,,,,,1778.2979659776,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2018-12-20,0.681,72500.0,compound,unattributed,,,,,2052.97137792,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2018-12-28,0.484,55300.0,compound,unattributed,,,,,1565.9216165376,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2019-01-13,0.432,88700.0,compound,unattributed,,,,,2511.7042927104003,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2019-02-03,0.338,59000.0,compound,unattributed,,,,,1670.693948928,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2019-10-19,0.8879999999999999,6430.0,annual_surge_maximum,NESTOR,AL162019,66.55051539894926,40.0,2019-10-19 18:00:00,182.07732358656,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2019-12-30,0.407,51400.0,compound,unattributed,,,,,1455.4859148288,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2020-01-24,0.376,52600.0,compound,unattributed,,,,,1489.4661307392,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2020-02-13,0.335,67000.0,compound,unattributed,,,,,1897.228721664,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2020-02-25,0.5810000000000001,77600.0,compound,unattributed,,,,,2197.3872955392,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2020-03-02,0.48,88900.0,compound,unattributed,,,,,2517.3676620288,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2020-04-29,0.3599999999999999,82100.0,compound,unattributed,,,,,2324.8131052032,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2020-09-16,0.7549999999999999,36200.0,annual_surge_maximum,SALLY,AL192020,224.9078912782783,55.0,2020-09-14 06:00:00,1025.0698466304,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2020-09-24,0.442,68000.0,compound,unattributed,,,,,1925.545568256,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2021-08-16,0.887,26100.0,annual_surge_maximum,FRED,AL062021,40.59978789128718,55.0,2021-08-16 19:00:00,739.0696960512,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2022-01-16,0.8460000000000001,35400.0,annual_surge_maximum,unattributed,,,,,1002.4163693568,Analysis\q4\events\attributed_events.csv
+q4,Apalachicola Bay,2023-12-25,0.717,16800.0,annual_surge_maximum,unattributed,,,,,475.7230227456,Analysis\q4\events\attributed_events.csv

@@ -1,0 +1,64 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287562209-3b4131",
+    "step": "joint",
+    "questionId": "q4"
+  },
+  "startedAt": "2026-10-29T15:27:17.755Z",
+  "finishedAt": "2026-10-29T15:27:55.372Z",
+  "exitCode": 0,
+  "params": {
+    "name": "joint",
+    "method_id": "copula.parametric_ic@r:VineCopula",
+    "packages": [
+      "VineCopula"
+    ],
+    "script": "library(VineCopula)\np<-inputs();d<-read.csv(p$file);d$date<-as.Date(d$date);d$year<-format(d$date,\"%Y\")\n# Annual componentwise block maxima: both maxima belong to the same year, not necessarily the same day.\nblocks<-split(d,d$year)\na<-do.call(rbind,lapply(blocks,function(g){\n y<-as.integer(g$year[1]); expected<-as.integer(as.Date(paste0(y+1,\"-01-01\"))-as.Date(paste0(y,\"-01-01\")))\n if(nrow(g)/expected<.9)return(NULL)\n data.frame(year=y,surge=max(g$skew_surge_m),discharge=max(g$flow_cfs)*.028316846592)\n}))\nif(is.null(a)||nrow(a)<10)fail(\"Fewer than 10 years have 90% paired daily coverage\")\nn<-nrow(a);u<-rank(a$surge)/(n+1);v<-rank(a$discharge)/(n+1)\nfamilies<-c(0,1,2,3,4,5,6)\nfit<-BiCopSelect(u,v,familyset=families,selectioncrit=\"AIC\")\nperiods<-unlist(p$return_periods);prob<-1-1/periods\ncalc<-function(f){\n C<-BiCopCDF(prob,prob,obj=f)\n cbind(AND=1/pmax(1-2*prob+C,1e-12),OR=1/pmax(1-C,1e-12))\n}\nest<-calc(fit);set.seed(3719)\nboots<-lapply(seq_len(500),function(b)tryCatch({\n ix<-sample.int(n,n,replace=TRUE)\n f<-BiCopSelect(rank(a$surge[ix])/(n+1),rank(a$discharge[ix])/(n+1),familyset=families,selectioncrit=\"AIC\")\n calc(f)\n},error=function(e)NULL))\nboots<-Filter(Negate(is.null),boots)\nif(length(boots)<450)fail(\"More than 10% copula bootstrap fits failed\")\nlo<-sapply(seq_along(periods),function(j)apply(do.call(rbind,lapply(boots,function(z)z[j,])),2,quantile,.025))\nhi<-sapply(seq_along(periods),function(j)apply(do.call(rbind,lapply(boots,function(z)z[j,])),2,quantile,.975))\nresult<-data.frame(marginal_return_period_years=periods,AND_years=est[,1],AND_low=lo[1,],AND_high=hi[1,],OR_years=est[,2],OR_low=lo[2,],OR_high=hi[2,])\npath<-out(\"joint_return_periods.csv\");write.csv(result,path,row.names=FALSE)\nwrite.csv(a,out(\"annual_component_maxima.csv\"),row.names=FALSE)\ncomplete(list(output_file=path,years=n,family=fit$family,par=fit$par,par2=fit$par2,AIC=fit$AIC,bootstrap_successes=length(boots),definition=\"Annual componentwise maxima; AND/OR are annual co-exceedance return periods, not same-day compound-event return periods\",caution=\"Stationary annual blocks; marginal periods beyond observed years require extrapolation\"))",
+    "inputs": {
+      "file": "Analysis\\q4\\pairs\\daily_pairs.csv",
+      "return_periods": [
+        10,
+        50,
+        100
+      ]
+    },
+    "output_dir": "Analysis/q4/joint",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q4/joint/joint_return_periods.csv": "ae43a9dfe119bb7c70726f576721f3d545b77f0eef3f2de57e4c2636625475f0"
+  },
+  "result": {
+    "output_file": "Analysis/q4/joint/joint_return_periods.csv",
+    "years": 34,
+    "family": 0,
+    "par": 0,
+    "par2": 0,
+    "AIC": 0,
+    "bootstrap_successes": 500,
+    "definition": "Annual componentwise maxima; AND/OR are annual co-exceedance return periods, not same-day compound-event return periods",
+    "caution": "Stationary annual blocks; marginal periods beyond observed years require extrapolation",
+    "script": ".hydroclaw/scripts/20261029T152718Z_joint.R",
+    "packages": {
+      "VineCopula": "2.6.1"
+    },
+    "method_id": "copula.parametric_ic@r:VineCopula",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

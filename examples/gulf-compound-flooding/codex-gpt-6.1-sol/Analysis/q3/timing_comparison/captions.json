@@ -1,0 +1,8 @@
+{
+  "figures": [
+    "Analysis\\q3\\timing_comparison\\lag_correlations.png",
+    "Analysis\\q3\\timing_comparison\\monthly_exceedance_fractions.png",
+    "Analysis\\q3\\timing_comparison\\seasonal_concentration.png"
+  ],
+  "caption": "Lag correlations show saved 95% intervals from 500 moving-block bootstrap replicates of 30 paired days; positive lag means discharge follows surge. Monthly fractions use observed paired days in each month and local 95th-percentile thresholds; these descriptive fractions have no uncertainty bands. Circular concentration shows saved 95% calendar-year bootstrap intervals; phase estimates and their wrapped offsets are retained in the accompanying circular-seasonality table. NOAA CO-OPS and USGS, 1990\u20132023; USGS daily dates do not resolve subdaily timing."
+}

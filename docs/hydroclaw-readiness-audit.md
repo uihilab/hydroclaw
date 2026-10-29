@@ -68,7 +68,7 @@ The Codex-backed audit also found an account-specific model mismatch: this envir
 ## Brand and compatibility notes
 
 - Current documentation and public UI should use HydroClaw branding. Package metadata should point to `https://github.com/uihilab/hydroclaw`.
-- New workspaces default to `~/HydroClaw`; the former `~/dr-claw` and `~/vibelab` roots and browser storage keys are no longer read.
+- New workspaces default to `~/HydroClaw`; the workspace roots and browser storage keys of the original interface are no longer read.
 - Keep `LICENSE` and `NOTICE` copyright and upstream-license attributions intact. They describe the code's provenance and license obligations, rather than current product branding.
 - Historical changelog entries, archived beta agreements, and provenance disclosures should not be silently rewritten as if they were authored for HydroClaw.
 - Keep old workspace roots, browser-storage keys, and workflow fields readable during migration. Replace user-facing labels and defaults without breaking existing projects.

@@ -1,0 +1,56 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287444214-a688f1",
+    "step": "lags",
+    "questionId": "q2"
+  },
+  "startedAt": "2026-10-29T15:24:58.362Z",
+  "finishedAt": "2026-10-29T15:25:51.398Z",
+  "exitCode": 0,
+  "params": {
+    "name": "lags",
+    "method_id": "ccf.sample@r:stats",
+    "packages": [
+      "stats"
+    ],
+    "script": "p <- inputs()\nd <- read.csv(p$file); d$date <- as.Date(d$date)\nd <- merge(data.frame(date=seq(min(d$date),max(d$date),by=\"day\")),d,all.x=TRUE)\nsurge <- d$skew_surge_m; flow <- d$flow_cfs*.028316846592\nmaxlag <- as.integer(p$max_lag)\nrows <- lapply(seq(-maxlag,maxlag),function(k) {\n i <- seq_len(nrow(d)); j <- i+k\n keep <- j>=1 & j<=nrow(d);i<-i[keep];j<-j[keep]\n good <- is.finite(surge[i]) & is.finite(flow[j]);i<-i[good];j<-j[good]\n if(length(i)<30) return(data.frame(lag_days=k,r=NA,ci_low=NA,ci_high=NA,n=length(i)))\n # For each lag preserve actual date offsets; lag zero calls the established CCF estimator.\n r <- as.numeric(stats::ccf(surge[i],flow[j],lag.max=0,plot=FALSE)$acf)\n # Paired 30-day moving blocks preserve short-range serial dependence.\n set.seed(1940+k); n<-length(i); starts<-seq_len(max(1,n-29))\n bs<-replicate(500,{\n   ix<-unlist(lapply(sample(starts,ceiling(n/30),replace=TRUE),function(a) seq(a,min(a+29,n))))[seq_len(n)]\n   cor(surge[i[ix]],flow[j[ix]],use=\"complete.obs\")\n })\n ci<-quantile(bs,c(.025,.975),na.rm=TRUE)\n data.frame(lag_days=k,r=r,ci_low=ci[1],ci_high=ci[2],n=n)\n})\nresult<-do.call(rbind,rows);path<-out(\"lag_correlation.csv\");write.csv(result,path,row.names=FALSE)\ncomplete(list(output_file=path,confidence=.95,positive_lag=\"Discharge follows surge\",uncertainty=\"500 paired moving-block bootstrap replicates, 30 paired days; gaps are omitted after aligning by calendar date\"))",
+    "inputs": {
+      "file": "Analysis\\q2\\pairs\\daily_pairs.csv",
+      "max_lag": 10,
+      "prewhiten": false
+    },
+    "output_dir": "Analysis/q2/lags",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q2/lags/lag_correlation.csv": "b221fda1f915a355218bb1e81ca9bd71c1b8c2bce2d1ff6a99833d05c8433670"
+  },
+  "result": {
+    "output_file": "Analysis/q2/lags/lag_correlation.csv",
+    "confidence": 0.95,
+    "positive_lag": "Discharge follows surge",
+    "uncertainty": "500 paired moving-block bootstrap replicates, 30 paired days; gaps are omitted after aligning by calendar date",
+    "script": ".hydroclaw/scripts/20261029T152459Z_lags.R",
+    "packages": {
+      "stats": "4.6.0"
+    },
+    "method_id": "ccf.sample@r:stats",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

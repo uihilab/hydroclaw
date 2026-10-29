@@ -1,0 +1,59 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793289768246-d3c20e",
+    "step": "pairs",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-10-29T16:04:43.198Z",
+  "finishedAt": "2026-10-29T16:04:47.058Z",
+  "exitCode": 0,
+  "params": {
+    "name": "pairs",
+    "method_id": "align.pandas@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\n\ninp = inputs()\nsurge = pd.read_csv(inp['file'])\nflow = pd.read_csv(inp['other'])\n\nsurge['date'] = pd.to_datetime(surge['date'], utc=True).dt.strftime('%Y-%m-%d')\ndaily_surge = surge.groupby('date', as_index=False)['skew_surge_m'].max()\n\nflow['date'] = pd.to_datetime(flow['date']).dt.strftime('%Y-%m-%d')\nif 'flow_cfs' not in flow.columns:\n    for c in ['discharge_cfs', 'value', 'flow']:\n        if c in flow.columns:\n            flow = flow.rename(columns={c: 'flow_cfs'})\n            break\n\ndaily_flow = flow[['date', 'flow_cfs']].dropna().groupby('date', as_index=False)['flow_cfs'].mean()\n\nmerged = pd.merge(daily_surge, daily_flow, on='date', how=inp.get('how', 'inner')).dropna().sort_values('date')\nout_path = out('pairs.csv')\nmerged.to_csv(out_path, index=False)\n\ncomplete({\n    'output_file': out_path,\n    'n_days': int(len(merged)),\n    'start': str(merged['date'].iloc[0]) if len(merged) else None,\n    'end': str(merged['date'].iloc[-1]) if len(merged) else None\n})\n",
+    "inputs": {
+      "file": "Analysis\\q1\\surge\\skew_surge.csv",
+      "other": "Data\\streamflow-daily_08066500_daily_1990-01-01_2023-12-31\\usgs_08066500_daily.csv",
+      "how": "inner"
+    },
+    "output_dir": "Analysis/q1/pairs",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\pairs\\pairs.csv": "6fde1ccde11b55e882ea23417ebcddcf384082570b883dc7b2625905a6dc64f4"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\pairs\\pairs.csv",
+    "n_days": 12263,
+    "start": "1990-01-02",
+    "end": "2023-12-30",
+    "script": ".hydroclaw/scripts/20261029T160445Z_pairs.py",
+    "script_sha256": "484ac2063af052079279d059f843ee575426899dddbcfdff7716b28358fa1b45",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "align.pandas@python:pandas",
+    "type": "complete"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1793287320855-ceaf0a",
+    "step": "pairs",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-10-29T15:22:57.493Z",
+  "finishedAt": "2026-10-29T15:23:00.647Z",
+  "exitCode": 0,
+  "params": {
+    "name": "pairs",
+    "method_id": "align.pandas@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\np=inputs()\ns=pd.read_csv(p['file'],parse_dates=['date']).set_index('date').skew_surge_m.resample('D').max()\nq=pd.read_csv(p['other'])\nq['date']=pd.to_datetime(q.date,utc=True).dt.tz_localize(None).dt.normalize()\nif 'flow_cfs' not in q: fail('USGS output must provide flow_cfs; inspect schema and units')\nq['flow_cfs']=pd.to_numeric(q.flow_cfs,errors='coerce')\nq.loc[q.flow_cfs<0,'flow_cfs']=float('nan')\nd=pd.merge(s.rename('skew_surge_m').reset_index(),q[['date','flow_cfs']],on='date',how='inner',validate='one_to_one').dropna()\n# Canonical SI field retained alongside the recipe-required legacy discharge column.\nd['discharge_m3s']=d.flow_cfs*0.028316846592\npath=out('daily_pairs.csv');d.to_csv(path,index=False)\nd[['skew_surge_m','discharge_m3s']].describe().to_csv(out('distributions.csv'))\nd[['skew_surge_m','discharge_m3s']].corr(method='spearman').to_csv(out('correlation.csv'))\nfrom hydro_style import apply_publication_style,finalize_figure,PALETTE,show,label\nimport matplotlib.pyplot as plt\napply_publication_style()\nfig,axs=plt.subplots(2,1,figsize=(10,6),sharex=True)\naxs[0].plot(d.date,show(d.skew_surge_m,'water_level'),linewidth=.45,color=PALETTE['blue_main'])\naxs[0].set_ylabel(label('Skew surge','water_level'))\naxs[1].plot(d.date,show(d.discharge_m3s,'discharge'),linewidth=.45,color=PALETTE['blue_main'])\naxs[1].set_ylabel(label('Discharge','discharge'));axs[1].set_xlabel('Date (UTC)')\nfinalize_figure(fig,out('daily_timeseries'))\nfig,ax=plt.subplots(figsize=(6,5))\nax.scatter(show(d.skew_surge_m,'water_level'),show(d.discharge_m3s,'discharge'),s=2,alpha=.3)\nax.set_xlabel(label('Skew surge','water_level'));ax.set_ylabel(label('Discharge','discharge'))\nfinalize_figure(fig,out('joint_observations'))\ncomplete({'output_file':str(path),'paired_days':len(d),'time_basis':'UTC surge dates; USGS daily mean indexed by published date; subdaily timing unresolved'})",
+    "inputs": {
+      "file": "Analysis\\q1\\surge\\skew_surge.csv",
+      "other": "Data\\streamflow-daily_08066500_daily_1990-01-01_2023-12-31\\usgs_08066500_daily.csv",
+      "how": "inner"
+    },
+    "output_dir": "Analysis/q1/pairs",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\pairs\\daily_pairs.csv": "94815008a8e9cf7504890e54a8610e3b2b48ad8fd4ca1bb853a191a651d817bc"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\pairs\\daily_pairs.csv",
+    "paired_days": 12223,
+    "time_basis": "UTC surge dates; USGS daily mean indexed by published date; subdaily timing unresolved",
+    "script": ".hydroclaw/scripts/20261029T152258Z_pairs.py",
+    "script_sha256": "dddf891755c45404a79ebf383fc4c67dde8c0bd59112295526dc5b2878620a6e",
+    "packages": {
+      "pandas": "3.0.6"
+    },
+    "method_id": "align.pandas@python:pandas",
+    "type": "complete"
+  }
+}

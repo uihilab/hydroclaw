@@ -1,6 +1,6 @@
-# CLAUDE.md — developing HydroClaw
+# AGENTS.md — developing HydroClaw
 
-This file is for working **on** HydroClaw. The instructions agents get **inside research projects** are the templates in `server/templates/` (CLAUDE.md, AGENTS.md, GEMINI.md, cursor-project.md); edit those, not this file, to change agent behavior in projects.
+This file is for any coding agent (Claude Code, Codex, Antigravity, Cursor) working **on** HydroClaw. The instructions agents get **inside research projects** are the templates in `server/templates/` (CLAUDE.md, AGENTS.md, GEMINI.md, cursor-project.md); edit those, not this file, to change agent behavior in projects.
 
 ## What HydroClaw is
 

@@ -1,0 +1,41 @@
+{
+  "id": "coops_8771450_predictions_1990-01-01_2023-12-31_7a1107",
+  "source": "fetch.coops",
+  "request": {
+    "datum": "MSL",
+    "end": "2023-12-31",
+    "product": "predictions",
+    "start": "1990-01-01",
+    "station": "8771450",
+    "units": "metric"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-10-29T15:22:23.152Z",
+      "files": {
+        "prediction_m.csv": {
+          "sha256": "ded4223b67a807c76130299ddfef301aa9fde7a1bf6e0d045a3645ddcbd5fcc1",
+          "bytes": 8127376
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": "fetch.coops.api@python:noaa-coops",
+        "packages": {
+          "noaa-coops": "1.0.0"
+        },
+        "script_sha256": "90b2a3349690dc523976c87da7f14ae42585b72493383e478d914f07a86a81ea"
+      },
+      "provenance": ".hydroclaw/runs/2026-10-29T15-22-04-229Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "tide"
+    }
+  ],
+  "current": "v1"
+}
