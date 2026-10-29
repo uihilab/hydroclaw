@@ -1,0 +1,206 @@
+{
+  "id": "nonstationary-flood-frequency",
+  "title": "Non-stationary flood frequency",
+  "question": "Are annual flood peaks at this gage non-stationary in time or with temperature, and how do time-varying design floods differ from the stationary Bulletin 17C estimates?",
+  "workflows": [
+    "nonstationary-flood-frequency"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "lat",
+      "lon"
+    ],
+    "minYears": 30
+  },
+  "steps": [
+    {
+      "id": "peaks",
+      "capability": "fetch.streamflow.peaks",
+      "purpose": "Annual peak discharge for every water year on record",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start?}",
+        "end": "{scope.period.end?}"
+      },
+      "claims": [
+        "record_gt_10yr"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily mean air temperature at the gage (ERA5 via Open-Meteo, 1940 onward) for the covariate",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start?}",
+        "end": "{scope.period.end?}",
+        "variables": "temperature_2m_mean"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "temp_annual",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "climate"
+      ],
+      "purpose": "Water-year mean temperature as the climate covariate",
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "temp_c",
+        "target_freq": "annual",
+        "agg": "mean",
+        "year_start_month": 10
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "stationary",
+      "capability": "frequency.flood.annual",
+      "dependsOn": [
+        "peaks"
+      ],
+      "purpose": "Stationary Bulletin 17C design floods for 2-500 year return periods with 90% confidence limits (the baseline)",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "confidence": 0.9
+      },
+      "claims": [
+        "at_least_10_peaks",
+        "distribution_fit_pass",
+        "no_low_outliers"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "peaks"
+      ],
+      "purpose": "Monotonic trend and change point in annual peaks (Mann-Kendall, Sen slope, Pettitt)",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "value_col": "flow_cfs"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "ns_time",
+      "capability": "extremes.nonstationary",
+      "dependsOn": [
+        "peaks"
+      ],
+      "purpose": "GEV with location linear in water year, against the stationary GEV by likelihood-ratio test (and log-scale linear in year if that improves the fit); write CSV (date, rl_2, rl_10, rl_100) of effective return levels for each peak year, plus the deviances, parameters and p-values",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "value_col": "flow_cfs",
+        "location_fun": "~year",
+        "scale_fun": "~1",
+        "shape_fun": "~1",
+        "return_periods": [
+          2,
+          10,
+          100
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "ns_temp",
+      "capability": "extremes.nonstationary",
+      "dependsOn": [
+        "peaks",
+        "temp_annual"
+      ],
+      "purpose": "GEV with location linear in water-year mean temperature, against the stationary GEV by likelihood-ratio test; effective 10- and 100-year floods at the record's 10th, 50th and 90th temperature percentiles",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "covariate": "{steps.temp_annual.output_file}",
+        "value_col": "flow_cfs",
+        "location_fun": "~covariate",
+        "scale_fun": "~1",
+        "shape_fun": "~1",
+        "return_periods": [
+          10,
+          100
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "magnification",
+      "capability": "frequency.flood.nonstationary",
+      "dependsOn": [
+        "peaks"
+      ],
+      "purpose": "Flood magnification and recurrence-reduction factors over 10 years from the log-linear trend in peaks (Vogel et al. 2011), and the risk of exceeding the stationary 100-year flood over a 50-year design life",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "return_periods": [
+          10,
+          100
+        ],
+        "decade_step": 10,
+        "design_life": 50
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_curve",
+      "capability": "figure.frequency",
+      "dependsOn": [
+        "stationary"
+      ],
+      "optional": true,
+      "purpose": "Stationary frequency curve with confidence limits and Weibull-plotted peaks",
+      "params": {
+        "table_file": "{steps.stationary.output_file}",
+        "ams_file": "{steps.stationary.outputs.1}"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_levels",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "peaks",
+        "ns_time"
+      ],
+      "purpose": "Annual peaks with the time-varying 10- and 100-year floods",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.peaks.output_file}",
+            "col": "flow_cfs",
+            "label": "Annual peak"
+          },
+          {
+            "file": "{steps.ns_time.output_file}",
+            "col": "rl_10",
+            "label": "10-year flood (non-stationary)"
+          },
+          {
+            "file": "{steps.ns_time.output_file}",
+            "col": "rl_100",
+            "label": "100-year flood (non-stationary)"
+          }
+        ],
+        "title": "Annual peaks and time-varying design floods",
+        "ylabel": "Discharge (cfs)",
+        "output_name": "nonstationary_return_levels"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

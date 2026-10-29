@@ -14,14 +14,10 @@ interface SkillCategory {
 }
 
 const CATEGORIES: SkillCategory[] = [
-  { key: 'deepResearch', icon: '🔍', skills: ['inno-deep-research', 'gemini-deep-research', 'academic-researcher', 'biorxiv-database', 'dataset-discovery', 'inno-code-survey'] },
-  { key: 'ideation', icon: '💡', skills: ['inno-idea-generation', 'inno-idea-eval', 'brainstorming-research-ideas', 'creative-thinking-for-research'] },
-  { key: 'pipeline', icon: '🗺️', skills: ['hydro-pipeline-planner'] },
-  { key: 'experiment', icon: '🧪', skills: ['inno-experiment-dev', 'inno-experiment-analysis', 'bioinformatics-init-analysis', 'inno-prepare-resources'] },
-  { key: 'paperWriting', icon: '✏️', skills: ['inno-paper-writing', 'scientific-writing', 'ml-paper-writing', 'inno-figure-gen', 'inno-humanizer'] },
-  { key: 'paperReview', icon: '📋', skills: ['inno-paper-reviewer', 'inno-reference-audit', 'inno-rclone-to-overleaf'] },
-  { key: 'grantWriting', icon: '📝', skills: ['research-grants'] },
-  { key: 'promotion', icon: '🎬', skills: ['making-academic-presentations'] },
+  { key: 'data', icon: '', skills: ['hydro-fetch-usgs', 'hydro-fetch-noaa', 'hydro-fetch-nldas', 'hydro-fetch-aorc', 'hydro-fetch-era5', 'hydro-fetch-chirps'] },
+  { key: 'analysis', icon: '', skills: ['hydro-frequency-analysis', 'hydro-trend-statistics', 'hydro-streamflow-analysis', 'hydro-drought-indices', 'hydro-precip-evaluation', 'hydro-spectral-intermittency', 'hydro-et-estimation', 'hydro-bias-correction', 'hydro-forecasting'] },
+  { key: 'spatial', icon: '', skills: ['hydro-spatial', 'hydro-maps-output', 'hydro-time-series-plots'] },
+  { key: 'writing', icon: '', skills: ['hydro-paper-writing', 'hydro-paper-reviewer', 'hydro-analysis-replication'] },
 ];
 
 export default function SkillShortcutsPanel({
@@ -64,7 +60,6 @@ export default function SkillShortcutsPanel({
                   }
                 `}
               >
-                <span className="text-sm leading-none flex-shrink-0">{cat.icon}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-foreground leading-snug">
                     {t(`skillShortcuts.categories.${cat.key}`)}
@@ -86,7 +81,7 @@ export default function SkillShortcutsPanel({
             <div className="mt-3 p-3 rounded-xl border border-border/40 bg-muted/30">
               <div className="flex items-center justify-between mb-2.5">
                 <span className="text-sm font-medium text-foreground">
-                  {cat.icon} {t(`skillShortcuts.categories.${cat.key}`)}
+                  {t(`skillShortcuts.categories.${cat.key}`)}
                 </span>
                 <button
                   onClick={() => handleUseAll(cat)}

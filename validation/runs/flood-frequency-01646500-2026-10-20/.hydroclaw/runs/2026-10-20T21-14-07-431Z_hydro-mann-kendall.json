@@ -1,0 +1,90 @@
+{
+  "skill": "hydro-mann-kendall",
+  "skillVersion": "2.0.0",
+  "entrypointSha256": "d8828ce1241d74c96519df3fd034a360cdb1a83f7869d577420b711cc97a2f2b",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "trend.monotonic"
+  ],
+  "method": "Mann-Kendall (tie-corrected), Hamed-Rao modified MK, Sen slope, Pettitt change point",
+  "references": [
+    "Mann1945",
+    "Kendall1975",
+    "HamedRao1998",
+    "Sen1968",
+    "Pettitt1979"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "startedAt": "2026-10-20T21:14:07.431Z",
+  "finishedAt": "2026-10-20T21:14:11.124Z",
+  "exitCode": 0,
+  "params": {
+    "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+    "value_col": "flow_cfs"
+  },
+  "inputs": {
+    "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv": "c9eb8f412aa665d3e4a3c9a2f605e8584660ccc879eadf3bc870c412c9536caf"
+  },
+  "outputs": {
+    "Analysis\\outputs\\usgs_01646500_peaks_trend.json": "d830d20dbcf7cf02a5b023c6551370696efccfa7dc425daba5c2dbb8152a4dc5"
+  },
+  "result": {
+    "type": "complete",
+    "variable": "flow_cfs",
+    "n_records": 95,
+    "period": [
+      "1931-04-03",
+      "2025-05-16"
+    ],
+    "timestep": "annual",
+    "timestep_days": 370.5,
+    "record_years": 95.1,
+    "mann_kendall": {
+      "S": 23,
+      "var_S": 96722.33,
+      "Z": 0.0707,
+      "tau": 0.0052,
+      "p_value": 0.943605,
+      "trend": "no_trend",
+      "significant": false
+    },
+    "modified_mann_kendall": {
+      "Z": 0.0918,
+      "p_value": 0.926832,
+      "variance_factor": 0.5934,
+      "significant_lags": 1,
+      "trend": "no_trend",
+      "significant": false,
+      "method": "Hamed & Rao (1998)"
+    },
+    "sens_slope": {
+      "slope_per_step": 11.842105,
+      "intercept": 117443.421053,
+      "slope_per_decade": 118.4211,
+      "units": "flow_cfs per decade (annual timestep)"
+    },
+    "pettitt_change_point": {
+      "last_index_before_change": 40,
+      "date": "1971-02-24",
+      "K_statistic": 325,
+      "p_value": 0.962397,
+      "significant": false,
+      "mean_before": 130580.4878,
+      "mean_after": 134714.8148
+    },
+    "claim_result": {
+      "series_gt_20yr": true,
+      "annual_or_coarser": true,
+      "autocorr_checked": true,
+      "trend_detected": false,
+      "trend_direction": "no_trend"
+    },
+    "output_file": "Analysis\\outputs\\usgs_01646500_peaks_trend.json"
+  }
+}

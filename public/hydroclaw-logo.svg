@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <title>HydroClaw</title>
+  <defs>
+    <linearGradient id="hc-drop" x1="48" y1="38" x2="84" y2="114" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2FA4E0"/>
+      <stop offset="1" stop-color="#1667BE"/>
+    </linearGradient>
+    <clipPath id="hc-clip"><path d="M64 34C57 45 39 63 39 82a25 25 0 0 0 50 0C89 63 71 45 64 34z"/></clipPath>
+  </defs>
+  <rect x="51" y="6" width="26" height="23" rx="7" fill="#0B2A4A"/>
+  <circle cx="64" cy="17.5" r="4.5" fill="#fff"/>
+  <path d="M49 24 23 44c-6 4.6-7 10.4-3.6 16.4L34 86M79 24l26 20c6 4.6 7 10.4 3.6 16.4L94 86" stroke="#0B2A4A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M64 34C57 45 39 63 39 82a25 25 0 0 0 50 0C89 63 71 45 64 34z" fill="url(#hc-drop)"/>
+  <path clip-path="url(#hc-clip)" d="M36 86C46 76 56 76 64 84S82 92 92 82V112H36z" fill="#0E4E98"/>
+  <path clip-path="url(#hc-clip)" d="M36 86C46 76 56 76 64 84S82 92 92 82" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+  <g fill="#fff" stroke="#14A39A" stroke-width="2.6">
+    <circle cx="50.8" cy="78.3" r="4.4"/><circle cx="64" cy="84" r="4.4"/><circle cx="77.2" cy="89.7" r="4.4"/>
+  </g>
+</svg>

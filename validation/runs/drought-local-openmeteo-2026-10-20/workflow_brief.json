@@ -1,0 +1,14 @@
+{
+  "title": "Meteorological drought at 38.95N, 77.13W",
+  "description": "Drought analysis against the checked-in 1991-2024 Open-Meteo validation fixture.",
+  "recipe": "drought-characterization",
+  "workflowId": "drought-spi",
+  "scopeConfirmed": true,
+  "scope": {
+    "studyArea": { "type": "point", "name": "HydroClaw Open-Meteo validation point", "lat": 38.95, "lon": -77.13 },
+    "period": { "start": "1991-01-01", "end": "2024-12-31" },
+    "variables": [{ "id": "precip_mm", "units": "mm/day" }, { "id": "pet_mm", "units": "mm/day" }],
+    "datasets": [{ "id": "openmeteo-daily-p-pet", "role": "observation", "source": "catalog", "label": "Local Open-Meteo validation fixture" }],
+    "domains": [], "strata": [], "confirmed": true
+  }
+}

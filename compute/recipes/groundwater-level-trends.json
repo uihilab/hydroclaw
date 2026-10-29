@@ -1,0 +1,172 @@
+{
+  "id": "groundwater-level-trends",
+  "title": "Groundwater level trends and seasonality",
+  "question": "Are groundwater levels at this well declining, how strong is the seasonal cycle, and do they follow GRACE groundwater storage?",
+  "workflows": [
+    "aquifer-analysis"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage",
+      "point"
+    ],
+    "needs": [
+      "site",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "levels",
+      "capability": "fetch.groundwater.levels",
+      "purpose": "Daily groundwater levels at the well (USGS site number); write CSV (date, depth_to_water_ft)",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "interval": "daily",
+        "parameter_code": "72019"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "monthly",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "levels"
+      ],
+      "purpose": "Monthly mean depth to water",
+      "params": {
+        "file": "{steps.levels.output_file}",
+        "value_cols": "depth_to_water_ft",
+        "target_freq": "monthly",
+        "agg": "mean"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "annual",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "levels"
+      ],
+      "purpose": "Water-year mean depth to water for the trend test",
+      "params": {
+        "file": "{steps.levels.output_file}",
+        "value_cols": "depth_to_water_ft",
+        "target_freq": "water_year",
+        "agg": "mean"
+      }
+    },
+    {
+      "id": "trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "annual"
+      ],
+      "purpose": "Trend in water-year depth to water (Mann-Kendall with autocorrelation correction, Sen slope)",
+      "params": {
+        "file": "{steps.annual.output_file}",
+        "value_col": "depth_to_water_ft"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "seasonal",
+      "capability": "transform.deseasonalize",
+      "dependsOn": [
+        "monthly"
+      ],
+      "purpose": "Seasonal decomposition of monthly levels (STL): seasonal amplitude and the deseasonalized series",
+      "params": {
+        "file": "{steps.monthly.output_file}",
+        "method": "stl",
+        "period": 12
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "grace",
+      "capability": "fetch.earthdata.grid",
+      "optional": true,
+      "purpose": "GRACE/GRACE-FO JPL mascon terrestrial water storage around the well (needs an Earthdata login)",
+      "params": {
+        "short_name": "TELLUS_GRAC-GRFO_MASCON_CRI_GRID_RL06.3_V4",
+        "bbox": "{scope.bbox?}",
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "gldas",
+      "capability": "fetch.earthdata.grid",
+      "optional": true,
+      "purpose": "GLDAS Noah monthly soil moisture and snow water equivalent around the well",
+      "params": {
+        "short_name": "GLDAS_NOAH025_M",
+        "bbox": "{scope.bbox?}",
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "gws",
+      "capability": "storage.groundwater.grace",
+      "optional": true,
+      "dependsOn": [
+        "grace",
+        "gldas"
+      ],
+      "purpose": "Groundwater storage anomaly at the well cell: GRACE TWS minus GLDAS soil water and snow; write CSV (date, gws_cm)",
+      "params": {
+        "file": "{steps.grace.output_file}",
+        "components": "{steps.gldas.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "grace_vs_well",
+      "capability": "dependence.correlation",
+      "optional": true,
+      "dependsOn": [
+        "seasonal",
+        "gws"
+      ],
+      "purpose": "Correlation of the well levels with GRACE groundwater storage (effective sample size for autocorrelation)",
+      "params": {
+        "file": "{steps.seasonal.output_file}",
+        "other": "{steps.gws.output_file}",
+        "method": "spearman"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_levels",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "monthly"
+      ],
+      "purpose": "Monthly depth to water",
+      "params": {
+        "files": "{steps.monthly.output_file}",
+        "col": "depth_to_water_ft",
+        "title": "Groundwater level",
+        "ylabel": "Depth to water (ft)",
+        "output_name": "groundwater_levels"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

@@ -1,2303 +1,480 @@
-import { useState, useEffect } from 'react';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Badge } from './ui/badge';
-import { X, Plus, Settings as SettingsIcon, Shield, AlertTriangle, Moon, Sun, Server, Edit3, Trash2, Globe, Terminal, Zap, FolderOpen, LogIn, Key, GitBranch, Check, Mail } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
-import { useTranslation } from 'react-i18next';
-import CredentialsSettings from './CredentialsSettings';
+import { authenticatedFetch, api } from '../utils/api';
+import { writeCliAvailability } from '../utils/cliAvailability';
 import GitSettings from './GitSettings';
 import LoginModal from './LoginModal';
-import { authenticatedFetch, api } from '../utils/api';
-import { isTelemetryEnabled, setTelemetryEnabled } from '../utils/telemetry';
-import { writeCliAvailability } from '../utils/cliAvailability';
-
-// New settings components
-import AgentListItem from './settings/AgentListItem';
+import LanguageSelector from './LanguageSelector';
 import AccountContent from './settings/AccountContent';
-import EmailSettingsContent from './settings/EmailSettingsContent';
+import MessagingContent from './settings/MessagingContent';
 import PermissionsContent from './settings/PermissionsContent';
 import McpServersContent from './settings/McpServersContent';
-import LanguageSelector from './LanguageSelector';
 
-const VALID_SETTINGS_TABS = new Set(['agents', 'email', 'appearance', 'git', 'api']);
+// HydroClaw settings: which model runs the agent, where studies live, what
+// this machine can compute, and the identity used for study versions.
 
-function Settings({ isOpen, onClose, projects = [], initialTab = 'agents' }) {
-  const { isDarkMode, toggleDarkMode } = useTheme();
-  const { t } = useTranslation('settings');
-  const [allowedTools, setAllowedTools] = useState([]);
-  const [disallowedTools, setDisallowedTools] = useState([]);
-  const [newAllowedTool, setNewAllowedTool] = useState('');
-  const [newDisallowedTool, setNewDisallowedTool] = useState('');
-  const [geminiAllowedTools, setGeminiAllowedTools] = useState([]);
-  const [geminiDisallowedTools, setGeminiDisallowedTools] = useState([]);
-  const [newGeminiAllowedTool, setNewGeminiAllowedTool] = useState('');
-  const [newGeminiDisallowedTool, setNewGeminiDisallowedTool] = useState('');
-  const [skipPermissions, setSkipPermissions] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState(null);
-  const [projectSortOrder, setProjectSortOrder] = useState('date');
+const SECTIONS = [
+  { id: 'agent', label: 'Agent', note: 'Which model plans and explains' },
+  { id: 'studies', label: 'Studies', note: 'Folder, theme and language' },
+  { id: 'environment', label: 'Environment', note: 'What this machine can run' },
+  { id: 'messaging', label: 'Messaging', note: 'Discord and Telegram' },
+  { id: 'versions', label: 'Versions', note: 'Identity for study history' },
+];
+// Older callers still pass Dr. Claw's tab names.
+const LEGACY_TAB = { agents: 'agent', appearance: 'studies', git: 'versions' };
 
-  const [mcpServers, setMcpServers] = useState([]);
-  const [showMcpForm, setShowMcpForm] = useState(false);
-  const [editingMcpServer, setEditingMcpServer] = useState(null);
-  const [mcpFormData, setMcpFormData] = useState({
-    name: '',
-    type: 'stdio',
-    scope: 'user',
-    projectPath: '', // For local scope
-    config: {
-      command: '',
-      args: [],
-      env: {},
-      url: '',
-      headers: {},
-      timeout: 30000
-    },
-    jsonInput: '', // For JSON import
-    importMode: 'form' // 'form' or 'json'
-  });
-  const [mcpLoading, setMcpLoading] = useState(false);
-  const [mcpTestResults, setMcpTestResults] = useState({});
-  const [mcpServerTools, setMcpServerTools] = useState({});
-  const [mcpToolsLoading, setMcpToolsLoading] = useState({});
-  const [activeTab, setActiveTab] = useState(
-    VALID_SETTINGS_TABS.has(initialTab) ? initialTab : 'agents',
+const PROVIDERS = [
+  { group: 'Signed-in assistants', items: [
+    { id: 'claude', name: 'Claude Code', cli: true },
+    { id: 'codex', name: 'Codex', cli: true },
+    { id: 'gemini', name: 'Antigravity (Gemini)', cli: true },
+  ] },
+  { group: 'Your endpoint or key', items: [{ id: 'openai', name: 'OpenAI (API key)' }, { id: 'openai-compatible', name: 'Custom endpoint' }] },
+  { group: 'On this machine', items: [{ id: 'ollama', name: 'Ollama' }, { id: 'lmstudio', name: 'LM Studio' }] },
+  { group: 'API key in .env', items: [
+    { id: 'groq', name: 'Groq' }, { id: 'together', name: 'Together AI' },
+    { id: 'mistral', name: 'Mistral' }, { id: 'fireworks', name: 'Fireworks' },
+  ] },
+];
+const CLI_IDS = ['claude', 'codex', 'gemini'];
+
+const readJson = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
+};
+const writeJson = (key, value) => {
+  try { localStorage.setItem(key, JSON.stringify({ ...value, lastUpdated: new Date().toISOString() })); } catch {}
+};
+
+function statusText(s) {
+  if (!s) return '…';
+  if (s.cliAvailable === false) return 'not installed';
+  if (s.authenticated) return s.email || 'signed in';
+  if (s.available) return s.models?.length ? `${s.models.length} models` : 'available';
+  if (s.available === false) return 'not set up';
+  return 'not signed in';
+}
+const isReady = (s) => !!(s && (s.authenticated || s.available));
+
+function Heading({ children, note }) {
+  return (
+    <div className="mb-3 border-b border-border pb-2">
+      <h3 className="hc-caps text-[13px] font-semibold text-foreground">{children}</h3>
+      {note && <p className="mt-0.5 text-[12.5px] text-muted-foreground">{note}</p>}
+    </div>
   );
-  const [jsonValidationError, setJsonValidationError] = useState('');
-  const [selectedAgent, setSelectedAgent] = useState('claude'); // 'claude', 'cursor', or 'codex'
-  const [selectedCategory, setSelectedCategory] = useState('account'); // 'account', 'email', 'permissions', or 'mcp'
+}
 
-  // Code Editor settings
-  const [codeEditorTheme, setCodeEditorTheme] = useState(() =>
-    localStorage.getItem('codeEditorTheme') || 'dark'
+function Btn({ children, primary, ...props }) {
+  return (
+    <button {...props}
+      className={`hc-caps border px-3 py-1.5 text-[12px] disabled:opacity-50 ${primary ? 'border-primary bg-primary text-primary-foreground hover:opacity-90' : 'border-border text-foreground hover:bg-muted'}`}>
+      {children}
+    </button>
   );
-  const [codeEditorWordWrap, setCodeEditorWordWrap] = useState(() =>
-    localStorage.getItem('codeEditorWordWrap') === 'true'
-  );
-  const [codeEditorShowMinimap, setCodeEditorShowMinimap] = useState(() =>
-    localStorage.getItem('codeEditorShowMinimap') !== 'false' // Default true
-  );
-  const [codeEditorLineNumbers, setCodeEditorLineNumbers] = useState(() =>
-    localStorage.getItem('codeEditorLineNumbers') !== 'false' // Default true
-  );
-  const [codeEditorFontSize, setCodeEditorFontSize] = useState(() =>
-    localStorage.getItem('codeEditorFontSize') || '14'
-  );
-  const [telemetryEnabled, setTelemetryEnabledState] = useState(() => isTelemetryEnabled());
+}
 
-  // Workspace root settings
-  const [workspaceRoot, setWorkspaceRoot] = useState('');
-  const [workspaceRootDefault, setWorkspaceRootDefault] = useState('');
-  const [workspaceRootSaved, setWorkspaceRootSaved] = useState(false);
-  const [workspaceRootError, setWorkspaceRootError] = useState('');
-  
-  // Cursor-specific states
-  const [cursorAllowedCommands, setCursorAllowedCommands] = useState([]);
-  const [cursorDisallowedCommands, setCursorDisallowedCommands] = useState([]);
-  const [cursorSkipPermissions, setCursorSkipPermissions] = useState(false);
-  const [newCursorCommand, setNewCursorCommand] = useState('');
-  const [newCursorDisallowedCommand, setNewCursorDisallowedCommand] = useState('');
-  const [cursorMcpServers, setCursorMcpServers] = useState([]);
+// ---------------------------------------------------------------- Agent
 
-  // Codex-specific states
-  const [codexMcpServers, setCodexMcpServers] = useState([]);
-  const [codexPermissionMode, setCodexPermissionMode] = useState('default');
-  const [showCodexMcpForm, setShowCodexMcpForm] = useState(false);
+function McpPanel({ agent }) {
+  const [servers, setServers] = useState([]);
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [testResults, setTestResults] = useState({});
+  const [serverTools, setServerTools] = useState({});
+  const [toolsLoading, setToolsLoading] = useState({});
+  const base = agent === 'codex' ? '/api/codex/mcp' : '/api/mcp';
 
-  // Gemini-specific states
-  const [geminiPermissionMode, setGeminiPermissionMode] = useState('default');
-  const [codexMcpFormData, setCodexMcpFormData] = useState({
-    name: '',
-    type: 'stdio',
-    config: {
-      command: '',
-      args: [],
-      env: {}
-    }
-  });
-  const [editingCodexMcpServer, setEditingCodexMcpServer] = useState(null);
-  const [codexMcpLoading, setCodexMcpLoading] = useState(false);
-
-  const [showLoginModal, setShowLoginModal] = useState(false);
-  const [loginProvider, setLoginProvider] = useState('');
-  const [selectedProject, setSelectedProject] = useState(null);
-
-  const [claudeAuthStatus, setClaudeAuthStatus] = useState({
-    authenticated: false,
-    email: null,
-    cliAvailable: true,
-    cliCommand: 'claude',
-    installHint: null,
-    loading: true,
-    error: null
-  });
-  const [cursorAuthStatus, setCursorAuthStatus] = useState({
-    authenticated: false,
-    email: null,
-    cliAvailable: true,
-    cliCommand: 'agent',
-    installHint: null,
-    loading: true,
-    error: null
-  });
-  const [codexAuthStatus, setCodexAuthStatus] = useState({
-    authenticated: false,
-    email: null,
-    cliAvailable: true,
-    cliCommand: 'codex',
-    installHint: null,
-    loading: true,
-    error: null
-  });
-  const [geminiAuthStatus, setGeminiAuthStatus] = useState({
-    authenticated: false,
-    email: null,
-    cliAvailable: true,
-    cliCommand: 'gemini',
-    installHint: null,
-    loading: true,
-    error: null
-  });
-
-  // OpenAI-compatible provider statuses (no CLI, just connectivity/key checks)
-  const [ollamaAuthStatus, setOllamaAuthStatus] = useState({ authenticated: false, email: null, cliAvailable: true,  cliCommand: null, installHint: 'Install Ollama from https://ollama.com — runs on port 11434', loading: false, error: null });
-  const [lmstudioAuthStatus, setLmstudioAuthStatus] = useState({ authenticated: false, email: null, cliAvailable: true,  cliCommand: null, installHint: 'Install LM Studio from https://lmstudio.ai — runs on port 1234', loading: false, error: null });
-  const [groqAuthStatus, setGroqAuthStatus] = useState({ authenticated: false, email: null, cliAvailable: false, cliCommand: null, installHint: 'Set GROQ_API_KEY in your .env file', loading: false, error: null });
-  const [togetherAuthStatus, setTogetherAuthStatus] = useState({ authenticated: false, email: null, cliAvailable: false, cliCommand: null, installHint: 'Set TOGETHER_API_KEY in your .env file', loading: false, error: null });
-  const [mistralAuthStatus, setMistralAuthStatus] = useState({ authenticated: false, email: null, cliAvailable: false, cliCommand: null, installHint: 'Set MISTRAL_API_KEY in your .env file', loading: false, error: null });
-  const [fireworksAuthStatus, setFireworksAuthStatus] = useState({ authenticated: false, email: null, cliAvailable: false, cliCommand: null, installHint: 'Set FIREWORKS_API_KEY in your .env file', loading: false, error: null });
-  const [openaiCompatAuthStatus, setOpenaiCompatAuthStatus] = useState({ authenticated: false, email: null, cliAvailable: true,  cliCommand: null, installHint: 'Enter a base URL and optional API key in the chat provider selector', loading: false, error: null });
-
-  const buildDefaultAuthState = (overrides = {}) => ({
-    authenticated: false,
-    email: null,
-    cliAvailable: true,
-    cliCommand: null,
-    installHint: null,
-    loading: false,
-    error: null,
-    ...overrides
-  });
-
-  // Common tool patterns for Claude
-  const commonTools = [
-    'Bash(git log:*)',
-    'Bash(git diff:*)',
-    'Bash(git status:*)',
-    'Write',
-    'Read',
-    'Edit',
-    'Glob',
-    'Grep',
-    'MultiEdit',
-    'Task',
-    'TodoWrite',
-    'TodoRead',
-    'WebFetch',
-    'WebSearch'
-  ];
-  
-  // Common shell commands for Cursor
-  const commonCursorCommands = [
-    'Shell(ls)',
-    'Shell(mkdir)',
-    'Shell(cd)',
-    'Shell(cat)',
-    'Shell(echo)',
-    'Shell(git status)',
-    'Shell(git diff)',
-    'Shell(git log)',
-    'Shell(npm install)',
-    'Shell(npm run)',
-    'Shell(python)',
-    'Shell(node)'
-  ];
-
-  // Fetch Cursor MCP servers
-  const fetchCursorMcpServers = async () => {
+  const load = useCallback(async () => {
     try {
-      const response = await authenticatedFetch('/api/cursor/mcp');
+      const res = await authenticatedFetch(`${base}/config/read`);
+      const data = res.ok ? await res.json() : null;
+      if (data?.success && data.servers) { setServers(data.servers); return; }
+      const cli = await authenticatedFetch(`${base}/cli/list`);
+      const list = cli.ok ? await cli.json() : null;
+      setServers((list?.servers || []).map((s) => ({
+        id: s.name, name: s.name, type: s.type || 'stdio', scope: 'user',
+        config: { command: s.command || '', args: s.args || [], url: s.url || '', env: s.env || {} },
+      })));
+    } catch (err) { setError(err.message); }
+  }, [base]);
+  useEffect(() => { load(); }, [load]);
 
-      if (response.ok) {
-        const data = await response.json();
-        setCursorMcpServers(data.servers || []);
-      } else {
-        console.error('Failed to fetch Cursor MCP servers');
-      }
-    } catch (error) {
-      console.error('Error fetching Cursor MCP servers:', error);
-    }
+  const remove = async (id, scope = 'user') => {
+    if (!confirm(`Remove the MCP server "${id}"?`)) return;
+    const url = agent === 'codex' ? `${base}/cli/remove/${id}` : `${base}/cli/remove/${id}?scope=${scope}`;
+    const res = await authenticatedFetch(url, { method: 'DELETE' });
+    if (!res.ok) setError((await res.json().catch(() => ({}))).error || 'Could not remove the server');
+    load();
   };
-
-  const fetchCodexMcpServers = async () => {
-    try {
-      const configResponse = await authenticatedFetch('/api/codex/mcp/config/read');
-
-      if (configResponse.ok) {
-        const configData = await configResponse.json();
-        if (configData.success && configData.servers) {
-          setCodexMcpServers(configData.servers);
-          return;
-        }
-      }
-
-      const cliResponse = await authenticatedFetch('/api/codex/mcp/cli/list');
-
-      if (cliResponse.ok) {
-        const cliData = await cliResponse.json();
-        if (cliData.success && cliData.servers) {
-          const servers = cliData.servers.map(server => ({
-            id: server.name,
-            name: server.name,
-            type: server.type || 'stdio',
-            scope: 'user',
-            config: {
-              command: server.command || '',
-              args: server.args || [],
-              env: server.env || {}
-            }
-          }));
-          setCodexMcpServers(servers);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching Codex MCP servers:', error);
-    }
-  };
-
-  // MCP API functions
-  const fetchMcpServers = async () => {
-    try {
-      // Try to read directly from config files for complete details
-      const configResponse = await authenticatedFetch('/api/mcp/config/read');
-
-      if (configResponse.ok) {
-        const configData = await configResponse.json();
-        if (configData.success && configData.servers) {
-          setMcpServers(configData.servers);
-          return;
-        }
-      }
-
-      // Fallback to Claude CLI
-      const cliResponse = await authenticatedFetch('/api/mcp/cli/list');
-
-      if (cliResponse.ok) {
-        const cliData = await cliResponse.json();
-        if (cliData.success && cliData.servers) {
-          // Convert CLI format to our format
-          const servers = cliData.servers.map(server => ({
-            id: server.name,
-            name: server.name,
-            type: server.type,
-            scope: 'user',
-            config: {
-              command: server.command || '',
-              args: server.args || [],
-              env: server.env || {},
-              url: server.url || '',
-              headers: server.headers || {},
-              timeout: 30000
-            },
-            created: new Date().toISOString(),
-            updated: new Date().toISOString()
-          }));
-          setMcpServers(servers);
-          return;
-        }
-      }
-
-      // Final fallback to direct config reading
-      const response = await authenticatedFetch('/api/mcp/servers?scope=user');
-
-      if (response.ok) {
-        const data = await response.json();
-        setMcpServers(data.servers || []);
-      } else {
-        console.error('Failed to fetch MCP servers');
-      }
-    } catch (error) {
-      console.error('Error fetching MCP servers:', error);
-    }
-  };
-
-  const saveMcpServer = async (serverData) => {
-    try {
-      if (editingMcpServer) {
-        // For editing, remove old server and add new one
-        await deleteMcpServer(editingMcpServer.id, 'user');
-      }
-
-      // Use Claude CLI to add the server
-      const response = await authenticatedFetch('/api/mcp/cli/add', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: serverData.name,
-          type: serverData.type,
-          scope: serverData.scope,
-          projectPath: serverData.projectPath,
-          command: serverData.config?.command,
-          args: serverData.config?.args || [],
-          url: serverData.config?.url,
-          headers: serverData.config?.headers || {},
-          env: serverData.config?.env || {}
-        })
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success) {
-          await fetchMcpServers(); // Refresh the list
-          return true;
-        } else {
-          throw new Error(result.error || 'Failed to save server via Claude CLI');
-        }
-      } else {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to save server');
-      }
-    } catch (error) {
-      console.error('Error saving MCP server:', error);
-      throw error;
-    }
-  };
-
-  const deleteMcpServer = async (serverId, scope = 'user') => {
-    try {
-      // Use Claude CLI to remove the server with proper scope
-      const response = await authenticatedFetch(`/api/mcp/cli/remove/${serverId}?scope=${scope}`, {
-        method: 'DELETE'
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success) {
-          await fetchMcpServers(); // Refresh the list
-          return true;
-        } else {
-          throw new Error(result.error || 'Failed to delete server via Claude CLI');
-        }
-      } else {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to delete server');
-      }
-    } catch (error) {
-      console.error('Error deleting MCP server:', error);
-      throw error;
-    }
-  };
-
-  const testMcpServer = async (serverId, scope = 'user') => {
-    try {
-      const response = await authenticatedFetch(`/api/mcp/servers/${serverId}/test?scope=${scope}`, {
-        method: 'POST'
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        return data.testResult;
-      } else {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to test server');
-      }
-    } catch (error) {
-      console.error('Error testing MCP server:', error);
-      throw error;
-    }
-  };
-
-
-  const discoverMcpTools = async (serverId, scope = 'user') => {
-    try {
-      const response = await authenticatedFetch(`/api/mcp/servers/${serverId}/tools?scope=${scope}`, {
-        method: 'POST'
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        return data.toolsResult;
-      } else {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to discover tools');
-      }
-    } catch (error) {
-      console.error('Error discovering MCP tools:', error);
-      throw error;
-    }
-  };
-
-  const saveCodexMcpServer = async (serverData) => {
-    try {
-      if (editingCodexMcpServer) {
-        await deleteCodexMcpServer(editingCodexMcpServer.id);
-      }
-
-      const response = await authenticatedFetch('/api/codex/mcp/cli/add', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: serverData.name,
-          command: serverData.config?.command,
-          args: serverData.config?.args || [],
-          env: serverData.config?.env || {}
-        })
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success) {
-          await fetchCodexMcpServers();
-          return true;
-        } else {
-          throw new Error(result.error || 'Failed to save Codex MCP server');
-        }
-      } else {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to save server');
-      }
-    } catch (error) {
-      console.error('Error saving Codex MCP server:', error);
-      throw error;
-    }
-  };
-
-  const deleteCodexMcpServer = async (serverId) => {
-    try {
-      const response = await authenticatedFetch(`/api/codex/mcp/cli/remove/${serverId}`, {
-        method: 'DELETE'
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success) {
-          await fetchCodexMcpServers();
-          return true;
-        } else {
-          throw new Error(result.error || 'Failed to delete Codex MCP server');
-        }
-      } else {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to delete server');
-      }
-    } catch (error) {
-      console.error('Error deleting Codex MCP server:', error);
-      throw error;
-    }
-  };
-
-  const resetCodexMcpForm = () => {
-    setCodexMcpFormData({
-      name: '',
-      type: 'stdio',
-      config: {
-        command: '',
-        args: [],
-        env: {}
-      }
-    });
-    setEditingCodexMcpServer(null);
-    setShowCodexMcpForm(false);
-  };
-
-  const openCodexMcpForm = (server = null) => {
-    if (server) {
-      setEditingCodexMcpServer(server);
-      setCodexMcpFormData({
-        name: server.name,
-        type: server.type || 'stdio',
-        config: {
-          command: server.config?.command || '',
-          args: server.config?.args || [],
-          env: server.config?.env || {}
-        }
-      });
-    } else {
-      resetCodexMcpForm();
-    }
-    setShowCodexMcpForm(true);
-  };
-
-  const handleCodexMcpSubmit = async (e) => {
+  const save = async (e) => {
     e.preventDefault();
-    setCodexMcpLoading(true);
-
+    setBusy(true); setError('');
     try {
-      if (editingCodexMcpServer) {
-        // Delete old server first, then add new one
-        await deleteCodexMcpServer(editingCodexMcpServer.name);
-      }
-      await saveCodexMcpServer(codexMcpFormData);
-      resetCodexMcpForm();
-      setSaveStatus('success');
-    } catch (error) {
-      alert(`Error: ${error.message}`);
-      setSaveStatus('error');
-    } finally {
-      setCodexMcpLoading(false);
-    }
+      if (form.editing) await authenticatedFetch(`${base}/cli/remove/${form.editing}${agent === 'codex' ? '' : '?scope=user'}`, { method: 'DELETE' });
+      const args = form.args.trim() ? form.args.trim().split(/\s+/) : [];
+      const body = agent === 'codex'
+        ? { name: form.name, command: form.command, args, env: {} }
+        : { name: form.name, type: form.type, scope: 'user', command: form.command, args, url: form.url, headers: {}, env: {} };
+      const res = await authenticatedFetch(`${base}/cli/add`, { method: 'POST', body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error(data.error || 'Could not add the server');
+      setForm(null); load();
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
-
-  const handleCodexMcpDelete = async (serverName) => {
-    if (confirm('Are you sure you want to delete this MCP server?')) {
-      try {
-        await deleteCodexMcpServer(serverName);
-        setSaveStatus('success');
-      } catch (error) {
-        alert(`Error: ${error.message}`);
-        setSaveStatus('error');
-      }
-    }
+  const test = async (id, scope = 'user') => {
+    const res = await authenticatedFetch(`/api/mcp/servers/${id}/test?scope=${scope}`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    setTestResults((r) => ({ ...r, [id]: data.testResult || { success: false, message: data.error } }));
   };
+  const discover = async (id, scope = 'user') => {
+    setToolsLoading((l) => ({ ...l, [id]: true }));
+    const res = await authenticatedFetch(`/api/mcp/servers/${id}/tools?scope=${scope}`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    setServerTools((t) => ({ ...t, [id]: data.toolsResult }));
+    setToolsLoading((l) => ({ ...l, [id]: false }));
+  };
+  const edit = (s) => setForm({
+    editing: s.name, name: s.name, type: s.type || 'stdio', command: s.config?.command || '',
+    args: (s.config?.args || []).join(' '), url: s.config?.url || '',
+  });
 
-  useEffect(() => {
-    if (isOpen) {
-      loadSettings();
-      checkClaudeAuthStatus();
-      checkCursorAuthStatus();
-      checkCodexAuthStatus();
-      checkGeminiAuthStatus();
-      setActiveTab(VALID_SETTINGS_TABS.has(initialTab) ? initialTab : 'agents');
-    }
-  }, [isOpen, initialTab]);
+  const field = 'w-full border border-border bg-background px-2 py-1.5 text-[13px]';
+  return (
+    <div className="space-y-4">
+      <p className="text-[12.5px] text-muted-foreground">
+        HydroClaw registers its own <code className="font-mono">hydroclaw</code> server in each study. Add other MCP servers here
+        (another lab service, a model environment) to make their tools available to {agent === 'codex' ? 'Codex' : 'Claude Code'} in every study.
+      </p>
+      {form ? (
+        <form onSubmit={save} className="space-y-2 border border-border p-3 text-[13px]">
+          <div className="grid grid-cols-[7rem_1fr] items-center gap-2">
+            <label>Name</label>
+            <input className={field} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            {agent !== 'codex' && (<>
+              <label>Transport</label>
+              <select className={field} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+                <option value="stdio">stdio (a local command)</option>
+                <option value="http">http (a URL)</option>
+                <option value="sse">sse (a URL)</option>
+              </select>
+            </>)}
+            {form.type === 'stdio' || agent === 'codex' ? (<>
+              <label>Command</label>
+              <input className={field} required placeholder="npx" value={form.command} onChange={(e) => setForm({ ...form, command: e.target.value })} />
+              <label>Arguments</label>
+              <input className={field} placeholder="-y some-mcp-server" value={form.args} onChange={(e) => setForm({ ...form, args: e.target.value })} />
+            </>) : (<>
+              <label>URL</label>
+              <input className={field} required placeholder="https://…/mcp" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
+            </>)}
+          </div>
+          <div className="flex gap-2 pt-1">
+            <Btn primary type="submit" disabled={busy}>{busy ? 'Saving…' : form.editing ? 'Save' : 'Add server'}</Btn>
+            <Btn type="button" onClick={() => setForm(null)}>Cancel</Btn>
+          </div>
+        </form>
+      ) : null}
+      {error && <p className="text-[12.5px] text-destructive">{error}</p>}
+      <div className="hc-flat">
+        <McpServersContent
+          agent={agent}
+          servers={servers}
+          onAdd={() => setForm({ name: '', type: 'stdio', command: '', args: '', url: '' })}
+          onEdit={edit}
+          onDelete={remove}
+          onTest={test}
+          onDiscoverTools={discover}
+          testResults={testResults}
+          serverTools={serverTools}
+          toolsLoading={toolsLoading}
+        />
+      </div>
+    </div>
+  );
+}
 
-  // Persist code editor settings to localStorage
-  useEffect(() => {
-    localStorage.setItem('codeEditorTheme', codeEditorTheme);
-    window.dispatchEvent(new Event('codeEditorSettingsChanged'));
-  }, [codeEditorTheme]);
+function PermissionsPanel({ agent }) {
+  const key = { claude: 'claude-settings', codex: 'codex-settings', gemini: 'gemini-settings' }[agent];
+  const [s, setS] = useState(() => readJson(key, {}));
+  const [newAllowed, setNewAllowed] = useState('');
+  const [newDisallowed, setNewDisallowed] = useState('');
+  const update = (patch) => setS((prev) => {
+    const next = { ...prev, ...patch };
+    writeJson(key, next);
+    return next;
+  });
+  const set = (k) => (v) => update({ [k]: typeof v === 'function' ? v(s[k] ?? []) : v });
+  return (
+    <div className="hc-flat">
+      <PermissionsContent
+        agent={agent}
+        skipPermissions={!!s.skipPermissions}
+        setSkipPermissions={set('skipPermissions')}
+        permissionMode={s.permissionMode || 'default'}
+        setPermissionMode={set('permissionMode')}
+        allowedTools={s.allowedTools || []}
+        setAllowedTools={set('allowedTools')}
+        disallowedTools={s.disallowedTools || []}
+        setDisallowedTools={set('disallowedTools')}
+        newAllowedTool={newAllowed}
+        setNewAllowedTool={setNewAllowed}
+        newDisallowedTool={newDisallowed}
+        setNewDisallowedTool={setNewDisallowed}
+      />
+      <p className="mt-3 text-[12px] text-muted-foreground">Saved as you change them; used from the next agent message.</p>
+    </div>
+  );
+}
 
-  useEffect(() => {
-    localStorage.setItem('codeEditorWordWrap', codeEditorWordWrap.toString());
-    window.dispatchEvent(new Event('codeEditorSettingsChanged'));
-  }, [codeEditorWordWrap]);
+function AgentSection({ projects }) {
+  const [selected, setSelected] = useState('claude');
+  const [view, setView] = useState('account');
+  const [status, setStatus] = useState({});
+  const [login, setLogin] = useState(null);
 
-  useEffect(() => {
-    localStorage.setItem('codeEditorShowMinimap', codeEditorShowMinimap.toString());
-    window.dispatchEvent(new Event('codeEditorSettingsChanged'));
-  }, [codeEditorShowMinimap]);
-
-  useEffect(() => {
-    localStorage.setItem('codeEditorLineNumbers', codeEditorLineNumbers.toString());
-    window.dispatchEvent(new Event('codeEditorSettingsChanged'));
-  }, [codeEditorLineNumbers]);
-
-  useEffect(() => {
-    localStorage.setItem('codeEditorFontSize', codeEditorFontSize);
-    window.dispatchEvent(new Event('codeEditorSettingsChanged'));
-  }, [codeEditorFontSize]);
-
-  useEffect(() => {
-    setTelemetryEnabled(telemetryEnabled);
-  }, [telemetryEnabled]);
-
-  const loadSettings = async () => {
+  const check = useCallback(async (id) => {
     try {
-      
-      // Load Claude settings from localStorage
-      const savedSettings = localStorage.getItem('claude-settings');
-      
-      if (savedSettings) {
-        const settings = JSON.parse(savedSettings);
-        setAllowedTools(settings.allowedTools || []);
-        setDisallowedTools(settings.disallowedTools || []);
-        setSkipPermissions(settings.skipPermissions || false);
-        setProjectSortOrder(settings.projectSortOrder || 'date');
-      } else {
-        // Set defaults
-        setAllowedTools([]);
-        setDisallowedTools([]);
-        setSkipPermissions(false);
-        setProjectSortOrder('name');
-      }
-      
-      // Load Cursor settings from localStorage
-      const savedCursorSettings = localStorage.getItem('cursor-tools-settings');
-
-      if (savedCursorSettings) {
-        const cursorSettings = JSON.parse(savedCursorSettings);
-        setCursorAllowedCommands(cursorSettings.allowedCommands || []);
-        setCursorDisallowedCommands(cursorSettings.disallowedCommands || []);
-        setCursorSkipPermissions(cursorSettings.skipPermissions || false);
-      } else {
-        // Set Cursor defaults
-        setCursorAllowedCommands([]);
-        setCursorDisallowedCommands([]);
-        setCursorSkipPermissions(false);
-      }
-
-      // Load Codex settings from localStorage
-      const savedCodexSettings = localStorage.getItem('codex-settings');
-
-      if (savedCodexSettings) {
-        const codexSettings = JSON.parse(savedCodexSettings);
-        setCodexPermissionMode(codexSettings.permissionMode || 'default');
-      } else {
-        setCodexPermissionMode('default');
-      }
-
-      // Load Gemini settings from localStorage
-      const savedGeminiSettings = localStorage.getItem('gemini-settings');
-
-      if (savedGeminiSettings) {
-        const geminiSettings = JSON.parse(savedGeminiSettings);
-        setGeminiPermissionMode(geminiSettings.permissionMode || 'default');
-        setGeminiAllowedTools(geminiSettings.allowedTools || []);
-        setGeminiDisallowedTools(geminiSettings.disallowedTools || []);
-      } else {
-        setGeminiPermissionMode('default');
-        setGeminiAllowedTools([]);
-        setGeminiDisallowedTools([]);
-      }
-
-      // Load workspace root setting
-      try {
-        const wsResponse = await api.getWorkspaceRoot();
-        if (wsResponse.ok) {
-          const wsData = await wsResponse.json();
-          setWorkspaceRoot(wsData.path || '');
-          setWorkspaceRootDefault(wsData.defaultPath || '');
-        }
-      } catch (err) {
-        console.error('Error loading workspace root:', err);
-      }
-
-      // Load MCP servers from API
-      await fetchMcpServers();
-
-      // Load Cursor MCP servers
-      await fetchCursorMcpServers();
-
-      // Load Codex MCP servers
-      await fetchCodexMcpServers();
-    } catch (error) {
-      console.error('Error loading tool settings:', error);
-      setAllowedTools([]);
-      setDisallowedTools([]);
-      setSkipPermissions(false);
-      setProjectSortOrder('name');
-    }
-  };
-
-  const checkClaudeAuthStatus = async () => {
-    try {
-      const response = await authenticatedFetch('/api/cli/claude/status');
-
-      if (response.ok) {
-        const data = await response.json();
-        setClaudeAuthStatus({
-          authenticated: data.authenticated,
-          email: data.email,
-          cliAvailable: data.cliAvailable !== false,
-          cliCommand: data.cliCommand || 'claude',
-          installHint: data.installHint || null,
-          loading: false,
-          error: data.error || null
-        });
-        writeCliAvailability('claude', {
-          cliAvailable: data.cliAvailable !== false,
-          cliCommand: data.cliCommand || 'claude',
-          installHint: data.installHint || null,
-        });
-      } else {
-        setClaudeAuthStatus(buildDefaultAuthState({
-          cliCommand: 'claude',
-          error: 'Failed to check authentication status'
-        }));
-      }
-    } catch (error) {
-      console.error('Error checking Claude auth status:', error);
-      setClaudeAuthStatus(buildDefaultAuthState({
-        cliCommand: 'claude',
-        error: error.message
-      }));
-    }
-  };
-
-  const checkCursorAuthStatus = async () => {
-    try {
-      const response = await authenticatedFetch('/api/cli/cursor/status');
-
-      if (response.ok) {
-        const data = await response.json();
-        setCursorAuthStatus({
-          authenticated: data.authenticated,
-          email: data.email,
-          cliAvailable: data.cliAvailable !== false,
-          cliCommand: data.cliCommand || 'agent',
-          installHint: data.installHint || null,
-          loading: false,
-          error: data.error || null
-        });
-        writeCliAvailability('cursor', {
-          cliAvailable: data.cliAvailable !== false,
-          cliCommand: data.cliCommand || 'agent',
-          installHint: data.installHint || null,
-        });
-      } else {
-        setCursorAuthStatus(buildDefaultAuthState({
-          cliCommand: 'agent',
-          error: 'Failed to check authentication status'
-        }));
-      }
-    } catch (error) {
-      console.error('Error checking Cursor auth status:', error);
-      setCursorAuthStatus(buildDefaultAuthState({
-        cliCommand: 'agent',
-        error: error.message
-      }));
-    }
-  };
-
-  const checkCodexAuthStatus = async () => {
-    try {
-      const response = await authenticatedFetch('/api/cli/codex/status');
-
-      if (response.ok) {
-        const data = await response.json();
-        setCodexAuthStatus({
-          authenticated: data.authenticated,
-          email: data.email,
-          cliAvailable: data.cliAvailable !== false,
-          cliCommand: data.cliCommand || 'codex',
-          installHint: data.installHint || null,
-          loading: false,
-          error: data.error || null
-        });
-        writeCliAvailability('codex', {
-          cliAvailable: data.cliAvailable !== false,
-          cliCommand: data.cliCommand || 'codex',
-          installHint: data.installHint || null,
-        });
-      } else {
-        setCodexAuthStatus(buildDefaultAuthState({
-          cliCommand: 'codex',
-          error: 'Failed to check authentication status'
-        }));
-      }
-    } catch (error) {
-      console.error('Error checking Codex auth status:', error);
-      setCodexAuthStatus(buildDefaultAuthState({
-        cliCommand: 'codex',
-        error: error.message
-      }));
-    }
-  };
-
-  const checkGeminiAuthStatus = async () => {
-    try {
-      const response = await authenticatedFetch('/api/cli/gemini/status');
-
-      if (response.ok) {
-        const data = await response.json();
-        setGeminiAuthStatus({
-          authenticated: data.authenticated,
-          email: data.email,
-          cliAvailable: data.cliAvailable !== false,
-          cliCommand: data.cliCommand || 'gemini',
-          installHint: data.installHint || null,
-          loading: false,
-          error: data.error || null
-        });
-        writeCliAvailability('gemini', {
-          cliAvailable: data.cliAvailable !== false,
-          cliCommand: data.cliCommand || 'gemini',
-          installHint: data.installHint || null,
-        });
-      } else {
-        setGeminiAuthStatus(buildDefaultAuthState({
-          cliCommand: 'gemini',
-          error: 'Failed to check authentication status'
-        }));
-      }
-    } catch (error) {
-      console.error('Error checking Gemini auth status:', error);
-      setGeminiAuthStatus(buildDefaultAuthState({
-        cliCommand: 'gemini',
-        error: error.message
-      }));
-    }
-  };
-
-  const handleClaudeLogin = () => {
-    if (claudeAuthStatus.cliAvailable === false) return;
-    setLoginProvider('claude');
-    setSelectedProject(projects?.[0] || { name: 'default', fullPath: process.cwd() });
-    setShowLoginModal(true);
-  };
-
-  const handleCursorLogin = () => {
-    if (cursorAuthStatus.cliAvailable === false) return;
-    setLoginProvider('cursor');
-    setSelectedProject(projects?.[0] || { name: 'default', fullPath: process.cwd() });
-    setShowLoginModal(true);
-  };
-
-  const handleCodexLogin = () => {
-    if (codexAuthStatus.cliAvailable === false) return;
-    setLoginProvider('codex');
-    setSelectedProject(projects?.[0] || { name: 'default', fullPath: process.cwd() });
-    setShowLoginModal(true);
-  };
-
-  const handleGeminiLogin = () => {
-    if (geminiAuthStatus.cliAvailable === false) return;
-    setLoginProvider('gemini');
-    setSelectedProject(projects?.[0] || { name: 'default', fullPath: process.cwd() });
-    setShowLoginModal(true);
-  };
-
-  const handleLoginComplete = (exitCode) => {
-    if (exitCode === 0) {
-      setSaveStatus('success');
-
-      if (loginProvider === 'claude') {
-        checkClaudeAuthStatus();
-      } else if (loginProvider === 'cursor') {
-        checkCursorAuthStatus();
-      } else if (loginProvider === 'codex') {
-        checkCodexAuthStatus();
-      } else if (loginProvider === 'gemini') {
-        checkGeminiAuthStatus();
-      }
-    }
-  };
-
-  const saveSettings = () => {
-    setIsSaving(true);
-    setSaveStatus(null);
-    
-    try {
-      // Save Claude settings
-      const claudeSettings = {
-        allowedTools,
-        disallowedTools,
-        skipPermissions,
-        projectSortOrder,
-        lastUpdated: new Date().toISOString()
-      };
-      
-      // Save Cursor settings
-      const cursorSettings = {
-        allowedCommands: cursorAllowedCommands,
-        disallowedCommands: cursorDisallowedCommands,
-        skipPermissions: cursorSkipPermissions,
-        lastUpdated: new Date().toISOString()
-      };
-
-      // Save Codex settings
-      const codexSettings = {
-        permissionMode: codexPermissionMode,
-        lastUpdated: new Date().toISOString()
-      };
-
-      // Save Gemini settings
-      const geminiSettings = {
-        permissionMode: geminiPermissionMode,
-        allowedTools: geminiAllowedTools,
-        disallowedTools: geminiDisallowedTools,
-        lastUpdated: new Date().toISOString()
-      };
-
-      // Save to localStorage
-      localStorage.setItem('claude-settings', JSON.stringify(claudeSettings));
-      localStorage.setItem('cursor-tools-settings', JSON.stringify(cursorSettings));
-      localStorage.setItem('codex-settings', JSON.stringify(codexSettings));
-      localStorage.setItem('gemini-settings', JSON.stringify(geminiSettings));
-
-      setSaveStatus('success');
-      
-      setTimeout(() => {
-        onClose();
-      }, 1000);
-    } catch (error) {
-      console.error('Error saving tool settings:', error);
-      setSaveStatus('error');
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const saveWorkspaceRoot = async (newPath) => {
-    setWorkspaceRootError('');
-    setWorkspaceRootSaved(false);
-    try {
-      const response = await api.setWorkspaceRoot(newPath || null);
-      const data = await response.json();
-      if (response.ok) {
-        setWorkspaceRoot(data.path);
-        setWorkspaceRootSaved(true);
-        setTimeout(() => setWorkspaceRootSaved(false), 2000);
-      } else {
-        setWorkspaceRootError(data.error || t('appearanceSettings.defaultProjectPath.invalidPath'));
+      const res = await authenticatedFetch(`/api/cli/${id}/status`);
+      const data = await res.json();
+      setStatus((s) => ({ ...s, [id]: data }));
+      if (CLI_IDS.includes(id)) {
+        writeCliAvailability(id, { cliAvailable: data.cliAvailable !== false, cliCommand: data.cliCommand || id, installHint: data.installHint || null });
       }
     } catch (err) {
-      setWorkspaceRootError(err.message);
+      setStatus((s) => ({ ...s, [id]: { error: err.message } }));
     }
-  };
+  }, []);
+  useEffect(() => {
+    PROVIDERS.flatMap((g) => g.items).filter((p) => !['openai-compatible', 'openai'].includes(p.id)).forEach((p) => check(p.id));
+    authenticatedFetch('/api/agent/endpoints').then((r) => r.json()).then((d) => {
+      const active = (d.endpoints || []).find((e) => e.id === d.active);
+      const openai = (d.endpoints || []).find((e) => e.id === 'openai');
+      setStatus((s) => ({ ...s,
+        'openai-compatible': active ? { available: true, label: active.label } : { available: false },
+        openai: openai ? { available: true, label: openai.model } : { available: false } }));
+    }).catch(() => {});
+  }, [check]);
 
-  const resetWorkspaceRoot = () => {
-    saveWorkspaceRoot(null);
-  };
-
-  const addAllowedTool = (tool) => {
-    if (tool && !allowedTools.includes(tool)) {
-      setAllowedTools([...allowedTools, tool]);
-      setNewAllowedTool('');
-    }
-  };
-
-  const removeAllowedTool = (tool) => {
-    setAllowedTools(allowedTools.filter(t => t !== tool));
-  };
-
-  const addDisallowedTool = (tool) => {
-    if (tool && !disallowedTools.includes(tool)) {
-      setDisallowedTools([...disallowedTools, tool]);
-      setNewDisallowedTool('');
-    }
-  };
-
-  const removeDisallowedTool = (tool) => {
-    setDisallowedTools(disallowedTools.filter(t => t !== tool));
-  };
-
-  // MCP form handling functions
-  const resetMcpForm = () => {
-    setMcpFormData({
-      name: '',
-      type: 'stdio',
-      scope: 'user', // Default to user scope
-      projectPath: '',
-      config: {
-        command: '',
-        args: [],
-        env: {},
-        url: '',
-        headers: {},
-        timeout: 30000
-      },
-      jsonInput: '',
-      importMode: 'form'
-    });
-    setEditingMcpServer(null);
-    setShowMcpForm(false);
-    setJsonValidationError('');
-  };
-
-  const openMcpForm = (server = null) => {
-    if (server) {
-      setEditingMcpServer(server);
-      setMcpFormData({
-        name: server.name,
-        type: server.type,
-        scope: server.scope,
-        projectPath: server.projectPath || '',
-        config: { ...server.config },
-        raw: server.raw, // Store raw config for display
-        importMode: 'form', // Always use form mode when editing
-        jsonInput: ''
-      });
-    } else {
-      resetMcpForm();
-    }
-    setShowMcpForm(true);
-  };
-
-  const handleMcpSubmit = async (e) => {
-    e.preventDefault();
-    
-    setMcpLoading(true);
-    
-    try {
-      if (mcpFormData.importMode === 'json') {
-        // Use JSON import endpoint
-        const response = await authenticatedFetch('/api/mcp/cli/add-json', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: mcpFormData.name,
-            jsonConfig: mcpFormData.jsonInput,
-            scope: mcpFormData.scope,
-            projectPath: mcpFormData.projectPath
-          })
-        });
-
-        if (response.ok) {
-          const result = await response.json();
-          if (result.success) {
-            await fetchMcpServers(); // Refresh the list
-            resetMcpForm();
-            setSaveStatus('success');
-          } else {
-            throw new Error(result.error || 'Failed to add server via JSON');
-          }
-        } else {
-          const error = await response.json();
-          throw new Error(error.error || 'Failed to add server');
-        }
-      } else {
-        // Use regular form-based save
-        await saveMcpServer(mcpFormData);
-        resetMcpForm();
-        setSaveStatus('success');
-      }
-    } catch (error) {
-      alert(`Error: ${error.message}`);
-      setSaveStatus('error');
-    } finally {
-      setMcpLoading(false);
-    }
-  };
-
-  const handleMcpDelete = async (serverId, scope) => {
-    if (confirm('Are you sure you want to delete this MCP server?')) {
-      try {
-        await deleteMcpServer(serverId, scope);
-        setSaveStatus('success');
-      } catch (error) {
-        alert(`Error: ${error.message}`);
-        setSaveStatus('error');
-      }
-    }
-  };
-
-  const handleMcpTest = async (serverId, scope) => {
-    try {
-      setMcpTestResults({ ...mcpTestResults, [serverId]: { loading: true } });
-      const result = await testMcpServer(serverId, scope);
-      setMcpTestResults({ ...mcpTestResults, [serverId]: result });
-    } catch (error) {
-      setMcpTestResults({ 
-        ...mcpTestResults, 
-        [serverId]: { 
-          success: false, 
-          message: error.message,
-          details: []
-        } 
-      });
-    }
-  };
-
-  const handleMcpToolsDiscovery = async (serverId, scope) => {
-    try {
-      setMcpToolsLoading({ ...mcpToolsLoading, [serverId]: true });
-      const result = await discoverMcpTools(serverId, scope);
-      setMcpServerTools({ ...mcpServerTools, [serverId]: result });
-    } catch (error) {
-      setMcpServerTools({ 
-        ...mcpServerTools, 
-        [serverId]: { 
-          success: false, 
-          tools: [], 
-          resources: [], 
-          prompts: [] 
-        } 
-      });
-    } finally {
-      setMcpToolsLoading({ ...mcpToolsLoading, [serverId]: false });
-    }
-  };
-
-  const updateMcpConfig = (key, value) => {
-    setMcpFormData(prev => ({
-      ...prev,
-      config: {
-        ...prev.config,
-        [key]: value
-      }
-    }));
-  };
-
-
-  const getTransportIcon = (type) => {
-    switch (type) {
-      case 'stdio': return <Terminal className="w-4 h-4" />;
-      case 'sse': return <Zap className="w-4 h-4" />;
-      case 'http': return <Globe className="w-4 h-4" />;
-      default: return <Server className="w-4 h-4" />;
-    }
-  };
-
-  if (!isOpen) return null;
+  const cli = CLI_IDS.includes(selected);
+  const st = status[selected];
+  const provider = PROVIDERS.flatMap((g) => g.items).find((p) => p.id === selected);
+  const openLogin = () => setLogin(selected);
 
   return (
-    <div className="modal-backdrop fixed inset-0 flex items-center justify-center z-[9999] md:p-4 bg-background/95">
-      <div className="bg-background border border-border md:rounded-lg shadow-xl w-full md:max-w-4xl h-full md:h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between p-4 md:p-6 border-b border-border flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <SettingsIcon className="w-5 h-5 md:w-6 md:h-6 text-blue-600" />
-            <h2 className="text-lg md:text-xl font-semibold text-foreground">
-              {t('title')}
-            </h2>
+    <div className="flex min-h-0 flex-1 flex-col gap-5 md:flex-row">
+      <nav className="w-full shrink-0 md:w-56">
+        {PROVIDERS.map((g) => (
+          <div key={g.group} className="mb-4">
+            <div className="hc-caps mb-1 text-[11px] text-muted-foreground/80">{g.group}</div>
+            {g.items.map((p) => {
+              const s = status[p.id];
+              return (
+                <button key={p.id} onClick={() => { setSelected(p.id); setView('account'); }}
+                  className={`flex w-full items-baseline justify-between gap-2 border-l-2 py-1 pl-2.5 pr-1 text-left text-[13px] ${selected === p.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                  <span className={selected === p.id ? 'font-semibold' : ''}>{p.name}</span>
+                  <span className={`truncate text-[11px] ${isReady(s) ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground/70'}`}>
+                    {['openai-compatible', 'openai'].includes(p.id) && s?.label ? s.label : statusText(s)}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-            className="text-muted-foreground hover:text-foreground touch-manipulation"
-          >
-            <X className="w-5 h-5" />
-          </Button>
-        </div>
+        ))}
+      </nav>
 
-        <div className="flex-1 overflow-y-auto">
-          {/* Tab Navigation */}
-          <div className="border-b border-border">
-            <div className="flex px-4 md:px-6">
-              <button
-                onClick={() => setActiveTab('agents')}
-                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === 'agents'
-                    ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {t('mainTabs.agents')}
-              </button>
-              <button
-                onClick={() => setActiveTab('email')}
-                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === 'email'
-                    ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Mail className="w-4 h-4 inline mr-2" />
-                {t('mainTabs.email')}
-              </button>
-              <button
-                onClick={() => setActiveTab('appearance')}
-                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === 'appearance'
-                    ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {t('mainTabs.appearance')}
-              </button>
-              <button
-                onClick={() => setActiveTab('git')}
-                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === 'git'
-                    ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <GitBranch className="w-4 h-4 inline mr-2" />
-                {t('mainTabs.git')}
-              </button>
-              <button
-                onClick={() => setActiveTab('api')}
-                className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === 'api'
-                    ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Key className="w-4 h-4 inline mr-2" />
-                {t('mainTabs.apiTokens')}
-              </button>
+      <div className="min-h-0 min-w-0 flex-1">
+        <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-border pb-2">
+          <h3 className="hc-caps text-[15px] font-semibold text-foreground">{provider?.name}</h3>
+          {cli && (
+            <div className="hc-caps flex gap-4 text-[12px]">
+              {[['account', 'Account'], ['permissions', 'Permissions'], ...(selected !== 'gemini' ? [['mcp', 'MCP servers']] : [])].map(([id, label]) => (
+                <button key={id} onClick={() => setView(id)} aria-current={view === id ? 'page' : undefined} className="hc-link">{label}</button>
+              ))}
             </div>
-          </div>
-
-          <div className="p-4 md:p-6 space-y-6 md:space-y-8 pb-safe-area-inset-bottom">
-            
-            {/* Appearance Tab */}
-            {activeTab === 'appearance' && (
-              <div className="space-y-6 md:space-y-8">
-               {activeTab === 'appearance' && (
-  <div className="space-y-6 md:space-y-8">
-    {/* Theme Settings */}
-    <div className="space-y-4">
-      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-foreground">
-              {t('appearanceSettings.darkMode.label')}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {t('appearanceSettings.darkMode.description')}
-            </div>
-          </div>
-          <button
-            onClick={toggleDarkMode}
-            className="relative inline-flex h-8 w-14 items-center rounded-full bg-gray-200 dark:bg-gray-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-            role="switch"
-            aria-checked={isDarkMode}
-            aria-label="Toggle dark mode"
-          >
-            <span className="sr-only">Toggle dark mode</span>
-            <span
-              className={`${
-                isDarkMode ? 'translate-x-7' : 'translate-x-1'
-              } inline-block h-6 w-6 transform rounded-full bg-white shadow-lg transition-transform duration-200 flex items-center justify-center`}
-            >
-              {isDarkMode ? (
-                <Moon className="w-3.5 h-3.5 text-gray-700" />
-              ) : (
-                <Sun className="w-3.5 h-3.5 text-yellow-500" />
-              )}
-            </span>
-          </button>
+          )}
         </div>
-      </div>
-    </div>
-
-    {/* Telemetry Settings */}
-    <div className="space-y-4">
-      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-foreground">
-              {t('appearanceSettings.telemetry.label')}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {t('appearanceSettings.telemetry.description')}
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <span
-              className={`text-xs font-semibold px-2 py-1 rounded-md ${
-                telemetryEnabled
-                  ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300'
-                  : 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
-              }`}
-            >
-              {telemetryEnabled ? 'ON' : 'OFF'}
-            </span>
-            <button
-              onClick={() => setTelemetryEnabledState(!telemetryEnabled)}
-              className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900 ${
-                telemetryEnabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'
-              }`}
-              role="switch"
-              aria-checked={telemetryEnabled}
-              aria-label={t('appearanceSettings.telemetry.label')}
-            >
-              <span className="sr-only">{t('appearanceSettings.telemetry.label')}</span>
-              <span
-                className={`${
-                  telemetryEnabled ? 'translate-x-7' : 'translate-x-1'
-                } inline-block h-6 w-6 transform rounded-full bg-white shadow-lg transition-transform duration-200`}
-              />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    {/* Language Selector */}
-    <div className="space-y-4">
-      <LanguageSelector />
-    </div>
-
-    {/* Project Sorting */}
-    <div className="space-y-4">
-      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-foreground">
-              {t('appearanceSettings.projectSorting.label')}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {t('appearanceSettings.projectSorting.description')}
-            </div>
-          </div>
-          <select
-            value={projectSortOrder}
-            onChange={(e) => setProjectSortOrder(e.target.value)}
-            className="text-sm bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2 w-32"
-          >
-            <option value="name">{t('appearanceSettings.projectSorting.alphabetical')}</option>
-            <option value="date">{t('appearanceSettings.projectSorting.recentActivity')}</option>
-          </select>
-        </div>
-      </div>
-    </div>
-
-    {/* Default Project Path */}
-    <div className="space-y-4">
-      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="mb-2">
-          <div className="font-medium text-foreground">
-            {t('appearanceSettings.defaultProjectPath.label')}
-          </div>
-          <div className="text-sm text-muted-foreground">
-            {t('appearanceSettings.defaultProjectPath.description')}
-          </div>
-        </div>
-        <div className="flex items-center gap-2 mt-3">
-          <Input
-            value={workspaceRoot}
-            onChange={(e) => {
-              setWorkspaceRoot(e.target.value);
-              setWorkspaceRootSaved(false);
-              setWorkspaceRootError('');
-            }}
-            onBlur={() => {
-              if (workspaceRoot && workspaceRoot !== workspaceRootDefault) {
-                saveWorkspaceRoot(workspaceRoot);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                saveWorkspaceRoot(workspaceRoot);
-              }
-            }}
-            placeholder={workspaceRootDefault}
-            className="flex-1 text-sm font-mono"
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={resetWorkspaceRoot}
-            className="whitespace-nowrap"
-            title={t('appearanceSettings.defaultProjectPath.reset')}
-          >
-            {t('appearanceSettings.defaultProjectPath.reset')}
-          </Button>
-        </div>
-        {workspaceRootSaved && (
-          <div className="text-xs text-green-600 dark:text-green-400 mt-1 flex items-center gap-1">
-            <Check className="w-3 h-3" />
-            {t('appearanceSettings.defaultProjectPath.saved')}
+        {(!cli || view === 'account') && (
+          <div className="hc-flat">
+            <AccountContent agent={selected} authStatus={st ? { ...st, loading: false } : { loading: true }} onLogin={openLogin} />
           </div>
         )}
-        {workspaceRootError && (
-          <div className="text-xs text-red-600 dark:text-red-400 mt-1">
-            {workspaceRootError}
-          </div>
-        )}
-      </div>
-    </div>
-
-    {/* Code Editor Settings */}
-    <div className="space-y-4">
-      <h3 className="text-lg font-semibold text-foreground">{t('appearanceSettings.codeEditor.title')}</h3>
-
-      {/* Editor Theme */}
-      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-foreground">
-              {t('appearanceSettings.codeEditor.theme.label')}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {t('appearanceSettings.codeEditor.theme.description')}
-            </div>
-          </div>
-          <button
-            onClick={() => setCodeEditorTheme(codeEditorTheme === 'dark' ? 'light' : 'dark')}
-            className="relative inline-flex h-8 w-14 items-center rounded-full bg-gray-200 dark:bg-gray-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-            role="switch"
-            aria-checked={codeEditorTheme === 'dark'}
-            aria-label="Toggle editor theme"
-          >
-            <span className="sr-only">Toggle editor theme</span>
-            <span
-              className={`${
-                codeEditorTheme === 'dark' ? 'translate-x-7' : 'translate-x-1'
-              } inline-block h-6 w-6 transform rounded-full bg-white shadow-lg transition-transform duration-200 flex items-center justify-center`}
-            >
-              {codeEditorTheme === 'dark' ? (
-                <Moon className="w-3.5 h-3.5 text-gray-700" />
-              ) : (
-                <Sun className="w-3.5 h-3.5 text-yellow-500" />
-              )}
-            </span>
-          </button>
-        </div>
+        {cli && view === 'permissions' && <PermissionsPanel key={selected} agent={selected} />}
+        {cli && view === 'mcp' && <McpPanel key={selected} agent={selected} />}
       </div>
 
-      {/* Word Wrap */}
-      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-foreground">
-              {t('appearanceSettings.codeEditor.wordWrap.label')}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {t('appearanceSettings.codeEditor.wordWrap.description')}
-            </div>
-          </div>
-          <button
-            onClick={() => setCodeEditorWordWrap(!codeEditorWordWrap)}
-            className="relative inline-flex h-8 w-14 items-center rounded-full bg-gray-200 dark:bg-gray-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-            role="switch"
-            aria-checked={codeEditorWordWrap}
-            aria-label="Toggle word wrap"
-          >
-            <span className="sr-only">Toggle word wrap</span>
-            <span
-              className={`${
-                codeEditorWordWrap ? 'translate-x-7' : 'translate-x-1'
-              } inline-block h-6 w-6 transform rounded-full bg-white shadow-lg transition-transform duration-200`}
-            />
-          </button>
-        </div>
-      </div>
-
-      {/* Show Minimap */}
-      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-foreground">
-              {t('appearanceSettings.codeEditor.showMinimap.label')}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {t('appearanceSettings.codeEditor.showMinimap.description')}
-            </div>
-          </div>
-          <button
-            onClick={() => setCodeEditorShowMinimap(!codeEditorShowMinimap)}
-            className="relative inline-flex h-8 w-14 items-center rounded-full bg-gray-200 dark:bg-gray-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-            role="switch"
-            aria-checked={codeEditorShowMinimap}
-            aria-label="Toggle minimap"
-          >
-            <span className="sr-only">Toggle minimap</span>
-            <span
-              className={`${
-                codeEditorShowMinimap ? 'translate-x-7' : 'translate-x-1'
-              } inline-block h-6 w-6 transform rounded-full bg-white shadow-lg transition-transform duration-200`}
-            />
-          </button>
-        </div>
-      </div>
-
-      {/* Show Line Numbers */}
-      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-foreground">
-              {t('appearanceSettings.codeEditor.lineNumbers.label')}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {t('appearanceSettings.codeEditor.lineNumbers.description')}
-            </div>
-          </div>
-          <button
-            onClick={() => setCodeEditorLineNumbers(!codeEditorLineNumbers)}
-            className="relative inline-flex h-8 w-14 items-center rounded-full bg-gray-200 dark:bg-gray-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-            role="switch"
-            aria-checked={codeEditorLineNumbers}
-            aria-label="Toggle line numbers"
-          >
-            <span className="sr-only">Toggle line numbers</span>
-            <span
-              className={`${
-                codeEditorLineNumbers ? 'translate-x-7' : 'translate-x-1'
-              } inline-block h-6 w-6 transform rounded-full bg-white shadow-lg transition-transform duration-200`}
-            />
-          </button>
-        </div>
-      </div>
-
-      {/* Font Size */}
-      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-foreground">
-              {t('appearanceSettings.codeEditor.fontSize.label')}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {t('appearanceSettings.codeEditor.fontSize.description')}
-            </div>
-          </div>
-          <select
-            value={codeEditorFontSize}
-            onChange={(e) => setCodeEditorFontSize(e.target.value)}
-            className="text-sm bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2 w-24"
-          >
-            <option value="10">10px</option>
-            <option value="11">11px</option>
-            <option value="12">12px</option>
-            <option value="13">13px</option>
-            <option value="14">14px</option>
-            <option value="15">15px</option>
-            <option value="16">16px</option>
-            <option value="18">18px</option>
-            <option value="20">20px</option>
-          </select>
-        </div>
-      </div>
-    </div>
-  </div>
-)}
-
-              </div>
-            )}
-
-            {/* Git Tab */}
-            {activeTab === 'git' && <GitSettings />}
-
-            {/* Email Tab */}
-            {activeTab === 'email' && <EmailSettingsContent />}
-
-            {/* Agents Tab */}
-            {activeTab === 'agents' && (
-              <div className="flex flex-col md:flex-row h-full min-h-[400px] md:min-h-[500px]">
-                {/* Mobile: Horizontal Agent Tabs */}
-                <div className="md:hidden border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-                  <div className="flex">
-                    <AgentListItem
-                      agentId="claude"
-                      authStatus={claudeAuthStatus}
-                      isSelected={selectedAgent === 'claude'}
-                      onClick={() => setSelectedAgent('claude')}
-                      isMobile={true}
-                    />
-                    <AgentListItem
-                      agentId="codex"
-                      authStatus={codexAuthStatus}
-                      isSelected={selectedAgent === 'codex'}
-                      onClick={() => setSelectedAgent('codex')}
-                      isMobile={true}
-                    />
-                    <AgentListItem
-                      agentId="gemini"
-                      authStatus={geminiAuthStatus}
-                      isSelected={selectedAgent === 'gemini'}
-                      onClick={() => setSelectedAgent('gemini')}
-                      isMobile={true}
-                    />
-                  <AgentListItem agentId="ollama"           authStatus={ollamaAuthStatus}         isSelected={selectedAgent === 'ollama'}           onClick={() => setSelectedAgent('ollama')}           isMobile={true} />
-                    <AgentListItem agentId="lmstudio"        authStatus={lmstudioAuthStatus}        isSelected={selectedAgent === 'lmstudio'}          onClick={() => setSelectedAgent('lmstudio')}        isMobile={true} />
-                    <AgentListItem agentId="groq"            authStatus={groqAuthStatus}            isSelected={selectedAgent === 'groq'}             onClick={() => setSelectedAgent('groq')}            isMobile={true} />
-                    <AgentListItem agentId="together"        authStatus={togetherAuthStatus}        isSelected={selectedAgent === 'together'}          onClick={() => setSelectedAgent('together')}        isMobile={true} />
-                    <AgentListItem agentId="mistral"         authStatus={mistralAuthStatus}         isSelected={selectedAgent === 'mistral'}           onClick={() => setSelectedAgent('mistral')}         isMobile={true} />
-                    <AgentListItem agentId="fireworks"       authStatus={fireworksAuthStatus}       isSelected={selectedAgent === 'fireworks'}         onClick={() => setSelectedAgent('fireworks')}       isMobile={true} />
-                    <AgentListItem agentId="openai-compatible" authStatus={openaiCompatAuthStatus} isSelected={selectedAgent === 'openai-compatible'} onClick={() => setSelectedAgent('openai-compatible')} isMobile={true} />
-                  </div>
-                </div>
-
-                {/* Desktop: Sidebar - Agent List */}
-                <div className="hidden md:block w-48 border-r border-gray-200 dark:border-gray-700 flex-shrink-0">
-                  <div className="p-2">
-                    <AgentListItem
-                      agentId="claude"
-                      authStatus={claudeAuthStatus}
-                      isSelected={selectedAgent === 'claude'}
-                      onClick={() => setSelectedAgent('claude')}
-                    />
-                    <AgentListItem
-                      agentId="codex"
-                      authStatus={codexAuthStatus}
-                      isSelected={selectedAgent === 'codex'}
-                      onClick={() => setSelectedAgent('codex')}
-                    />
-                    <AgentListItem
-                      agentId="gemini"
-                      authStatus={geminiAuthStatus}
-                      isSelected={selectedAgent === 'gemini'}
-                      onClick={() => setSelectedAgent('gemini')}
-                    />
-                    <AgentListItem agentId="ollama"             authStatus={ollamaAuthStatus}         isSelected={selectedAgent === 'ollama'}           onClick={() => setSelectedAgent('ollama')} />
-                    <AgentListItem agentId="lmstudio"           authStatus={lmstudioAuthStatus}        isSelected={selectedAgent === 'lmstudio'}          onClick={() => setSelectedAgent('lmstudio')} />
-                    <AgentListItem agentId="groq"               authStatus={groqAuthStatus}            isSelected={selectedAgent === 'groq'}             onClick={() => setSelectedAgent('groq')} />
-                    <AgentListItem agentId="together"           authStatus={togetherAuthStatus}        isSelected={selectedAgent === 'together'}          onClick={() => setSelectedAgent('together')} />
-                    <AgentListItem agentId="mistral"            authStatus={mistralAuthStatus}         isSelected={selectedAgent === 'mistral'}           onClick={() => setSelectedAgent('mistral')} />
-                    <AgentListItem agentId="fireworks"          authStatus={fireworksAuthStatus}       isSelected={selectedAgent === 'fireworks'}         onClick={() => setSelectedAgent('fireworks')} />
-                    <AgentListItem agentId="openai-compatible"  authStatus={openaiCompatAuthStatus}    isSelected={selectedAgent === 'openai-compatible'} onClick={() => setSelectedAgent('openai-compatible')} />
-                  </div>
-                </div>
-
-                {/* Main Panel */}
-                <div className="flex-1 flex flex-col overflow-hidden">
-                  {/* Category Tabs */}
-                  <div className="border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-                    <div className="flex px-2 md:px-4 overflow-x-auto">
-                      <button
-                        onClick={() => setSelectedCategory('account')}
-                        className={`px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                          selectedCategory === 'account'
-                            ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {t('tabs.account')}
-                      </button>
-                      <button
-                        onClick={() => setSelectedCategory('permissions')}
-                        className={`px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                          selectedCategory === 'permissions'
-                            ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {t('tabs.permissions')}
-                      </button>
-                      <button
-                        onClick={() => setSelectedCategory('mcp')}
-                        className={`px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                          selectedCategory === 'mcp'
-                            ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {t('tabs.mcpServers')}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Category Content */}
-                  <div className="flex-1 overflow-y-auto p-3 md:p-4">
-                    {/* Account Category */}
-                    {selectedCategory === 'account' && (
-                    <AccountContent
-                        agent={selectedAgent}
-                        authStatus={
-                          selectedAgent === 'claude'            ? claudeAuthStatus :
-                          selectedAgent === 'cursor'            ? cursorAuthStatus :
-                          selectedAgent === 'gemini'            ? geminiAuthStatus :
-                          selectedAgent === 'ollama'            ? ollamaAuthStatus :
-                          selectedAgent === 'lmstudio'          ? lmstudioAuthStatus :
-                          selectedAgent === 'groq'              ? groqAuthStatus :
-                          selectedAgent === 'together'          ? togetherAuthStatus :
-                          selectedAgent === 'mistral'           ? mistralAuthStatus :
-                          selectedAgent === 'fireworks'         ? fireworksAuthStatus :
-                          selectedAgent === 'openai-compatible' ? openaiCompatAuthStatus :
-                          codexAuthStatus
-                        }
-                        onLogin={
-                          selectedAgent === 'claude'  ? handleClaudeLogin :
-                          selectedAgent === 'cursor'  ? handleCursorLogin :
-                          selectedAgent === 'gemini'  ? handleGeminiLogin :
-                          handleCodexLogin
-                        }
-                      />
-                    )}
-
-                    {/* Permissions Category */}
-                    {selectedCategory === 'permissions' && selectedAgent === 'claude' && (
-                      <PermissionsContent
-                        agent="claude"
-                        skipPermissions={skipPermissions}
-                        setSkipPermissions={setSkipPermissions}
-                        allowedTools={allowedTools}
-                        setAllowedTools={setAllowedTools}
-                        disallowedTools={disallowedTools}
-                        setDisallowedTools={setDisallowedTools}
-                        newAllowedTool={newAllowedTool}
-                        setNewAllowedTool={setNewAllowedTool}
-                        newDisallowedTool={newDisallowedTool}
-                        setNewDisallowedTool={setNewDisallowedTool}
-                      />
-                    )}
-
-                    {selectedCategory === 'permissions' && selectedAgent === 'cursor' && (
-                      <PermissionsContent
-                        agent="cursor"
-                        skipPermissions={cursorSkipPermissions}
-                        setSkipPermissions={setCursorSkipPermissions}
-                        allowedCommands={cursorAllowedCommands}
-                        setAllowedCommands={setCursorAllowedCommands}
-                        disallowedCommands={cursorDisallowedCommands}
-                        setDisallowedCommands={setCursorDisallowedCommands}
-                        newAllowedCommand={newCursorCommand}
-                        setNewAllowedCommand={setNewCursorCommand}
-                        newDisallowedCommand={newCursorDisallowedCommand}
-                        setNewDisallowedCommand={setNewCursorDisallowedCommand}
-                      />
-                    )}
-
-                    {selectedCategory === 'permissions' && selectedAgent === 'codex' && (
-                      <PermissionsContent
-                        agent="codex"
-                        permissionMode={codexPermissionMode}
-                        setPermissionMode={setCodexPermissionMode}
-                      />
-                    )}
-
-                    {selectedCategory === 'permissions' && selectedAgent === 'gemini' && (
-                      <PermissionsContent
-                        agent="gemini"
-                        permissionMode={geminiPermissionMode}
-                        setPermissionMode={setGeminiPermissionMode}
-                        allowedTools={geminiAllowedTools}
-                        setAllowedTools={setGeminiAllowedTools}
-                        disallowedTools={geminiDisallowedTools}
-                        setDisallowedTools={setGeminiDisallowedTools}
-                        newAllowedTool={newGeminiAllowedTool}
-                        setNewAllowedTool={setNewGeminiAllowedTool}
-                        newDisallowedTool={newGeminiDisallowedTool}
-                        setNewDisallowedTool={setNewGeminiDisallowedTool}
-                      />
-                    )}
-
-                    {/* MCP Servers Category */}
-                    {selectedCategory === 'mcp' && selectedAgent === 'claude' && (
-                      <McpServersContent
-                        agent="claude"
-                        servers={mcpServers}
-                        onAdd={() => openMcpForm()}
-                        onEdit={(server) => openMcpForm(server)}
-                        onDelete={(serverId, scope) => handleMcpDelete(serverId, scope)}
-                        onTest={(serverId, scope) => handleMcpTest(serverId, scope)}
-                        onDiscoverTools={(serverId, scope) => handleMcpToolsDiscovery(serverId, scope)}
-                        testResults={mcpTestResults}
-                        serverTools={mcpServerTools}
-                        toolsLoading={mcpToolsLoading}
-                      />
-                    )}
-
-                    {selectedCategory === 'mcp' && selectedAgent === 'cursor' && (
-                      <McpServersContent
-                        agent="cursor"
-                        servers={cursorMcpServers}
-                        onAdd={() => {/* TODO: Add cursor MCP form */}}
-                        onEdit={(server) => {/* TODO: Edit cursor MCP form */}}
-                        onDelete={(serverId) => {/* TODO: Delete cursor MCP */}}
-                      />
-                    )}
-
-                    {selectedCategory === 'mcp' && selectedAgent === 'codex' && (
-                      <McpServersContent
-                        agent="codex"
-                        servers={codexMcpServers}
-                        onAdd={() => openCodexMcpForm()}
-                        onEdit={(server) => openCodexMcpForm(server)}
-                        onDelete={(serverId) => handleCodexMcpDelete(serverId)}
-                      />
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* MCP Server Form Modal */}
-            {showMcpForm && (
-              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[110] p-4">
-                <div className="bg-background border border-border rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-                  <div className="flex items-center justify-between p-4 border-b border-border">
-                    <h3 className="text-lg font-medium text-foreground">
-                      {editingMcpServer ? t('mcpForm.title.edit') : t('mcpForm.title.add')}
-                    </h3>
-                    <Button variant="ghost" size="sm" onClick={resetMcpForm}>
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
-                  
-                  <form onSubmit={handleMcpSubmit} className="p-4 space-y-4">
-
-                    {!editingMcpServer && (
-                    <div className="flex gap-2 mb-4">
-                      <button
-                        type="button"
-                        onClick={() => setMcpFormData(prev => ({...prev, importMode: 'form'}))}
-                        className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                          mcpFormData.importMode === 'form'
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                        }`}
-                      >
-                        {t('mcpForm.importMode.form')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMcpFormData(prev => ({...prev, importMode: 'json'}))}
-                        className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                          mcpFormData.importMode === 'json'
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                        }`}
-                      >
-                        {t('mcpForm.importMode.json')}
-                      </button>
-                    </div>
-                    )}
-
-                    {/* Show current scope when editing */}
-                    {mcpFormData.importMode === 'form' && editingMcpServer && (
-                      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
-                        <label className="block text-sm font-medium text-foreground mb-2">
-                          {t('mcpForm.scope.label')}
-                        </label>
-                        <div className="flex items-center gap-2">
-                          {mcpFormData.scope === 'user' ? <Globe className="w-4 h-4" /> : <FolderOpen className="w-4 h-4" />}
-                          <span className="text-sm">
-                            {mcpFormData.scope === 'user' ? t('mcpForm.scope.userGlobal') : t('mcpForm.scope.projectLocal')}
-                          </span>
-                          {mcpFormData.scope === 'local' && mcpFormData.projectPath && (
-                            <span className="text-xs text-muted-foreground">
-                              - {mcpFormData.projectPath}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-2">
-                          {t('mcpForm.scope.cannotChange')}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Scope Selection - Moved to top, disabled when editing */}
-                    {mcpFormData.importMode === 'form' && !editingMcpServer && (
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-2">
-                            {t('mcpForm.scope.label')} *
-                          </label>
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setMcpFormData(prev => ({...prev, scope: 'user', projectPath: ''}))}
-                              className={`flex-1 px-4 py-2 rounded-lg font-medium transition-colors ${
-                                mcpFormData.scope === 'user'
-                                  ? 'bg-blue-600 text-white'
-                                  : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                              }`}
-                            >
-                              <div className="flex items-center justify-center gap-2">
-                                <Globe className="w-4 h-4" />
-                                <span>{t('mcpForm.scope.userGlobal')}</span>
-                              </div>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setMcpFormData(prev => ({...prev, scope: 'local'}))}
-                              className={`flex-1 px-4 py-2 rounded-lg font-medium transition-colors ${
-                                mcpFormData.scope === 'local'
-                                  ? 'bg-blue-600 text-white'
-                                  : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                              }`}
-                            >
-                              <div className="flex items-center justify-center gap-2">
-                                <FolderOpen className="w-4 h-4" />
-                                <span>{t('mcpForm.scope.projectLocal')}</span>
-                              </div>
-                            </button>
-                          </div>
-                          <p className="text-xs text-muted-foreground mt-2">
-                            {mcpFormData.scope === 'user'
-                              ? t('mcpForm.scope.userDescription')
-                              : t('mcpForm.scope.projectDescription')
-                            }
-                          </p>
-                        </div>
-
-                        {/* Project Selection for Local Scope */}
-                        {mcpFormData.scope === 'local' && !editingMcpServer && (
-                          <div>
-                            <label className="block text-sm font-medium text-foreground mb-2">
-                              {t('mcpForm.fields.selectProject')} *
-                            </label>
-                            <select
-                              value={mcpFormData.projectPath}
-                              onChange={(e) => setMcpFormData(prev => ({...prev, projectPath: e.target.value}))}
-                              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                              required={mcpFormData.scope === 'local'}
-                            >
-                              <option value="">{t('mcpForm.fields.selectProject')}...</option>
-                              {projects.map(project => (
-                                <option key={project.name} value={project.path || project.fullPath}>
-                                  {project.displayName || project.name}
-                                </option>
-                              ))}
-                            </select>
-                            {mcpFormData.projectPath && (
-                              <p className="text-xs text-muted-foreground mt-1">
-                                {t('mcpForm.projectPath', { path: mcpFormData.projectPath })}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Basic Info */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className={mcpFormData.importMode === 'json' ? 'md:col-span-2' : ''}>
-                        <label className="block text-sm font-medium text-foreground mb-2">
-                          {t('mcpForm.fields.serverName')} *
-                        </label>
-                        <Input
-                          value={mcpFormData.name}
-                          onChange={(e) => {
-                            setMcpFormData(prev => ({...prev, name: e.target.value}));
-                          }}
-                          placeholder={t('mcpForm.placeholders.serverName')}
-                          required
-                        />
-                      </div>
-
-                      {mcpFormData.importMode === 'form' && (
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-2">
-                            {t('mcpForm.fields.transportType')} *
-                          </label>
-                          <select
-                            value={mcpFormData.type}
-                            onChange={(e) => {
-                              setMcpFormData(prev => ({...prev, type: e.target.value}));
-                            }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                          >
-                            <option value="stdio">stdio</option>
-                            <option value="sse">SSE</option>
-                            <option value="http">HTTP</option>
-                          </select>
-                        </div>
-                      )}
-                    </div>
-
-
-                    {/* Show raw configuration details when editing */}
-                    {editingMcpServer && mcpFormData.raw && mcpFormData.importMode === 'form' && (
-                      <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-                        <h4 className="text-sm font-medium text-foreground mb-2">
-                          {t('mcpForm.configDetails', { configFile: editingMcpServer.scope === 'global' ? '~/.claude.json' : 'project config' })}
-                        </h4>
-                        <pre className="text-xs bg-gray-100 dark:bg-gray-800 p-3 rounded overflow-x-auto">
-                          {JSON.stringify(mcpFormData.raw, null, 2)}
-                        </pre>
-                      </div>
-                    )}
-
-                    {/* JSON Import Mode */}
-                    {mcpFormData.importMode === 'json' && (
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-2">
-                            {t('mcpForm.fields.jsonConfig')} *
-                          </label>
-                          <textarea
-                            value={mcpFormData.jsonInput}
-                            onChange={(e) => {
-                              setMcpFormData(prev => ({...prev, jsonInput: e.target.value}));
-                              // Validate JSON as user types
-                              try {
-                                if (e.target.value.trim()) {
-                                  const parsed = JSON.parse(e.target.value);
-                                  // Basic validation
-                                  if (!parsed.type) {
-                                    setJsonValidationError(t('mcpForm.validation.missingType'));
-                                  } else if (parsed.type === 'stdio' && !parsed.command) {
-                                    setJsonValidationError(t('mcpForm.validation.stdioRequiresCommand'));
-                                  } else if ((parsed.type === 'http' || parsed.type === 'sse') && !parsed.url) {
-                                    setJsonValidationError(t('mcpForm.validation.httpRequiresUrl', { type: parsed.type }));
-                                  } else {
-                                    setJsonValidationError('');
-                                  }
-                                }
-                              } catch (err) {
-                                if (e.target.value.trim()) {
-                                  setJsonValidationError(t('mcpForm.validation.invalidJson'));
-                                } else {
-                                  setJsonValidationError('');
-                                }
-                              }
-                            }}
-                            className={`w-full px-3 py-2 border ${jsonValidationError ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'} bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500 font-mono text-sm`}
-                            rows="8"
-                            placeholder={'{\n  "type": "stdio",\n  "command": "/path/to/server",\n  "args": ["--api-key", "abc123"],\n  "env": {\n    "CACHE_DIR": "/tmp"\n  }\n}'}
-                            required
-                          />
-                          {jsonValidationError && (
-                            <p className="text-xs text-red-500 mt-1">{jsonValidationError}</p>
-                          )}
-                          <p className="text-xs text-muted-foreground mt-2">
-                            {t('mcpForm.validation.jsonHelp')}
-                            <br />• stdio: {`{"type":"stdio","command":"npx","args":["@upstash/context7-mcp"]}`}
-                            <br />• http/sse: {`{"type":"http","url":"https://api.example.com/mcp"}`}
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Transport-specific Config - Only show in form mode */}
-                    {mcpFormData.importMode === 'form' && mcpFormData.type === 'stdio' && (
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-2">
-                            {t('mcpForm.fields.command')} *
-                          </label>
-                          <Input
-                            value={mcpFormData.config.command}
-                            onChange={(e) => updateMcpConfig('command', e.target.value)}
-                            placeholder="/path/to/mcp-server"
-                            required
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-2">
-                            {t('mcpForm.fields.arguments')}
-                          </label>
-                          <textarea
-                            value={Array.isArray(mcpFormData.config.args) ? mcpFormData.config.args.join('\n') : ''}
-                            onChange={(e) => updateMcpConfig('args', e.target.value.split('\n').filter(arg => arg.trim()))}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                            rows="3"
-                            placeholder="--api-key&#10;abc123"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {mcpFormData.importMode === 'form' && (mcpFormData.type === 'sse' || mcpFormData.type === 'http') && (
-                      <div>
-                        <label className="block text-sm font-medium text-foreground mb-2">
-                          {t('mcpForm.fields.url')} *
-                        </label>
-                        <Input
-                          value={mcpFormData.config.url}
-                          onChange={(e) => updateMcpConfig('url', e.target.value)}
-                          placeholder="https://api.example.com/mcp"
-                          type="url"
-                          required
-                        />
-                      </div>
-                    )}
-
-                    {/* Environment Variables - Only show in form mode */}
-                    {mcpFormData.importMode === 'form' && (
-                      <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        {t('mcpForm.fields.envVars')}
-                      </label>
-                      <textarea
-                        value={Object.entries(mcpFormData.config.env || {}).map(([k, v]) => `${k}=${v}`).join('\n')}
-                        onChange={(e) => {
-                          const env = {};
-                          e.target.value.split('\n').forEach(line => {
-                            const [key, ...valueParts] = line.split('=');
-                            if (key && key.trim()) {
-                              env[key.trim()] = valueParts.join('=').trim();
-                            }
-                          });
-                          updateMcpConfig('env', env);
-                        }}
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                        rows="3"
-                        placeholder="API_KEY=your-key&#10;DEBUG=true"
-                      />
-                    </div>
-                    )}
-
-                    {mcpFormData.importMode === 'form' && (mcpFormData.type === 'sse' || mcpFormData.type === 'http') && (
-                      <div>
-                        <label className="block text-sm font-medium text-foreground mb-2">
-                          {t('mcpForm.fields.headers')}
-                        </label>
-                        <textarea
-                          value={Object.entries(mcpFormData.config.headers || {}).map(([k, v]) => `${k}=${v}`).join('\n')}
-                          onChange={(e) => {
-                            const headers = {};
-                            e.target.value.split('\n').forEach(line => {
-                              const [key, ...valueParts] = line.split('=');
-                              if (key && key.trim()) {
-                                headers[key.trim()] = valueParts.join('=').trim();
-                              }
-                            });
-                            updateMcpConfig('headers', headers);
-                          }}
-                          className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:ring-blue-500 focus:border-blue-500"
-                          rows="3"
-                          placeholder="Authorization=Bearer token&#10;X-API-Key=your-key"
-                        />
-                      </div>
-                    )}
-
-
-                    <div className="flex justify-end gap-2 pt-4">
-                      <Button type="button" variant="outline" onClick={resetMcpForm}>
-                        {t('mcpForm.actions.cancel')}
-                      </Button>
-                      <Button
-                        type="submit"
-                        disabled={mcpLoading}
-                        className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50"
-                      >
-                        {mcpLoading ? t('mcpForm.actions.saving') : (editingMcpServer ? t('mcpForm.actions.updateServer') : t('mcpForm.actions.addServer'))}
-                      </Button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            )}
-
-            {/* Codex MCP Server Form Modal */}
-            {showCodexMcpForm && (
-              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[110] p-4">
-                <div className="bg-background border border-border rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto">
-                  <div className="flex items-center justify-between p-4 border-b border-border">
-                    <h3 className="text-lg font-medium text-foreground">
-                      {editingCodexMcpServer ? t('mcpForm.title.edit') : t('mcpForm.title.add')}
-                    </h3>
-                    <Button variant="ghost" size="sm" onClick={resetCodexMcpForm}>
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
-
-                  <form onSubmit={handleCodexMcpSubmit} className="p-4 space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        {t('mcpForm.fields.serverName')} *
-                      </label>
-                      <Input
-                        value={codexMcpFormData.name}
-                        onChange={(e) => setCodexMcpFormData(prev => ({...prev, name: e.target.value}))}
-                        placeholder={t('mcpForm.placeholders.serverName')}
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        {t('mcpForm.fields.command')} *
-                      </label>
-                      <Input
-                        value={codexMcpFormData.config?.command || ''}
-                        onChange={(e) => setCodexMcpFormData(prev => ({
-                          ...prev,
-                          config: { ...prev.config, command: e.target.value }
-                        }))}
-                        placeholder="npx @my-org/mcp-server"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        {t('mcpForm.fields.arguments')}
-                      </label>
-                      <textarea
-                        value={(codexMcpFormData.config?.args || []).join('\n')}
-                        onChange={(e) => setCodexMcpFormData(prev => ({
-                          ...prev,
-                          config: { ...prev.config, args: e.target.value.split('\n').filter(a => a.trim()) }
-                        }))}
-                        placeholder="--port&#10;3000"
-                        rows={3}
-                        className="w-full px-3 py-2 text-sm bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        {t('mcpForm.fields.envVars')}
-                      </label>
-                      <textarea
-                        value={Object.entries(codexMcpFormData.config?.env || {}).map(([k, v]) => `${k}=${v}`).join('\n')}
-                        onChange={(e) => {
-                          const env = {};
-                          e.target.value.split('\n').forEach(line => {
-                            const [key, ...valueParts] = line.split('=');
-                            if (key && valueParts.length > 0) {
-                              env[key.trim()] = valueParts.join('=').trim();
-                            }
-                          });
-                          setCodexMcpFormData(prev => ({
-                            ...prev,
-                            config: { ...prev.config, env }
-                          }));
-                        }}
-                        placeholder="API_KEY=xxx&#10;DEBUG=true"
-                        rows={3}
-                        className="w-full px-3 py-2 text-sm bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                      />
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-4 border-t border-border">
-                      <Button type="button" variant="outline" onClick={resetCodexMcpForm}>
-                        {t('mcpForm.actions.cancel')}
-                      </Button>
-                      <Button
-                        type="submit"
-                        disabled={codexMcpLoading || !codexMcpFormData.name || !codexMcpFormData.config?.command}
-                        className="bg-green-600 hover:bg-green-700 text-white"
-                      >
-                        {codexMcpLoading ? t('mcpForm.actions.saving') : (editingCodexMcpServer ? t('mcpForm.actions.updateServer') : t('mcpForm.actions.addServer'))}
-                      </Button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            )}
-
-            {/* API & Tokens Tab */}
-            {activeTab === 'api' && (
-              <div className="space-y-6 md:space-y-8">
-                <CredentialsSettings />
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 md:p-6 border-t border-border flex-shrink-0 gap-3 pb-safe-area-inset-bottom">
-          <div className="flex items-center justify-center sm:justify-start gap-2 order-2 sm:order-1">
-            {saveStatus === 'success' && (
-              <div className="text-green-600 dark:text-green-400 text-sm flex items-center gap-1">
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                </svg>
-                {t('saveStatus.success')}
-              </div>
-            )}
-            {saveStatus === 'error' && (
-              <div className="text-red-600 dark:text-red-400 text-sm flex items-center gap-1">
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                </svg>
-                {t('saveStatus.error')}
-              </div>
-            )}
-          </div>
-          <div className="flex items-center gap-3 order-1 sm:order-2">
-            <Button
-              variant="outline"
-              onClick={onClose}
-              disabled={isSaving}
-              className="flex-1 sm:flex-none h-10 touch-manipulation"
-            >
-              {t('footerActions.cancel')}
-            </Button>
-            <Button
-              onClick={saveSettings}
-              disabled={isSaving}
-              className="flex-1 sm:flex-none h-10 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 touch-manipulation"
-            >
-              {isSaving ? (
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  {t('saveStatus.saving')}
-                </div>
-              ) : (
-                t('footerActions.save')
-              )}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Login Modal */}
       <LoginModal
-        key={loginProvider}
-        isOpen={showLoginModal}
-        onClose={() => setShowLoginModal(false)}
-        provider={loginProvider}
-        project={selectedProject}
-        onComplete={handleLoginComplete}
-        isAuthenticated={
-          loginProvider === 'claude' ? claudeAuthStatus.authenticated :
-          loginProvider === 'cursor' ? cursorAuthStatus.authenticated :
-          loginProvider === 'codex' ? codexAuthStatus.authenticated :
-          false
-        }
-        cliAvailable={
-          loginProvider === 'claude' ? claudeAuthStatus.cliAvailable !== false :
-          loginProvider === 'cursor' ? cursorAuthStatus.cliAvailable !== false :
-          loginProvider === 'codex' ? codexAuthStatus.cliAvailable !== false :
-          loginProvider === 'gemini' ? geminiAuthStatus.cliAvailable !== false :
-          true
-        }
-        installHint={
-          loginProvider === 'claude' ? claudeAuthStatus.installHint :
-          loginProvider === 'cursor' ? cursorAuthStatus.installHint :
-          loginProvider === 'codex' ? codexAuthStatus.installHint :
-          loginProvider === 'gemini' ? geminiAuthStatus.installHint :
-          null
-        }
+        key={login || 'none'}
+        isOpen={!!login}
+        onClose={() => setLogin(null)}
+        provider={login || ''}
+        project={projects?.[0] || { name: 'default', fullPath: '' }}
+        onComplete={(code) => { if (code === 0 && login) check(login); }}
+        isAuthenticated={!!status[login]?.authenticated}
+        cliAvailable={status[login]?.cliAvailable !== false}
+        installHint={status[login]?.installHint || null}
       />
+    </div>
+  );
+}
+
+// -------------------------------------------------------------- Studies
+
+function StudiesSection() {
+  const { isDarkMode, toggleDarkMode } = useTheme();
+  const [root, setRoot] = useState('');
+  const [defaultRoot, setDefaultRoot] = useState('');
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    api.getWorkspaceRoot().then((r) => r.json()).then((d) => {
+      setRoot(d.path || ''); setDefaultRoot(d.defaultPath || '');
+    }).catch(() => {});
+  }, []);
+  const save = async (value) => {
+    setMessage('');
+    const res = await api.setWorkspaceRoot(value || null);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { setMessage(data.error || 'Could not save the folder'); return; }
+    setRoot(data.path || value || defaultRoot);
+    setMessage('Saved. New studies are created here.');
+  };
+
+  return (
+    <div className="max-w-2xl space-y-8">
+      <section>
+        <Heading note="Each study is a folder here, holding its data, run records and manuscript. Existing studies stay where they are.">Studies folder</Heading>
+        <div className="flex gap-2">
+          <input className="min-w-0 flex-1 border border-border bg-background px-2 py-1.5 font-mono text-[12.5px]"
+            value={root} placeholder={defaultRoot} onChange={(e) => setRoot(e.target.value)} />
+          <Btn primary onClick={() => save(root.trim())}>Save</Btn>
+          <Btn onClick={() => { setRoot(defaultRoot); save(''); }}>Default</Btn>
+        </div>
+        <p className="mt-1.5 text-[12px] text-muted-foreground">Default: <span className="font-mono">{defaultRoot}</span>. Deleted studies are moved to its <span className="font-mono">.deleted</span> folder.</p>
+        {message && <p className="mt-1 text-[12.5px] text-foreground">{message}</p>}
+      </section>
+
+      <section>
+        <Heading>Theme</Heading>
+        <div className="flex gap-2">
+          <Btn primary={!isDarkMode} onClick={() => isDarkMode && toggleDarkMode()}>Light</Btn>
+          <Btn primary={isDarkMode} onClick={() => !isDarkMode && toggleDarkMode()}>Dark</Btn>
+        </div>
+      </section>
+
+      <section>
+        <Heading>Language</Heading>
+        <div className="hc-flat"><LanguageSelector /></div>
+      </section>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------- Environment
+
+const CREDENTIALS = {
+  copernicus_cds: ['Copernicus CDS (ERA5)', '~/.cdsapirc'],
+  nasa_earthdata: ['NASA Earthdata (NLDAS, GPM, SMAP)', '~/.netrc entry for urs.earthdata.nasa.gov'],
+  noaa_cdo: ['NOAA Climate Data Online', 'NOAA_CDO_TOKEN in .env'],
+};
+
+function EnvironmentSection() {
+  const [infra, setInfra] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const load = useCallback(async (refresh) => {
+    setLoading(true);
+    try { setInfra(await (await authenticatedFetch(`/api/hydro-plan/infra${refresh ? '?refresh=1' : ''}`)).json()); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { load(false); }, [load]);
+
+  const row = (name, item, detail) => (
+    <tr key={name} className="border-b border-border/60">
+      <td className="py-1.5 pr-4 font-medium text-foreground">{name}</td>
+      <td className={`py-1.5 pr-4 ${item?.available ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+        {item?.available ? (item.version || 'available') : 'not found'}
+      </td>
+      <td className="py-1.5 text-muted-foreground">{detail}</td>
+    </tr>
+  );
+
+  if (!infra) return <p className="text-[13px] text-muted-foreground">{loading ? 'Checking this machine…' : 'Could not read the environment.'}</p>;
+  const { runtimes = {}, tools = {}, credentials = {} } = infra;
+  return (
+    <div className="max-w-3xl space-y-8 text-[13px]">
+      <section>
+        <Heading note="Methods run in HydroClaw's private environments, never in your global Python or R.">Runtimes</Heading>
+        <table className="w-full"><tbody>
+          {row('Python', runtimes.python, runtimes.python?.env || 'set up with: node scripts/setup-python-env.js')}
+          {row('R', runtimes.r, runtimes.r?.env || <>install R from <a className="underline" href={runtimes.r?.install} target="_blank" rel="noreferrer">CRAN</a>, then node scripts/setup-r-env.js</>)}
+          {row('Node', runtimes.node, runtimes.node?.env)}
+          {row('Docker', tools.docker, 'containers for model environments')}
+        </tbody></table>
+      </section>
+      <section>
+        <Heading note="Used to render the manuscript to .docx and LaTeX. Without them HydroClaw writes .docx and .tex directly.">Documents</Heading>
+        <table className="w-full"><tbody>
+          {row('Quarto', tools.quarto, tools.quarto?.available ? '' : tools.quarto?.install)}
+          {row('Pandoc', tools.pandoc, tools.pandoc?.note || '')}
+          {row('TeX', tools.tex, tools.tex?.available ? '' : tools.tex?.install)}
+        </tbody></table>
+      </section>
+      <section>
+        <Heading note="HydroClaw only checks that these exist; it never reads, asks for or stores the keys.">Data access</Heading>
+        <table className="w-full"><tbody>
+          {Object.entries(CREDENTIALS).map(([k, [name, where]]) => row(name, { available: credentials[k], version: 'present' }, where))}
+        </tbody></table>
+      </section>
+      <div className="flex items-center gap-3">
+        <Btn onClick={() => load(true)} disabled={loading}>{loading ? 'Checking…' : 'Check again'}</Btn>
+        <span className="text-[12px] text-muted-foreground">Checked {new Date(infra.checkedAt).toLocaleString()} · {infra.platform}</span>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Shell
+
+function Settings({ isOpen, onClose, projects = [], initialTab = 'agent' }) {
+  const [section, setSection] = useState('agent');
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const tab = LEGACY_TAB[initialTab] || initialTab;
+    setSection(SECTIONS.some((s) => s.id === tab) ? tab : 'agent');
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('[data-login-modal]')) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, initialTab, onClose]);
+
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-background/80 p-0 md:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="flex h-full w-full max-w-6xl flex-col border border-border bg-background shadow-xl md:h-[min(46rem,calc(100vh-3rem))]" role="dialog" aria-label="Settings">
+        <header className="flex items-baseline justify-between gap-4 border-b border-border px-5 pb-3 pt-4">
+          <h2 className="hc-wordmark text-[22px] text-foreground">Settings</h2>
+          <button onClick={onClose} className="hc-link" aria-label="Close settings"><X className="h-5 w-5" /></button>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <nav className="hc-caps flex shrink-0 gap-4 overflow-x-auto border-b border-border px-5 py-2 text-[13px] md:w-52 md:flex-col md:gap-1 md:border-b-0 md:border-r md:py-4">
+            {SECTIONS.map((s) => (
+              <button key={s.id} onClick={() => setSection(s.id)} aria-current={section === s.id ? 'page' : undefined}
+                className="hc-link whitespace-nowrap py-1 text-left">
+                {s.label}
+                <span className="hidden text-[11px] normal-case tracking-normal text-muted-foreground/80 md:block">{s.note}</span>
+              </button>
+            ))}
+          </nav>
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-4 md:px-7">
+            {section === 'agent' && <AgentSection projects={projects} />}
+            {section === 'studies' && <StudiesSection />}
+            {section === 'environment' && <EnvironmentSection />}
+            {section === 'messaging' && <MessagingContent />}
+            {section === 'versions' && <div className="hc-flat max-w-2xl"><GitSettings /></div>}
+          </main>
+        </div>
+      </div>
     </div>
   );
 }

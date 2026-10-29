@@ -1,134 +1,49 @@
 ---
 name: hydro-streamflow-analysis
-description: Analyzes streamflow time series from USGS NWIS or local CSV discharge records.
-version: 1.0
-
-inputs:
-  - id: daily_discharge
-    label: Daily Discharge Data
-    type: file
-    required: true
-    formats: [NetCDF, CSV]
-    description: Daily discharge data (NetCDF or CSV from Data/raw/usgs/).
-  - id: domain
-    label: Domain Polygon
-    type: file
-    required: false
-    formats: [GeoJSON]
-    description: Optional spatial domain.
-
-outputs:
-  - id: flow_duration_curve
-    label: Flow Duration Curve
-    path: Analysis/outputs/streamflow/
-    format: CSV
-    description: Flow duration curve data.
-  - id: baseflow_separated
-    label: Baseflow Separation
-    path: Analysis/outputs/streamflow/
-    format: CSV
-    description: Baseflow separation results.
-  - id: trend_summary
-    label: Trend Summary
-    path: Analysis/outputs/streamflow/
-    format: CSV
-    description: Trend detection summary.
-
-creates_directories:
-  - Analysis/outputs/streamflow/
-  - Figures/streamflow/
-
-requires:
-  skills: [hydro-fetch-usgs]
-  packages: [numpy, scipy, pandas, matplotlib, pymannkendall]
-  credentials: []
-  system: []
-
-handoff_to:
-  - skill: hydro-time-series-plots
-    via: flow_duration_curve.csv
-  - skill: hydro-trend-statistics
-    via: trend_summary.csv
+description: Daily streamflow analysis at gages (QA/QC, flow-duration curves, baseflow and BFI, signatures, timing, recession, water balance); use for gage-based studies.
 ---
 
-> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: fetch.streamflow.daily, qaqc.streamflow, baseflow.separation, streamflow.signatures (r-fasstr), lowflow.statistics (r-lfstat). Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+# Streamflow Analysis
 
-## Skill Contract
+## Tools
+- Data: `fetch.streamflow.daily` and `fetch.site.metadata` (`hydro-fetch-usgs`; drainage area for runoff depth). Then `qaqc.streamflow` (`hydro-qaqc-streamflow`).
+- Analysis capabilities: `baseflow.separation` (`hydro-baseflow-separation`, validated; packages baseflow, lfstat), `streamflow.fdc`, `streamflow.signatures` (hydrosignatures, `r-fasstr`), `streamflow.timing`, `recession.analysis`, `events.rainfall_runoff` (hydroEvents), `lowflow.statistics`, `stats.percentile_rank` (`hydro-percentile-rank`), `balance.catchment` (`hydro-water-balance`, validated), `balance.budyko`, `balance.elasticity`.
+- Recipe `baseflow-water-balance`: daily flow → QA/QC → baseflow → climate → water balance → figure.
+- Sequence: `find_tools "baseflow"` (or "signatures", "flow duration") → `plan_study` with the recipe or `goal {capability: ...}`, `forEach` over gages → `run_plan`. Flood quantiles: hydro-frequency-analysis. Trends in signatures: hydro-trend-statistics.
 
-### What this skill does
-This skill performs single-site or multi-site streamflow analysis including flow duration curves, baseflow separation (Lyne-Hollick recursive digital filter), flood frequency analysis (Log-Pearson III), and trend detection.
+## Choosing a method
+| Option (method id) | When to use | References |
+|---|---|---|
+| Lyne–Hollick filter, 3 passes, α 0.925 (`bf.lyne_hollick`) | Default BFI; comparable with CAMELS and most literature | LyneHollick1979, NathanMcMahon1990, Ladson2013 |
+| Eckhardt filter (`bf.eckhardt`) | BFImax by aquifer type is known or estimable | Eckhardt2005 |
+| UKIH smoothed minima (`bf.ukih`) | European low-flow practice (lfstat) | — |
+| Chapman–Maxwell (`bf.chapman_maxwell`); HYSEP (`bf.hysep`) | Comparison with older USGS studies | Chapman1999, SlotoCrouse1996 |
+| Period-of-record FDC (`fdc.period_of_record`) | Q5, Q50, Q95 and FDC slope | VogelFennessey1994 |
+| CAMELS signatures (`sig.camels`) | Cross-basin comparison; large-sample studies | Addor2017, Addor2018 |
+| Centre of timing (`timing.center_of_volume`) | Snowmelt timing shifts | Stewart2005 |
+| Master recession curve (`rec.master_curve`) | Recession constant k | Tallaksen1995, Gnann2021 |
+| Event runoff coefficients (`ev.hydroevents_baseflow`) | Event-scale response to rainfall | WaskoGuo2022 |
+| Water-year closure (`wb.water_year_closure`); GRACE storage (`wb.grace_storage`) | P − ET − ΔS − Q residuals, runoff ratio | Watkins2015 (GRACE) |
+| Budyko (`budyko.fu_zhang`, `budyko.choudhury_yang`); elasticity (`elas.nonparametric`) | Long-term partitioning and sensitivity to P | Zhang2004, Yang2008, Sankarasubramanian2001 |
 
-### What you need before running this skill
-USGS daily discharge data in Data/raw/usgs/ OR user-supplied CSV with columns [date, discharge_cfs].
+No tool yet: median annual FDC (`fdc.median_annual`), TOSSH set (`sig.tossh`), spring pulse onset (`timing.spring_pulse`), Brutsaert–Nieber recession (`rec.brutsaert_nieber`). Follow step 4 of CLAUDE.md.
 
-### What this skill produces
-- Flow duration curve data (flow_duration_curve.csv)
-- Baseflow separation results (baseflow_separated.csv)
-- Trend detection summary (trend_summary.csv)
-Outputs are saved to Analysis/outputs/streamflow/.
+## Data and checks
+- Input: daily mean discharge `series<daily,point>[discharge]`, canonical m3 s-1; USGS delivers ft3 s-1 and the skills read `flow_cfs` by default. Drainage area converts flow to runoff depth (mm).
+- QA/QC (`hydro-qaqc-streamflow`): negatives set to missing, gaps up to `max_gap_days` (7) interpolated linearly, values with |z| > 4 on log flow flagged (not removed); claim checks `no_negative_flow`, `gap_fraction_lt_05`, `record_gt_10yr/20yr/30yr`.
+- `complete` (signatures, FDC, baseflow) is checked by `qaqc.completeness`. Use water years (Oct–Sep, `year_start_month: 10`).
+- Baseflow claims: `bfi_in_range`, `record_gt_5yr`. Water balance claims: `complete_water_years_ge_10`, `runoff_ratio_physical`, `closure_lt_10pct`. Percentile rank: `n_compared_ge_30`.
 
-### Directory structure created
-```
-Analysis/
-  outputs/
-    streamflow/
-Figures/
-  streamflow/
-```
+## Reporting
+- Site table: gage id, drainage area, period, missing fraction, mean flow, runoff (mm yr-1), runoff ratio, BFI with the filter and parameters, Q5, Q50, Q95, FDC slope, centre of timing.
+- Water balance: mean annual P, Q, ET (or P − Q) and residual by water year.
+- Figures: hydrograph with baseflow (`figure.timeseries`), FDC on a probability axis.
+- Methods text comes from the run record; cite the run for each number.
 
-### Passing output to the next skill
-The outputs flow_duration_curve.csv and trend_summary.csv can be handed off to hydro-time-series-plots and hydro-trend-statistics respectively.
-
-# Streamflow Analysis Implementation
-
-## Flow Duration Curve
-Sort discharge descending, compute exceedance probability P = rank / (N+1), plot on log-scale. Save flow_duration_curve.csv with columns: exceedance_prob, discharge_cfs.
-
-```python
-import pandas as pd
-import numpy as np
-import os
-
-def flow_duration_curve(df):
-    """Compute flow duration curve."""
-    sorted_q = np.sort(df['discharge_cfs'])[::-1]
-    n = len(sorted_q)
-    exceedance_prob = np.arange(1, n + 1) / (n + 1)
-    
-    fdc_df = pd.DataFrame({
-        'exceedance_prob': exceedance_prob,
-        'discharge_cfs': sorted_q
-    })
-    
-    os.makedirs('Analysis/outputs/streamflow/', exist_ok=True)
-    fdc_df.to_csv('Analysis/outputs/streamflow/flow_duration_curve.csv', index=False)
-    return fdc_df
-```
-
-## Baseflow Separation
-Baseflow separation using Lyne-Hollick recursive digital filter.
-
-```python
-def lyne_hollick(Q, alpha=0.925):
-    Qb = np.zeros_like(Q)
-    Qb[0] = Q[0]
-    for i in range(1, len(Q)):
-        Qb[i] = alpha * Qb[i-1] + (1 - alpha) / 2 * (Q[i] + Q[i-1])
-        Qb[i] = min(Qb[i], Q[i])
-    return Qb
-```
-
-## Flood Frequency
-Annual peak flow extraction and Log-Pearson III fitting using scipy.stats.pearson3 on log-transformed values.
-
-```python
-from scipy.stats import pearson3
-
-def fit_log_pearson3(series):
-    annual_peak = series.resample('YE').max().dropna()
-    log_q = np.log10(annual_peak)
-    
-    # Fit Log-Pearson III
-    skew, loc, scale = pearson3.fit(log_q)
-    return annual_peak, skew, loc, scale
-```
+## Pitfalls
+- Provisional, ice-affected and estimated values are flagged by USGS; decide whether to keep them and record the decision with `record_decision`.
+- Interpolating long gaps fabricates recessions and biases low-flow statistics; leave gaps longer than `max_gap_days` missing.
+- BFI depends on the filter, α and number of passes. Compare only BFIs from the same settings; a filter BFI is not a measured groundwater flux.
+- Regulation, diversions and urbanization alter every signature; check the site metadata before interpreting.
+- Zero-flow days break log transforms and recession fits; report the zero-flow fraction for intermittent streams.
+- Unit errors in drainage area (mi2 vs km2) or flow (ft3 s-1 vs m3 s-1) show up as runoff ratios above 1.

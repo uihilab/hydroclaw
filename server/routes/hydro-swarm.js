@@ -18,6 +18,9 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs, fingerprintFile } from '../utils/skillRunner.js';
+import { snapshotDataset, recordDatasetVersion } from '../utils/layout.js';
+
+const RUNNERS = new Set(['hydro-run-python', 'hydro-run-r', 'hydro-run-node']);
 
 const router = express.Router();
 
@@ -66,14 +69,16 @@ function runClaimChecks(claimCheckIds, taskResult) {
 // ── Result cache ───────────────────────────────────────────────────────────
 // A task whose skill version, entrypoint, parameters and input files are all
 // unchanged reuses its earlier result instead of running again, so fan-out
-// re-runs and re-planned studies only compute what actually changed. Entries
-// live in <project>/.hydroclaw/cache/ and are invalid once an output is gone
-// or modified.
+// re-runs and re-planned studies only compute what actually changed. Input
+// files count by content, not path, and the output folder is not part of the
+// key: a step whose folder moved reuses its result, its files copied over.
+// Entries live in <project>/.hydroclaw/cache/ and are invalid once an output
+// is gone or modified.
 async function stableFingerprint(projectPath, value) {
   if (typeof value === 'string' && value.length < 1024) {
     const p = path.isAbsolute(value) ? value : path.join(projectPath, value);
     const fp = await fingerprintFile(p);
-    if (fp) return { file: value, fp };
+    if (fp) return { fp };
   }
   if (Array.isArray(value)) return Promise.all(value.map((v) => stableFingerprint(projectPath, v)));
   if (value && typeof value === 'object') {
@@ -85,7 +90,8 @@ async function stableFingerprint(projectPath, value) {
 
 async function cacheKey(manifest, params, projectPath) {
   const entry = await fingerprintFile(path.join(manifest._dir, manifest.entrypoint));
-  const material = JSON.stringify({ skill: manifest.id, version: manifest.version, entry, params: await stableFingerprint(projectPath, params) });
+  const { output_dir: _where, ...what } = params || {};
+  const material = JSON.stringify({ skill: manifest.id, version: manifest.version, entry, params: await stableFingerprint(projectPath, what) });
   return crypto.createHash('sha256').update(material).digest('hex').slice(0, 32);
 }
 
@@ -114,13 +120,62 @@ async function writeCache(projectPath, key, result, provenanceFile) {
   await fs.writeFile(path.join(dir, `${key}.json`), JSON.stringify({ result, provenanceFile, outputs, at: new Date().toISOString() }));
 }
 
-async function runSkillTask(task, projectPath, params) {
+/** Cache entries from before keys left out output folders and file paths, re-keyed once per study. */
+const rekeyed = new Map();
+function rekeyCache(projectPath) {
+  if (!rekeyed.has(projectPath)) rekeyed.set(projectPath, (async () => {
+    const dir = path.join(projectPath, '.hydroclaw', 'cache');
+    const marker = path.join(dir, '.v2');
+    if (await fs.stat(marker).catch(() => null)) return;
+    for (const f of (await fs.readdir(dir).catch(() => [])).filter((n) => n.endsWith('.json'))) {
+      try {
+        const entry = JSON.parse(await fs.readFile(path.join(dir, f), 'utf8'));
+        const rec = JSON.parse(await fs.readFile(path.join(projectPath, entry.provenanceFile), 'utf8'));
+        const manifest = await loadSkillManifest(rec.skill, projectPath);
+        if (!manifest || !rec.params) continue;
+        const key = await cacheKey(manifest, rec.params, projectPath);
+        if (`${key}.json` !== f) await fs.writeFile(path.join(dir, `${key}.json`), JSON.stringify(entry));
+      } catch { /* an entry without its record can't be re-keyed */ }
+    }
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(marker, new Date().toISOString());
+  })());
+  return rekeyed.get(projectPath);
+}
+
+const norm = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '');
+
+/** A cached result whose files are in another folder: copy them into this step's folder and point the result there. */
+async function placeCached(projectPath, key, hit, outputDir) {
+  const moves = {};
+  for (const file of Object.keys(hit.outputs || {})) {
+    if (path.posix.dirname(norm(file)) === norm(outputDir)) continue;
+    const to = `${norm(outputDir)}/${path.basename(norm(file))}`;
+    await fs.mkdir(path.join(projectPath, outputDir), { recursive: true });
+    await fs.copyFile(path.isAbsolute(file) ? file : path.join(projectPath, file), path.join(projectPath, to));
+    moves[norm(file)] = to;
+  }
+  if (!Object.keys(moves).length) return hit;
+  const swap = (v) => (typeof v === 'string' && moves[norm(v)] ? moves[norm(v)]
+    : Array.isArray(v) ? v.map(swap)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v);
+  const placed = { ...hit, result: swap(hit.result) };
+  await writeCache(projectPath, key, placed.result, hit.provenanceFile).catch(() => {});
+  return placed;
+}
+
+async function runSkillTask(task, projectPath, params, run = null) {
   const manifest = await loadSkillManifest(task.skill, projectPath);
   if (!manifest) throw new Error(`Skill '${task.skill}' not found`);
+  if (projectPath) await rekeyCache(projectPath).catch(() => {});
+  // A fetch into a dataset folder (Data/<dataset>) keeps that dataset's versions.
+  const datasetDir = String(task.capability || '').startsWith('fetch.') && /^Data\//.test(norm(params?.output_dir || '')) ? params.output_dir : null;
   const key = projectPath && !task.noCache ? await cacheKey(manifest, params || {}, projectPath).catch(() => null) : null;
   if (key) {
-    const hit = await readCache(projectPath, key);
+    let hit = await readCache(projectPath, key);
     if (hit?.result) {
+      if (params?.output_dir) hit = await placeCached(projectPath, key, hit, params.output_dir);
+      if (datasetDir) await recordDatasetVersion(projectPath, datasetDir, { result: hit.result, provenanceFile: hit.provenanceFile, retrievedAt: hit.at }).catch(() => {});
       task.cached = true;
       task.provenanceFile = hit.provenanceFile;
       task.runtime = manifest.runtime;
@@ -128,12 +183,15 @@ async function runSkillTask(task, projectPath, params) {
     }
   }
   task.cacheKey = key;
+  const snapshot = datasetDir ? await snapshotDataset(projectPath, datasetDir).catch(() => null) : null;
 
   const prep = await prepareSkill(manifest, params);
   if (!prep.ok) throw new Error(`Skill '${task.skill}': ${prep.error}${prep.hint ? ` (${prep.hint})` : ''}`);
   const bin = prep.bin;
   const payload = params || {};
   const env = buildSkillEnv(payload, projectPath, manifest.runtime);
+  // Figures from agent-written scripts must pass the figure rules (_shared/figure_checks.py).
+  if (RUNNERS.has(task.skill)) env.HYDROCLAW_FIGURE_CHECKS = 'strict';
   const startedAt = new Date().toISOString();
 
   return new Promise((resolve, reject) => {
@@ -167,12 +225,13 @@ async function runSkillTask(task, projectPath, params) {
       }
       const provenanceFile = await writeProvenance({
         projectPath, manifest, payload, bin, runtimeVersion: prep.version, startedAt,
-        exitCode: code, result, via: 'hydro-swarm',
+        exitCode: code, result, via: 'hydro-swarm', run,
       });
       task.provenanceFile = provenanceFile;
       task.runtime = manifest.runtime;
       if (code === 0 && result?.type !== 'error') {
         if (task.cacheKey && result) await writeCache(projectPath, task.cacheKey, result, provenanceFile).catch(() => {});
+        if (datasetDir) await recordDatasetVersion(projectPath, datasetDir, { result, provenanceFile, snapshot }).catch(() => {});
         resolve(result || { type: 'complete' });
       } else {
         const reason = result?.type === 'error' ? result.message : `exited with code ${code}`;
@@ -194,7 +253,7 @@ export function isSwarmLive(swarmId) {
 function sessionSummary(s) {
   return {
     swarmId: s.swarmId, objective: s.objective, projectPath: s.projectPath, planFile: s.planFile || null,
-    status: s.status, startedAt: s.startedAt, completedAt: s.completedAt, budget: s.budget,
+    questionId: s.questionId || null, status: s.status, startedAt: s.startedAt, completedAt: s.completedAt, budget: s.budget,
     tasks: [...s.tasks.values()].map((t) => ({
       id: t.id, skill: t.skill, capability: t.capability || null, purpose: t.purpose || null,
       runtime: t.runtime || null, dependsOn: t.dependsOn || [], status: t.status,
@@ -289,7 +348,7 @@ async function executeSwarm(swarmId) {
         throw new Error(`Unresolved references ${bound.unresolved.join(', ')}: the upstream step did not report that field`);
       }
       task.resolvedParams = bound.value;
-      const result = await runSkillTask(task, projectPath, bound.value);
+      const result = await runSkillTask(task, projectPath, bound.value, { swarmId, step: task.id, questionId: swarm.questionId || null });
       task.output = result;
       task.status = 'complete';
       task.completedAt = new Date().toISOString();
@@ -311,11 +370,18 @@ async function executeSwarm(swarmId) {
       task.completedAt = new Date().toISOString();
       failed.add(task.id);
       broadcast(swarm, { type: 'task_failed', taskId: task.id, skill: task.skill, error: err.message });
-      // Mark tasks that depend on this as skipped
-      for (const [, t] of swarm.tasks) {
-        if ((t.dependsOn || []).includes(task.id) && t.status === 'pending') {
-          t.status = 'skipped';
-          broadcast(swarm, { type: 'task_skipped', taskId: t.id, reason: `dependency ${task.id} failed` });
+      // Skip every pending task downstream of the failure, not only its direct
+      // dependents (otherwise the rest stay pending and the run ends deadlocked).
+      const blocked = new Set([task.id]);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const [, t] of swarm.tasks) {
+          if (t.status === 'pending' && (t.dependsOn || []).some((d) => blocked.has(d))) {
+            t.status = 'skipped';
+            blocked.add(t.id);
+            grew = true;
+            broadcast(swarm, { type: 'task_skipped', taskId: t.id, reason: `depends on failed step ${task.id}` });
+          }
         }
       }
     }
@@ -383,7 +449,7 @@ async function executeSwarm(swarmId) {
  * Validate and start a pipeline. Used by POST /launch and by the planner's
  * run endpoint. Returns { swarmId, taskCount } or throws with a user-facing message.
  */
-export async function launchSwarm({ objective, projectPath, budget, tasks, planFile }) {
+export async function launchSwarm({ objective, projectPath, budget, tasks, planFile, questionId }) {
   if (!tasks || !Array.isArray(tasks) || tasks.length === 0) {
     throw Object.assign(new Error('tasks array is required and must not be empty'), { status: 400 });
   }
@@ -400,7 +466,7 @@ export async function launchSwarm({ objective, projectPath, budget, tasks, planF
   const swarm = {
     swarmId, objective: objective || 'Unnamed swarm', projectPath: projectPath || '',
     budget: budget || { maxWorkers: 10, maxWallTimeMin: 60 },
-    tasks: taskMap, status: 'running', planFile: planFile || null,
+    tasks: taskMap, status: 'running', planFile: planFile || null, questionId: questionId || null,
     startedAt: new Date().toISOString(), completedAt: null,
     sseClients: new Set(), results: {}
   };
@@ -416,7 +482,7 @@ export async function launchSwarm({ objective, projectPath, budget, tasks, planF
 
 /**
  * POST /api/hydro-swarm/launch
- * Body: { objective, projectPath, budget, tasks, planFile? }
+ * Body: { objective, projectPath, budget, tasks, planFile?, questionId? }
  */
 router.post('/launch', async (req, res) => {
   try {

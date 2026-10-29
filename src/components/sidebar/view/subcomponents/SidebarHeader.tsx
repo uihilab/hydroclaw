@@ -1,4 +1,4 @@
-import { Blocks, FolderPlus, LayoutDashboard, PanelLeftClose, Plus, RefreshCw, Search, X, Library } from 'lucide-react';
+import { Blocks, FolderPlus, LayoutDashboard, PanelLeftClose, Plus, RefreshCw, Search, X, Library, FlaskConical } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import type { AppTab } from '../../../../types/app';
 import { Button } from '../../../ui/button';
@@ -19,6 +19,7 @@ type SidebarHeaderProps = {
   onOpenDashboard: () => void;
   onOpenSkills: () => void;
   onOpenNews: () => void;
+  onOpenBenchmark: () => void;
   onCreateProject: () => void;
   onCollapseSidebar: () => void;
   t: TFunction;
@@ -38,6 +39,7 @@ export default function SidebarHeader({
   onOpenDashboard,
   onOpenSkills,
   onOpenNews,
+  onOpenBenchmark,
   onCreateProject,
   onCollapseSidebar,
   t,
@@ -158,6 +160,17 @@ export default function SidebarHeader({
 
             <Button
               type="button"
+              variant={activeTab === 'benchmark' ? 'secondary' : 'outline'}
+              size="sm"
+              className="h-9 w-full justify-start rounded-xl"
+              onClick={onOpenBenchmark}
+            >
+              <FlaskConical className="h-4 w-4" />
+              Benchmark
+            </Button>
+
+            <Button
+              type="button"
               variant={activeTab === 'skills' ? 'secondary' : 'outline'}
               size="sm"
               className="h-9 w-full justify-start rounded-xl"
@@ -254,6 +267,16 @@ export default function SidebarHeader({
             >
               <Library className="h-4 w-4" />
               {t('navigation.hydroLiterature', { defaultValue: 'Hydro Literature' })}
+            </Button>
+
+            <Button
+              type="button"
+              variant={activeTab === 'benchmark' ? 'secondary' : 'outline'}
+              className="h-10 w-full justify-start rounded-xl"
+              onClick={onOpenBenchmark}
+            >
+              <FlaskConical className="h-4 w-4" />
+              Benchmark
             </Button>
 
             <Button

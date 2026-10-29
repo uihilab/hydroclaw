@@ -1,0 +1,590 @@
+{
+  "id": "compound-surge-flooding",
+  "title": "Storm surge extremes and compound flooding",
+  "question": "How large are storm-surge extremes at this tide gauge, and how often do high surge and high river discharge occur together?",
+  "workflows": [
+    "coastal-storm-surge"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage",
+      "point"
+    ],
+    "needs": [
+      "site",
+      "stations",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 20
+  },
+  "steps": [
+    {
+      "id": "water_level",
+      "capability": "fetch.coops",
+      "purpose": "Hourly water levels at the NOAA tide gauge, MSL datum; write CSV (date, water_level_m)",
+      "params": {
+        "station": "{scope.stations.0}",
+        "product": "hourly_height",
+        "datum": "MSL",
+        "units": "metric",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "tide",
+      "capability": "fetch.coops",
+      "purpose": "Hourly astronomical tide predictions at the same gauge, MSL datum; write CSV (date, prediction_m)",
+      "params": {
+        "station": "{scope.stations.0}",
+        "product": "predictions",
+        "datum": "MSL",
+        "units": "metric",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "surge",
+      "capability": "tide.skew_surge",
+      "dependsOn": [
+        "water_level",
+        "tide"
+      ],
+      "purpose": "Skew surge of each tidal cycle; write CSV (date, skew_surge_m, tidal_prediction_m)",
+      "params": {
+        "file": "{steps.water_level.output_file}",
+        "prediction": "{steps.tide.output_file}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "annual_max",
+      "capability": "transform.block_maxima",
+      "dependsOn": [
+        "surge"
+      ],
+      "purpose": "Annual maximum skew surge, excluding years in which fewer than 90% of the hourly water levels were observed (coverage = observed hours / hours in the year, not a count of tidal cycles, which varies with the tide type); write CSV (year, date, skew_surge_m, coverage)",
+      "params": {
+        "file": "{steps.surge.output_file}",
+        "block": "annual",
+        "min_coverage": 0.9
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "surge_levels",
+      "capability": "extremes.block_maxima.return_levels",
+      "dependsOn": [
+        "annual_max"
+      ],
+      "purpose": "GEV return levels of skew surge with profile-likelihood limits; write CSV (return_period_years, return_level_m, ci_low_m, ci_high_m)",
+      "params": {
+        "file": "{steps.annual_max.output_file}",
+        "distribution": "gev",
+        "return_periods": [
+          2,
+          5,
+          10,
+          25,
+          50,
+          100
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge (CSV date, flow_cfs) and gage drainage area",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "pairs",
+      "capability": "transform.align",
+      "dependsOn": [
+        "surge",
+        "flow"
+      ],
+      "purpose": "Daily maximum skew surge paired with daily discharge on common dates; write CSV (date, skew_surge_m, flow_cfs)",
+      "params": {
+        "file": "{steps.surge.output_file}",
+        "other": "{steps.flow.output_file}",
+        "how": "inner"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "dependence",
+      "capability": "extremes.multivariate",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Tail dependence of surge and discharge (chi) and joint exceedance of their 95th and 99th percentiles",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "thresholds": [
+          0.95,
+          0.95
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "joint",
+      "capability": "dependence.copula",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Copula of annual surge and concurrent discharge maxima: joint AND/OR return periods",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "return_periods": [
+          10,
+          50,
+          100
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lags",
+      "capability": "dependence.lagged_correlation",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Cross-correlation of daily skew surge and discharge at lags of -10 to +10 days (discharge after surge positive); write CSV (lag_days, r, ci_low, ci_high)",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "max_lag": 10,
+        "prewhiten": false
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "chi_curve",
+      "capability": "extremes.multivariate",
+      "method": "taildep.chi@r:evd",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Tail dependence chi(u) and chi-bar(u) over thresholds u = 0.80 to 0.995 with 95% intervals; write CSV (u, chi, chi_low, chi_high, chibar, chibar_low, chibar_high)",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "quantiles": [
+          0.8,
+          0.85,
+          0.9,
+          0.925,
+          0.95,
+          0.97,
+          0.98,
+          0.99,
+          0.995
+        ],
+        "confidence": 0.95
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "storms",
+      "capability": "fetch.storm_tracks",
+      "purpose": "Atlantic tropical cyclone best tracks (HURDAT2) for the study period; write CSV (storm_id, name, time, lat, lon, max_wind_kt, min_pressure_mb)",
+      "params": {
+        "basin": "atlantic",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "events",
+      "capability": "events.storm_match",
+      "dependsOn": [
+        "pairs",
+        "annual_max",
+        "storms"
+      ],
+      "purpose": "Annual surge maxima and compound days (both above their 95th percentiles, declustered to one per 3 days) attributed to tropical cyclones within 300 km and 2 days; write CSV (date, kind, skew_surge_m, flow_cfs, storm, distance_km, max_wind_kt)",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "annual_max": "{steps.annual_max.output_file}",
+        "other": "{steps.storms.output_file}",
+        "station": "{scope.stations.0}",
+        "radius_km": 300,
+        "window_days": 2,
+        "quantile": 0.95,
+        "decluster_days": 3
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "seasonality",
+      "capability": "stats.seasonality",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Monthly occurrence, mean date and concentration of surge extremes, discharge extremes and compound days (95th percentiles); write CSV (month, surge_days, flow_days, compound_days)",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "thresholds": [
+          0.95
+        ]
+      },
+      "paperSection": "results"
+    }
+  ],
+  "synthesis": {
+    "question": "Across the study's estuaries, how do surge extremes, their dependence on river discharge, its timing and the storms behind them compare?",
+    "steps": [
+      {
+        "id": "fig_surge_levels",
+        "capability": "figure.multipanel",
+        "purpose": "Skew-surge return levels with 95% intervals and the annual maxima, one panel per estuary on shared axes",
+        "params": {
+          "levels": "{questions.*.steps.surge_levels.output_file}",
+          "annual_max": "{questions.*.steps.annual_max.output_file}",
+          "figure": {
+            "name": "surge_return_levels",
+            "layout": "per_place",
+            "panels": [
+              {
+                "x": {
+                  "label": "Return period",
+                  "unit": "years",
+                  "scale": "log"
+                },
+                "y": {
+                  "label": "Skew surge",
+                  "quantity": "length"
+                },
+                "layers": [
+                  {
+                    "input": "levels",
+                    "kind": "line",
+                    "x": [
+                      "return_period_years",
+                      "return_period_yr",
+                      "return_period"
+                    ],
+                    "y": [
+                      "return_level_m",
+                      "level_m"
+                    ],
+                    "lo": [
+                      "ci_low_m",
+                      "ci_lower_95_m",
+                      "lower_m"
+                    ],
+                    "hi": [
+                      "ci_high_m",
+                      "ci_upper_95_m",
+                      "upper_m"
+                    ],
+                    "label": "GEV, 95% interval",
+                    "color": "blue_main"
+                  },
+                  {
+                    "input": "annual_max",
+                    "kind": "points",
+                    "x": "@return_period",
+                    "y": [
+                      "skew_surge_m",
+                      "annual_max_m"
+                    ],
+                    "label": "Annual maxima",
+                    "color": "neutral_dark"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "paperSection": "figures"
+      },
+      {
+        "id": "fig_dependence",
+        "capability": "figure.multipanel",
+        "purpose": "Tail dependence chi(u) with 95% intervals and the surge-discharge cross-correlation by lag, estuaries compared in each panel",
+        "params": {
+          "chi": "{questions.*.steps.chi_curve.output_file}",
+          "lags": "{questions.*.steps.lags.output_file}",
+          "figure": {
+            "name": "surge_discharge_dependence",
+            "layout": "panels",
+            "panels": [
+              {
+                "title": "Tail dependence",
+                "x": {
+                  "label": "Threshold quantile u"
+                },
+                "y": {
+                  "label": "χ(u)"
+                },
+                "layers": [
+                  {
+                    "input": "chi",
+                    "kind": "line",
+                    "x": [
+                      "u"
+                    ],
+                    "y": [
+                      "chi"
+                    ],
+                    "lo": [
+                      "chi_low"
+                    ],
+                    "hi": [
+                      "chi_high"
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Cross-correlation",
+                "x": {
+                  "label": "Lag of discharge",
+                  "unit": "days"
+                },
+                "y": {
+                  "label": "Correlation r",
+                  "zero_line": true
+                },
+                "layers": [
+                  {
+                    "input": "lags",
+                    "kind": "line",
+                    "x": [
+                      "lag_days",
+                      "lag"
+                    ],
+                    "y": [
+                      "r"
+                    ],
+                    "lo": [
+                      "ci_low"
+                    ],
+                    "hi": [
+                      "ci_high"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "paperSection": "figures"
+      },
+      {
+        "id": "fig_joint",
+        "capability": "figure.multipanel",
+        "purpose": "Daily skew surge against discharge with the 95th and 99th percentile thresholds and the named storms of the joint extremes, one panel per estuary",
+        "params": {
+          "pairs": "{questions.*.steps.pairs.output_file}",
+          "events": "{questions.*.steps.events.output_file}",
+          "figure": {
+            "name": "surge_discharge_joint",
+            "layout": "per_place",
+            "panels": [
+              {
+                "x": {
+                  "label": "Discharge",
+                  "quantity": "discharge",
+                  "scale": "log"
+                },
+                "y": {
+                  "label": "Skew surge",
+                  "quantity": "length"
+                },
+                "layers": [
+                  {
+                    "input": "pairs",
+                    "kind": "points",
+                    "x": [
+                      "discharge_m3s",
+                      "flow_cms",
+                      "flow_cfs"
+                    ],
+                    "y": [
+                      "skew_surge_m"
+                    ],
+                    "label": "Daily pairs",
+                    "color": "neutral",
+                    "size": 5,
+                    "alpha": 0.5
+                  },
+                  {
+                    "input": "pairs",
+                    "kind": "quantile",
+                    "x": [
+                      "discharge_m3s",
+                      "flow_cms",
+                      "flow_cfs"
+                    ],
+                    "q": [
+                      0.95,
+                      0.99
+                    ],
+                    "label": "discharge percentile"
+                  },
+                  {
+                    "input": "pairs",
+                    "kind": "quantile",
+                    "y": [
+                      "skew_surge_m"
+                    ],
+                    "q": [
+                      0.95,
+                      0.99
+                    ],
+                    "label": "surge percentile"
+                  },
+                  {
+                    "input": "events",
+                    "kind": "points",
+                    "x": [
+                      "discharge_m3s",
+                      "flow_cms",
+                      "flow_cfs"
+                    ],
+                    "y": [
+                      "skew_surge_m"
+                    ],
+                    "where": {
+                      "kind": [
+                        "compound"
+                      ]
+                    },
+                    "label": "Compound days",
+                    "color": "red_strong",
+                    "size": 30
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "paperSection": "figures"
+      },
+      {
+        "id": "fig_seasonality",
+        "capability": "figure.multipanel",
+        "purpose": "Monthly occurrence of surge extremes, discharge extremes and compound days, one panel per estuary",
+        "params": {
+          "seasonality": "{questions.*.steps.seasonality.output_file}",
+          "figure": {
+            "name": "extremes_by_month",
+            "layout": "per_place",
+            "panels": [
+              {
+                "x": {
+                  "label": "Month",
+                  "kind": "month"
+                },
+                "y": {
+                  "label": "Days above the 95th percentile"
+                },
+                "layers": [
+                  {
+                    "input": "seasonality",
+                    "kind": "bars",
+                    "x": [
+                      "month"
+                    ],
+                    "y": [
+                      "surge_days"
+                    ],
+                    "label": "Surge",
+                    "color": "blue_main"
+                  },
+                  {
+                    "input": "seasonality",
+                    "kind": "bars",
+                    "x": [
+                      "month"
+                    ],
+                    "y": [
+                      "flow_days"
+                    ],
+                    "label": "Discharge",
+                    "color": "teal"
+                  },
+                  {
+                    "input": "seasonality",
+                    "kind": "bars",
+                    "x": [
+                      "month"
+                    ],
+                    "y": [
+                      "compound_days"
+                    ],
+                    "label": "Compound",
+                    "color": "red_strong"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "paperSection": "figures"
+      },
+      {
+        "id": "fig_events",
+        "capability": "figure.multipanel",
+        "purpose": "Timeline of compound days and surge maxima with their storms at each estuary",
+        "params": {
+          "events": "{questions.*.steps.events.output_file}",
+          "figure": {
+            "name": "extreme_events_timeline",
+            "layout": "panels",
+            "columns": 1,
+            "panel_size": [
+              11,
+              3.2
+            ],
+            "panels": [
+              {
+                "x": {
+                  "label": "Year",
+                  "kind": "date"
+                },
+                "y": {
+                  "label": "Estuary"
+                },
+                "layers": [
+                  {
+                    "input": "events",
+                    "kind": "timeline",
+                    "x": [
+                      "date"
+                    ],
+                    "color_by": [
+                      "kind"
+                    ],
+                    "filled_if": [
+                      "storm"
+                    ],
+                    "unfilled_label": "No tropical cyclone within 300 km"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "paperSection": "figures"
+      }
+    ]
+  }
+}

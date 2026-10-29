@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { Project } from '../../../types/app';
+import type { Project, SessionProvider } from '../../../types/app';
 import type {
   AdditionalSessionsByProject,
   ProjectSortOrder,
@@ -141,7 +141,13 @@ export const getAllSessions = (
     __projectName: project.name,
   }));
 
-  return [...claudeSessions, ...cursorSessions, ...codexSessions, ...geminiSessions].sort(
+  const agentSessions = (project.agentSessions || []).map((session) => ({
+    ...session,
+    __provider: ((session.provider as SessionProvider) || 'openai-compatible'),
+    __projectName: project.name,
+  }));
+
+  return [...claudeSessions, ...cursorSessions, ...codexSessions, ...geminiSessions, ...agentSessions].sort(
     (a, b) => getSessionDate(b).getTime() - getSessionDate(a).getTime(),
   );
 };
@@ -218,28 +224,6 @@ export const filterProjects = (projects: Project[], searchFilter: string): Proje
     const projectName = project.name.toLowerCase();
     return displayName.includes(normalizedSearch) || projectName.includes(normalizedSearch);
   });
-};
-
-export const getTaskIndicatorStatus = (
-  project: Project,
-  mcpServerStatus: { hasMCPServer?: boolean; isConfigured?: boolean } | null,
-) => {
-  const projectConfigured = Boolean(project.taskmaster?.hasTaskmaster);
-  const mcpConfigured = Boolean(mcpServerStatus?.hasMCPServer && mcpServerStatus?.isConfigured);
-
-  if (projectConfigured && mcpConfigured) {
-    return 'fully-configured';
-  }
-
-  if (projectConfigured) {
-    return 'taskmaster-only';
-  }
-
-  if (mcpConfigured) {
-    return 'mcp-only';
-  }
-
-  return 'not-configured';
 };
 
 export const normalizeProjectForSettings = (project: Project): SettingsProject => {

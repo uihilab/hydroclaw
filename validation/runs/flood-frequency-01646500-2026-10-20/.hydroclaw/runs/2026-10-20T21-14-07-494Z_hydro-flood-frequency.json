@@ -1,0 +1,146 @@
+{
+  "skill": "hydro-flood-frequency",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "ad0119c9aa7b57857b3043014036cc5545d50a9c5a74f6fc0139b161cc57a914",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "frequency.flood.annual"
+  ],
+  "method": "Log-Pearson Type III, method of moments on log10, Bulletin 17B confidence limits",
+  "references": [
+    "IACWD1982",
+    "England2019",
+    "GrubbsBeck1972",
+    "AndersonDarling1954"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "startedAt": "2026-10-20T21:14:07.494Z",
+  "finishedAt": "2026-10-20T21:14:12.752Z",
+  "exitCode": 0,
+  "params": {
+    "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+    "confidence": 0.9
+  },
+  "inputs": {
+    "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv": "c9eb8f412aa665d3e4a3c9a2f605e8584660ccc879eadf3bc870c412c9536caf"
+  },
+  "outputs": {
+    "Analysis\\outputs\\usgs_01646500_peaks_flood_frequency.csv": "b7c80866ed786b4cb95624d53d4ff0ef0e8ff0f551bea3633432d36c4cf3e5d3",
+    "Analysis\\outputs\\usgs_01646500_peaks_ams.csv": "d76a5652737eb0f6eb67618cb0f3c37af926356de9250de90ea19a3dddd4a603"
+  },
+  "result": {
+    "type": "complete",
+    "method": "LP3, method of moments on log10, Bulletin 17B confidence limits (not B17C EMA)",
+    "output_file": "Analysis\\outputs\\usgs_01646500_peaks_flood_frequency.csv",
+    "outputs": [
+      "Analysis\\outputs\\usgs_01646500_peaks_flood_frequency.csv",
+      "Analysis\\outputs\\usgs_01646500_peaks_ams.csv"
+    ],
+    "series_type": "annual_peaks",
+    "n_years": 95,
+    "water_years": [
+      1931,
+      2025
+    ],
+    "incomplete_years_dropped": [],
+    "zero_flow_years_excluded": [],
+    "lp3_params": {
+      "mean_log": 5.0651,
+      "std_log": 0.221,
+      "station_skew": 0.2267,
+      "skew_used": 0.2267,
+      "skew_source": "station"
+    },
+    "low_outliers_grubbs_beck": {
+      "threshold_cfs": 25253.2,
+      "water_years": []
+    },
+    "confidence_level": 0.9,
+    "confidence_pct": 90,
+    "return_periods": [
+      {
+        "return_period_yr": 2,
+        "exceedance_prob": 0.5,
+        "frequency_factor_K": -0.0378,
+        "flow_cfs": 113970.9,
+        "ci_low_cfs": 104495.4,
+        "ci_high_cfs": 124235.9
+      },
+      {
+        "return_period_yr": 5,
+        "exceedance_prob": 0.2,
+        "frequency_factor_K": 0.8287,
+        "flow_cfs": 177116.3,
+        "ci_low_cfs": 161159.4,
+        "ci_high_cfs": 197064.6
+      },
+      {
+        "return_period_yr": 10,
+        "exceedance_prob": 0.1,
+        "frequency_factor_K": 1.3034,
+        "flow_cfs": 225496,
+        "ci_low_cfs": 202286.3,
+        "ci_high_cfs": 256284
+      },
+      {
+        "return_period_yr": 25,
+        "exceedance_prob": 0.04,
+        "frequency_factor_K": 1.8262,
+        "flow_cfs": 294216.4,
+        "ci_low_cfs": 258658.7,
+        "ci_high_cfs": 343867.3
+      },
+      {
+        "return_period_yr": 50,
+        "exceedance_prob": 0.02,
+        "frequency_factor_K": 2.1732,
+        "flow_cfs": 351027.7,
+        "ci_low_cfs": 304001.9,
+        "ci_high_cfs": 418629.4
+      },
+      {
+        "return_period_yr": 100,
+        "exceedance_prob": 0.01,
+        "frequency_factor_K": 2.4916,
+        "flow_cfs": 412752.7,
+        "ci_low_cfs": 352297.1,
+        "ci_high_cfs": 501820.4
+      },
+      {
+        "return_period_yr": 200,
+        "exceedance_prob": 0.005,
+        "frequency_factor_K": 2.7881,
+        "flow_cfs": 479983.8,
+        "ci_low_cfs": 403974.3,
+        "ci_high_cfs": 594416.6
+      },
+      {
+        "return_period_yr": 500,
+        "exceedance_prob": 0.002,
+        "frequency_factor_K": 3.1543,
+        "flow_cfs": 578274.8,
+        "ci_low_cfs": 478115.7,
+        "ci_high_cfs": 732975.8
+      }
+    ],
+    "q100_cfs": 412752.7,
+    "goodness_of_fit": {
+      "anderson_darling_A2": 0.5839,
+      "bootstrap_pvalue": 0.0699,
+      "bootstrap_reps": 1000
+    },
+    "claim_result": {
+      "at_least_10_peaks": true,
+      "record_gt_30yr": true,
+      "distribution_fit_pass": true,
+      "no_low_outliers": true,
+      "n_years": 95
+    }
+  }
+}

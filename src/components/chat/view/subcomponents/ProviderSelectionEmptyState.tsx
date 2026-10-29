@@ -6,6 +6,7 @@ import { CLAUDE_MODELS, CURSOR_MODELS, CODEX_MODELS, GEMINI_MODELS, OLLAMA_MODEL
 import type { ProjectSession, SessionMode, SessionProvider } from '../../../../types/app';
 import type { ProviderAvailability } from '../../types/types';
 import { Check } from 'lucide-react';
+import { authenticatedFetch } from '../../../../utils/api';
 
 interface ProviderSelectionEmptyStateProps {
   selectedSession: ProjectSession | null;
@@ -66,7 +67,7 @@ const PROVIDERS: ProviderDef[] = [
   },
   {
     id: 'gemini',
-    name: 'Gemini CLI',
+    name: 'Antigravity (Gemini)',
     infoKey: 'providerSelection.providerInfo.google',
     accent: 'border-blue-500 dark:border-blue-400',
     ring: 'ring-blue-500/15',
@@ -302,9 +303,19 @@ export default function ProviderSelectionEmptyState({
     );
   }
 
+  const [savedEndpoint, setSavedEndpoint] = useState<{ label: string; model: string } | null>(null);
+  const [overrideEndpoint, setOverrideEndpoint] = useState(false);
+  useEffect(() => {
+    if (provider !== 'openai-compatible') return;
+    authenticatedFetch('/api/agent/endpoints').then((r) => (r.ok ? r.json() : null)).then((d) => {
+      const ep = d?.endpoints?.find((e: { id: string }) => e.id === d.active);
+      setSavedEndpoint(ep ? { label: ep.label || ep.id, model: ep.model } : null);
+    }).catch(() => setSavedEndpoint(null));
+  }, [provider]);
+
   if (!selectedSession && !currentSessionId) {
     return (
-      <div className="flex items-center justify-center min-h-[56vh] px-4 py-8">
+      <div className="hc-provider-pick flex items-center justify-center min-h-[56vh] px-4 py-8">
         <div className="w-full max-w-2xl">
           <div className="max-w-2xl mx-auto">
             <div className="max-w-xl mx-auto mt-4 sm:mt-6">
@@ -314,7 +325,7 @@ export default function ProviderSelectionEmptyState({
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 mb-3">
+              <div className="hc-provider-grid flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 mb-3">
                 {PROVIDERS.map((p) => {
                   const active = provider === p.id;
                   const unavailable = providerAvailability[p.id]?.cliAvailable === false;
@@ -328,7 +339,7 @@ export default function ProviderSelectionEmptyState({
                       type="button"
                       disabled={unavailable}
                       title={unavailable ? unavailableReason : undefined}
-                      className={`
+                      className={`hc-provider
                         relative flex items-center justify-center gap-2 px-3 py-2
                         rounded-full border transition-all duration-150
                         ${unavailable
@@ -390,7 +401,13 @@ export default function ProviderSelectionEmptyState({
                     {t('session.mode.workspaceQaHint')}
                   </p>
                 )}
-                {provider === 'openai-compatible' && (
+                {provider === 'openai-compatible' && savedEndpoint && !overrideEndpoint && (
+                  <div className="mt-3 border-l-2 border-primary pl-3 text-left text-[12px]">
+                    <div className="text-foreground">Using the saved endpoint <span className="font-medium">{savedEndpoint.label}</span> <span className="font-mono text-muted-foreground">({savedEndpoint.model})</span></div>
+                    <button type="button" onClick={() => setOverrideEndpoint(true)} className="mt-0.5 text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground">Use another endpoint for this conversation</button>
+                  </div>
+                )}
+                {provider === 'openai-compatible' && (!savedEndpoint || overrideEndpoint) && (
                   <div className="mt-3 p-3 rounded-xl border border-border/70 bg-card/50 space-y-2 text-left">
                     <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">Custom Endpoint Configuration</p>
                     <div>

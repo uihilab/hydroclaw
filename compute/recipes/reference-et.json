@@ -1,0 +1,139 @@
+{
+  "id": "reference-et",
+  "title": "Reference evapotranspiration by method",
+  "question": "How do Penman-Monteith (FAO-56) and Hargreaves reference evapotranspiration compare at this location, how does actual ET relate to them, and is evaporative demand trending?",
+  "workflows": [
+    "evapotranspiration"
+  ],
+  "scope": {
+    "studyArea": [
+      "point",
+      "gage",
+      "bbox"
+    ],
+    "needs": [
+      "lat",
+      "lon",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "weather",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily temperature, humidity, wind, solar radiation and the reanalysis FAO-56 ET0 at the location",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "variables": "temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean,wind_speed_10m_mean,shortwave_radiation_sum,precipitation_sum,et0_fao_evapotranspiration"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "penman",
+      "capability": "et.reference",
+      "dependsOn": [
+        "weather"
+      ],
+      "purpose": "FAO-56 Penman-Monteith reference ET (wind measured at 10 m); write CSV (date, et0_pm_mm)",
+      "params": {
+        "file": "{steps.weather.output_file}",
+        "latitude": "{scope.lat}",
+        "wind_height": 10,
+        "surface": "short",
+        "humidity": "relative_humidity"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "hargreaves",
+      "capability": "et.reference.temperature",
+      "dependsOn": [
+        "weather"
+      ],
+      "purpose": "Hargreaves reference ET from daily temperature; write CSV (date, et0_hg_mm)",
+      "params": {
+        "file": "{steps.weather.output_file}",
+        "latitude": "{scope.lat}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "agreement",
+      "capability": "eval.product.continuous",
+      "dependsOn": [
+        "penman",
+        "hargreaves"
+      ],
+      "purpose": "Hargreaves against Penman-Monteith: bias, RMSE and correlation, by season",
+      "params": {
+        "file": "{steps.hargreaves.output_file}",
+        "obs": "{steps.penman.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "actual",
+      "capability": "et.actual.complementary",
+      "dependsOn": [
+        "weather"
+      ],
+      "optional": true,
+      "purpose": "Actual ET by the advection-aridity complementary relationship, to compare with the reference ET",
+      "params": {
+        "file": "{steps.weather.output_file}",
+        "latitude": "{scope.lat}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "annual",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "weather"
+      ],
+      "purpose": "Water-year reference ET totals for the trend test",
+      "params": {
+        "file": "{steps.weather.output_file}",
+        "value_cols": "pet_mm",
+        "target_freq": "water_year",
+        "agg": "sum"
+      }
+    },
+    {
+      "id": "trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "annual"
+      ],
+      "purpose": "Trend in water-year reference ET (Mann-Kendall with autocorrelation correction, Sen slope)",
+      "params": {
+        "file": "{steps.annual.output_file}",
+        "value_col": "pet_mm"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_methods",
+      "capability": "figure.comparison",
+      "dependsOn": [
+        "penman",
+        "hargreaves"
+      ],
+      "purpose": "Daily Hargreaves against Penman-Monteith reference ET (1:1)",
+      "params": {
+        "file": "{steps.hargreaves.output_file}",
+        "other": "{steps.penman.output_file}"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

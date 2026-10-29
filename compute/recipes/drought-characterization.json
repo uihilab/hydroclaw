@@ -2,7 +2,7 @@
   "id": "drought-characterization",
   "title": "Meteorological drought characterization",
   "question": "How often, how long and how severe are droughts at this location, and is precipitation trending?",
-  "workflows": ["drought-spi", "drought-pdsi"],
+  "workflows": ["drought-spi"],
   "scope": { "studyArea": ["point", "gage", "bbox"], "needs": ["lat", "lon", "period.start", "period.end"], "minYears": 30 },
   "steps": [
     {

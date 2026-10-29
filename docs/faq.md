@@ -1,8 +1,7 @@
-[English](./faq.md) | [中文](./faq.zh-CN.md)
 
 # FAQ — Troubleshooting
 
-Common installation and runtime problems with Dr. Claw, in **Problem → Cause → Solution** format. See also the [README](../README.md) and [Configuration Reference](./configuration.md).
+Common installation and runtime problems with HydroClaw, in **Problem → Cause → Solution** format. See also the [README](../README.md) and [Configuration Reference](./configuration.md).
 
 ---
 
@@ -71,13 +70,13 @@ If the problem persists, perform a clean reinstall under Node 22.
 
 **Cause:** A runtime network lock may still be active for the current process. In particular, `CODEX_SANDBOX_NETWORK_DISABLED=1` can block network access even when the UI permission settings look correct.
 
-**Solution:** Check whether the environment variable is set, then remove or override it in the place where Dr. Claw is started.
+**Solution:** Check whether the environment variable is set, then remove or override it in the place where HydroClaw is started.
 
 ```sh
 echo "${CODEX_SANDBOX_NETWORK_DISABLED:-0}"
 ```
 
-If the command prints `1`, remove or override the variable in your shell profile, systemd unit, Docker config, PM2 config, or other startup layer, then restart Dr. Claw.
+If the command prints `1`, remove or override the variable in your shell profile, systemd unit, Docker config, PM2 config, or other startup layer, then restart HydroClaw.
 
 After that, confirm the provider-specific permissions are still enabled:
 

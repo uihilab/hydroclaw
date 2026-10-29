@@ -2,7 +2,7 @@
   "id": "flood-frequency",
   "title": "Flood frequency at a stream gage",
   "question": "What are the 2- to 500-year floods at this gage, with confidence limits, and is the annual peak series stationary?",
-  "workflows": ["streamflow-analysis", "nonstationary-flood-frequency", "urban-stormwater-design"],
+  "workflows": ["streamflow-analysis"],
   "scope": { "studyArea": ["gage"], "needs": ["site"], "minYears": 10 },
   "steps": [
     {

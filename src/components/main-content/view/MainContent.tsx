@@ -4,14 +4,16 @@ import ChatInterface from '../../chat/view/ChatInterface';
 import FileTree from '../../FileTree';
 import GitPanel from '../../GitPanel';
 import StudyView from '../../study/StudyView';
-import SkillsDashboard from '../../SkillsDashboard';
+import MethodsAndSkills from '../../graph/MethodsAndSkills';
 import ComputePanel from '../../ComputePanel';
 import ErrorBoundary from '../../ErrorBoundary';
 import SurveyPage from '../../survey/view/SurveyPage';
 import ProjectDashboard from '../../project-dashboard/view/ProjectDashboard';
-import ChannelWorkspace from '../../project-dashboard/view/ChannelWorkspace';
 import NewsDashboard from '../../news-dashboard/view/NewsDashboard';
-import { HydroProjectWorkspace } from '../../hydro-workspace/HydroProjectWorkspace';
+import DocsView from '../../docs/DocsView';
+import { useAgentDockWidth, useNarrow } from '../../shell/HydroShell';
+import BenchmarkView from '../../benchmark/BenchmarkView';
+import StudyData from '../../study/StudyData';
 
 import MainContentHeader from './subcomponents/MainContentHeader';
 import MainContentStateView from './subcomponents/MainContentStateView';
@@ -19,17 +21,10 @@ import EditorSidebar from './subcomponents/EditorSidebar';
 import ShellWorkspace from './subcomponents/ShellWorkspace';
 import type { MainContentProps } from '../types/types';
 
-import { useTaskMaster } from '../../../contexts/TaskMasterContext';
 import { useUiPreferences } from '../../../hooks/useUiPreferences';
 import { useEditorSidebar } from '../hooks/useEditorSidebar';
-import type { Project } from '../../../types/app';
 
 const AnyGitPanel = GitPanel as any;
-
-type TaskMasterContextValue = {
-  currentProject?: Project | null;
-  setCurrentProject?: ((project: Project) => void) | null;
-};
 
 function MainContent({
   projects,
@@ -61,11 +56,16 @@ function MainContent({
   onStartWorkspaceQa,
   newSessionMode,
   onNewSessionModeChange,
+  frame = 'classic',
+  home,
+  agentHeader,
+  agentOpen = true,
+  agentReopen,
 }: MainContentProps) {
+  const studyFrame = frame === 'study';
   const { preferences } = useUiPreferences();
   const { autoExpandTools, showRawParameters, showThinking, autoScrollToBottom, sendByCtrlEnter } = preferences;
 
-  const { currentProject, setCurrentProject } = useTaskMaster() as TaskMasterContextValue;
   const shouldShowTasksTab = false;
 
   const {
@@ -82,11 +82,9 @@ function MainContent({
     isMobile,
   });
 
-  useEffect(() => {
-    if (selectedProject && selectedProject !== currentProject) {
-      setCurrentProject?.(selectedProject);
-    }
-  }, [selectedProject, currentProject, setCurrentProject]);
+  // Hooks before the early returns below: the agent dock width.
+  const dock = useAgentDockWidth();
+  const narrow = useNarrow();
 
   useEffect(() => {
     if (activeTab === 'tasks') {
@@ -98,30 +96,40 @@ function MainContent({
     return <MainContentStateView mode="loading" isMobile={isMobile} onMenuClick={onMenuClick} />;
   }
 
+  const workflowLauncher = (
+    <ProjectDashboard
+      projects={projects}
+      onProjectAction={(project: any, tab: any, sessionId?: string, sessionProvider?: any) => {
+        onProjectSelect(project);
+        setActiveTab(tab);
+        if (sessionId && tab === 'chat') {
+          onNavigateToSession(sessionId, sessionProvider, project.name);
+        }
+      }}
+    />
+  );
+
+  if (studyFrame && !selectedProject && (activeTab === 'dashboard' || !['skills', 'news', 'benchmark', 'docs'].includes(activeTab))) {
+    return <div className="h-full min-h-0">{home}</div>;
+  }
+
   if (activeTab === 'dashboard') {
     return (
       <div className="h-full flex flex-col">
-        <MainContentHeader
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          selectedProject={null}
-          selectedSession={null}
-          shouldShowTasksTab={shouldShowTasksTab}
-          isMobile={isMobile}
-          onMenuClick={onMenuClick}
-        />
+        {!studyFrame && (
+          <MainContentHeader
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            selectedProject={null}
+            selectedSession={null}
+            shouldShowTasksTab={shouldShowTasksTab}
+            isMobile={isMobile}
+            onMenuClick={onMenuClick}
+          />
+        )}
 
         <div className="flex-1 min-h-0 overflow-hidden">
-          <ProjectDashboard
-            projects={projects}
-            onProjectAction={(project: any, tab: any, sessionId?: string, sessionProvider?: any) => {
-              onProjectSelect(project);
-              setActiveTab(tab);
-              if (sessionId && tab === 'chat') {
-                onNavigateToSession(sessionId, sessionProvider, project.name);
-              }
-            }}
-          />
+          {workflowLauncher}
         </div>
       </div>
     );
@@ -130,18 +138,20 @@ function MainContent({
   if (activeTab === 'skills') {
     return (
       <div className="h-full flex flex-col">
-        <MainContentHeader
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          selectedProject={null}
-          selectedSession={null}
-          shouldShowTasksTab={shouldShowTasksTab}
-          isMobile={isMobile}
-          onMenuClick={onMenuClick}
-        />
+        {!studyFrame && (
+          <MainContentHeader
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            selectedProject={null}
+            selectedSession={null}
+            shouldShowTasksTab={shouldShowTasksTab}
+            isMobile={isMobile}
+            onMenuClick={onMenuClick}
+          />
+        )}
 
         <div className="flex-1 min-h-0 overflow-hidden">
-          <SkillsDashboard />
+          <MethodsAndSkills />
         </div>
       </div>
     );
@@ -150,18 +160,46 @@ function MainContent({
   if (activeTab === 'news') {
     return (
       <div className="h-full flex flex-col">
-        <MainContentHeader
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          selectedProject={null}
-          selectedSession={null}
-          shouldShowTasksTab={shouldShowTasksTab}
-          isMobile={isMobile}
-          onMenuClick={onMenuClick}
-        />
+        {!studyFrame && (
+          <MainContentHeader
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            selectedProject={null}
+            selectedSession={null}
+            shouldShowTasksTab={shouldShowTasksTab}
+            isMobile={isMobile}
+            onMenuClick={onMenuClick}
+          />
+        )}
 
         <div className="flex-1 min-h-0 overflow-hidden">
           <NewsDashboard />
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTab === 'docs') {
+    return <div className="hc-flat h-full min-h-0"><DocsView /></div>;
+  }
+
+  if (activeTab === 'benchmark') {
+    return (
+      <div className="h-full flex flex-col">
+        {!studyFrame && (
+          <MainContentHeader
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            selectedProject={null}
+            selectedSession={null}
+            shouldShowTasksTab={shouldShowTasksTab}
+            isMobile={isMobile}
+            onMenuClick={onMenuClick}
+          />
+        )}
+
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <div className="hc-flat h-full"><BenchmarkView /></div>
         </div>
       </div>
     );
@@ -172,21 +210,34 @@ function MainContent({
   }
 
 
+  // In the study frame the chat lives in the docked agent column, and the page
+  // shows the study whenever the chat is the active tab.
+  const page = studyFrame && activeTab === 'chat' ? 'researchlab' : activeTab;
+  const chatVisible = studyFrame ? agentOpen : activeTab === 'chat';
+
   return (
     <div className="h-full flex flex-col">
-      <MainContentHeader
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        selectedProject={selectedProject}
-        selectedSession={selectedSession}
-        shouldShowTasksTab={shouldShowTasksTab}
-        isMobile={isMobile}
-        onMenuClick={onMenuClick}
-      />
+      {!studyFrame && (
+        <MainContentHeader
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          selectedProject={selectedProject}
+          selectedSession={selectedSession}
+          shouldShowTasksTab={shouldShowTasksTab}
+          isMobile={isMobile}
+          onMenuClick={onMenuClick}
+        />
+      )}
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        <div className={`flex flex-col min-h-0 overflow-hidden ${editorExpanded ? 'hidden' : ''} flex-1`}>
-          <div className={`h-full ${activeTab === 'chat' ? 'block' : 'hidden'}`}>
+        <div style={studyFrame && !narrow ? { width: dock.width } : undefined}
+          className={`flex flex-col min-h-0 overflow-hidden ${editorExpanded ? 'hidden' : ''} ${studyFrame ? (narrow ? 'fixed inset-0 z-40 bg-background sm:left-auto sm:w-[min(30rem,100vw)] sm:border-l sm:border-border sm:shadow-2xl' : 'relative order-2 shrink-0 border-l border-border') : activeTab === 'chat' ? 'flex-1' : 'hidden'} ${studyFrame && !agentOpen ? '!hidden' : ''}`}>
+          {studyFrame && !narrow && (
+            <div onMouseDown={dock.startDrag} onDoubleClick={dock.reset} title="Drag to resize the agent; double-click to reset"
+              className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize hover:bg-primary/30" />
+          )}
+          {studyFrame && agentHeader}
+          <div className={`${studyFrame ? 'hc-docked min-h-0 flex-1' : 'h-full'} ${chatVisible ? 'block' : 'hidden'}`}>
             <ErrorBoundary showDetails>
               <ChatInterface
                 selectedProject={selectedProject}
@@ -220,8 +271,11 @@ function MainContent({
               />
             </ErrorBoundary>
           </div>
+        </div>
+        {studyFrame && !agentOpen && <div className="order-3 flex">{agentReopen}</div>}
 
-          {activeTab === 'files' && (
+        <div className={`cq flex flex-col min-h-0 min-w-0 overflow-hidden ${editorExpanded ? 'hidden' : ''} flex-1 ${!studyFrame && activeTab === 'chat' ? 'hidden' : ''}`}>
+          {page === 'files' && (
             <div className="h-full overflow-hidden">
               <FileTree
                 selectedProject={selectedProject}
@@ -231,25 +285,25 @@ function MainContent({
             </div>
           )}
 
-          {activeTab === 'shell' && (
+          {page === 'shell' && (
             <div className="h-full w-full overflow-hidden">
               <ShellWorkspace project={selectedProject} />
             </div>
           )}
 
-          {activeTab === 'git' && (
+          {page === 'git' && (
             <div className="h-full overflow-hidden">
               <AnyGitPanel selectedProject={selectedProject} isMobile={isMobile} onFileOpen={handleFileOpen} />
             </div>
           )}
 
-          {activeTab === 'survey' && (
+          {page === 'survey' && (
             <div className="h-full overflow-hidden">
               <SurveyPage selectedProject={selectedProject} />
             </div>
           )}
 
-          {activeTab === 'researchlab' && (
+          {page === 'researchlab' && (
             <div className="h-full overflow-hidden">
               <StudyView
                 selectedProject={selectedProject}
@@ -258,25 +312,19 @@ function MainContent({
             </div>
           )}
 
-          {activeTab === 'compute' && (
+          {page === 'compute' && (
             <div className="h-full overflow-hidden">
               <ComputePanel selectedProject={selectedProject} />
             </div>
           )}
 
-          {(activeTab as string) === 'channels' && (
-            <div className="h-full w-full overflow-hidden">
-              <ChannelWorkspace project={selectedProject} />
-            </div>
-          )}
-
-          {activeTab === 'hydroworkspace' && (
+          {page === 'hydroworkspace' && (
             <div className="h-full overflow-hidden">
-              <HydroProjectWorkspace project={selectedProject} />
+              <StudyData project={selectedProject} />
             </div>
           )}
 
-          <div className={`h-full overflow-hidden ${activeTab === 'preview' ? 'block' : 'hidden'}`} />
+          <div className={`h-full overflow-hidden ${page === 'preview' ? 'block' : 'hidden'}`} />
         </div>
 
         <EditorSidebar

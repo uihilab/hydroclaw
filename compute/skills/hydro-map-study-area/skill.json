@@ -1,0 +1,48 @@
+{
+  "id": "hydro-map-study-area",
+  "name": "Study Area Map",
+  "description": "Map of the study's places from its scope: USGS gages with their NLDI drainage basins, NOAA tide stations, domains and the study area, on a Natural Earth basemap (coastline, states, rivers) with a locator inset. Also writes places.csv (id, kind, name, coordinates, basin area) for the study-area section.",
+  "version": "1.0.4",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": [
+    "matplotlib",
+    "requests",
+    "cartopy"
+  ],
+  "installPackages": [
+    "matplotlib",
+    "requests",
+    "cartopy"
+  ],
+  "singleton": false,
+  "timeoutMs": 300000,
+  "params": {
+    "required": [],
+    "optional": [
+      "output_dir",
+      "display_units"
+    ],
+    "defaults": {
+      "output_dir": "Analysis/study/study_map"
+    }
+  },
+  "capabilities": [
+    "map.study_area"
+  ],
+  "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+  "references": [
+    "USGS_NLDI",
+    "NOAACOOPS"
+  ],
+  "methodsText": "",
+  "estimatedSeconds": 30,
+  "tags": [
+    "map",
+    "figure",
+    "study area",
+    "cartopy"
+  ],
+  "domain": "hydrology",
+  "intent": "reporting"
+}

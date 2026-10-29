@@ -1,0 +1,160 @@
+{
+  "id": "watershed-delineation",
+  "title": "Watershed delineation and morphometry",
+  "question": "What is the watershed upstream of this outlet, what stream network does the DEM give, and what are its morphometric parameters?",
+  "workflows": [
+    "watershed-delineation"
+  ],
+  "scope": {
+    "studyArea": [
+      "bbox"
+    ],
+    "needs": [
+      "bbox",
+      "lat",
+      "lon"
+    ],
+    "minYears": 0
+  },
+  "steps": [
+    {
+      "id": "dem",
+      "capability": "fetch.geo.dem",
+      "purpose": "USGS 3DEP 30 m DEM over the region (draw the region so it contains the whole basin)",
+      "params": {
+        "bbox": "{scope.bbox}",
+        "resolution": 30,
+        "crs": "EPSG:5070"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "filled",
+      "capability": "geo.dem.condition",
+      "dependsOn": [
+        "dem"
+      ],
+      "purpose": "Depression filling (priority flood) with flat resolution",
+      "params": {
+        "path": "{steps.dem.output_file}",
+        "fix_flats": true
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "fdir",
+      "capability": "geo.flow.direction",
+      "dependsOn": [
+        "filled"
+      ],
+      "purpose": "D8 flow direction",
+      "params": {
+        "path": "{steps.filled.output_file}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "facc",
+      "capability": "geo.flow.accumulation",
+      "dependsOn": [
+        "filled",
+        "fdir"
+      ],
+      "purpose": "Flow accumulation (contributing cells)",
+      "params": {
+        "path": "{steps.filled.output_file}",
+        "fdir": "{steps.fdir.output_file}",
+        "out_type": "cells"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "streams",
+      "capability": "geo.streams.extract",
+      "dependsOn": [
+        "facc",
+        "fdir"
+      ],
+      "purpose": "Stream network from a 1 km² contributing-area threshold (raster and lines)",
+      "params": {
+        "path": "{steps.facc.output_file}",
+        "fdir": "{steps.fdir.output_file}",
+        "threshold": 1111
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "basin",
+      "capability": "geo.basin.delineate.dem",
+      "dependsOn": [
+        "fdir",
+        "streams"
+      ],
+      "purpose": "Watershed upstream of the study point (outlet snapped to the stream network)",
+      "params": {
+        "path": "{steps.fdir.output_file}",
+        "streams": "{steps.streams.output_file}",
+        "outlet": [
+          "{scope.lon}",
+          "{scope.lat}"
+        ],
+        "snap_distance": 300
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "hypsometry",
+      "capability": "geo.basin.hypsometry",
+      "dependsOn": [
+        "filled",
+        "basin"
+      ],
+      "purpose": "Hypsometric curve and integral of the basin",
+      "params": {
+        "path": "{steps.filled.output_file}",
+        "zones": "{steps.basin.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "morphometry",
+      "capability": "geo.basin.morphometry",
+      "dependsOn": [
+        "basin",
+        "streams",
+        "filled"
+      ],
+      "purpose": "Morphometric parameters: area, relief ratio, drainage density, stream frequency, time of concentration",
+      "params": {
+        "file": "{steps.basin.output_file}",
+        "streams": "{steps.streams.output_file}",
+        "dem": "{steps.filled.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "nhd",
+      "capability": "fetch.geo.hydrography",
+      "optional": true,
+      "purpose": "NHDPlus HR flowlines over the region, to check the extracted network",
+      "params": {
+        "layer": "flowline",
+        "bbox": "{scope.bbox}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "fig_basin",
+      "capability": "figure.map",
+      "dependsOn": [
+        "basin",
+        "streams"
+      ],
+      "purpose": "Map of the basin boundary and stream network over the DEM",
+      "params": {
+        "file": "{steps.basin.output_file}"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

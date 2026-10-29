@@ -45,51 +45,55 @@ import mime from 'mime-types';
 
 import { getProjects, getSessions, getSessionMessages, renameProject, renameSession, deleteSession, deleteProject, addProjectManually, extractProjectDirectory, clearProjectDirectoryCache } from './projects.js';
 import { getProjectTokenUsageSummary } from './project-token-usage.js';
+import { requestBlocked } from './utils/usage.js';
 import { queryClaudeSDK, abortClaudeSDKSession, isClaudeSDKSessionActive, getActiveClaudeSDKSessions, resolveToolApproval } from './claude-sdk.js';
 import { spawnCursor, abortCursorSession, isCursorSessionActive, getActiveCursorSessions } from './cursor-cli.js';
 import { queryCodex, abortCodexSession, isCodexSessionActive, getActiveCodexSessions } from './openai-codex.js';
 import { spawnGemini, abortGeminiSession, isGeminiSessionActive, getActiveGeminiSessions } from './gemini-cli.js';
-import { queryOpenAICompatible } from './openai-compatible.js';
+import { runAgent, abortAgentSession } from './agent/loop.js';
+import { API_PROVIDERS } from './agent/endpoints.js';
+import agentEndpointRoutes from './routes/agent-endpoints.js';
+import experimentRoutes from './routes/experiments.js';
+import { recoverLibrary } from './experiments/runner.js';
 import gitRoutes from './routes/git.js';
 import authRoutes from './routes/auth.js';
 import mcpRoutes from './routes/mcp.js';
 import cursorRoutes from './routes/cursor.js';
-import taskmasterRoutes from './routes/taskmaster.js';
-import mcpUtilsRoutes from './routes/mcp-utils.js';
 import commandsRoutes from './routes/commands.js';
-import settingsRoutes from './routes/settings.js';
 import agentRoutes from './routes/agent.js';
 import projectsRoutes, { WORKSPACES_ROOT, getWorkspacesRoot, validateWorkspacePath } from './routes/projects.js';
 import cliAuthRoutes from './routes/cli-auth.js';
 import userRoutes from './routes/user.js';
 import codexRoutes from './routes/codex.js';
 import skillsRoutes from './routes/skills.js';
-import telemetryRoutes from './routes/telemetry.js';
+import docsRoutes from './routes/docs.js';
+import bridgeRoutes from './routes/bridge.js';
+import { startBridge } from './bridge/index.js';
 import computeRoutes from './routes/compute.js';
-import newsRoutes from './routes/news.js';
-import autoResearchRoutes from './routes/auto-research.js';
 import hydroDataRoutes from './routes/hydro-data.js';
 import hydroFetchRoutes from './routes/hydro-fetch.js';
 import hydroIntelligenceRoutes from './routes/hydro-intelligence.js';
 import hydroSwarmRoutes from './routes/hydro-swarm.js';
 import hydroPlanRoutes from './routes/hydro-plan.js';
 import openaiCompatRoutes from './routes/openai-compatible-routes.js';
-import channelSessionsRoutes from './routes/channel-sessions.js';
 
-import notificationsRoutes from './routes/notifications.js';
 import { registerHydroclawMcpGlobalServers } from './mcp-registration.js';
+import { agentCliHealth } from './utils/agent-clis.js';
 import { initializeDatabase, userDb } from './database/db.js';
 import { validateApiKey, authenticateToken, authenticateWebSocket, generateToken } from './middleware/auth.js';
 import { IS_PLATFORM } from './constants/config.js';
-import { enqueueTelemetryEvent } from './telemetry.js';
 import { resolveCursorCliCommand, isCursorLoginCommand, isGeminiLoginCommand, normalizeCursorLoginCommand } from './utils/cursorCommand.js';
+import { claudeShellInvocation, withClaudeCli } from './utils/claudeCli.js';
 
 // File system watchers for provider project/session folders
 const PROVIDER_WATCH_PATHS = [
-    { provider: 'claude', rootPath: path.join(os.homedir(), '.claude', 'projects') },
-    { provider: 'cursor', rootPath: path.join(os.homedir(), '.cursor', 'chats') },
-    { provider: 'codex', rootPath: path.join(os.homedir(), '.codex', 'sessions') },
-    { provider: 'gemini', rootPath: path.join(os.homedir(), '.gemini', 'sessions') }
+    // depth: how far down session files sit. Deeper folders (tool results,
+    // subagent logs) hold many files and are not sessions; scanning them at
+    // startup blocked the server for tens of seconds.
+    { provider: 'claude', rootPath: path.join(os.homedir(), '.claude', 'projects'), depth: 1 },
+    { provider: 'cursor', rootPath: path.join(os.homedir(), '.cursor', 'chats'), depth: 2 },
+    { provider: 'codex', rootPath: path.join(os.homedir(), '.codex', 'sessions'), depth: 4 },
+    { provider: 'gemini', rootPath: path.join(os.homedir(), '.gemini', 'sessions'), depth: 2 }
 ];
 const WATCHER_IGNORED_PATTERNS = [
     '**/node_modules/**',
@@ -229,7 +233,7 @@ async function setupProjectsWatcher() {
         }, WATCHER_DEBOUNCE_MS);
     };
 
-    for (const { provider, rootPath } of PROVIDER_WATCH_PATHS) {
+    for (const { provider, rootPath, depth } of PROVIDER_WATCH_PATHS) {
         try {
             // chokidar v4 emits ENOENT via the "error" event for missing roots and will not auto-recover.
             // Ensure provider folders exist before creating the watcher so watching stays active.
@@ -241,7 +245,7 @@ async function setupProjectsWatcher() {
                 persistent: true,
                 ignoreInitial: true, // Don't fire events for existing files on startup
                 followSymlinks: false,
-                depth: 10, // Reasonable depth limit
+                depth,
                 awaitWriteFinish: {
                     stabilityThreshold: 100, // Wait 100ms for file to stabilize
                     pollInterval: 50
@@ -404,17 +408,9 @@ app.use('/api/mcp', authenticateToken, mcpRoutes);
 // Cursor API Routes (protected)
 app.use('/api/cursor', authenticateToken, cursorRoutes);
 
-// TaskMaster API Routes (protected)
-app.use('/api/taskmaster', authenticateToken, taskmasterRoutes);
-
-// MCP utilities
-app.use('/api/mcp-utils', authenticateToken, mcpUtilsRoutes);
-
 // Commands API Routes (protected)
 app.use('/api/commands', authenticateToken, commandsRoutes);
 
-// Settings API Routes (protected)
-app.use('/api/settings', authenticateToken, settingsRoutes);
 
 // CLI Authentication API Routes (protected)
 app.use('/api/cli', authenticateToken, cliAuthRoutes);
@@ -428,17 +424,15 @@ app.use('/api/codex', authenticateToken, codexRoutes);
 // Skills API Routes (protected)
 app.use('/api/skills', authenticateToken, skillsRoutes);
 
-// Telemetry API Routes (protected)
-app.use('/api/telemetry', authenticateToken, telemetryRoutes);
+// User guide (docs/guide), shown on the Docs page
+app.use('/api/docs', authenticateToken, docsRoutes);
+
+// Messaging bridge (Settings → Messaging) and the agent's notify_user tool
+app.use('/api/bridge', authenticateToken, bridgeRoutes);
+
 
 // Compute API Routes (protected)
 app.use('/api/compute', authenticateToken, computeRoutes);
-
-// News API Routes (protected)
-app.use('/api/news', authenticateToken, newsRoutes);
-
-// Auto Research API Routes (protected)
-app.use('/api/auto-research', authenticateToken, autoResearchRoutes);
 
 // Hydro Data API Routes (protected)
 app.use('/api/hydro-data', authenticateToken, hydroDataRoutes);
@@ -448,10 +442,9 @@ app.use('/api/hydro-intelligence', authenticateToken, hydroIntelligenceRoutes);
 app.use('/api/hydro-swarm', authenticateToken, hydroSwarmRoutes);
 app.use('/api/hydro-plan', authenticateToken, hydroPlanRoutes);
 app.use('/api/openai-compat', authenticateToken, openaiCompatRoutes);
+app.use('/api/agent', authenticateToken, agentEndpointRoutes);
+app.use('/api/experiments', authenticateToken, experimentRoutes);
 
-
-app.use('/api/channel-sessions', authenticateToken, channelSessionsRoutes);
-app.use('/api/notifications', authenticateToken, notificationsRoutes);
 
 // Agent API Routes (uses API key authentication)
 app.use('/api/agent', agentRoutes);
@@ -622,7 +615,7 @@ app.post('/api/system/update', authenticateToken, async (req, res) => {
         // Run the update command based on installation mode
         const updateCommand = installMode === 'git'
             ? 'git checkout main && git pull && npm install'
-            : `npm install -g ${process.env.NPM_PACKAGE_NAME || 'dr-claw'}@latest`;
+            : `npm install -g ${process.env.NPM_PACKAGE_NAME || 'hydroclaw'}@latest`;
 
         const child = spawn('sh', ['-c', updateCommand], {
             cwd: installMode === 'git' ? projectRoot : os.homedir(),
@@ -785,8 +778,8 @@ app.delete('/api/projects/:projectName', authenticateToken, async (req, res) => 
     try {
         const { projectName } = req.params;
         const force = req.query.force === 'true';
-        await deleteProject(projectName, force);
-        res.json({ success: true });
+        const result = await deleteProject(projectName, force);
+        res.json({ success: true, ...result });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -1148,18 +1141,16 @@ wss.on('connection', (ws, request) => {
  * WebSocket Writer - Wrapper for WebSocket to match SSEStreamWriter interface
  */
 class WebSocketWriter {
-  constructor(ws, telemetryContext = null) {
+  constructor(ws) {
     this.ws = ws;
     this.sessionId = null;
     this.isWebSocketWriter = true;  // Marker for transport detection
-    this.telemetryContext = telemetryContext;
   }
 
   send(data) {
     if (this.ws.readyState === 1) { // WebSocket.OPEN
       // Providers send raw objects, we stringify for WebSocket
       this.ws.send(JSON.stringify(data));
-      trackAgentResponseTelemetry(data, this.telemetryContext);
     }
   }
 
@@ -1172,107 +1163,16 @@ class WebSocketWriter {
   }
 }
 
-function enqueueConversationTelemetry(event, context = {}) {
-    if (context.telemetryEnabled === false) {
-        return;
-    }
-    enqueueTelemetryEvent({
-        source: 'chat-websocket',
-        ...context,
-        ...event,
-        receivedAt: new Date().toISOString(),
-    });
+
+// A request on a study whose token budget is used up is answered here, without
+// starting the agent (utils/usage.js requestBlocked).
+async function refusedOverBudget(data, writer, errorType) {
+    const projectPath = data.options?.projectPath || data.options?.cwd || data.cwd;
+    const message = await requestBlocked(projectPath).catch(() => null);
+    if (!message) return false;
+    writer.send({ type: errorType, error: message, sessionId: data.options?.sessionId || data.sessionId || null });
+    return true;
 }
-
-function hasAgentResponseContent(payload) {
-    if (!payload || typeof payload !== 'object') {
-        return false;
-    }
-
-    if (payload.type === 'claude-response') {
-        const data = payload.data;
-        if (!data || typeof data !== 'object') {
-            return false;
-        }
-
-        if (typeof data.content === 'string' && data.content.trim()) {
-            return true;
-        }
-
-        if (Array.isArray(data.content)) {
-            return data.content.some((part) => part?.type === 'text' && typeof part?.text === 'string' && part.text.trim());
-        }
-
-        return false;
-    }
-
-    if (payload.type === 'cursor-result') {
-        const result = payload.data?.result;
-        return typeof result === 'string' && Boolean(result.trim());
-    }
-
-    if (payload.type === 'codex-response') {
-        const codexData = payload.data;
-        if (!codexData || typeof codexData !== 'object') {
-            return false;
-        }
-        if (codexData.type === 'item' && codexData.itemType === 'agent_message') {
-            const content = codexData.message?.content;
-            return typeof content === 'string' && Boolean(content.trim());
-        }
-    }
-
-    return false;
-}
-
-function trackAgentResponseTelemetry(payload, context = {}) {
-    if (context.telemetryEnabled === false) {
-        return;
-    }
-    if (context.provider === 'claude' && payload?.type === 'claude-response') {
-        const streamData = payload.data;
-        const sessionKey = `${context.provider}:${payload.sessionId || 'pending'}`;
-
-        if (streamData?.type === 'content_block_delta' && typeof streamData?.delta?.text === 'string') {
-            trackAgentResponseTelemetry.streamBuffers.set(sessionKey, true);
-            return;
-        }
-
-        if (streamData?.type === 'content_block_stop') {
-            const hasContent = trackAgentResponseTelemetry.streamBuffers.get(sessionKey);
-            if (hasContent) {
-                enqueueConversationTelemetry(
-                    {
-                        name: 'agent_dialogue_meta',
-                        direction: 'agent_to_user',
-                        provider: context.provider || 'unknown',
-                        sessionId: payload.sessionId || context.sessionId || null,
-                        transportType: payload.type || 'unknown',
-                    },
-                    context,
-                );
-            }
-            trackAgentResponseTelemetry.streamBuffers.delete(sessionKey);
-            return;
-        }
-    }
-
-    if (!hasAgentResponseContent(payload)) {
-        return;
-    }
-
-    enqueueConversationTelemetry(
-        {
-            name: 'agent_dialogue_meta',
-            direction: 'agent_to_user',
-            provider: context.provider || 'unknown',
-            sessionId: payload.sessionId || context.sessionId || null,
-            transportType: payload.type || 'unknown',
-        },
-        context,
-    );
-}
-trackAgentResponseTelemetry.streamBuffers = new Map();
 
 // Handle chat WebSocket connections
 function handleChatConnection(ws, request) {
@@ -1281,46 +1181,21 @@ function handleChatConnection(ws, request) {
     // Add to connected clients for project updates
     connectedClients.add(ws);
 
-    const user = request?.user || {};
-    const telemetryContext = {
-        userId: user.userId || user.id || null,
-        username: user.username || null,
-        clientType: 'websocket',
-        telemetryEnabled: true,
-    };
 
     // Wrap WebSocket with writer for consistent interface with SSEStreamWriter
-    const writer = new WebSocketWriter(ws, telemetryContext);
+    const writer = new WebSocketWriter(ws);
 
     ws.on('message', async (message) => {
         try {
             const data = JSON.parse(message);
             console.log(`[DEBUG] Received WebSocket message: ${data.type}`);
             
-            if (data.type === 'telemetry-settings') {
-                const enabled = data.enabled !== false;
-                writer.telemetryContext = {
-                    ...(writer.telemetryContext || telemetryContext),
-                    telemetryEnabled: enabled,
-                };
-            } else if (data.type === 'claude-command') {
+            if (data.type === 'claude-command') {
                 console.log('[DEBUG] User message:', data.command || '[Continue/Resume]');
                 console.log('📁 Project:', data.options?.projectPath || 'Unknown');
                 console.log('🔄 Session:', data.options?.sessionId ? 'Resume' : 'New');
-                const commandTelemetryEnabled = data.options?.telemetryEnabled !== false;
-                enqueueConversationTelemetry(
-                    {
-                        name: 'agent_dialogue_meta',
-                        direction: 'user_to_agent',
-                        provider: 'claude',
-                        sessionId: data.options?.sessionId || data.sessionId || null,
-                        projectPath: data.options?.projectPath || data.options?.cwd || null,
-                        transportType: data.type,
-                    },
-                    { ...telemetryContext, telemetryEnabled: commandTelemetryEnabled },
-                );
-                writer.telemetryContext = { ...telemetryContext, provider: 'claude', telemetryEnabled: commandTelemetryEnabled };
 
+                if (await refusedOverBudget(data, writer, 'claude-error')) return;
                 // Use Claude Agents SDK
                 await queryClaudeSDK(data.command, data.options, writer);
             } else if (data.type === 'cursor-command') {
@@ -1328,82 +1203,34 @@ function handleChatConnection(ws, request) {
                 console.log('📁 Project:', data.options?.cwd || 'Unknown');
                 console.log('🔄 Session:', data.options?.sessionId ? 'Resume' : 'New');
                 console.log('🤖 Model:', data.options?.model || 'default');
-                const commandTelemetryEnabled = data.options?.telemetryEnabled !== false;
-                enqueueConversationTelemetry(
-                    {
-                        name: 'agent_dialogue_meta',
-                        direction: 'user_to_agent',
-                        provider: 'cursor',
-                        sessionId: data.options?.sessionId || data.sessionId || null,
-                        projectPath: data.options?.projectPath || data.options?.cwd || null,
-                        transportType: data.type,
-                    },
-                    { ...telemetryContext, telemetryEnabled: commandTelemetryEnabled },
-                );
-                writer.telemetryContext = { ...telemetryContext, provider: 'cursor', telemetryEnabled: commandTelemetryEnabled };
+                if (await refusedOverBudget(data, writer, 'cursor-error')) return;
                 await spawnCursor(data.command, data.options, writer);
             } else if (data.type === 'codex-command') {
                 console.log('[DEBUG] Codex message:', data.command || '[Continue/Resume]');
                 console.log('📁 Project:', data.options?.projectPath || data.options?.cwd || 'Unknown');
                 console.log('🔄 Session:', data.options?.sessionId ? 'Resume' : 'New');
                 console.log('🤖 Model:', data.options?.model || 'default');
-                const commandTelemetryEnabled = data.options?.telemetryEnabled !== false;
-                enqueueConversationTelemetry(
-                    {
-                        name: 'agent_dialogue_meta',
-                        direction: 'user_to_agent',
-                        provider: 'codex',
-                        sessionId: data.options?.sessionId || data.sessionId || null,
-                        projectPath: data.options?.projectPath || data.options?.cwd || null,
-                        transportType: data.type,
-                    },
-                    { ...telemetryContext, telemetryEnabled: commandTelemetryEnabled },
-                );
-                writer.telemetryContext = { ...telemetryContext, provider: 'codex', telemetryEnabled: commandTelemetryEnabled };
+                if (await refusedOverBudget(data, writer, 'codex-error')) return;
                 await queryCodex(data.command, data.options, writer);
             } else if (data.type === 'gemini-command') {
                 console.log('[DEBUG] Gemini message:', data.command || '[Continue/Resume]');
                 console.log('📁 Project:', data.options?.projectPath || data.options?.cwd || 'Unknown');
                 console.log('🔄 Session:', data.options?.sessionId ? 'Resume' : 'New');
                 console.log('🤖 Model:', data.options?.model || 'default');
-                const commandTelemetryEnabled = data.options?.telemetryEnabled !== false;
-                enqueueConversationTelemetry(
-                    {
-                        name: 'agent_dialogue_meta',
-                        direction: 'user_to_agent',
-                        provider: 'gemini',
-                        sessionId: data.options?.sessionId || data.sessionId || null,
-                        projectPath: data.options?.projectPath || data.options?.cwd || null,
-                        transportType: data.type,
-                    },
-                    { ...telemetryContext, telemetryEnabled: commandTelemetryEnabled },
-                );
-                writer.telemetryContext = { ...telemetryContext, provider: 'gemini', telemetryEnabled: commandTelemetryEnabled };
+                if (await refusedOverBudget(data, writer, 'gemini-error')) return;
                 await spawnGemini(data.command, data.options, writer);
-            } else if (['ollama', 'groq', 'together', 'mistral', 'fireworks', 'lmstudio', 'openai-compatible'].includes(data.provider)) {
+            } else if (API_PROVIDERS.includes(data.provider)) {
                 console.log(`[DEBUG] ${data.provider} message:`, data.command || data.prompt || data.message || '[Continue/Resume]');
-                const commandTelemetryEnabled = data.options?.telemetryEnabled !== false;
-                enqueueConversationTelemetry(
-                    {
-                        name: 'agent_dialogue_meta',
-                        direction: 'user_to_agent',
-                        provider: data.provider,
-                        sessionId: data.options?.sessionId || data.sessionId || null,
-                        projectPath: data.options?.projectPath || data.options?.cwd || null,
-                        transportType: data.type || 'openai-compat-command',
-                    },
-                    { ...telemetryContext, telemetryEnabled: commandTelemetryEnabled },
-                );
-                writer.telemetryContext = { ...telemetryContext, provider: data.provider, telemetryEnabled: commandTelemetryEnabled };
-                await queryOpenAICompatible(data.prompt || data.message || data.command, {
-                    cwd: data.cwd || data.options?.cwd || data.options?.projectPath,
-                    sessionId: data.sessionId || data.options?.sessionId,
+                if (await refusedOverBudget(data, writer, 'claude-error')) return;
+                // HydroClaw runs the agent loop itself: these models have no agent CLI.
+                await runAgent(data.command || data.prompt || data.message || '', {
+                    projectPath: data.options?.projectPath || data.options?.cwd || data.cwd,
+                    sessionId: data.sessionId || data.options?.sessionId || null,
+                    provider: data.provider,
                     model: data.model || data.options?.model,
                     baseUrl: data.baseUrl || data.options?.baseUrl,
                     apiKey: data.apiKey || data.options?.apiKey,
-                    provider: data.provider,
-                    messages: data.messages || data.options?.messages || [],
-                    permissionMode: data.permissionMode || data.options?.permissionMode || 'default',
+                    sessionMode: data.options?.sessionMode,
                 }, writer);
             } else if (data.type === 'cursor-resume') {
                 // Backward compatibility: treat as cursor-command with resume and no prompt
@@ -1424,6 +1251,8 @@ function handleChatConnection(ws, request) {
                     success = abortCodexSession(data.sessionId);
                 } else if (provider === 'gemini') {
                     success = abortGeminiSession(data.sessionId);
+                } else if (API_PROVIDERS.includes(provider)) {
+                    success = abortAgentSession(data.sessionId);
                 } else {
                     // Use Claude Agents SDK
                     success = await abortClaudeSDKSession(data.sessionId);
@@ -1618,7 +1447,7 @@ function handleShellConnection(ws) {
                     let shellCommand;
                     if (isPlainShell) {
                         // Plain shell mode - run the initial command or launch interactive shell
-                        const shellInitialCommand = normalizedInitialCommand || initialCommand;
+                        const shellInitialCommand = withClaudeCli(normalizedInitialCommand || initialCommand);
                         if (shellInitialCommand) {
                             // Has a command to run - wrap it in bash -c / powershell
                             if (os.platform() === 'win32') {
@@ -1692,17 +1521,18 @@ function handleShellConnection(ws) {
                     } else {
                             // Use claude command (default) or initialCommand if provided
 
-                        const command = initialCommand || 'claude';
+                        const claude = claudeShellInvocation();
+                        const command = withClaudeCli(initialCommand || 'claude');
                         if (os.platform() === 'win32') {
                             if (hasSession && sessionId) {
                                 // Try to resume session, but with fallback to new session if it fails
-                                shellCommand = `Set-Location -Path "${projectPath}"; claude --resume ${sessionId}; if ($LASTEXITCODE -ne 0) { claude }`;
+                                shellCommand = `Set-Location -Path "${projectPath}"; ${claude} --resume ${sessionId}; if ($LASTEXITCODE -ne 0) { ${claude} }`;
                             } else {
                                 shellCommand = `Set-Location -Path "${projectPath}"; ${command}`;
                             }
                         } else {
                             if (hasSession && sessionId) {
-                                shellCommand = `cd "${projectPath}" && claude --resume ${sessionId} || claude`;
+                                shellCommand = `cd "${projectPath}" && ${claude} --resume ${sessionId} || ${claude}`;
                             } else {
                                 shellCommand = `cd "${projectPath}" && ${command}`;
                             }
@@ -2625,7 +2455,7 @@ app.get('*', (req, res) => {
     res.sendFile(indexPath);
   } else {
     // In development, redirect to Vite dev server only if dist doesn't exist
-    res.redirect(`http://${DISPLAY_HOST}:${process.env.VITE_PORT || 5173}`);
+    res.redirect(`http://${DISPLAY_HOST}:${process.env.VITE_PORT || 5200}`);
   }
 });
 
@@ -2829,7 +2659,7 @@ async function getFileTree(dirPath, maxDepth = 3, currentDepth = 0, showHidden =
     });
 }
 
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 3100;
 const HOST = process.env.HOST || '0.0.0.0';
 // Show localhost when binding to all interfaces; 0.0.0.0 is not directly connectable.
 const DISPLAY_HOST = HOST === '0.0.0.0' ? 'localhost' : HOST;
@@ -2839,6 +2669,10 @@ async function startServer() {
     try {
         // Initialize authentication database
         await initializeDatabase();
+
+        // An experiment run interrupted by a restart leaves the user's skill
+        // library set aside; put it back.
+        recoverLibrary().then((r) => { if (r) console.log('[experiments] Restored the skill library set aside by an interrupted run'); }).catch(() => {});
 
         // Mint an internal service token so core/'s HydroClaw MCP server
         // (spawned as a subprocess by whichever agent CLI calls it) can call
@@ -2856,7 +2690,7 @@ async function startServer() {
         } catch (error) {
             console.warn(`${c.warn('[WARN]')} Failed to mint HydroClaw internal token:`, error.message);
         }
-        process.env.HYDROCLAW_SERVER_URL = `http://localhost:${process.env.PORT || 3001}`;
+        process.env.HYDROCLAW_SERVER_URL = `http://localhost:${process.env.PORT || 3100}`;
 
 
         // Check if running in production mode (dist folder exists)
@@ -2868,12 +2702,12 @@ async function startServer() {
         console.log(`${c.info('[INFO]')} Running in ${c.bright(isProduction ? 'PRODUCTION' : 'DEVELOPMENT')} mode`);
 
         if (!isProduction) {
-            console.log(`${c.warn('[WARN]')} Note: Requests will be proxied to Vite dev server at ${c.dim('http://' + DISPLAY_HOST + ':' + (process.env.VITE_PORT || 5173))}`);
+            console.log(`${c.warn('[WARN]')} Note: Requests will be proxied to Vite dev server at ${c.dim('http://' + DISPLAY_HOST + ':' + (process.env.VITE_PORT || 5200))}`);
         }
 
         server.listen(PORT, HOST, async () => {
             const appInstallPath = path.join(__dirname, '..');
-            const vitePort = process.env.VITE_PORT || 5173;
+            const vitePort = process.env.VITE_PORT || 5200;
 
             console.log('');
             console.log(c.dim('═'.repeat(63)));
@@ -2902,9 +2736,22 @@ async function startServer() {
             // Register the HydroClaw MCP server (core/src/mcp_server.ts) with
             // Codex/Gemini globally; Claude's per-project registration happens
             // at project-creation time instead (see server/projects.js).
-            registerHydroclawMcpGlobalServers().catch((error) => {
-                console.warn(`${c.warn('[WARN]')} Failed to register HydroClaw MCP server:`, error.message);
-            });
+            if (process.env.HYDROCLAW_SKIP_MCP_REGISTRATION !== '1') {
+                registerHydroclawMcpGlobalServers().catch((error) => {
+                    console.warn(`${c.warn('[WARN]')} Failed to register HydroClaw MCP server:`, error.message);
+                });
+            }
+
+            // Messaging bridge: reconnect the apps enabled in Settings → Messaging.
+            startBridge().catch((error) => console.warn(`${c.warn('[WARN]')} Messaging bridge:`, error.message));
+
+            // Agent CLIs: report updates and retired CLIs once at start (Settings → Agents shows the same).
+            agentCliHealth().then(({ clis }) => {
+                for (const cli of clis) {
+                    if (cli.updateAvailable) console.log(`${c.info('[INFO]')} ${cli.name} ${cli.version} → ${cli.latest} available: ${cli.update}`);
+                    for (const notice of cli.notices) console.warn(`${c.warn('[WARN]')} ${cli.name}: ${notice}`);
+                }
+            }).catch(() => {});
         });
     } catch (error) {
         console.error('[ERROR] Failed to start server:', error);

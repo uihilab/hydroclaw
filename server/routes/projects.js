@@ -1,7 +1,6 @@
 import express from 'express';
 import { mergeWorkflowIntoBrief } from '../utils/scope.js';
 import { promises as fs } from 'fs';
-import fsSync from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import os from 'os';
@@ -15,19 +14,17 @@ function sanitizeGitError(message, token) {
   return message.replace(new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '***');
 }
 
-// Default workspace root: ~/dr-claw
-const DEFAULT_WORKSPACES_ROOT = path.join(os.homedir(), 'dr-claw');
-const LEGACY_DEFAULT_WORKSPACES_ROOT = path.join(os.homedir(), 'vibelab');
+// Default workspace root: ~/HydroClaw. Historical roots remain discoverable.
+const DEFAULT_WORKSPACES_ROOT = path.join(os.homedir(), 'HydroClaw');
 
-// Dynamic workspace root: config file > env var > ~/dr-claw
+// Dynamic workspace root: config file > env var > HydroClaw default
 export async function getWorkspacesRoot() {
   const configRoot = await getWorkspaceRootFromConfig();
   return configRoot || process.env.WORKSPACES_ROOT || DEFAULT_WORKSPACES_ROOT;
 }
 
 // Keep a synchronous fallback for backward compat (used only at import time)
-export const WORKSPACES_ROOT =
-  process.env.WORKSPACES_ROOT || (fsSync.existsSync(DEFAULT_WORKSPACES_ROOT) ? DEFAULT_WORKSPACES_ROOT : LEGACY_DEFAULT_WORKSPACES_ROOT);
+export const WORKSPACES_ROOT = process.env.WORKSPACES_ROOT || DEFAULT_WORKSPACES_ROOT;
 
 // System-critical paths that should never be used as workspace directories
 export const FORBIDDEN_PATHS = [
@@ -125,7 +122,7 @@ export async function validateWorkspacePath(requestedPath) {
     }
 
     // In OSS mode, custom paths under the user's home directory remain valid even if
-    // the default suggested storage root is narrower (for example ~/dr-claw).
+    // the default suggested storage root is narrower (for example ~/HydroClaw).
     const currentWorkspacesRoot = await getWorkspacesRoot();
     const resolvedWorkspaceRoot = await fs.realpath(currentWorkspacesRoot);
     const resolvedUserHome = await fs.realpath(os.homedir());

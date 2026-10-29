@@ -1,0 +1,126 @@
+{
+  "id": "sediment-yield",
+  "title": "Suspended sediment rating and yield",
+  "question": "What is the suspended-sediment rating at this gage, and how much sediment does the basin yield each year?",
+  "workflows": [
+    "sediment-yield-analysis"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "samples",
+      "capability": "fetch.waterquality.samples",
+      "purpose": "Suspended-sediment concentration samples at the gage (USGS parameter 80154)",
+      "params": {
+        "site": "USGS-{scope.site}",
+        "parameter_code": "80154",
+        "service": "wqp",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "rating",
+      "capability": "sediment.rating_curve",
+      "dependsOn": [
+        "samples",
+        "flow"
+      ],
+      "purpose": "Log-log sediment rating with smearing bias correction; daily concentration and load; write CSV (date, ssc_mgl, load_tons_day)",
+      "params": {
+        "file": "{steps.samples.output_file}",
+        "flow": "{steps.flow.output_file}",
+        "by_season": false
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "annual",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "rating"
+      ],
+      "purpose": "Water-year sediment loads",
+      "params": {
+        "file": "{steps.rating.output_file}",
+        "value_cols": "load_tons_day",
+        "target_freq": "water_year",
+        "agg": "sum"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "yield",
+      "capability": "waterquality.yield",
+      "dependsOn": [
+        "annual",
+        "flow"
+      ],
+      "purpose": "Annual sediment yield per unit drainage area",
+      "params": {
+        "file": "{steps.annual.output_file}",
+        "drainage_area_km2": "{steps.flow.site_info.drainage_area_km2}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "annual"
+      ],
+      "purpose": "Trend in water-year sediment load",
+      "params": {
+        "file": "{steps.annual.output_file}",
+        "value_col": "load_tons_day"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_load",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "rating"
+      ],
+      "purpose": "Daily suspended-sediment load",
+      "params": {
+        "files": "{steps.rating.output_file}",
+        "col": "load_tons_day",
+        "title": "Suspended-sediment load",
+        "ylabel": "Load (tons/day)",
+        "output_name": "sediment_load"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

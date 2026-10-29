@@ -43,8 +43,11 @@ export type SidebarProps = {
   onOpenDashboard: () => void;
   onOpenSkills: () => void;
   onOpenNews: () => void;
+  onOpenBenchmark: () => void;
   onImportedProjectCreated?: (project: Project, options?: ProjectCreationOptions) => void;
   newSessionMode?: SessionMode;
+  /** Render only the dialogs (settings, confirmations, new-study wizard); the HydroClaw frame draws the rest. */
+  modalsOnly?: boolean;
 };
 
 export type SessionViewModel = {
@@ -57,11 +60,6 @@ export type SessionViewModel = {
   messageCount: number;
   mode: SessionMode;
 };
-
-export type MCPServerStatus = {
-  hasMCPServer?: boolean;
-  isConfigured?: boolean;
-} | null;
 
 export type TouchHandlerFactory = (
   callback: () => void,

@@ -11,7 +11,6 @@ import type {
 } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { authenticatedFetch } from '../../../utils/api';
-import { isTelemetryEnabled } from '../../../utils/telemetry';
 
 import { thinkingModes } from '../constants/thinkingModes';
 
@@ -28,6 +27,8 @@ import { type SlashCommand, useSlashCommands } from './useSlashCommands';
 import type { Project, ProjectSession, SessionProvider } from '../../../types/app';
 import { escapeRegExp } from '../utils/chatFormatting';
 import type { SessionMode } from '../../../types/app';
+
+const AGENT_LOOP_PROVIDERS = ['ollama', 'lmstudio', 'groq', 'together', 'mistral', 'fireworks', 'openai-compatible'];
 
 type PendingViewSession = {
   sessionId: string | null;
@@ -679,17 +680,9 @@ export function useChatComposerState({
 
       const toolsSettings = getToolsSettings();
       const resolvedProjectPath = selectedProject.fullPath || selectedProject.path || '';
-      const telemetryEnabled = isTelemetryEnabled();
 
       console.log('[DEBUG] useChatComposerState - provider:', provider);
       console.log('[DEBUG] useChatComposerState - effectiveSessionId:', effectiveSessionId);
-
-      if (isNewSession) {
-        const sessionModeContext = newSessionMode === 'workspace_qa'
-          ? '[Context: session-mode=workspace_qa]\n[Context: Treat this as a lightweight workspace Q&A session. Focus on answering questions about files, code, and project structure. Do not start the research intake or pipeline workflow unless the user explicitly asks for it.]\n\n'
-          : '[Context: session-mode=research]\n[Context: This is a research workflow session. Follow the normal project research instructions and pipeline behavior.]\n\n';
-        messageContent = `${sessionModeContext}${messageContent}`;
-      }
 
       if (provider === 'cursor') {
         console.log('[DEBUG] Sending cursor-command');
@@ -705,7 +698,6 @@ export function useChatComposerState({
             model: cursorModel,
             skipPermissions: toolsSettings?.skipPermissions || false,
             toolsSettings,
-            telemetryEnabled,
             sessionMode: isNewSession ? newSessionMode : selectedSession?.mode,
           },
         });
@@ -724,7 +716,6 @@ export function useChatComposerState({
             permissionMode,
             images: uploadedImages,
             toolsSettings,
-            telemetryEnabled,
             sessionMode: isNewSession ? newSessionMode : selectedSession?.mode,
           },
         });
@@ -741,7 +732,24 @@ export function useChatComposerState({
             resume: Boolean(effectiveSessionId),
             model: codexModel,
             permissionMode: permissionMode === 'plan' ? 'default' : permissionMode,
-            telemetryEnabled,
+            sessionMode: isNewSession ? newSessionMode : selectedSession?.mode,
+          },
+        });
+      } else if (AGENT_LOOP_PROVIDERS.includes(provider as string)) {
+        // Models without an agent CLI: HydroClaw runs the tool loop server-side.
+        const modelKey = provider === 'openai-compatible' ? 'openai-compat-model' : `${provider}-model`;
+        sendMessage({
+          type: 'agent-command',
+          provider,
+          command: messageContent,
+          sessionId: effectiveSessionId,
+          options: {
+            cwd: resolvedProjectPath,
+            projectPath: resolvedProjectPath,
+            sessionId: effectiveSessionId,
+            model: safeLocalStorage.getItem(modelKey) || undefined,
+            baseUrl: provider === 'openai-compatible' ? safeLocalStorage.getItem('openai-compat-baseurl') || undefined : undefined,
+            apiKey: provider === 'openai-compatible' ? safeLocalStorage.getItem('openai-compat-apikey') || undefined : undefined,
             sessionMode: isNewSession ? newSessionMode : selectedSession?.mode,
           },
         });
@@ -759,7 +767,6 @@ export function useChatComposerState({
             permissionMode,
             model: claudeModel,
             images: uploadedImages,
-            telemetryEnabled,
             sessionMode: isNewSession ? newSessionMode : selectedSession?.mode,
           },
         });

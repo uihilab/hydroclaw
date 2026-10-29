@@ -1,0 +1,24 @@
+{
+  "id": "hydro-data-overview",
+  "name": "Data Overview",
+  "description": "Every dataset a study fetched (Data/<dataset>/dataset.json): sampling interval, period, records, completeness, longest gap, version and the questions using it, as a table (datasets.csv) and a coverage figure with one bar per dataset and its gaps left blank.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": ["matplotlib", "pandas"],
+  "singleton": false,
+  "timeoutMs": 300000,
+  "params": {
+    "required": [],
+    "optional": ["datasets", "output_dir", "display_units"],
+    "defaults": { "output_dir": "Analysis/study/data_overview" }
+  },
+  "capabilities": ["figure.data_coverage"],
+  "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+  "references": [],
+  "methodsText": "",
+  "estimatedSeconds": 15,
+  "tags": ["data", "coverage", "gaps", "figure", "table"],
+  "domain": "hydrology",
+  "intent": "reporting"
+}

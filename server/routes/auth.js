@@ -13,6 +13,27 @@ router.get('/status', async (req, res) => {
   });
 });
 
+// Single-user local installs: no login page. A request from this machine gets
+// a session for the local user (created on first use with a random password
+// nobody needs). Not available in hosted platform mode or from other hosts.
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+router.post('/local-session', async (req, res) => {
+  if (process.env.VITE_IS_PLATFORM === 'true' || !LOOPBACK.has(req.socket.remoteAddress)) {
+    return res.status(403).json({ error: 'Local sessions are only available on this machine' });
+  }
+  try {
+    let user = userDb.getFirstUser();
+    if (!user) {
+      const { randomBytes } = await import('crypto');
+      const hash = await bcrypt.hash(randomBytes(24).toString('hex'), 10);
+      user = userDb.createUser('local', hash, null);
+    }
+    res.json({ success: true, user: { id: user.id, username: user.username }, token: generateToken(user) });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // User registration (setup)
 router.post('/register', async (req, res) => {
   try {

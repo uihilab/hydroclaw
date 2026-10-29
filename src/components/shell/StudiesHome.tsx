@@ -1,0 +1,210 @@
+import { useEffect, useMemo, useState } from 'react';
+import { MapContainer, CircleMarker, Tooltip, useMap } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
+import OpenFreeMapLayer from '../maps/OpenFreeMapLayer';
+import { api, authenticatedFetch } from '../../utils/api';
+import type { Project } from '../../types/app';
+import { PlusIcon, StudyIcon } from '../icons/HydroIcons';
+
+// Home: every study on a map (each dot is a study's site, from its confirmed
+// scope), a table of studies with their stage and next step, and the two ways
+// to start one (a new study, or a workflow). Below 1024 px the page scrolls as
+// one column: how to start, the map, then the studies.
+
+type StageState = { status: string };
+type StudySummary = {
+  area?: { name?: string; site?: string; lat?: number; lon?: number; type?: string; areaKm2?: number } | null;
+  stages?: Record<string, StageState>;
+  next?: { stage?: string; text?: string } | null;
+  plan?: string | null;
+};
+
+const STAGES = ['scope', 'data', 'analysis', 'results', 'manuscript'];
+
+function FitStudies({ points }: { points: [number, number][] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (points.length === 1) map.setView(points[0], 8);
+    else if (points.length > 1) map.fitBounds(points, { padding: [40, 40], maxZoom: 9 });
+  }, [map, points]);
+  return null;
+}
+
+export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDeleted, workflows }: {
+  projects: Project[];
+  onOpenStudy: (project: Project) => void;
+  onNewStudy: () => void;
+  onDeleted: (projectName: string) => void;
+  workflows: React.ReactNode;
+}) {
+  const [summaries, setSummaries] = useState<Record<string, StudySummary>>({});
+  const [view, setView] = useState<'studies' | 'workflows'>('studies');
+  const [hover, setHover] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // The server moves the folder to <workspace>/.deleted when it is inside the
+  // HydroClaw workspace; a study added from elsewhere is only removed from the list.
+  const remove = async (p: Project) => {
+    setConfirming(null);
+    try {
+      const r = await api.deleteProject(p.name, true);
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) { setNotice(body.error || `Could not delete ${p.displayName}.`); return; }
+      setNotice(body.movedTo ? `Deleted ${p.displayName}. Its folder was moved to ${body.movedTo}; move it back to restore the study.` : `Removed ${p.displayName} from HydroClaw. Its folder was kept: ${body.path || p.fullPath}`);
+      onDeleted(p.name);
+    } catch (e) {
+      setNotice((e as Error).message);
+    }
+  };
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all(projects.map(async (p) => {
+      try {
+        const r = await authenticatedFetch(`/api/hydro-plan/study?projectPath=${encodeURIComponent(p.fullPath || p.path || '')}`);
+        const s = r.ok ? await r.json() : null;
+        return [p.name, { area: s?.scope?.studyArea || null, stages: s?.stages, next: s?.nextAction, plan: s?.plan?.title || null }] as const;
+      } catch {
+        return [p.name, {}] as const;
+      }
+    })).then((rows) => { if (alive) setSummaries(Object.fromEntries(rows)); });
+    return () => { alive = false; };
+  }, [projects]);
+
+  const located = useMemo(() => projects
+    .map((p) => ({ p, a: summaries[p.name]?.area }))
+    .filter((x): x is { p: Project; a: NonNullable<StudySummary['area']> } => x.a?.lat != null && x.a?.lon != null), [projects, summaries]);
+  const points = useMemo(() => located.map(({ a }) => [a.lat!, a.lon!] as [number, number]), [located]);
+
+  if (view === 'workflows') {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="flex items-baseline gap-6 border-b border-border px-4 py-3 md:px-6">
+          <button className="hc-caps hc-link text-[13px]" onClick={() => setView('studies')}>Studies</button>
+          <span className="hc-caps text-[13px] font-semibold">Start from a workflow</span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">{workflows}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid h-full min-h-0 grid-cols-1 content-start gap-5 overflow-y-auto px-4 pb-5 pt-4 md:px-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:content-stretch lg:gap-x-10 lg:gap-y-0 lg:overflow-hidden">
+      <main className="flex flex-col lg:min-h-0">
+        <div className="relative h-60 flex-none border border-border sm:h-72 lg:h-auto lg:min-h-[18rem] lg:flex-[3]">
+          <MapContainer center={[37, -95]} zoom={4} className="h-full w-full" scrollWheelZoom zoomControl={false}>
+            <OpenFreeMapLayer />
+            <FitStudies points={points} />
+            {located.map(({ p, a }) => (
+              <CircleMarker key={p.name} center={[a.lat!, a.lon!]} radius={hover === p.name ? 9 : 7}
+                pathOptions={{ color: '#ffffff', weight: 2, fillColor: 'hsl(203, 68%, 32%)', fillOpacity: 0.95 }}
+                eventHandlers={{ click: () => onOpenStudy(p), mouseover: () => setHover(p.name), mouseout: () => setHover(null) }}>
+                <Tooltip direction="right" offset={[8, 0]} permanent className="hc-map-label">{p.displayName}</Tooltip>
+              </CircleMarker>
+            ))}
+          </MapContainer>
+          <div className="pointer-events-none absolute left-2 top-2 z-[400] max-w-[15rem] bg-background/90 px-2.5 py-1.5 text-[12px] text-muted-foreground sm:left-3 sm:top-3 sm:max-w-[22rem]">
+            <div className="hc-caps font-semibold text-foreground">Where your studies are</div>
+            Each dot is one study, placed at the site set in its Scope stage
+            {projects.length > located.length && <> ({projects.length - located.length} without a site yet)</>}.
+          </div>
+        </div>
+
+        <div className="mt-5 lg:min-h-0 lg:flex-[2] lg:overflow-y-auto">
+          {notice && (
+            <div className="mb-2 flex items-start justify-between gap-3 border-l-2 border-primary py-1 pl-3 text-[12.5px] text-foreground">
+              <span>{notice}</span><button onClick={() => setNotice(null)} className="hc-link" aria-label="Dismiss">✕</button>
+            </div>
+          )}
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="hc-caps border-b border-border text-left text-[12px] text-muted-foreground">
+                <th className="py-1.5 pr-4 font-normal">Study</th>
+                <th className="hidden py-1.5 pr-4 font-normal sm:table-cell">Place</th>
+                <th className="hidden py-1.5 pr-4 font-normal md:table-cell">Analysis</th>
+                <th className="py-1.5 pr-4 font-normal">Stage</th>
+                <th className="py-1.5 font-normal" />
+              </tr>
+            </thead>
+            <tbody>
+              {projects.map((p) => {
+                const s = summaries[p.name] || {};
+                if (confirming === p.name) {
+                  return (
+                    <tr key={p.name} className="border-b border-border bg-destructive/5">
+                      <td colSpan={5} className="border-l-2 border-l-destructive px-3 py-2.5 text-[13px]">
+                        <div className="text-foreground">Delete <span className="font-semibold">{p.displayName}</span>? Its agent conversations are removed and its folder is moved to the .deleted folder of the HydroClaw workspace, where you can restore it or remove it for good.</div>
+                        <div className="mt-0.5 font-mono text-[11.5px] text-muted-foreground">{p.fullPath}</div>
+                        <div className="hc-caps mt-2 flex gap-4 text-[12px]">
+                          <button onClick={() => remove(p)} className="border border-destructive px-2.5 py-1 text-destructive hover:bg-destructive hover:text-destructive-foreground">Delete study</button>
+                          <button onClick={() => setConfirming(null)} className="hc-link">Cancel</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                }
+                return (
+                  <tr key={p.name} onClick={() => onOpenStudy(p)} onMouseEnter={() => setHover(p.name)} onMouseLeave={() => setHover(null)}
+                    className={`group cursor-pointer border-b border-border/70 ${hover === p.name ? 'bg-accent/60' : ''}`}>
+                    <td className="py-2 pr-4 font-medium text-foreground">{p.displayName}</td>
+                    <td className="hidden py-2 pr-4 text-muted-foreground sm:table-cell">
+                      <div className="max-w-[10rem] truncate lg:max-w-[18rem]" title={s.area?.name ? titleCase(s.area.name) : undefined}>
+                        {s.area?.name ? titleCase(s.area.name) : <span className="opacity-60">not set</span>}
+                        {s.area?.areaKm2 ? <span className="opacity-70"> · {Math.round(s.area.areaKm2).toLocaleString()} km²</span> : null}
+                      </div>
+                    </td>
+                    <td className="hidden py-2 pr-4 text-muted-foreground md:table-cell">{s.plan || <span className="opacity-60">none yet</span>}</td>
+                    <td className="py-2 pr-4">
+                      <StageBar stages={s.stages} />
+                      {s.next?.text && <div className="mt-1 max-w-[11rem] truncate text-[12px] text-muted-foreground sm:max-w-[16rem]">Next: {s.next.text}</div>}
+                    </td>
+                    <td className="py-2 text-right">
+                      <button onClick={(e) => { e.stopPropagation(); setNotice(null); setConfirming(p.name); }}
+                        className="hc-caps hc-link text-[12px] lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100" aria-label={`Delete ${p.displayName}`}>Delete</button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!projects.length && (
+                <tr><td colSpan={5} className="py-6 text-muted-foreground">No studies yet. Start one with New study.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </main>
+
+      <aside className="hc-caps order-first flex flex-col gap-4 text-[13px] lg:order-none lg:min-h-0">
+        <section className="grid gap-2">
+          <span className="font-semibold">Start a study</span>
+          <span className="text-[12.5px] normal-case text-muted-foreground">A study is the work behind one paper: its questions, places and periods. Its folder holds the data, the run records and the manuscript.</span>
+          <button onClick={onNewStudy} className="flex items-center gap-2 border border-foreground px-3 py-2 text-left hover:bg-foreground hover:text-background">
+            <PlusIcon size={15} /> New study
+          </button>
+          <button onClick={() => setView('workflows')} className="flex items-center gap-2 border border-border px-3 py-2 text-left text-muted-foreground hover:border-foreground hover:text-foreground">
+            <StudyIcon size={15} /> From a workflow
+          </button>
+        </section>
+        <section className="hidden gap-1.5 border-t border-border pt-3 normal-case lg:grid">
+          <span className="hc-caps font-semibold">How a study runs</span>
+          {['Scope: the place and period', 'Data: retrieved and checked', 'Analysis: a plan over the method graph', 'Results: numbers, figures, checks', 'Manuscript: assembled from run records'].map((t, i) => (
+            <div key={t} className="grid grid-cols-[1.4rem_1fr] text-[12.5px] text-muted-foreground"><span className="tabular-nums">{i + 1}</span><span>{t}</span></div>
+          ))}
+        </section>
+      </aside>
+    </div>
+  );
+}
+
+function StageBar({ stages }: { stages?: Record<string, StageState> }) {
+  return (
+    <div className="flex gap-[3px]" title={STAGES.map((k) => `${k}: ${stages?.[k]?.status || 'todo'}`).join('\n')}>
+      {STAGES.map((k) => {
+        const st = stages?.[k]?.status;
+        return <span key={k} className={`h-1.5 w-5 ${st === 'done' ? 'bg-primary' : st === 'active' || st === 'running' ? 'bg-primary/50' : 'bg-border'}`} />;
+      })}
+    </div>
+  );
+}
+
+const titleCase = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/\b(Dc|Usgs|Noaa)\b/g, (m) => m.toUpperCase());

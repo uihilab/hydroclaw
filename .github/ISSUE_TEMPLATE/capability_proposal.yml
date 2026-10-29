@@ -1,0 +1,75 @@
+name: Capability proposal
+description: Propose an analysis capability the method graph does not have yet.
+title: "[Capability]: "
+labels:
+  - capability
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A capability is what can be computed (typed inputs to typed outputs); its methods are the established procedures that compute it. See CONTRIBUTING.md for what a capability must state, and compute/graph/README.md for the type signatures. Search the Methods page first: the capability may exist under another name.
+  - type: input
+    id: name
+    attributes:
+      label: Capability
+      description: What it computes, in a few words, and the domain it belongs to.
+      placeholder: "Marine heatwave detection (ocean_coastal)"
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: What it computes and why
+      description: The quantity or product it yields and the analyses that need it.
+    validations:
+      required: true
+  - type: textarea
+    id: inputs
+    attributes:
+      label: Inputs
+      description: Each input with its variables, time step and spatial support, as a signature if you can (kind<time,space>[variables]:role).
+      placeholder: "file: series<daily,point>[sea_surface_temperature]"
+    validations:
+      required: true
+  - type: textarea
+    id: outputs
+    attributes:
+      label: Outputs
+      placeholder: |
+        events: events<event,point>[sea_surface_temperature]
+        climatology: series<daily,point>[sea_surface_temperature]:climatology
+    validations:
+      required: true
+  - type: textarea
+    id: methods
+    attributes:
+      label: Methods
+      description: One or more established procedures. For each, the rules it follows in a few sentences and its reference (DOI).
+      placeholder: |
+        Hobday et al. (2016) definition: daily SST above the seasonally varying 90th percentile of a 30-year baseline for at least 5 days, gaps of up to 2 days joined. doi:10.1016/j.pocean.2015.12.014
+    validations:
+      required: true
+  - type: textarea
+    id: implementations
+    attributes:
+      label: Implementations
+      description: Package functions that carry out each method (runtime, package, function), or a repository if there is no package.
+      placeholder: "python: marineHeatWaves.detect (github.com/ecjoliver/marineHeatWaves)"
+  - type: textarea
+    id: validation
+    attributes:
+      label: Reference values
+      description: Where values to check an implementation against come from (published check values, package tests, a published table or product, or two independent implementations).
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data that feeds it
+      description: Datasets that provide the inputs, with access URLs. Say so if none is in the catalog yet.
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Contribution
+      options:
+        - label: I can open a pull request with the graph entries (CONTRIBUTING.md).

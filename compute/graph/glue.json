@@ -1,0 +1,1554 @@
+{
+ "$comment": "Variable-generic capabilities that connect the domains (README §3): temporal and spatial transforms, extreme-value sampling, anomalies, quality control, the diagnostics that test method assumptions, and figures. Signatures use type variables ($k kind, $t time, $s space, $v/$w variables) and {param} parts bound from the goal.",
+ "domain": "glue",
+ "label": "Connectivity: transforms, diagnostics and figures",
+ "families": {
+  "temporal": "Temporal aggregation, windows and alignment",
+  "sampling": "Extreme-value sampling (block maxima and minima, peaks over threshold)",
+  "climatology": "Climatologies, anomalies, standardization, detrending, deseasonalizing",
+  "spatial": "Grid to point, grid to area, regridding, zonal statistics",
+  "qaqc": "Completeness, ranges, gap filling",
+  "diagnostics": "Tests of method assumptions: trend, change point, autocorrelation, normality, goodness of fit",
+  "figures": "Standard figures",
+  "scope": "The study scope (sites, area) as typed geometry"
+ },
+ "capabilities": {
+  "scope.geometry": {
+   "label": "Study sites and area from the confirmed scope (set_scope) as geometry",
+   "family": "scope",
+   "in": {},
+   "out": {
+    "sites": "geometry<static,stations>[]",
+    "area": "geometry<static,region>[]"
+   },
+   "params": {
+    "sites": {
+     "type": "string[]"
+    },
+    "bbox": {
+     "type": "number[]"
+    }
+   }
+  },
+  "transform.resample": {
+   "label": "Temporal aggregation (sum, mean, min, max, median) to a coarser step",
+   "family": "temporal",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "file": "series<{target_freq},$s>[$v]"
+   },
+   "params": {
+    "target_freq": {
+     "type": "string",
+     "enum": [
+      "daily",
+      "monthly",
+      "seasonal",
+      "annual"
+     ]
+    },
+    "agg": {
+     "type": "string",
+     "enum": [
+      "sum",
+      "mean",
+      "min",
+      "max",
+      "median"
+     ],
+     "default": "mean"
+    },
+    "min_coverage": {
+     "type": "number",
+     "default": 0.9
+    },
+    "year_start_month": {
+     "type": "integer",
+     "default": 1,
+     "description": "10 for U.S. water years"
+    }
+   },
+   "assumptions": [
+    "complete"
+   ]
+  },
+  "transform.rolling": {
+   "label": "Moving-window statistic",
+   "family": "temporal",
+   "in": {
+    "file": "series<$t,$s>[$v]"
+   },
+   "out": {
+    "file": "series<$t,$s>[$v]"
+   },
+   "params": {
+    "window": {
+     "type": "integer"
+    },
+    "agg": {
+     "type": "string",
+     "default": "mean"
+    },
+    "center": {
+     "type": "boolean",
+     "default": false
+    }
+   }
+  },
+  "transform.align": {
+   "label": "Align and merge two series on their common dates",
+   "family": "temporal",
+   "in": {
+    "file": "series<$t,$s>[$v]",
+    "other": "series<$t,$s>[$w]"
+   },
+   "out": {
+    "file": "series<$t,$s>[$v,$w]"
+   },
+   "params": {
+    "how": {
+     "type": "string",
+     "enum": [
+      "inner",
+      "outer"
+     ],
+     "default": "inner"
+    }
+   }
+  },
+  "transform.difference": {
+   "label": "Residual: observed minus predicted",
+   "family": "temporal",
+   "in": {
+    "file": "series<$t,$s>[$v]",
+    "prediction": "series<$t,$s>[$v]:prediction"
+   },
+   "out": {
+    "file": "series<$t,$s>[$v]:residual"
+   }
+  },
+  "transform.block_maxima": {
+   "label": "Block maxima (annual, water-year, seasonal or monthly)",
+   "family": "sampling",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "file": "series<{block},$s>[$v]:block_max"
+   },
+   "params": {
+    "block": {
+     "type": "string",
+     "enum": [
+      "annual",
+      "seasonal",
+      "monthly"
+     ],
+     "default": "annual"
+    },
+    "year_start_month": {
+     "type": "integer",
+     "default": 1
+    },
+    "min_coverage": {
+     "type": "number",
+     "default": 0.9
+    }
+   },
+   "assumptions": [
+    "complete"
+   ]
+  },
+  "transform.block_minima": {
+   "label": "Block minima of an n-day moving mean (low-flow series)",
+   "family": "sampling",
+   "in": {
+    "file": "series<daily,$s>[$v]"
+   },
+   "out": {
+    "file": "series<{block},$s>[$v]:block_min"
+   },
+   "params": {
+    "block": {
+     "type": "string",
+     "default": "annual"
+    },
+    "n_day": {
+     "type": "integer",
+     "default": 7
+    },
+    "year_start_month": {
+     "type": "integer",
+     "default": 4,
+     "description": "Climatic year starting April for U.S. low flows"
+    }
+   },
+   "assumptions": [
+    "complete"
+   ]
+  },
+  "transform.peaks_over_threshold": {
+   "label": "Peaks over threshold with declustering",
+   "family": "sampling",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "file": "events<event,$s>[$v]:pot"
+   },
+   "params": {
+    "threshold": {
+     "type": "number"
+    },
+    "quantile": {
+     "type": "number",
+     "description": "Threshold as a quantile when threshold is omitted"
+    },
+    "run_length": {
+     "type": "string",
+     "default": "3D",
+     "description": "Minimum separation between independent clusters"
+    }
+   }
+  },
+  "transform.climatology": {
+   "label": "Climatology per calendar period over a base period",
+   "family": "climatology",
+   "in": {
+    "file": "$k<$t,$s>[$v]"
+   },
+   "out": {
+    "file": "$k<static,$s>[$v]:climatology"
+   },
+   "params": {
+    "base_start": {
+     "type": "string"
+    },
+    "base_end": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string",
+     "enum": [
+      "month",
+      "dayofyear",
+      "season"
+     ],
+     "default": "month"
+    },
+    "stat": {
+     "type": "string",
+     "default": "mean"
+    }
+   },
+   "assumptions": [
+    "min_length_30"
+   ]
+  },
+  "transform.anomaly": {
+   "label": "Anomalies from a climatology (fixed or sliding base period)",
+   "family": "climatology",
+   "in": {
+    "file": "$k<$t,$s>[$v]",
+    "climatology": {
+     "type": "$k<static,$s>[$v]:climatology",
+     "optional": true
+    }
+   },
+   "out": {
+    "file": "$k<$t,$s>[$v]:anomaly"
+   },
+   "params": {
+    "base_start": {
+     "type": "string"
+    },
+    "base_end": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string",
+     "default": "month"
+    },
+    "sliding_base": {
+     "type": "string",
+     "description": "e.g. '30y/5y' for centred 30-year bases updated every 5 years (NOAA CPC ONI)"
+    }
+   }
+  },
+  "transform.standardize": {
+   "label": "Standardize to z-scores (by calendar period or whole record)",
+   "family": "climatology",
+   "in": {
+    "file": "$k<$t,$s>[$v]"
+   },
+   "out": {
+    "file": "$k<$t,$s>[$v]:standardized"
+   },
+   "params": {
+    "by": {
+     "type": "string",
+     "enum": [
+      "none",
+      "month",
+      "dayofyear"
+     ],
+     "default": "month"
+    }
+   }
+  },
+  "transform.detrend": {
+   "label": "Remove a fitted trend (linear, polynomial or LOESS)",
+   "family": "climatology",
+   "in": {
+    "file": "$k<$t,$s>[$v]"
+   },
+   "out": {
+    "file": "$k<$t,$s>[$v]:detrended",
+    "trend": "table<static,$s>[$v]:trend"
+   },
+   "params": {
+    "method": {
+     "type": "string",
+     "enum": [
+      "linear",
+      "polynomial",
+      "loess"
+     ],
+     "default": "linear"
+    },
+    "degree": {
+     "type": "integer",
+     "default": 1
+    }
+   }
+  },
+  "transform.deseasonalize": {
+   "label": "Remove the seasonal cycle (mean cycle, harmonic fit or STL)",
+   "family": "climatology",
+   "in": {
+    "file": "series<$t,$s>[$v]"
+   },
+   "out": {
+    "file": "series<$t,$s>[$v]:deseasonalized"
+   },
+   "params": {
+    "method": {
+     "type": "string",
+     "enum": [
+      "mean_cycle",
+      "harmonics",
+      "stl"
+     ],
+     "default": "mean_cycle"
+    },
+    "period": {
+     "type": "integer"
+    }
+   }
+  },
+  "transform.domain_mean": {
+   "label": "Area-weighted mean of a grid over a domain (polygon, bbox or whole grid)",
+   "family": "spatial",
+   "in": {
+    "path": "grid<$t,grid>[$v]",
+    "geometry": {
+     "type": "geometry<static,region>[]",
+     "optional": true
+    }
+   },
+   "out": {
+    "file": "series<$t,region>[$v]"
+   },
+   "params": {
+    "bbox": {
+     "type": "number[]"
+    },
+    "weights": {
+     "type": "string",
+     "enum": [
+      "coslat",
+      "cell_area",
+      "fractional_overlap"
+     ],
+     "default": "coslat"
+    }
+   }
+  },
+  "transform.point_extract": {
+   "label": "Values of a grid at points (nearest cell or bilinear)",
+   "family": "spatial",
+   "in": {
+    "path": "grid<$t,grid>[$v]",
+    "points": "geometry<static,stations>[]"
+   },
+   "out": {
+    "file": "series<$t,stations>[$v]"
+   },
+   "params": {
+    "method": {
+     "type": "string",
+     "enum": [
+      "nearest",
+      "bilinear"
+     ],
+     "default": "nearest"
+    }
+   }
+  },
+  "transform.regrid": {
+   "label": "Regrid to a target grid (bilinear, conservative, nearest)",
+   "family": "spatial",
+   "in": {
+    "path": "grid<$t,grid>[$v]",
+    "target": {
+     "type": "grid<*,grid>[]",
+     "optional": true
+    }
+   },
+   "out": {
+    "path": "grid<$t,grid>[$v]"
+   },
+   "params": {
+    "method": {
+     "type": "string",
+     "enum": [
+      "bilinear",
+      "conservative",
+      "nearest"
+     ],
+     "default": "conservative"
+    },
+    "resolution": {
+     "type": "number"
+    }
+   }
+  },
+  "geo.zonal_stats": {
+   "label": "Zonal statistics of a raster over polygons",
+   "family": "spatial",
+   "in": {
+    "path": "grid<static,grid>[$v]",
+    "zones": "geometry<static,region>[]"
+   },
+   "out": {
+    "file": "table<static,region>[$v]:attributes"
+   },
+   "params": {
+    "stats": {
+     "type": "string[]",
+     "default": [
+      "mean"
+     ]
+    }
+   }
+  },
+  "qaqc.completeness": {
+   "label": "Record length, missing fraction and gaps",
+   "family": "qaqc",
+   "in": {
+    "file": "$k<$t,$s>[$v]"
+   },
+   "out": {
+    "file": "table<static,$s>[$v]:metrics"
+   }
+  },
+  "qaqc.range": {
+   "label": "Range, spike and flat-line checks with flags",
+   "family": "qaqc",
+   "in": {
+    "file": "series<$t,$s>[$v]"
+   },
+   "out": {
+    "file": "series<$t,$s>[$v]:flagged"
+   },
+   "params": {
+    "min": {
+     "type": "number"
+    },
+    "max": {
+     "type": "number"
+    },
+    "spike_sd": {
+     "type": "number",
+     "default": 6
+    }
+   }
+  },
+  "qaqc.gap_fill": {
+   "label": "Fill short gaps (interpolation, regression on a neighbour, or climatology)",
+   "family": "qaqc",
+   "in": {
+    "file": "series<$t,$s>[$v]",
+    "neighbour": {
+     "type": "series<$t,$s>[$v]",
+     "optional": true
+    }
+   },
+   "out": {
+    "file": "series<$t,$s>[$v]:filled"
+   },
+   "params": {
+    "method": {
+     "type": "string",
+     "enum": [
+      "linear",
+      "regression",
+      "climatology"
+     ],
+     "default": "linear"
+    },
+    "max_gap": {
+     "type": "integer",
+     "default": 7
+    }
+   }
+  },
+  "trend.monotonic": {
+   "label": "Monotonic trend test and slope",
+   "family": "diagnostics",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "file": "table<static,$s>[$v]:trend"
+   },
+   "params": {
+    "alpha": {
+     "type": "number",
+     "default": 0.05
+    },
+    "value_col": {
+     "type": "string"
+    }
+   },
+   "assumptions": [
+    "min_length_10"
+   ]
+  },
+  "trend.linear_ar": {
+   "label": "Linear trend with autocorrelated (AR) errors and its confidence interval",
+   "family": "diagnostics",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "file": "table<static,$s>[$v]:trend"
+   },
+   "params": {
+    "ar_order": {
+     "type": "integer",
+     "default": 1
+    },
+    "remove_seasonal": {
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "assumptions": [
+    "normal_residuals",
+    "min_length_30"
+   ]
+  },
+  "changepoint.single": {
+   "label": "Single change-point (homogeneity) test",
+   "family": "diagnostics",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "file": "table<static,$s>[$v]:changepoints"
+   },
+   "params": {
+    "alpha": {
+     "type": "number",
+     "default": 0.05
+    }
+   },
+   "assumptions": [
+    "min_length_10"
+   ]
+  },
+  "changepoint.multiple": {
+   "label": "Multiple change points (segmentation)",
+   "family": "diagnostics",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "file": "table<static,$s>[$v]:changepoints"
+   },
+   "params": {
+    "penalty": {
+     "type": "string",
+     "default": "BIC"
+    },
+    "model": {
+     "type": "string",
+     "enum": [
+      "mean",
+      "meanvar",
+      "linear"
+     ],
+     "default": "mean"
+    }
+   }
+  },
+  "stats.autocorrelation": {
+   "label": "Autocorrelation function and Ljung-Box test",
+   "family": "diagnostics",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "file": "table<static,$s>[$v]:correlation"
+   },
+   "params": {
+    "nlags": {
+     "type": "integer",
+     "default": 10
+    }
+   }
+  },
+  "stats.normality": {
+   "label": "Normality test",
+   "family": "diagnostics",
+   "in": {
+    "file": "$k<*,$s>[$v]"
+   },
+   "out": {
+    "file": "table<static,$s>[$v]:metrics"
+   }
+  },
+  "stats.goodness_of_fit": {
+   "label": "Goodness of fit of a fitted distribution to its sample",
+   "family": "diagnostics",
+   "in": {
+    "file": "$k<*,$s>[$v]",
+    "fit": "model<static,$s>[$v]:distribution"
+   },
+   "out": {
+    "file": "table<static,$s>[$v]:metrics"
+   },
+   "params": {
+    "test": {
+     "type": "string",
+     "enum": [
+      "ad",
+      "ks",
+      "ppcc",
+      "cvm"
+     ],
+     "default": "ad"
+    }
+   }
+  },
+  "figure.timeseries": {
+   "label": "Time-series figure",
+   "family": "figures",
+   "in": {
+    "files": "series<*,*>[$v]"
+   },
+   "out": {
+    "figure": "figure<static,*>[]"
+   }
+  },
+  "figure.frequency": {
+   "label": "Frequency curve with confidence limits and plotted sample",
+   "family": "figures",
+   "in": {
+    "table_file": "table<static,$s>[$v]:return_levels",
+    "ams_file": {
+     "type": "series<*,$s>[$v]",
+     "optional": true
+    }
+   },
+   "out": {
+    "figure": "figure<static,$s>[]"
+   }
+  },
+  "figure.map": {
+   "label": "Map of sites, polygons or a gridded field",
+   "family": "figures",
+   "in": {
+    "file": "$k<*,*>[$v]"
+   },
+   "out": {
+    "figure": "figure<static,*>[]"
+   }
+  },
+  "figure.comparison": {
+   "label": "Scatter or 1:1 comparison of two estimates with metrics",
+   "family": "figures",
+   "in": {
+    "file": "$k<*,$s>[$v]",
+    "other": "$k<*,$s>[$v]"
+   },
+   "out": {
+    "figure": "figure<static,$s>[]"
+   }
+  },
+  "figure.multipanel": {
+   "label": "Multi-panel figure comparing places on shared axes",
+   "family": "figures",
+   "in": {
+    "file": "$k<*,*>[$v]"
+   },
+   "out": {
+    "figure": "figure<static,*>[]"
+   }
+  }
+ },
+ "methods": {
+  "scope.geometry.geopandas": {
+   "capability": "scope.geometry",
+   "label": "Scope sites and bounding box to GeoJSON",
+   "procedure": "Write the scope's site coordinates as points and its bounding box or polygon as an area, in WGS84.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "geopandas",
+     "function": "geopandas.points_from_xy"
+    }
+   ],
+   "validation": []
+  },
+  "resample.pandas": {
+   "capability": "transform.resample",
+   "label": "Calendar or water-year aggregation with a coverage rule",
+   "procedure": "Group values by target period (calendar or water year from year_start_month); apply the aggregate; leave a period blank when fewer than min_coverage of its source steps are present.",
+   "references": [],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.DataFrame.resample"
+    },
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.Dataset.resample"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "pandas versus xarray on the same series"
+    }
+   ]
+  },
+  "rolling.pandas": {
+   "capability": "transform.rolling",
+   "label": "Moving-window statistic",
+   "procedure": "Apply the statistic over a window of n consecutive steps (trailing or centred); windows with missing values are left blank.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.DataFrame.rolling"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "pandas versus xarray rolling"
+    }
+   ]
+  },
+  "align.pandas": {
+   "capability": "transform.align",
+   "label": "Join on date",
+   "procedure": "Join the two series on date (inner or outer); columns keep their variable names.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.merge"
+    }
+   ],
+   "validation": []
+  },
+  "difference.pandas": {
+   "capability": "transform.difference",
+   "label": "Observed minus predicted on common times",
+   "procedure": "Align both series on time, subtract the prediction from the observation.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.Series.sub"
+    }
+   ],
+   "validation": []
+  },
+  "block_maxima.pyextremes": {
+   "capability": "transform.block_maxima",
+   "label": "Block maxima",
+   "procedure": "Split the record into blocks (calendar or water years, seasons); take the maximum of each block with at least min_coverage of its values present.",
+   "references": [
+    "Coles2001"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pyextremes",
+     "function": "pyextremes.get_extremes",
+     "call": "get_extremes(ts, method='BM', block_size='365.2425D')"
+    },
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.DataFrame.resample"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "pyextremes versus pandas resample max"
+    }
+   ]
+  },
+  "block_minima.nday": {
+   "capability": "transform.block_minima",
+   "label": "Annual minimum n-day mean (climatic year)",
+   "procedure": "Compute the n-day moving mean of daily values; take its minimum within each climatic year (April–March for U.S. low flows); years missing more than 10 % of days are excluded.",
+   "references": [
+    "Riggs1972"
+   ],
+   "implementations": [
+    {
+     "runtime": "r",
+     "package": "lfstat",
+     "function": "lfstat::MAM"
+    },
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.DataFrame.rolling"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "published",
+     "source": "USGS published 7-day minimum series via SWToolbox-equivalent tables"
+    }
+   ]
+  },
+  "pot.pyextremes": {
+   "capability": "transform.peaks_over_threshold",
+   "label": "Peaks over threshold with run declustering",
+   "procedure": "Select exceedances of the threshold; group exceedances separated by less than the run length into one cluster and keep its peak.",
+   "references": [
+    "Coles2001"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pyextremes",
+     "function": "pyextremes.get_extremes",
+     "call": "get_extremes(ts, method='POT', threshold=u, r='24h')"
+    },
+    {
+     "runtime": "r",
+     "package": "extRemes",
+     "function": "extRemes::decluster"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "pyextremes versus extRemes::decluster runs method"
+    }
+   ]
+  },
+  "climatology.xarray": {
+   "capability": "transform.climatology",
+   "label": "Calendar-period climatology",
+   "procedure": "Select the base period; group by calendar month (or day of year or season); take the statistic of each group.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.Dataset.groupby"
+    }
+   ],
+   "validation": []
+  },
+  "anomaly.fixed_base": {
+   "capability": "transform.anomaly",
+   "label": "Anomalies from a fixed base-period climatology",
+   "procedure": "Subtract from each value the climatology of its calendar period computed over the base period.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.Dataset.groupby"
+    }
+   ],
+   "validation": []
+  },
+  "anomaly.sliding_base": {
+   "capability": "transform.anomaly",
+   "label": "Anomalies from sliding 30-year base periods (NOAA CPC convention)",
+   "procedure": "For each 5-year block, compute monthly climatologies over the centred 30-year base period that NOAA CPC assigns to it (e.g. 1991–2020 for 2006–2010 onward); subtract the matching climatology.",
+   "references": [
+    "Huang2017ersst"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.Dataset.groupby"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "published",
+     "source": "NOAA CPC Oceanic Nino Index table",
+     "url": "https://origin.cpc.ncep.noaa.gov/products/analysis_monitoring/ensostuff/ONI_v5.php"
+    }
+   ]
+  },
+  "standardize.zscore": {
+   "capability": "transform.standardize",
+   "label": "z-scores by calendar period",
+   "procedure": "Subtract the mean and divide by the standard deviation of the value's calendar period (or of the whole record).",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.Dataset.groupby"
+    }
+   ],
+   "validation": []
+  },
+  "detrend.linear": {
+   "capability": "transform.detrend",
+   "label": "Least-squares linear detrending",
+   "procedure": "Fit value = a + b·t by ordinary least squares; return residuals and the fitted slope.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "scipy",
+     "function": "scipy.signal.detrend"
+    }
+   ],
+   "validation": []
+  },
+  "deseasonalize.stl": {
+   "capability": "transform.deseasonalize",
+   "label": "STL decomposition (seasonal-trend decomposition by LOESS)",
+   "procedure": "Decompose into trend, seasonal and remainder components by iterated LOESS smoothing with the given period; return value minus the seasonal component.",
+   "references": [
+    "Cleveland1990stl"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "statsmodels",
+     "function": "statsmodels.tsa.seasonal.STL"
+    },
+    {
+     "runtime": "r",
+     "package": "stats",
+     "function": "stats::stl"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "statsmodels STL versus R stats::stl"
+    }
+   ]
+  },
+  "deseasonalize.mean_cycle": {
+   "capability": "transform.deseasonalize",
+   "label": "Remove the mean seasonal cycle",
+   "procedure": "Subtract from each value the record mean of its calendar month (NOAA sea-level-trend convention).",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.DataFrame.groupby"
+    }
+   ],
+   "validation": []
+  },
+  "domain_mean.coslat": {
+   "capability": "transform.domain_mean",
+   "label": "Area-weighted domain mean",
+   "procedure": "Mask cells outside the domain; average the remaining cells with cos(latitude) weights (or exact cell areas, or fractional overlap with the polygon).",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.DataArray.weighted"
+    },
+    {
+     "runtime": "python",
+     "package": "xagg",
+     "function": "xagg.pixel_overlaps"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "coslat weighting versus xagg fractional overlap"
+    }
+   ]
+  },
+  "point_extract.xarray": {
+   "capability": "transform.point_extract",
+   "label": "Nearest or bilinear extraction at points",
+   "procedure": "For each point, take the nearest grid cell (or bilinear interpolation of the four surrounding cells).",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.Dataset.sel"
+    },
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.Dataset.interp"
+    }
+   ],
+   "validation": []
+  },
+  "regrid.xesmf": {
+   "capability": "transform.regrid",
+   "label": "Regridding (ESMF)",
+   "procedure": "Compute ESMF remapping weights from source to target grid (conservative, bilinear or nearest) and apply them.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xesmf",
+     "function": "xesmf.Regridder"
+    },
+    {
+     "runtime": "python",
+     "package": "xarray-regrid",
+     "function": "xarray_regrid.Regridder"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "xesmf versus xarray-regrid conservative"
+    }
+   ]
+  },
+  "zonal.rasterstats": {
+   "capability": "geo.zonal_stats",
+   "label": "Zonal statistics",
+   "procedure": "Rasterize each polygon on the grid and compute the statistic over its cells.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "rasterstats",
+     "function": "rasterstats.zonal_stats"
+    },
+    {
+     "runtime": "r",
+     "package": "exactextractr",
+     "function": "exactextractr::exact_extract"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "rasterstats versus exactextractr"
+    }
+   ]
+  },
+  "completeness.pandas": {
+   "capability": "qaqc.completeness",
+   "label": "Completeness summary",
+   "procedure": "Report first and last dates, expected and present steps, missing fraction, longest gap, and complete years.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.DataFrame.isna"
+    }
+   ],
+   "validation": []
+  },
+  "range.flags": {
+   "capability": "qaqc.range",
+   "label": "Range, spike and flat-line flags",
+   "procedure": "Flag values outside physical limits, steps larger than spike_sd standard deviations of the differenced series, and runs of identical values longer than a set length.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.Series.diff"
+    }
+   ],
+   "validation": []
+  },
+  "gap_fill.interp": {
+   "capability": "qaqc.gap_fill",
+   "label": "Linear interpolation of short gaps",
+   "procedure": "Interpolate linearly across gaps up to max_gap steps; longer gaps stay missing; filled values are flagged.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pandas",
+     "function": "pandas.Series.interpolate"
+    }
+   ],
+   "validation": []
+  },
+  "trend.mann_kendall_sen": {
+   "capability": "trend.monotonic",
+   "label": "Mann–Kendall test with Sen's slope",
+   "procedure": "Compute the Mann–Kendall S statistic and its variance with tie correction; two-sided p-value from the normal approximation; slope is the median of all pairwise slopes.",
+   "assumptions": [
+    "independent"
+   ],
+   "references": [
+    "Mann1945",
+    "Kendall1975",
+    "Sen1968"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pymannkendall",
+     "function": "pymannkendall.original_test"
+    },
+    {
+     "runtime": "r",
+     "package": "trend",
+     "function": "trend::mk.test"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "pymannkendall versus R trend::mk.test and trend::sens.slope (done for hydro-mann-kendall)"
+    }
+   ]
+  },
+  "trend.mk_hamed_rao": {
+   "capability": "trend.monotonic",
+   "label": "Modified Mann–Kendall (variance correction for autocorrelation)",
+   "procedure": "Detrend with Sen's slope; compute the ranks' significant autocorrelations; inflate the variance of S by the effective-sample-size factor; test as in Mann–Kendall.",
+   "references": [
+    "HamedRao1998"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pymannkendall",
+     "function": "pymannkendall.hamed_rao_modification_test"
+    },
+    {
+     "runtime": "r",
+     "package": "modifiedmk",
+     "function": "modifiedmk::mmkh"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "pymannkendall versus R modifiedmk::mmkh"
+    }
+   ]
+  },
+  "trend.mk_prewhitened": {
+   "capability": "trend.monotonic",
+   "label": "Trend-free pre-whitened Mann–Kendall",
+   "procedure": "Remove Sen's slope, estimate lag-1 autocorrelation, pre-whiten the detrended series, add the trend back, then apply Mann–Kendall.",
+   "references": [
+    "Yue2002"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pymannkendall",
+     "function": "pymannkendall.trend_free_pre_whitening_modification_test"
+    },
+    {
+     "runtime": "r",
+     "package": "modifiedmk",
+     "function": "modifiedmk::tfpwmk"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "pymannkendall versus R modifiedmk::tfpwmk"
+    }
+   ]
+  },
+  "trend.seasonal_kendall": {
+   "capability": "trend.monotonic",
+   "label": "Seasonal Kendall test",
+   "procedure": "Apply Mann–Kendall within each season (month) and sum the statistics and variances across seasons; slope is the median of within-season pairwise slopes.",
+   "references": [
+    "HirschSlack1984"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "pymannkendall",
+     "function": "pymannkendall.seasonal_test"
+    },
+    {
+     "runtime": "r",
+     "package": "trend",
+     "function": "trend::smk.test"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "pymannkendall versus R trend::smk.test"
+    }
+   ]
+  },
+  "trend.gls_ar1": {
+   "capability": "trend.linear_ar",
+   "label": "Linear trend by generalized least squares with AR(1) errors",
+   "procedure": "Remove the mean seasonal cycle when requested; fit value = a + b·t with AR(p) errors by maximum likelihood; report b and its 95 % confidence interval from the error model.",
+   "references": [
+    "Zervas2009sltrends"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "statsmodels",
+     "function": "statsmodels.regression.linear_model.GLSAR"
+    },
+    {
+     "runtime": "r",
+     "package": "nlme",
+     "function": "nlme::gls"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "published",
+     "source": "NOAA CO-OPS relative sea level trends (station trends with 95 % CI)",
+     "url": "https://tidesandcurrents.noaa.gov/sltrends/"
+    }
+   ]
+  },
+  "changepoint.pettitt": {
+   "capability": "changepoint.single",
+   "label": "Pettitt test",
+   "procedure": "Compute the Mann–Whitney-type statistic U(t) for every split point; the change point maximizes |U|; approximate the p-value from Pettitt's formula.",
+   "references": [
+    "Pettitt1979"
+   ],
+   "implementations": [
+    {
+     "runtime": "r",
+     "package": "trend",
+     "function": "trend::pettitt.test"
+    },
+    {
+     "runtime": "python",
+     "package": "pyhomogeneity",
+     "function": "pyhomogeneity.pettitt_test"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "R trend::pettitt.test versus pyhomogeneity"
+    }
+   ]
+  },
+  "changepoint.snht": {
+   "capability": "changepoint.single",
+   "label": "Standard normal homogeneity test",
+   "procedure": "Standardize the series; for each split compute the weighted sum of squared segment means; compare the maximum with simulated critical values.",
+   "references": [
+    "Alexandersson1986"
+   ],
+   "implementations": [
+    {
+     "runtime": "r",
+     "package": "trend",
+     "function": "trend::snh.test"
+    },
+    {
+     "runtime": "python",
+     "package": "pyhomogeneity",
+     "function": "pyhomogeneity.snht_test"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "R trend::snh.test versus pyhomogeneity"
+    }
+   ]
+  },
+  "changepoint.buishand": {
+   "capability": "changepoint.single",
+   "label": "Buishand range test",
+   "procedure": "Compute rescaled cumulative deviations from the mean; the range of the partial sums tests for a shift in mean.",
+   "references": [
+    "Buishand1982"
+   ],
+   "implementations": [
+    {
+     "runtime": "r",
+     "package": "trend",
+     "function": "trend::br.test"
+    },
+    {
+     "runtime": "python",
+     "package": "pyhomogeneity",
+     "function": "pyhomogeneity.buishand_range_test"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "R trend::br.test versus pyhomogeneity"
+    }
+   ]
+  },
+  "changepoint.pelt": {
+   "capability": "changepoint.multiple",
+   "label": "Pruned exact linear time (PELT) segmentation",
+   "procedure": "Minimize the sum of segment costs (normal mean or mean-variance likelihood) plus a penalty per change point by dynamic programming with pruning.",
+   "references": [
+    "Killick2012"
+   ],
+   "implementations": [
+    {
+     "runtime": "r",
+     "package": "changepoint",
+     "function": "changepoint::cpt.meanvar"
+    },
+    {
+     "runtime": "python",
+     "package": "ruptures",
+     "function": "ruptures.Pelt"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "package_tests",
+     "source": "changepoint package examples",
+     "url": "https://cran.r-project.org/package=changepoint"
+    }
+   ]
+  },
+  "acf.ljungbox": {
+   "capability": "stats.autocorrelation",
+   "label": "Sample ACF with Ljung–Box test",
+   "procedure": "Compute sample autocorrelations to nlags; Ljung–Box Q statistic against chi-squared with nlags degrees of freedom.",
+   "references": [
+    "LjungBox1978"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "statsmodels",
+     "function": "statsmodels.stats.diagnostic.acorr_ljungbox"
+    },
+    {
+     "runtime": "r",
+     "package": "stats",
+     "function": "stats::Box.test"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "statsmodels versus R stats::Box.test(type='Ljung-Box')"
+    }
+   ]
+  },
+  "normality.shapiro": {
+   "capability": "stats.normality",
+   "label": "Shapiro–Wilk test",
+   "procedure": "Shapiro–Wilk W statistic and p-value on the non-missing values.",
+   "references": [
+    "ShapiroWilk1965"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "scipy",
+     "function": "scipy.stats.shapiro"
+    },
+    {
+     "runtime": "r",
+     "package": "stats",
+     "function": "stats::shapiro.test"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "scipy versus R stats::shapiro.test"
+    }
+   ]
+  },
+  "gof.anderson_darling": {
+   "capability": "stats.goodness_of_fit",
+   "label": "Anderson–Darling test with parametric bootstrap",
+   "procedure": "Compute the Anderson–Darling statistic of the sample against the fitted distribution; obtain the p-value by refitting to samples drawn from the fitted distribution (Monte Carlo).",
+   "references": [
+    "AndersonDarling1954"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "scipy",
+     "function": "scipy.stats.goodness_of_fit"
+    }
+   ],
+   "validation": []
+  },
+  "figure.timeseries.matplotlib": {
+   "capability": "figure.timeseries",
+   "label": "Time-series plot (HydroClaw style)",
+   "procedure": "Line plot of each series against date with labelled axes and units.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "matplotlib.pyplot.plot"
+    }
+   ],
+   "validation": []
+  },
+  "figure.frequency.matplotlib": {
+   "capability": "figure.frequency",
+   "label": "Frequency curve on probability axes",
+   "procedure": "Fitted quantiles with confidence limits against exceedance probability on a normal-probability axis; sample plotted at Weibull positions.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "matplotlib.pyplot.plot"
+    }
+   ],
+   "validation": []
+  },
+  "figure.map.cartopy": {
+   "capability": "figure.map",
+   "label": "Map figure",
+   "procedure": "Plot sites, polygons or a gridded field on a projected map with coastlines and a colour bar.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "cartopy",
+     "function": "cartopy.crs.PlateCarree"
+    }
+   ],
+   "validation": []
+  },
+  "figure.comparison.matplotlib": {
+   "capability": "figure.comparison",
+   "label": "1:1 comparison",
+   "procedure": "Scatter of the two estimates with the 1:1 line and annotated bias, RMSE and correlation.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "matplotlib.pyplot.scatter"
+    }
+   ],
+   "validation": []
+  },
+  "figure.multipanel.matplotlib": {
+   "capability": "figure.multipanel",
+   "label": "Multi-panel comparison",
+   "procedure": "One panel per place on shared axes and scales, each labelled with the place, so the places compare at a glance.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "matplotlib.pyplot.subplots"
+    }
+   ],
+   "validation": []
+  }
+ },
+ "references": {
+  "Coles2001": {
+   "url": "https://doi.org/10.1007/978-1-4471-3675-0",
+   "doi": "10.1007/978-1-4471-3675-0",
+   "cite": "Coles, S. (2001). An introduction to statistical modeling of extreme values. Springer."
+  },
+  "Riggs1972": {
+   "url": "https://pubs.usgs.gov/twri/twri4b1/",
+   "cite": "Riggs, H. C. (1972). Low-flow investigations. U.S. Geological Survey Techniques of Water-Resources Investigations, book 4, chap. B1."
+  },
+  "Huang2017ersst": {
+   "doi": "10.1175/JCLI-D-16-0836.1",
+   "cite": "Huang, B., et al. (2017). Extended Reconstructed Sea Surface Temperature, version 5 (ERSSTv5). Journal of Climate, 30, 8179–8205."
+  },
+  "Cleveland1990stl": {
+   "url": "https://www.scb.se/contentassets/ca21efb41fee47d293bbee5bf7be7fb3/stl-a-seasonal-trend-decomposition-procedure-based-on-loess.pdf",
+   "cite": "Cleveland, R. B., Cleveland, W. S., McRae, J. E., & Terpenning, I. (1990). STL: A seasonal-trend decomposition procedure based on loess. Journal of Official Statistics, 6(1), 3–73."
+  },
+  "Yue2002": {
+   "doi": "10.1002/hyp.1095",
+   "cite": "Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect trend in hydrological series. Hydrological Processes, 16, 1807–1829."
+  },
+  "HirschSlack1984": {
+   "doi": "10.1029/WR020i006p00727",
+   "cite": "Hirsch, R. M., & Slack, J. R. (1984). A nonparametric trend test for seasonal data with serial dependence. Water Resources Research, 20(6), 727–732."
+  },
+  "Zervas2009sltrends": {
+   "url": "https://tidesandcurrents.noaa.gov/publications/Tech_rpt_53.pdf",
+   "cite": "Zervas, C. (2009). Sea level variations of the United States 1854–2006. NOAA Technical Report NOS CO-OPS 053."
+  },
+  "Alexandersson1986": {
+   "doi": "10.1002/joc.3370060607",
+   "cite": "Alexandersson, H. (1986). A homogeneity test applied to precipitation data. Journal of Climatology, 6, 661–675."
+  },
+  "Buishand1982": {
+   "doi": "10.1016/0022-1694(82)90066-X",
+   "cite": "Buishand, T. A. (1982). Some methods for testing the homogeneity of rainfall records. Journal of Hydrology, 58, 11–27."
+  },
+  "Killick2012": {
+   "doi": "10.1080/01621459.2012.737745",
+   "cite": "Killick, R., Fearnhead, P., & Eckley, I. A. (2012). Optimal detection of changepoints with a linear computational cost. Journal of the American Statistical Association, 107, 1590–1598."
+  },
+  "LjungBox1978": {
+   "doi": "10.1093/biomet/65.2.297",
+   "cite": "Ljung, G. M., & Box, G. E. P. (1978). On a measure of lack of fit in time series models. Biometrika, 65(2), 297–303."
+  },
+  "ShapiroWilk1965": {
+   "doi": "10.1093/biomet/52.3-4.591",
+   "cite": "Shapiro, S. S., & Wilk, M. B. (1965). An analysis of variance test for normality (complete samples). Biometrika, 52(3–4), 591–611."
+  }
+ },
+ "datasets": {
+  "study-scope": {
+   "label": "Study scope (sites and area)",
+   "provider": "HydroClaw",
+   "produces": {
+    "sites": "geometry<static,stations>[]",
+    "area": "geometry<static,region>[]"
+   },
+   "scope": [
+    "sites",
+    "bbox"
+   ],
+   "coverage": {
+    "space": "as set in the study scope",
+    "time": "static"
+   },
+   "access": {
+    "protocol": "local",
+    "url": "workflow_brief.json",
+    "auth": "none"
+   },
+   "fetch": "scope.geometry"
+  }
+ }
+}

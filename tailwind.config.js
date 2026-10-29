@@ -49,6 +49,11 @@ export default {
           foreground: "hsl(var(--card-foreground))",
         },
       },
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['"Archivo Narrow"', '"Arial Narrow"', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
+      },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
@@ -60,5 +65,15 @@ export default {
       },
     },
   },
-  plugins: [require('@tailwindcss/typography')],
+  plugins: [
+    require('@tailwindcss/typography'),
+    // Panes beside the docked agent lay out by their own width: `cq` makes an
+    // element a size container, and cq-sm/md/lg/xl match on its width.
+    ({ addUtilities, addVariant }) => {
+      addUtilities({ '.cq': { 'container-type': 'inline-size' } });
+      for (const [name, width] of Object.entries({ sm: '28rem', md: '40rem', lg: '52rem', xl: '72rem' })) {
+        addVariant(`cq-${name}`, `@container (min-width: ${width})`);
+      }
+    },
+  ],
 }

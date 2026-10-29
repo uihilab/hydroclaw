@@ -36,21 +36,29 @@ const buildWebSocketUrl = (token: string | null) => {
 const useWebSocketProviderState = (): WebSocketContextType => {
   const wsRef = useRef<WebSocket | null>(null);
   const unmountedRef = useRef(false); // Track if component is unmounted
+  const socketGenerationRef = useRef(0);
   const [latestMessage, setLatestMessage] = useState<any>(null);
   const [isConnected, setIsConnected] = useState(false);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const { token } = useAuth();
 
   useEffect(() => {
+    // React Strict Mode runs effect cleanup/setup once on mount in development.
+    // Reset the lifecycle flag on setup so the second setup can connect.
+    unmountedRef.current = false;
     connect();
     
     return () => {
       unmountedRef.current = true;
+      socketGenerationRef.current += 1;
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
       }
       if (wsRef.current) {
-        wsRef.current.close();
+        const socket = wsRef.current;
+        wsRef.current = null;
+        socket.close();
       }
     };
   }, [token]); // everytime token changes, we reconnect
@@ -64,10 +72,15 @@ const useWebSocketProviderState = (): WebSocketContextType => {
       if (!wsUrl) return console.warn('No authentication token found for WebSocket connection');
       
       const websocket = new WebSocket(wsUrl);
+      const generation = ++socketGenerationRef.current;
+      wsRef.current = websocket;
 
       websocket.onopen = () => {
+        if (unmountedRef.current || generation !== socketGenerationRef.current) {
+          websocket.close();
+          return;
+        }
         setIsConnected(true);
-        wsRef.current = websocket;
       };
 
       websocket.onmessage = (event) => {
@@ -80,12 +93,14 @@ const useWebSocketProviderState = (): WebSocketContextType => {
       };
 
       websocket.onclose = () => {
+        if (generation !== socketGenerationRef.current) return;
         setIsConnected(false);
-        wsRef.current = null;
+        if (wsRef.current === websocket) wsRef.current = null;
+        if (unmountedRef.current) return;
         
         // Attempt to reconnect after 3 seconds
         reconnectTimeoutRef.current = setTimeout(() => {
-          if (unmountedRef.current) return; // Prevent reconnection if unmounted
+          if (unmountedRef.current || generation !== socketGenerationRef.current) return;
           connect();
         }, 3000);
       };

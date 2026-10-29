@@ -43,9 +43,8 @@ type UseSurveyDataResult = {
 };
 
 // DataAcquisition/ModelDevelopment are the hydrology-native folder names;
-// Survey/Research/Ideation are the older generic Dr. Claw names still used by
-// projects created before that rename (see LEGACY_STAGE_ALIASES in
-// server/routes/taskmaster.js and src/components/ResearchLab.jsx).
+// Survey/Research/Ideation are the older generic HydroClaw names still used by
+// projects created before that rename.
 const SURVEY_ROOTS = ['DataAcquisition/', 'Survey/', 'Research/'];
 const SURVEY_REFERENCE_ROOTS = ['DataAcquisition/references/', 'Survey/references/', 'Research/references/', 'ModelDevelopment/references/', 'Ideation/references/'];
 const TEXT_EXTENSIONS = new Set(['.md', '.txt', '.yaml', '.yml', '.csv']);
@@ -141,9 +140,8 @@ function flattenFiles(nodes: ProjectFileNode[], projectRoot: string): SurveyFile
   return files.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
 }
 
-// 'dataAcquisition' is the current hydrology-native stage key; 'survey' is the
-// older generic one still used by tasks.json files written before that
-// rename (see LEGACY_STAGE_ALIASES in server/routes/taskmaster.js).
+// 'dataAcquisition' is the stage server/utils/study.js gives data steps in the
+// plan-derived task list; 'survey' is the older generic key.
 const DATA_ACQUISITION_STAGE_KEYS = new Set(['dataacquisition', 'survey']);
 
 function normalizeTask(rawTask: Record<string, unknown>): SurveyTask | null {
@@ -201,7 +199,7 @@ export function useSurveyData(selectedProject: Project | null): UseSurveyDataRes
       try {
         const [filesResponse, tasksResponse] = await Promise.all([
           api.getFiles(projectName, { signal: abortController.signal }),
-          api.get(`/taskmaster/tasks/${encodeURIComponent(projectName)}`),
+          api.get(`/hydro-plan/tasks?projectPath=${encodeURIComponent(projectRoot)}`),
         ]);
 
         if (!filesResponse.ok) {

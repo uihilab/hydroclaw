@@ -1,0 +1,17 @@
+{
+  "skillId": "local-validation-peaks",
+  "ranAt": "2026-10-20T21:14:06.546Z",
+  "claimResult": {
+    "at_least_10_peaks": true
+  },
+  "swarmId": "swarm-1792530845338-a35284",
+  "taskId": "peaks",
+  "checks": {
+    "passed": [
+      "record_gt_10yr"
+    ],
+    "failed": [],
+    "valid": true
+  },
+  "provenance": ".hydroclaw/runs/2026-10-20T21-14-05-875Z_local-validation-peaks.json"
+}

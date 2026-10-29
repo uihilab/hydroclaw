@@ -1,0 +1,522 @@
+{
+ "$comment": "Physical variables. Each has one canonical unit; every port carries the variable in that unit (README §2). `cf` is the CF standard name when one exists. Add variables here (or in a user/project layer) before using them in signatures. `aggregation: sum` marks accumulated quantities, which temporal aggregation sums instead of averaging.",
+ "variables": {
+  "discharge": {
+   "label": "Streamflow (discharge)",
+   "units": "m3 s-1",
+   "cf": "water_volume_transport_in_river_channel",
+   "aliases": [
+    "flow",
+    "streamflow",
+    "Q",
+    "flow_cfs"
+   ]
+  },
+  "runoff": {
+   "label": "Runoff depth",
+   "units": "mm",
+   "cf": "runoff_amount",
+   "aggregation": "sum"
+  },
+  "stage": {
+   "label": "River stage (gage height)",
+   "units": "m"
+  },
+  "baseflow": {
+   "label": "Baseflow",
+   "units": "m3 s-1"
+  },
+  "precipitation": {
+   "label": "Precipitation",
+   "units": "mm",
+   "cf": "precipitation_amount",
+   "aliases": [
+    "prcp",
+    "precip",
+    "P"
+   ],
+   "aggregation": "sum"
+  },
+  "precipitation_rate": {
+   "label": "Precipitation rate",
+   "units": "mm h-1",
+   "cf": "precipitation_flux"
+  },
+  "snowfall": {
+   "label": "Snowfall (water equivalent)",
+   "units": "mm",
+   "cf": "snowfall_amount",
+   "aggregation": "sum"
+  },
+  "snow_water_equivalent": {
+   "label": "Snow water equivalent",
+   "units": "mm",
+   "cf": "surface_snow_amount",
+   "aliases": [
+    "swe"
+   ]
+  },
+  "snow_depth": {
+   "label": "Snow depth",
+   "units": "m",
+   "cf": "surface_snow_thickness"
+  },
+  "snow_cover_fraction": {
+   "label": "Snow-covered area fraction",
+   "units": "1",
+   "cf": "surface_snow_area_fraction"
+  },
+  "air_temperature": {
+   "label": "Air temperature (mean)",
+   "units": "degC",
+   "cf": "air_temperature",
+   "aliases": [
+    "tas",
+    "tavg",
+    "tmean"
+   ]
+  },
+  "air_temperature_max": {
+   "label": "Daily maximum air temperature",
+   "units": "degC",
+   "aliases": [
+    "tasmax",
+    "tmax"
+   ]
+  },
+  "air_temperature_min": {
+   "label": "Daily minimum air temperature",
+   "units": "degC",
+   "aliases": [
+    "tasmin",
+    "tmin"
+   ]
+  },
+  "dewpoint_temperature": {
+   "label": "Dew-point temperature",
+   "units": "degC",
+   "cf": "dew_point_temperature"
+  },
+  "relative_humidity": {
+   "label": "Relative humidity",
+   "units": "%",
+   "cf": "relative_humidity",
+   "aliases": [
+    "rh",
+    "hurs"
+   ]
+  },
+  "specific_humidity": {
+   "label": "Specific humidity",
+   "units": "kg kg-1",
+   "cf": "specific_humidity"
+  },
+  "vapor_pressure": {
+   "label": "Actual vapour pressure",
+   "units": "kPa",
+   "cf": "water_vapor_partial_pressure_in_air"
+  },
+  "vapor_pressure_deficit": {
+   "label": "Vapour pressure deficit",
+   "units": "kPa"
+  },
+  "wind_speed": {
+   "label": "Wind speed",
+   "units": "m s-1",
+   "cf": "wind_speed",
+   "aliases": [
+    "u2",
+    "ws"
+   ]
+  },
+  "wind_direction": {
+   "label": "Wind direction (from)",
+   "units": "degree",
+   "cf": "wind_from_direction"
+  },
+  "eastward_wind": {
+   "label": "Eastward wind",
+   "units": "m s-1",
+   "cf": "eastward_wind"
+  },
+  "northward_wind": {
+   "label": "Northward wind",
+   "units": "m s-1",
+   "cf": "northward_wind"
+  },
+  "air_pressure": {
+   "label": "Surface air pressure",
+   "units": "kPa",
+   "cf": "surface_air_pressure"
+  },
+  "sea_level_pressure": {
+   "label": "Mean sea-level pressure",
+   "units": "hPa",
+   "cf": "air_pressure_at_mean_sea_level"
+  },
+  "shortwave_radiation": {
+   "label": "Incoming shortwave radiation",
+   "units": "MJ m-2 d-1",
+   "cf": "surface_downwelling_shortwave_flux_in_air",
+   "aliases": [
+    "rs",
+    "srad"
+   ],
+   "aggregation": "sum"
+  },
+  "longwave_radiation": {
+   "label": "Incoming longwave radiation",
+   "units": "MJ m-2 d-1",
+   "cf": "surface_downwelling_longwave_flux_in_air",
+   "aggregation": "sum"
+  },
+  "net_radiation": {
+   "label": "Net radiation",
+   "units": "MJ m-2 d-1",
+   "cf": "surface_net_downward_radiative_flux",
+   "aggregation": "sum"
+  },
+  "sunshine_duration": {
+   "label": "Sunshine duration",
+   "units": "h",
+   "cf": "duration_of_sunshine",
+   "aggregation": "sum"
+  },
+  "evapotranspiration": {
+   "label": "Actual evapotranspiration",
+   "units": "mm",
+   "cf": "water_evapotranspiration_amount",
+   "aliases": [
+    "aet",
+    "et"
+   ],
+   "aggregation": "sum"
+  },
+  "reference_evapotranspiration": {
+   "label": "Reference evapotranspiration (ET0, ETos, ETrs)",
+   "units": "mm",
+   "aliases": [
+    "et0",
+    "etos",
+    "pet"
+   ],
+   "aggregation": "sum"
+  },
+  "potential_evapotranspiration": {
+   "label": "Potential evapotranspiration",
+   "units": "mm",
+   "cf": "water_potential_evaporation_amount",
+   "aggregation": "sum"
+  },
+  "pan_evaporation": {
+   "label": "Pan evaporation",
+   "units": "mm",
+   "aggregation": "sum"
+  },
+  "latent_heat_flux": {
+   "label": "Latent heat flux",
+   "units": "W m-2",
+   "cf": "surface_upward_latent_heat_flux"
+  },
+  "sensible_heat_flux": {
+   "label": "Sensible heat flux",
+   "units": "W m-2",
+   "cf": "surface_upward_sensible_heat_flux"
+  },
+  "ground_heat_flux": {
+   "label": "Ground heat flux",
+   "units": "W m-2",
+   "cf": "downward_heat_flux_in_soil"
+  },
+  "soil_moisture": {
+   "label": "Volumetric soil moisture",
+   "units": "m3 m-3",
+   "cf": "volume_fraction_of_condensed_water_in_soil"
+  },
+  "soil_temperature": {
+   "label": "Soil temperature",
+   "units": "degC",
+   "cf": "soil_temperature"
+  },
+  "groundwater_level": {
+   "label": "Groundwater level (head, elevation)",
+   "units": "m",
+   "aliases": [
+    "head"
+   ]
+  },
+  "depth_to_water": {
+   "label": "Depth to groundwater below land surface",
+   "units": "m"
+  },
+  "terrestrial_water_storage": {
+   "label": "Terrestrial water storage anomaly",
+   "units": "mm",
+   "aliases": [
+    "tws",
+    "lwe_thickness"
+   ]
+  },
+  "recharge": {
+   "label": "Groundwater recharge",
+   "units": "mm",
+   "aggregation": "sum"
+  },
+  "water_temperature": {
+   "label": "Water temperature (river, lake)",
+   "units": "degC"
+  },
+  "suspended_sediment_concentration": {
+   "label": "Suspended-sediment concentration",
+   "units": "mg L-1"
+  },
+  "nitrate": {
+   "label": "Nitrate plus nitrite as N",
+   "units": "mg L-1"
+  },
+  "total_nitrogen": {
+   "label": "Total nitrogen",
+   "units": "mg L-1"
+  },
+  "total_phosphorus": {
+   "label": "Total phosphorus",
+   "units": "mg L-1"
+  },
+  "chloride": {
+   "label": "Chloride",
+   "units": "mg L-1"
+  },
+  "dissolved_oxygen": {
+   "label": "Dissolved oxygen",
+   "units": "mg L-1"
+  },
+  "specific_conductance": {
+   "label": "Specific conductance at 25 degC",
+   "units": "uS cm-1"
+  },
+  "ph": {
+   "label": "pH",
+   "units": "1"
+  },
+  "turbidity": {
+   "label": "Turbidity",
+   "units": "FNU"
+  },
+  "chlorophyll_a": {
+   "label": "Chlorophyll a",
+   "units": "mg m-3",
+   "cf": "mass_concentration_of_chlorophyll_a_in_sea_water"
+  },
+  "constituent_concentration": {
+   "label": "Concentration of a named constituent (column 'constituent')",
+   "units": "mg L-1"
+  },
+  "constituent_load": {
+   "label": "Constituent load (flux)",
+   "units": "kg d-1"
+  },
+  "sea_level": {
+   "label": "Sea (water) level relative to a datum",
+   "units": "m",
+   "cf": "sea_surface_height_above_reference_datum",
+   "aliases": [
+    "water_level",
+    "msl",
+    "wl"
+   ]
+  },
+  "sea_surface_height_anomaly": {
+   "label": "Sea-surface height anomaly (altimetry)",
+   "units": "m",
+   "cf": "sea_surface_height_above_sea_level"
+  },
+  "tidal_prediction": {
+   "label": "Astronomical tide prediction",
+   "units": "m"
+  },
+  "storm_surge": {
+   "label": "Non-tidal residual (surge)",
+   "units": "m",
+   "cf": "sea_surface_height_due_to_non_tidal_processes"
+  },
+  "vertical_land_motion": {
+   "label": "Vertical land motion rate",
+   "units": "mm yr-1"
+  },
+  "sea_surface_temperature": {
+   "label": "Sea-surface temperature",
+   "units": "degC",
+   "cf": "sea_surface_temperature",
+   "aliases": [
+    "sst"
+   ]
+  },
+  "sea_water_temperature": {
+   "label": "In-situ sea-water temperature",
+   "units": "degC",
+   "cf": "sea_water_temperature"
+  },
+  "sea_water_conservative_temperature": {
+   "label": "Conservative temperature (TEOS-10)",
+   "units": "degC",
+   "cf": "sea_water_conservative_temperature"
+  },
+  "sea_water_practical_salinity": {
+   "label": "Practical salinity",
+   "units": "1",
+   "cf": "sea_water_practical_salinity"
+  },
+  "sea_water_absolute_salinity": {
+   "label": "Absolute salinity (TEOS-10)",
+   "units": "g kg-1",
+   "cf": "sea_water_absolute_salinity"
+  },
+  "sea_water_pressure": {
+   "label": "Sea pressure (absolute minus 10.1325 dbar)",
+   "units": "dbar",
+   "cf": "sea_water_pressure_due_to_sea_water"
+  },
+  "depth": {
+   "label": "Depth below surface",
+   "units": "m",
+   "cf": "depth"
+  },
+  "sea_water_density": {
+   "label": "Sea-water density (in situ or potential)",
+   "units": "kg m-3",
+   "cf": "sea_water_density"
+  },
+  "sea_water_sigma_theta": {
+   "label": "Potential density anomaly",
+   "units": "kg m-3",
+   "cf": "sea_water_sigma_theta"
+  },
+  "buoyancy_frequency_squared": {
+   "label": "Squared buoyancy (Brunt-Vaisala) frequency",
+   "units": "s-2",
+   "cf": "square_of_brunt_vaisala_frequency_in_sea_water"
+  },
+  "sound_speed_in_sea_water": {
+   "label": "Speed of sound in sea water",
+   "units": "m s-1",
+   "cf": "speed_of_sound_in_sea_water"
+  },
+  "mixed_layer_depth": {
+   "label": "Ocean mixed-layer depth",
+   "units": "m",
+   "cf": "ocean_mixed_layer_thickness"
+  },
+  "ocean_heat_content": {
+   "label": "Ocean heat content",
+   "units": "J m-2"
+  },
+  "sea_ice_concentration": {
+   "label": "Sea-ice area fraction",
+   "units": "1",
+   "cf": "sea_ice_area_fraction"
+  },
+  "eastward_sea_water_velocity": {
+   "label": "Eastward current",
+   "units": "m s-1",
+   "cf": "eastward_sea_water_velocity"
+  },
+  "northward_sea_water_velocity": {
+   "label": "Northward current",
+   "units": "m s-1",
+   "cf": "northward_sea_water_velocity"
+  },
+  "significant_wave_height": {
+   "label": "Significant wave height",
+   "units": "m",
+   "cf": "sea_surface_wave_significant_height",
+   "aliases": [
+    "hs",
+    "wvht"
+   ]
+  },
+  "wave_peak_period": {
+   "label": "Peak wave period",
+   "units": "s",
+   "cf": "sea_surface_wave_period_at_variance_spectral_density_maximum"
+  },
+  "wave_mean_period": {
+   "label": "Mean wave period",
+   "units": "s",
+   "cf": "sea_surface_wave_mean_period"
+  },
+  "wave_direction": {
+   "label": "Mean wave direction (from)",
+   "units": "degree",
+   "cf": "sea_surface_wave_from_direction"
+  },
+  "wave_spectral_density": {
+   "label": "Wave variance spectral density",
+   "units": "m2 Hz-1",
+   "cf": "sea_surface_wave_variance_spectral_density"
+  },
+  "elevation": {
+   "label": "Land-surface elevation",
+   "units": "m",
+   "cf": "surface_altitude"
+  },
+  "slope": {
+   "label": "Terrain slope",
+   "units": "degree"
+  },
+  "flow_direction": {
+   "label": "D8 flow direction",
+   "units": "1"
+  },
+  "flow_accumulation": {
+   "label": "Flow accumulation (cells)",
+   "units": "1"
+  },
+  "drainage_area": {
+   "label": "Drainage area",
+   "units": "km2"
+  },
+  "land_cover": {
+   "label": "Land-cover class",
+   "units": "1"
+  },
+  "ndvi": {
+   "label": "Normalized difference vegetation index",
+   "units": "1",
+   "cf": "normalized_difference_vegetation_index"
+  },
+  "leaf_area_index": {
+   "label": "Leaf area index",
+   "units": "1",
+   "cf": "leaf_area_index"
+  },
+  "climate_index": {
+   "label": "A named climate index value (column 'index'): ONI, PDO, NAO, AMO, ...",
+   "units": "1"
+  },
+  "drought_index": {
+   "label": "A named drought index value (SPI, SPEI, PDSI, ...)",
+   "units": "1"
+  },
+  "return_period": {
+   "label": "Return period",
+   "units": "yr"
+  },
+  "exceedance_probability": {
+   "label": "Annual exceedance probability",
+   "units": "1"
+  },
+  "probability": {
+   "label": "Probability",
+   "units": "1"
+  },
+  "count": {
+   "label": "Count",
+   "units": "1",
+   "aggregation": "sum"
+  },
+  "value": {
+   "label": "Generic value (variable named in a column)",
+   "units": "1"
+  }
+ }
+}

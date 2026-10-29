@@ -9,37 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 function resolveDefaultDatabasePath() {
-  const legacyDir = path.join(os.homedir(), '.vibelab');
-  const legacyDbPath = path.join(legacyDir, 'auth.db');
-  const legacySidecars = [`${legacyDbPath}-shm`, `${legacyDbPath}-wal`];
-
-  const currentDir = path.join(os.homedir(), '.hydroclaw');
-  const currentDbPath = path.join(currentDir, 'auth.db');
-  const currentSidecars = [`${currentDbPath}-shm`, `${currentDbPath}-wal`];
-
-  if (fs.existsSync(currentDbPath)) {
-    return currentDbPath;
-  }
-
-  if (!fs.existsSync(legacyDbPath)) {
-    return currentDbPath;
-  }
-
-  try {
-    fs.mkdirSync(currentDir, { recursive: true });
-    fs.copyFileSync(legacyDbPath, currentDbPath);
-
-    legacySidecars.forEach((legacySidecar, index) => {
-      if (fs.existsSync(legacySidecar) && !fs.existsSync(currentSidecars[index])) {
-        fs.copyFileSync(legacySidecar, currentSidecars[index]);
-      }
-    });
-
-    return currentDbPath;
-  } catch (error) {
-    console.warn('[load-env] Failed to migrate legacy auth DB, using legacy path:', error.message);
-    return legacyDbPath;
-  }
+  return path.join(os.homedir(), '.hydroclaw', 'auth.db');
 }
 
 try {

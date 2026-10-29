@@ -1,0 +1,870 @@
+{
+  "version": 1,
+  "recipe": {
+    "id": "drought-characterization",
+    "title": "Meteorological drought characterization",
+    "question": "How often, how long and how severe are droughts at this location, and is precipitation trending?"
+  },
+  "title": "Meteorological drought characterization",
+  "createdAt": "2026-10-21T03:16:11.478Z",
+  "status": "ready",
+  "scope": {
+    "confirmed": true,
+    "name": "HydroClaw Open-Meteo validation point",
+    "type": "point",
+    "site": null,
+    "lat": 38.95,
+    "lon": -77.13,
+    "bbox": null,
+    "areaKm2": null,
+    "period": {
+      "start": "1991-01-01",
+      "end": "2024-12-31"
+    },
+    "variables": [
+      {
+        "id": "precip_mm",
+        "units": "mm/day"
+      },
+      {
+        "id": "pet_mm",
+        "units": "mm/day"
+      }
+    ],
+    "datasets": [
+      {
+        "id": "openmeteo-daily-p-pet",
+        "role": "observation",
+        "source": "catalog",
+        "label": "Local Open-Meteo validation fixture"
+      }
+    ],
+    "domains": [],
+    "strata": []
+  },
+  "missingScope": [],
+  "environment": {
+    "python": "Python 3.13.7",
+    "r": "Rscript (R) version 4.6.0 (2026-04-24)",
+    "node": "node v22.19.0",
+    "quarto": null
+  },
+  "steps": [
+    {
+      "id": "climate",
+      "baseId": "climate",
+      "each": null,
+      "capability": "fetch.climate.daily",
+      "label": "Daily climate (P, T, PET) at a point",
+      "purpose": "Daily precipitation, temperature and reference ET at the study location",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "lat": 38.95,
+        "lon": -77.13,
+        "start": "1991-01-01",
+        "end": "2024-12-31",
+        "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration"
+      },
+      "missingScope": [],
+      "claims": [],
+      "paperSection": "data",
+      "chosen": {
+        "kind": "skill",
+        "key": "local-validation-climate",
+        "skill": "local-validation-climate",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Local HydroClaw validation fixture; no network request",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "repository validation/data/openmeteo_38.95_-77.13_daily_p_pet.csv"
+        ],
+        "status": "induced",
+        "scope": "project",
+        "source": null,
+        "estimatedSeconds": 1,
+        "reasons": [
+          "not yet validated against a reference implementation",
+          "induced from a source; not yet validated"
+        ]
+      },
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-open-meteo-fetch",
+          "skill": "hydro-open-meteo-fetch",
+          "methodId": null,
+          "runtime": "python",
+          "method": "Open-Meteo historical archive (ERA5-based), daily aggregates at a point",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": false,
+          "validation": null,
+          "references": [
+            "OpenMeteo",
+            "Hersbach2020"
+          ],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 5,
+          "reasons": [
+            "not yet validated against a reference implementation"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "js-hydrolang-data",
+          "skill": "hydro-run-node",
+          "methodId": "js-hydrolang-data",
+          "runtime": "node",
+          "method": "HydroLang (vendored) datasources: nldi, nasapower, wqp, prism, chirps, nldas, aorc, nws, mrms, threedep and ~40 national services.",
+          "function": "hydro.data.retrieve({params:{source, datatype}, args})",
+          "packages": [],
+          "citation": null,
+          "snippet": "const hydro = await hydrolang(); const basin = await hydro.data.retrieve({ params: { source: 'nldi', datatype: 'getBasin' }, args: { featureSource: 'nwissite', featureId: 'USGS-' + inputs().site } }); const f = out('basin.geojson'); await writeJson(f, basin); complete({ output_file: f });",
+          "docs": "hydrolang/modules/data/datasources",
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: hydro.data.retrieve({params:{source, datatype}, args})",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "py-pydaymet",
+          "skill": "hydro-run-python",
+          "methodId": "py-pydaymet",
+          "runtime": "python",
+          "method": "Daymet 1-km daily P, Tmin/Tmax, SWE, radiation, vp over North America, point or basin average.",
+          "function": "pydaymet.get_bycoords / get_bygeom",
+          "packages": [
+            "pydaymet"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": "https://docs.hyriver.io",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pydaymet.get_bycoords / get_bygeom",
+            "first run installs pydaymet into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "monthly",
+      "baseId": "monthly",
+      "each": null,
+      "capability": "transform.resample",
+      "label": "Temporal aggregation",
+      "purpose": "Monthly precipitation and PET totals (months with < 90% of days are excluded)",
+      "optional": false,
+      "dependsOn": [
+        "climate"
+      ],
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "precip_mm,pet_mm",
+        "target_freq": "monthly",
+        "agg": "sum"
+      },
+      "missingScope": [],
+      "claims": [],
+      "paperSection": "methods",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-resample",
+        "skill": "hydro-resample",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Calendar aggregation (sum/mean/max/min) with a daily-coverage threshold",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 3,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "spi",
+      "baseId": "spi",
+      "each": null,
+      "capability": "drought.index.spi",
+      "label": "Standardized Precipitation Index",
+      "purpose": "SPI at 1, 3, 6 and 12 months",
+      "optional": false,
+      "dependsOn": [
+        "monthly"
+      ],
+      "params": {
+        "precip_file": "{steps.monthly.output_file}",
+        "scales": [
+          1,
+          3,
+          6,
+          12
+        ]
+      },
+      "missingScope": [],
+      "claims": [
+        "record_gt_30yr",
+        "all_scales_computed"
+      ],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-spi-computation",
+        "skill": "hydro-spi-computation",
+        "methodId": null,
+        "runtime": "python",
+        "method": "SPI with per-calendar-month gamma fit (Thom 1958 MLE) and zero-precipitation probability",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "climate_indices 2.4.0 (spi, gamma, monthly)",
+          "dataset": "Open-Meteo precipitation 1991-2024 at 38.95N, 77.13W (408 months)",
+          "metric": "max |difference| at scales 1, 3, 6, 12",
+          "result": "pass",
+          "value": "< 1e-4",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "McKee1993",
+          "Thom1958"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 3,
+        "reasons": [
+          "validated against climate_indices 2.4.0 (spi, gamma, monthly) (< 1e-4)"
+        ]
+      },
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-r-spei",
+          "skill": "hydro-r-spei",
+          "methodId": null,
+          "runtime": "r",
+          "method": "SPEI package (Beguería & Vicente-Serrano): log-logistic (SPEI) or gamma (SPI), ub-PWM fit per calendar month",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": true,
+          "established": false,
+          "validation": {
+            "against": "SPEI R package, the index authors' reference implementation; SPI cross-checked against HydroClaw's Python SPI (MLE fit, itself identical to climate_indices)",
+            "dataset": "Open-Meteo monthly P and PET 1991-2024 at 38.95N, 77.13W (408 months)",
+            "metric": "Pearson r and McKee-class agreement vs Python SPI at 1, 3, 6, 12 months",
+            "result": "pass",
+            "value": "r >= 0.998; class agreement 94-99% (PWM vs MLE fitting)",
+            "date": "2026-09-29"
+          },
+          "references": [
+            "VicenteSerrano2010",
+            "Begueria2014",
+            "McKee1993"
+          ],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 8,
+          "reasons": [
+            "validated against SPEI R package, the index authors' reference implementation; SPI cross-checked against HydroClaw's Python SPI (MLE fit, itself identical to climate_indices) (r >= 0.998; class agreement 94-99% (PWM vs MLE fitting))"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "r-spei-spi",
+          "skill": "hydro-run-r",
+          "methodId": "r-spei-spi",
+          "runtime": "r",
+          "method": "SPI with gamma distribution, ub-PWM fit.",
+          "function": "SPEI::spi",
+          "packages": [
+            "SPEI"
+          ],
+          "citation": "Begueria2014",
+          "snippet": null,
+          "docs": "https://cran.r-project.org/package=SPEI",
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Begueria2014"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: SPEI::spi [Begueria2014]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "py-climate-indices",
+          "skill": "hydro-run-python",
+          "methodId": "py-climate-indices",
+          "runtime": "python",
+          "method": "NOAA-lineage implementations of SPI, SPEI (gamma or Pearson III), PET (Thornthwaite, Hargreaves) and PDSI.",
+          "function": "climate_indices.indices.spi / spei / pdsi",
+          "packages": [
+            "climate-indices"
+          ],
+          "citation": "https://github.com/monocongo/climate_indices",
+          "snippet": "from climate_indices import indices, compute\nimport pandas as pd\nd = pd.read_csv(inputs()['file'])\nd['SPI_12'] = indices.spi(d.precip_mm.values, 12, indices.Distribution.gamma, int(d.date[0][:4]), int(d.date[0][:4]), int(d.date.iloc[-1][:4]), compute.Periodicity.monthly)\nd.to_csv(out('spi.csv'), index=False)\ncomplete({'output_file': out('spi.csv')})",
+          "docs": "https://climate-indices.readthedocs.io",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: climate_indices.indices.spi / spei / pdsi [https://github.com/monocongo/climate_indices]",
+            "first run installs climate-indices into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "spei",
+      "baseId": "spei",
+      "each": null,
+      "capability": "drought.index.spei",
+      "label": "Standardized Precipitation-Evapotranspiration Index",
+      "purpose": "SPEI at 3 and 12 months (climatic water balance P - PET)",
+      "optional": true,
+      "dependsOn": [
+        "monthly"
+      ],
+      "params": {
+        "index": "spei",
+        "file": "{steps.monthly.output_file}",
+        "precip_col": "precip_mm",
+        "pet_col": "pet_mm",
+        "scales": [
+          3,
+          12
+        ]
+      },
+      "missingScope": [],
+      "claims": [],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-r-spei",
+        "skill": "hydro-r-spei",
+        "methodId": null,
+        "runtime": "r",
+        "method": "SPEI package (Beguería & Vicente-Serrano): log-logistic (SPEI) or gamma (SPI), ub-PWM fit per calendar month",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "SPEI R package, the index authors' reference implementation; SPI cross-checked against HydroClaw's Python SPI (MLE fit, itself identical to climate_indices)",
+          "dataset": "Open-Meteo monthly P and PET 1991-2024 at 38.95N, 77.13W (408 months)",
+          "metric": "Pearson r and McKee-class agreement vs Python SPI at 1, 3, 6, 12 months",
+          "result": "pass",
+          "value": "r >= 0.998; class agreement 94-99% (PWM vs MLE fitting)",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "VicenteSerrano2010",
+          "Begueria2014",
+          "McKee1993"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 8,
+        "reasons": [
+          "validated against SPEI R package, the index authors' reference implementation; SPI cross-checked against HydroClaw's Python SPI (MLE fit, itself identical to climate_indices) (r >= 0.998; class agreement 94-99% (PWM vs MLE fitting))"
+        ]
+      },
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "r-spei-spei",
+          "skill": "hydro-run-r",
+          "methodId": "r-spei-spei",
+          "runtime": "r",
+          "method": "SPEI by the index authors; log-logistic, ub-PWM fit, any monthly scale.",
+          "function": "SPEI::spei",
+          "packages": [
+            "SPEI"
+          ],
+          "citation": "Begueria2014",
+          "snippet": "library(SPEI); d <- read.csv(inputs()$file); x <- ts(d$precip_mm - d$pet_mm, start=c(as.integer(substr(d$date[1],1,4)), as.integer(substr(d$date[1],6,7))), frequency=12); d$SPEI_12 <- as.numeric(spei(x, 12, verbose=FALSE)$fitted); write.csv(d, out('spei.csv'), row.names=FALSE); complete(list(output_file=out('spei.csv')))",
+          "docs": "https://cran.r-project.org/package=SPEI",
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Begueria2014"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: SPEI::spei [Begueria2014]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "py-climate-indices",
+          "skill": "hydro-run-python",
+          "methodId": "py-climate-indices",
+          "runtime": "python",
+          "method": "NOAA-lineage implementations of SPI, SPEI (gamma or Pearson III), PET (Thornthwaite, Hargreaves) and PDSI.",
+          "function": "climate_indices.indices.spi / spei / pdsi",
+          "packages": [
+            "climate-indices"
+          ],
+          "citation": "https://github.com/monocongo/climate_indices",
+          "snippet": "from climate_indices import indices, compute\nimport pandas as pd\nd = pd.read_csv(inputs()['file'])\nd['SPI_12'] = indices.spi(d.precip_mm.values, 12, indices.Distribution.gamma, int(d.date[0][:4]), int(d.date[0][:4]), int(d.date.iloc[-1][:4]), compute.Periodicity.monthly)\nd.to_csv(out('spi.csv'), index=False)\ncomplete({'output_file': out('spi.csv')})",
+          "docs": "https://climate-indices.readthedocs.io",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: climate_indices.indices.spi / spei / pdsi [https://github.com/monocongo/climate_indices]",
+            "first run installs climate-indices into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "annual",
+      "baseId": "annual",
+      "each": null,
+      "capability": "transform.resample",
+      "label": "Temporal aggregation",
+      "purpose": "Water-year precipitation totals for trend analysis",
+      "optional": false,
+      "dependsOn": [
+        "climate"
+      ],
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "precip_mm",
+        "target_freq": "water_year",
+        "agg": "sum"
+      },
+      "missingScope": [],
+      "claims": [],
+      "paperSection": null,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-resample",
+        "skill": "hydro-resample",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Calendar aggregation (sum/mean/max/min) with a daily-coverage threshold",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 3,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "trend",
+      "baseId": "trend",
+      "each": null,
+      "capability": "trend.monotonic",
+      "label": "Monotonic trend and change point",
+      "purpose": "Trend in water-year precipitation (Mann-Kendall with autocorrelation correction, Sen slope)",
+      "optional": false,
+      "dependsOn": [
+        "annual"
+      ],
+      "params": {
+        "file": "{steps.annual.output_file}",
+        "value_col": "precip_mm"
+      },
+      "missingScope": [],
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-mann-kendall",
+        "skill": "hydro-mann-kendall",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Mann-Kendall (tie-corrected), Hamed-Rao modified MK, Sen slope, Pettitt change point",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "pymannkendall (original_test, hamed_rao_modification_test)",
+          "dataset": "USGS 01646500 annual peaks, n=95",
+          "metric": "S, var(S), Z, p, tau, Sen slope",
+          "result": "pass",
+          "value": "identical",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "Mann1945",
+          "Kendall1975",
+          "HamedRao1998",
+          "Sen1968",
+          "Pettitt1979"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 3,
+        "reasons": [
+          "validated against pymannkendall (original_test, hamed_rao_modification_test) (identical)"
+        ]
+      },
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "py-pymannkendall",
+          "skill": "hydro-run-python",
+          "methodId": "py-pymannkendall",
+          "runtime": "python",
+          "method": "13 Mann-Kendall variants incl. seasonal, regional, correlated-seasonal, pre-whitening and Sen slope.",
+          "function": "pymannkendall.original_test / hamed_rao_modification_test / seasonal_test / regional_test",
+          "packages": [
+            "pymannkendall"
+          ],
+          "citation": "HamedRao1998",
+          "snippet": null,
+          "docs": "https://github.com/mmhs013/pyMannKendall",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "HamedRao1998"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pymannkendall.original_test / hamed_rao_modification_test / seasonal_test / regional_test [HamedRao1998]",
+            "first run installs pymannkendall into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "r-trend",
+          "skill": "hydro-run-r",
+          "methodId": "r-trend",
+          "runtime": "r",
+          "method": "MK, seasonal MK, Sen slope, Pettitt, Buishand and SNHT homogeneity tests.",
+          "function": "trend::mk.test, smk.test, sens.slope, pettitt.test, snh.test",
+          "packages": [
+            "trend"
+          ],
+          "citation": "Pettitt1979",
+          "snippet": null,
+          "docs": "https://cran.r-project.org/package=trend",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Pettitt1979"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: trend::mk.test, smk.test, sens.slope, pettitt.test, snh.test [Pettitt1979]",
+            "first run installs trend into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "fig_spi",
+      "baseId": "fig_spi",
+      "each": null,
+      "capability": "figure.timeseries",
+      "label": "Time-series figure",
+      "purpose": "SPI-12 time series with the moderate-drought threshold",
+      "optional": false,
+      "dependsOn": [
+        "spi"
+      ],
+      "params": {
+        "files": "{steps.spi.output_file}",
+        "col": "SPI_12",
+        "threshold": -1,
+        "threshold_label": "Moderate drought (SPI = -1)",
+        "title": "12-month Standardized Precipitation Index",
+        "ylabel": "SPI-12",
+        "style": "drought",
+        "output_name": "spi12_timeseries"
+      },
+      "missingScope": [],
+      "claims": [],
+      "paperSection": "figures",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-plot-timeseries",
+        "skill": "hydro-plot-timeseries",
+        "methodId": null,
+        "runtime": "python",
+        "method": "matplotlib time-series figure with HydroClaw house style",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "Hunter2007"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 4,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "alternatives": [],
+      "status": "ready"
+    }
+  ],
+  "recipeSteps": [
+    {
+      "id": "climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation, temperature and reference ET at the study location",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "monthly",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "climate"
+      ],
+      "purpose": "Monthly precipitation and PET totals (months with < 90% of days are excluded)",
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "precip_mm,pet_mm",
+        "target_freq": "monthly",
+        "agg": "sum"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "spi",
+      "capability": "drought.index.spi",
+      "dependsOn": [
+        "monthly"
+      ],
+      "purpose": "SPI at 1, 3, 6 and 12 months",
+      "params": {
+        "precip_file": "{steps.monthly.output_file}",
+        "scales": [
+          1,
+          3,
+          6,
+          12
+        ]
+      },
+      "claims": [
+        "record_gt_30yr",
+        "all_scales_computed"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "spei",
+      "capability": "drought.index.spei",
+      "dependsOn": [
+        "monthly"
+      ],
+      "optional": true,
+      "purpose": "SPEI at 3 and 12 months (climatic water balance P - PET)",
+      "params": {
+        "file": "{steps.monthly.output_file}",
+        "precip_col": "precip_mm",
+        "pet_col": "pet_mm",
+        "scales": [
+          3,
+          12
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "annual",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "climate"
+      ],
+      "purpose": "Water-year precipitation totals for trend analysis",
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "precip_mm",
+        "target_freq": "water_year",
+        "agg": "sum"
+      }
+    },
+    {
+      "id": "trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "annual"
+      ],
+      "purpose": "Trend in water-year precipitation (Mann-Kendall with autocorrelation correction, Sen slope)",
+      "params": {
+        "file": "{steps.annual.output_file}",
+        "value_col": "precip_mm"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_spi",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "spi"
+      ],
+      "purpose": "SPI-12 time series with the moderate-drought threshold",
+      "params": {
+        "files": "{steps.spi.output_file}",
+        "col": "SPI_12",
+        "threshold": -1,
+        "threshold_label": "Moderate drought (SPI = -1)",
+        "title": "12-month Standardized Precipitation Index",
+        "ylabel": "SPI-12",
+        "style": "drought",
+        "output_name": "spi12_timeseries"
+      },
+      "paperSection": "figures"
+    }
+  ],
+  "holes": [],
+  "estimatedSeconds": 25,
+  "warnings": []
+}

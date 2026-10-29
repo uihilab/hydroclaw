@@ -1,166 +1,47 @@
 ---
 name: hydro-spectral-intermittency
-description: Analyze time series periodicities, precipitation intermittency metrics, and seasonal phasing.
-version: 1.0
-
-inputs:
-  - id: time_series
-    label: Daily Precipitation Time Series
-    type: file
-    required: true
-    formats: [NetCDF, CSV]
-    description: Daily precipitation dataset for intermittency and spectral analysis
-
-outputs:
-  - id: spectral_peaks
-    label: Spectral Peaks
-    path: Analysis/outputs/
-    format: CSV
-    description: Dominant periodicities and FFT power spectra
-  - id: intermittency_comparison
-    label: Intermittency Metrics
-    path: Analysis/outputs/
-    format: CSV
-    description: Metrics like wet-day fraction and mean wet-day intensity
-
-creates_directories:
-  - Analysis/outputs/
-
-requires:
-  skills: []
-  packages: [numpy, pandas, scipy]
-  credentials: []
-  system: []
-
-handoff_to: []
+description: Periodicity (spectra, wavelets, coherence, decomposition) and precipitation or streamflow intermittency and seasonality; use for cycles, wet/dry spells, timing.
 ---
 
-## Skill Contract
+# Spectral, Intermittency and Seasonality Analysis
 
-### What this skill does
-This skill calculates FFT-based power spectra to identify dominant periodicities, computes daily precipitation intermittency metrics, and utilizes circular statistics for determining seasonal distribution phases.
+## Tools
+- Spectra: `spectral.periodogram` (scipy, multitaper, astropy), `spectral.wavelet` (pycwt, biwavelet, WaveletComp), `spectral.coherence` (two series), `timeseries.decomposition` (MSTL, SSA, EEMD), `dependence.lagged_correlation`.
+- Preparation: `transform.resample` (`hydro-resample`), `transform.deseasonalize`, `transform.detrend`, `transform.domain_mean` (`hydro-dataset-aggregate`) for gridded products.
+- Precipitation intermittency: `climate.extremes.precipitation` (ETCCDI SDII, R10mm, R20mm, CDD, CWD, PRCPTOT, R95pTOT; xclim, icclim; `wet_day_threshold` 1 mm). Streamflow intermittency: zero-flow frequency in `streamflow.signatures` (`sig.camels`).
+- Sequence: `find_tools "wavelet"` (or "spectrum", "precipitation indices") → `plan_study` with `goal {capability: ...}` and `forEach` over datasets → `run_plan`. No validated compute skill covers this domain yet; plans use package methods, run through `run_method` with the `method_id`.
 
-### What you need before running this skill
-1. Daily time series data for analysis
-2. Installed Python packages: numpy, pandas, scipy
+## Choosing a method
+| Option (method id) | When to use | References |
+|---|---|---|
+| Welch periodogram (`spectrum.welch`) | Long, regular series; stable estimates | Welch1967 |
+| Raw or smoothed periodogram (`spectrum.periodogram`) | Short series; red-noise significance | Virtanen2020 |
+| Multitaper (`spectrum.multitaper`) | Line components (tides, annual cycle) with an F-test | Thomson1982 |
+| Lomb–Scargle (`spectrum.lomb_scargle`) | Uneven sampling or gaps | Lomb1976, Scargle1982 |
+| Continuous wavelet (`wavelet.torrence_compo`) | Periodicities that change over time | TorrenceCompo1998 |
+| Wavelet coherence (`wavelet.coherence`) | Shared periods and phase between two series (e.g. rainfall and an index) | Grinsted2004 |
+| SSA or EEMD (`decomp.ssa`, `decomp.eemd`) | Separate trend and oscillatory modes | GolyandinaKorobeynikov2014, WuHuang2009 |
+| Pre-whitened cross-correlation (`ccf.prewhitened`) | Lagged response without spurious correlation | Haugh1976, Box2008 |
+| ETCCDI precipitation indices (`etccdi.precipitation`) | Wet-day intensity, spell maxima, heavy-rain share | Zhang2011, Bourgault2023 |
 
-### What this skill produces
-- Spectral peaks and ratios, located in Analysis/outputs/ (CSV)
-- Intermittency metrics comparison, located in Analysis/outputs/ (CSV)
+No tool yet: wet-day and dry-day fractions with mean spell lengths, spectral ratios between two products, and circular statistics of seasonality (mean day of year and concentration R). Follow step 4 of CLAUDE.md: `run_method` with pandas or scipy for a one-off, `register_skills` if it will be reused.
 
-### Directory structure created
-```
-Analysis/
-  outputs/
-```
+## Data and checks
+- Spectral methods assume `equally_spaced` and `complete` (`qaqc.completeness`); fill or exclude gaps, or use Lomb–Scargle. `weakly_stationary` has no automatic diagnostic: detrend first and check with `stats.unit_root` (ADF, KPSS).
+- Record length: the longest resolvable period is the record length; require at least three to four cycles of a period before calling it a peak.
+- Intermittency: daily precipitation in mm; one wet-day threshold (1 mm by default) across all products; `complete` checked per year.
+- Circular seasonality statistics map day of year to an angle on a 365-day circle, weight by amount, and need at least five days with non-zero weight.
 
-### Passing output to the next skill
-Read the CSV summaries in Analysis/outputs/ for downstream reporting or plotting.
+## Reporting
+- Spectra: dominant periods with power, the background model (AR(1) red noise), confidence level, segment length or degrees of freedom, and the detrending applied.
+- Wavelets: power or coherence figure with cone of influence and significance contours; phase arrows for coherence.
+- Intermittency table per dataset: wet-day threshold, wet-day fraction, SDII, CDD, CWD, R95pTOT, PRCPTOT. Seasonality: mean day of year and R.
+- Methods text comes from the run record.
 
-# Spectral & Intermittency Analysis
-
-A skill combining FFT-based power spectra of monthly time series with daily precipitation intermittency analysis and circular statistics for seasonal phasing.
-
-## When to use this skill
-
-**Use this skill when:**
-- Identifying dominant periodicities (e.g., annual vs. semi-annual peaks).
-- Comparing precipitation intermittency between datasets (e.g., AORC vs NLDAS).
-- Computing seasonal distribution phases using circular mean DOY.
-- Generating output summaries like `spectral_peaks.csv`, `spectral_ratios.csv`, and `intermittency_comparison.csv`.
-
-## Spectral Analysis
-
-Calculates one-sided FFT power spectrum and spectral ratios `R_spectral(f) = P_NLDAS(f) / P_AORC(f)`.
-
-```python
-import numpy as np
-import pandas as pd
-from scipy import signal
-
-def power_spectrum(series: pd.Series, detrend: bool = True) -> pd.DataFrame:
-    x = series.dropna().values.astype(float)
-    n = len(x)
-    if n < 12: return pd.DataFrame()
-    if detrend: x = signal.detrend(x, type='linear')
-    window = np.hanning(n)
-    x = x * window
-    fft_vals  = np.fft.rfft(x)
-    power     = (np.abs(fft_vals) ** 2) / n
-    freqs     = np.fft.rfftfreq(n)
-    periods   = np.where(freqs > 0, 1.0 / freqs, np.inf)
-    total = power.sum()
-    return pd.DataFrame({
-        'period_months'   : np.round(periods, 2),
-        'frequency'       : np.round(freqs, 6),
-        'power'           : np.round(power, 6),
-        'relative_power'  : np.round(power / total, 6) if total > 0 else np.zeros_like(power),
-    }).sort_values('period_months')
-```
-
-## Intermittency Metrics
-
-Computes wet-day fraction (P >= 1.0 mm/day), dry-day fraction, mean wet-day intensity, P90 intensity, intense fraction, and spell lengths.
-
-```python
-WET_THRESHOLD_MM = 1.0
-
-def _spell_lengths(binary: np.ndarray) -> list[int]:
-    lengths, count = [], 0
-    for v in binary:
-        if v: count += 1
-        elif count > 0:
-            lengths.append(count)
-            count = 0
-    if count > 0: lengths.append(count)
-    return lengths if lengths else [0]
-
-def intermittency_stats(series: pd.Series, threshold: float = WET_THRESHOLD_MM) -> dict:
-    vals = series.dropna().values
-    if len(vals) < 10: return {}
-    wet = vals >= threshold
-    dry = ~wet
-    wet_vals = vals[wet]
-    p90 = float(np.percentile(wet_vals, 90)) if wet_vals.size > 0 else np.nan
-    wet_spells = _spell_lengths(wet)
-    dry_spells = _spell_lengths(dry)
-    return {
-        'n_days'          : int(len(vals)),
-        'wet_day_frac'    : round(float(wet.mean()), 4),
-        'dry_day_frac'    : round(float(dry.mean()), 4),
-        'wet_mean_mm'     : round(float(wet_vals.mean()), 3) if wet_vals.size else np.nan,
-        'wet_spell_mean'  : round(float(np.mean(wet_spells)), 2),
-        'wet_spell_max'   : int(max(wet_spells)),
-        'dry_spell_mean'  : round(float(np.mean(dry_spells)), 2),
-        'dry_spell_max'   : int(max(dry_spells)),
-        'P90_intensity_mm': round(float(p90), 3),
-        'frac_intense'    : round(float((vals[vals >= p90]).sum() / vals.sum()), 4) if vals.sum() > 0 else np.nan,
-        'total_mm'        : round(float(vals.sum()), 1),
-    }
-```
-
-## Circular Statistics
-
-Maps DOY to a unit angle to compute circular mean DOY and concentration R.
-
-```python
-def to_circular_angle(doy: np.ndarray) -> np.ndarray:
-    return 2 * np.pi * (doy - 1) / 365.0
-
-def circular_mean_doy(weights: np.ndarray, doys: np.ndarray) -> dict:
-    weights, doys = np.asarray(weights, dtype=float), np.asarray(doys, dtype=float)
-    mask = np.isfinite(weights) & np.isfinite(doys) & (weights > 0)
-    if mask.sum() < 5:
-        return dict(mean_doy=np.nan, R=np.nan, circular_variance=np.nan, circular_std_days=np.nan)
-    w, theta = weights[mask], to_circular_angle(doys[mask])
-    C, S = np.sum(w * np.cos(theta)) / np.sum(w), np.sum(w * np.sin(theta)) / np.sum(w)
-    R = float(np.sqrt(C**2 + S**2))
-    mean_angle = float(np.arctan2(S, C))
-    if mean_angle < 0: mean_angle += 2 * np.pi
-    return dict(
-        mean_doy = round(float(mean_angle / (2 * np.pi) * 365 + 1), 1),
-        R = round(R, 4),
-        circular_variance = round(float(1 - R), 4),
-        circular_std_days = round(float(np.sqrt(-2 * np.log(R)) * 365 / (2 * np.pi)) if R > 0 else np.nan, 1),
-    )
-```
+## Pitfalls
+- Hydroclimate series are red; testing against white noise makes every low-frequency bump significant.
+- The annual cycle dominates raw spectra; deseasonalize before looking for interannual signals.
+- Wavelet power inside the cone of influence and periodogram peaks near the record length are edge artifacts.
+- Gridded products average over cells, so they show more wet days and lower intensities than gauges; compare like with like or regrid first.
+- Wet-day statistics are sensitive to the threshold and to drizzle in reanalyses; report the threshold with every number.
+- A circular mean date with low concentration R (near 0) carries little information; report R alongside it.

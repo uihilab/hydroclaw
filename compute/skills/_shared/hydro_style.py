@@ -33,7 +33,15 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 # ── Palette (figures4papers canonical colors) ────────────────────────────────
-PALETTE = {
+class _Palette(dict):
+    """Named colours; PALETTE[i] also gives the i-th, for scripts that treat it as a list."""
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+PALETTE = _Palette({
     'blue_main':      '#0F4D92',
     'blue_secondary': '#3775BA',
     'green_1':        '#DDF3DE',
@@ -49,7 +57,7 @@ PALETTE = {
     'teal':           '#42949E',
     'violet':         '#9A4D8E',
     'tan':            '#DAA87C',
-}
+})
 
 # Dataset roles from the study spec (set_scope datasets[].role).
 ROLE_COLORS = {
@@ -183,6 +191,10 @@ def color_for(name: str, role: str = None, index: int = 0) -> str:
         return VAR_COLORS[name]
     return DEFAULT_COLORS[index % len(DEFAULT_COLORS)]
 
+
+# The study's display units (SI or US customary) and the figure rules checked on save.
+from units import show, label, unit, to_si  # noqa: E402,F401
+from figure_checks import allow_zoom  # noqa: E402,F401
 
 # Names used by earlier skills.
 apply_style = apply_publication_style

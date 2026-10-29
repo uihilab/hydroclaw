@@ -1,0 +1,119 @@
+{
+  "id": "snowpack-trends",
+  "title": "Snowpack peak, timing and melt trends",
+  "question": "How have peak snow water equivalent, its date and the melt rate changed at this snow station?",
+  "workflows": [
+    "snow-hydrology"
+  ],
+  "scope": {
+    "studyArea": [
+      "point",
+      "bbox"
+    ],
+    "needs": [
+      "stations",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 20
+  },
+  "steps": [
+    {
+      "id": "swe",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL snow water equivalent, precipitation and temperature (station triplet, e.g. 1050:CO:SNTL)",
+      "params": {
+        "station": "{scope.stations.0}",
+        "elements": [
+          "WTEQ",
+          "PREC",
+          "TAVG",
+          "SNWD"
+        ],
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "metrics",
+      "capability": "snow.metrics",
+      "dependsOn": [
+        "swe"
+      ],
+      "purpose": "Water-year snowpack metrics; write CSV (date = end of water year, peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day)",
+      "params": {
+        "file": "{steps.swe.output_file}",
+        "year_start_month": 10
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "trend_peak",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "metrics"
+      ],
+      "purpose": "Trend in peak SWE",
+      "params": {
+        "file": "{steps.metrics.output_file}",
+        "value_col": "peak_swe_mm"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "trend_timing",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "metrics"
+      ],
+      "purpose": "Trend in the date of peak SWE",
+      "params": {
+        "file": "{steps.metrics.output_file}",
+        "value_col": "peak_doy"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "trend_melt",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "metrics"
+      ],
+      "purpose": "Trend in the melt rate",
+      "params": {
+        "file": "{steps.metrics.output_file}",
+        "value_col": "melt_rate_mm_day"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_peak",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "metrics"
+      ],
+      "purpose": "Peak SWE by water year",
+      "params": {
+        "files": "{steps.metrics.output_file}",
+        "col": "peak_swe_mm",
+        "title": "Peak snow water equivalent",
+        "ylabel": "Peak SWE (mm)",
+        "output_name": "peak_swe"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

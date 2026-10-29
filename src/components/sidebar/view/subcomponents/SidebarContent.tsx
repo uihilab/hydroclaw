@@ -20,6 +20,7 @@ type SidebarContentProps = {
   onOpenDashboard: () => void;
   onOpenSkills: () => void;
   onOpenNews: () => void;
+  onOpenBenchmark: () => void;
   onCreateProject: () => void;
   onCollapseSidebar: () => void;
   updateAvailable: boolean;
@@ -27,7 +28,6 @@ type SidebarContentProps = {
   latestVersion: string | null;
   onShowVersionModal: () => void;
   onShowSettings: () => void;
-  onLogout: () => void;
   projectListProps: SidebarProjectListProps;
   t: TFunction;
 };
@@ -46,6 +46,7 @@ export default function SidebarContent({
   onOpenDashboard,
   onOpenSkills,
   onOpenNews,
+  onOpenBenchmark,
   onCreateProject,
   onCollapseSidebar,
   updateAvailable,
@@ -53,7 +54,6 @@ export default function SidebarContent({
   latestVersion,
   onShowVersionModal,
   onShowSettings,
-  onLogout,
   projectListProps,
   t,
 }: SidebarContentProps) {
@@ -76,6 +76,7 @@ export default function SidebarContent({
         onOpenDashboard={onOpenDashboard}
         onOpenSkills={onOpenSkills}
         onOpenNews={onOpenNews}
+        onOpenBenchmark={onOpenBenchmark}
         onCreateProject={onCreateProject}
         onCollapseSidebar={onCollapseSidebar}
         t={t}
@@ -91,7 +92,6 @@ export default function SidebarContent({
         latestVersion={latestVersion}
         onShowVersionModal={onShowVersionModal}
         onShowSettings={onShowSettings}
-        onLogout={onLogout}
         t={t}
       />
     </div>

@@ -59,12 +59,31 @@ export const AuthProvider = ({ children }) => {
   };
 
   const checkAuthStatus = async () => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     try {
       setIsLoading(true);
       setError(null);
 
+      // Single-user local install: take the local session and skip the
+      // login/setup pages. Falls through to them when not available.
+      if (!token) {
+        try {
+          const localResponse = await api.auth.localSession();
+          if (localResponse.ok) {
+            const data = await localResponse.json();
+            localStorage.setItem('auth-token', data.token);
+            setToken(data.token);
+            setUser(data.user);
+            setNeedsSetup(false);
+            await checkOnboardingStatus();
+            return;
+          }
+        } catch { /* fall back to the login flow */ }
+      }
+
       // Check if system needs setup
-      const statusResponse = await api.auth.status();
+      const statusResponse = await api.auth.status({ signal: controller.signal });
       const statusData = await statusResponse.json();
 
       if (statusData.needsSetup) {
@@ -87,7 +106,8 @@ export const AuthProvider = ({ children }) => {
             setNeedsSetup(false);
             await checkOnboardingStatus();
           } else {
-            // Token is invalid
+            // Token is invalid (e.g. the database was reset): drop it; the
+            // effect re-runs without a token and takes a local session.
             localStorage.removeItem('auth-token');
             setToken(null);
             setUser(null);
@@ -103,11 +123,16 @@ export const AuthProvider = ({ children }) => {
       }
     } catch (error) {
       console.error('[AuthContext] Auth status check failed:', error);
-      setError('Failed to check authentication status');
+      setError(error.name === 'AbortError'
+        ? 'The HydroClaw API did not respond within 12 seconds. Check that the backend server is running and that the frontend proxy points to its port.'
+        : 'Could not reach the HydroClaw API. Check that the backend server is running and that the frontend proxy points to its port.');
     } finally {
+      clearTimeout(timeoutId);
       setIsLoading(false);
     }
   };
+
+  const retryAuthStatus = () => checkAuthStatus();
 
   const login = async (username, password) => {
     try {
@@ -183,6 +208,7 @@ export const AuthProvider = ({ children }) => {
     needsSetup,
     hasCompletedOnboarding,
     refreshOnboardingStatus,
+    retryAuthStatus,
     error
   };
 

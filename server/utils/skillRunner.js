@@ -198,7 +198,7 @@ function outputPathsOf(result) {
   return paths;
 }
 
-export async function writeProvenance({ projectPath, manifest, payload, bin, runtimeVersion, startedAt, exitCode, result, via }) {
+export async function writeProvenance({ projectPath, manifest, payload, bin, runtimeVersion, startedAt, exitCode, result, via, run = null }) {
   if (!projectPath) return null;
   try {
     const dir = path.join(projectPath, '.hydroclaw', 'runs');
@@ -218,6 +218,8 @@ export async function writeProvenance({ projectPath, manifest, payload, bin, run
       skillStatus: manifest.status || null,
       source: manifest.source || null,
       via,
+      // {swarmId, step, questionId} when a plan's pipeline ran it.
+      run,
       startedAt,
       finishedAt: new Date().toISOString(),
       exitCode,

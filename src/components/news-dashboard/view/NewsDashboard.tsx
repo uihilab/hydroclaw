@@ -1,8 +1,12 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { ExternalLink, BookOpen, Loader2, RefreshCw, AlertCircle } from 'lucide-react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
+import ReactMarkdown from 'react-markdown';
+import { ExternalLink, Loader2, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { authenticatedFetch } from '../../../utils/api.js';
 
-/* --- Types --- */
+// Literature: recent papers from a few water-research sources, fetched by the
+// server, with topic filters and a short digest written by the cheapest model
+// set up in Settings (cached per list of papers).
+
 interface Paper {
   id: string;
   title: string;
@@ -15,69 +19,28 @@ interface Paper {
 }
 
 type LiteratureSource = 'eartharxiv' | 'hess' | 'wrr' | 'usgs';
+type Digest = { text: string; model: string; cached: boolean; at: string; filter: string };
 
-interface SourceConfig {
-  id: LiteratureSource;
-  label: string;
-  journal: string;
-  endpoint: string;
-  color: string;
-  description: string;
-}
-
-/* --- Source definitions --- */
-const SOURCES: SourceConfig[] = [
-  {
-    id: 'eartharxiv',
-    label: 'EarthArXiv',
-    journal: 'EarthArXiv Preprints',
-    endpoint: '/api/hydro-data/literature/eartharxiv',
-    color: '#0284c7', // sky-600
-    description: 'Open-access earth science preprints — hydrology subject filter',
-  },
-  {
-    id: 'hess',
-    label: 'HESS',
-    journal: 'Hydrology and Earth System Sciences',
-    endpoint: '/api/hydro-data/literature/hess',
-    color: '#059669', // emerald-600
-    description: 'EGU journal — leading peer-reviewed hydrology research',
-  },
-  {
-    id: 'wrr',
-    label: 'WRR',
-    journal: 'Water Resources Research',
-    endpoint: '/api/hydro-data/literature/wrr',
-    color: '#4f46e5', // indigo-600
-    description: 'AGU journal — original research in the natural and social sciences of water',
-  },
-  {
-    id: 'usgs',
-    label: 'USGS Pubs',
-    journal: 'USGS Publications Warehouse',
-    endpoint: '/api/hydro-data/literature/usgs-pubs',
-    color: '#0f766e', // teal-700
-    description: 'Official US Geological Survey reports, data releases, and software',
-  },
+const SOURCES: { id: LiteratureSource; label: string; endpoint: string; color: string; description: string }[] = [
+  { id: 'eartharxiv', label: 'EarthArXiv', endpoint: '/api/hydro-data/literature/eartharxiv', color: '#0284c7', description: 'Open earth-science preprints from the last three weeks, filtered to water' },
+  { id: 'hess', label: 'HESS', endpoint: '/api/hydro-data/literature/hess', color: '#059669', description: 'Hydrology and Earth System Sciences (EGU)' },
+  { id: 'wrr', label: 'WRR', endpoint: '/api/hydro-data/literature/wrr', color: '#4f46e5', description: 'Water Resources Research (AGU)' },
+  { id: 'usgs', label: 'USGS Pubs', endpoint: '/api/hydro-data/literature/usgs-pubs', color: '#0f766e', description: 'USGS reports, data releases and software' },
 ];
 
-const DATA_PLATFORMS = [
-  { name: 'USGS NWIS', url: 'https://waterdata.usgs.gov/nwis', category: 'Streamflow & Groundwater', description: 'National Water Information System providing real-time and historical water data.' },
-  { name: 'NOAA CDO', url: 'https://www.ncdc.noaa.gov/cdo-web/', category: 'Climatological', description: 'Climate Data Online provides global historical weather and climate data.' },
-  { name: 'CHIRPS', url: 'https://www.chc.ucsb.edu/data/chirps', category: 'Precipitation', description: 'Climate Hazards Group InfraRed Precipitation with Station data (30+ years).' },
-  { name: 'PRISM', url: 'https://prism.oregonstate.edu/', category: 'Climate Grids', description: 'Spatial climate datasets for the conterminous United States.' },
-  { name: 'CUAHSI HydroShare', url: 'https://www.hydroshare.org/', category: 'Data Sharing', description: 'Collaborative environment for sharing hydrological data and models.' },
-  { name: 'SMAP', url: 'https://smap.jpl.nasa.gov/', category: 'Soil Moisture', description: 'Soil Moisture Active Passive satellite data from NASA.' }
+// Topics by keywords in the title and abstract; a paper can have several.
+const TOPICS: [string, RegExp][] = [
+  ['Floods', /flood|inundation|peak flow|extreme rain/i],
+  ['Drought', /drought|aridity|water scarcity/i],
+  ['Groundwater', /groundwater|aquifer|recharge|subsurface/i],
+  ['Precipitation', /precipitation|rainfall|storm|convective/i],
+  ['Snow and ice', /snow|glacier|ice sheet|ice shelf|permafrost|cryosph/i],
+  ['Coasts and oceans', /coast|ocean|sea level|estuar|tide|surge|marine/i],
+  ['Water quality', /water quality|nutrient|nitrate|sediment|contamina|salinity|pollut/i],
+  ['Remote sensing', /satellite|remote sens|landsat|sentinel|modis|grace|swot/i],
+  ['Models and ML', /machine learning|deep learning|neural|model(l)?ing|simulation|forecast/i],
 ];
-
-const CATEGORY_COLORS: Record<string, string> = {
-  'Streamflow & Groundwater': 'bg-blue-100 text-blue-700 border-blue-200',
-  'Climatological': 'bg-orange-100 text-orange-700 border-orange-200',
-  'Precipitation': 'bg-cyan-100 text-cyan-700 border-cyan-200',
-  'Climate Grids': 'bg-emerald-100 text-emerald-700 border-emerald-200',
-  'Data Sharing': 'bg-indigo-100 text-indigo-700 border-indigo-200',
-  'Soil Moisture': 'bg-amber-100 text-amber-700 border-amber-200',
-};
+const topicsOf = (p: Paper) => TOPICS.filter(([, re]) => re.test(`${p.title} ${p.summary}`)).map(([t]) => t);
 
 const formatDate = (dateStr: string) => {
   if (!dateStr) return '';
@@ -91,28 +54,31 @@ export default function NewsDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fetched, setFetched] = useState(false);
+  const [topic, setTopic] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [digest, setDigest] = useState<Digest | null>(null);
+  const [digesting, setDigesting] = useState(false);
+  const [digestError, setDigestError] = useState<string | null>(null);
 
   const cfg = SOURCES.find((s) => s.id === activeSource)!;
 
   const fetchPapers = useCallback(async (sourceId: LiteratureSource) => {
     const config = SOURCES.find((s) => s.id === sourceId);
     if (!config) return;
-
     setLoading(true);
     setError(null);
-
     try {
       const res = await authenticatedFetch(config.endpoint);
       if (!res.ok) {
-        let body: any = {};
-        try { body = await res.json(); } catch (e) {}
+        let body: { error?: string } = {};
+        try { body = await res.json(); } catch { /* not JSON */ }
         throw new Error(body.error || `Server returned ${res.status}`);
       }
       const data = await res.json();
       setPapers(data.papers || []);
       setFetched(true);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
       setLoading(false);
     }
@@ -123,161 +89,163 @@ export default function NewsDashboard() {
     setPapers([]);
     setFetched(false);
     setError(null);
+    setTopic(null);
+    setQuery('');
   };
 
   useEffect(() => {
     fetchPapers(activeSource);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSource]);
+  }, [activeSource, fetchPapers]);
+
+  const counts = useMemo(() => {
+    const c = new Map<string, number>();
+    for (const p of papers) for (const t of topicsOf(p)) c.set(t, (c.get(t) || 0) + 1);
+    return TOPICS.map(([t]) => [t, c.get(t) || 0] as const).filter(([, n]) => n > 0);
+  }, [papers]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return papers.filter((p) => (!topic || topicsOf(p).includes(topic))
+      && (!q || `${p.title} ${p.summary} ${p.authors.join(' ')}`.toLowerCase().includes(q)));
+  }, [papers, topic, query]);
+
+  const filterLabel = [topic, query.trim() && `"${query.trim()}"`].filter(Boolean).join(' · ');
+
+  const summarize = useCallback(async (list: Paper[]) => {
+    if (!list.length) return;
+    setDigesting(true);
+    setDigestError(null);
+    try {
+      const r = await authenticatedFetch('/api/hydro-data/literature/digest', {
+        method: 'POST',
+        body: JSON.stringify({ source: activeSource, filter: filterLabel, papers: list.map((p) => ({ title: p.title, summary: p.summary })) }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || `Server returned ${r.status}`);
+      setDigest({ ...d, filter: filterLabel });
+    } catch (e) {
+      setDigestError((e as Error).message);
+    } finally {
+      setDigesting(false);
+    }
+  }, [activeSource, filterLabel]);
+
+  // A source's full list is summarized once when it loads (cached on the server);
+  // a filtered view is summarized on request.
+  useEffect(() => {
+    setDigest(null);
+    setDigestError(null);
+    if (fetched && papers.length) summarize(papers);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fetched, papers]);
+
+  const chip = (on: boolean) => `rounded-sm border px-2 py-0.5 text-[12px] ${on ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:border-foreground hover:text-foreground'}`;
 
   return (
-    <div className="h-full flex flex-col bg-slate-50 font-sans text-slate-900">
-
-      {/* Header */}
-      <div className="shrink-0 px-6 py-5 bg-white border-b border-slate-200 shadow-sm relative z-10">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-800">Hydro Literature</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Peer-reviewed publications from HESS, WRR, EarthArXiv, and USGS &mdash; fetched server-side
-        </p>
-
-        {/* Source tabs */}
-        <div className="flex gap-3 mt-5 flex-wrap">
+    <div className="hc-flat flex h-full flex-col bg-background text-foreground">
+      <div className="shrink-0 border-b border-border px-6 pb-2.5 pt-3">
+        <div className="hc-caps flex flex-wrap items-baseline gap-5 text-[13px]">
           {SOURCES.map((src) => (
-            <button
-              key={src.id}
-              onClick={() => handleSourceChange(src.id)}
-              className="px-4 py-2 rounded-full text-sm font-semibold transition-all border shadow-sm"
-              style={
-                activeSource === src.id
-                  ? { background: src.color + '10', borderColor: src.color, color: src.color }
-                  : { background: '#ffffff', borderColor: '#e2e8f0', color: '#64748b' }
-              }
-            >
-              {src.label}
+            <button key={src.id} onClick={() => handleSourceChange(src.id)} aria-current={activeSource === src.id ? 'page' : undefined}
+              className="hc-link flex items-center gap-1.5">
+              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: src.color }} />{src.label}
             </button>
           ))}
-          <button
-            onClick={() => fetchPapers(activeSource)}
-            disabled={loading}
-            className="ml-auto px-4 py-2 rounded-full text-sm font-semibold flex items-center gap-2 transition-all bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 shadow-sm"
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-            {loading ? 'Fetching...' : 'Fetch Latest'}
+          <button onClick={() => fetchPapers(activeSource)} disabled={loading} className="hc-link ml-auto flex items-center gap-1.5">
+            {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            {loading ? 'Fetching' : 'Refresh'}
           </button>
         </div>
-
-        <p className="text-xs font-medium text-slate-500 mt-3">{cfg.description}</p>
+        <p className="mt-1.5 text-[12.5px] text-muted-foreground">{cfg.description}.</p>
       </div>
 
-      {/* Main content: papers + platforms */}
-      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden bg-slate-50/50">
-
-        {/* Left: papers */}
-        <div className="flex-1 min-w-0 overflow-y-auto p-6 space-y-4">
-          {!fetched && !loading && !error && (
-            <div className="flex flex-col items-center justify-center h-64 text-slate-400">
-              <BookOpen className="w-12 h-12 mb-4 opacity-50 text-sky-300" />
-              <p className="text-base font-medium">Select a journal and click <span className="text-sky-600">Fetch Latest</span></p>
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-4">
+          {papers.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+              <button className={chip(!topic)} onClick={() => setTopic(null)}>All {papers.length}</button>
+              {counts.map(([t, n]) => (
+                <button key={t} className={chip(topic === t)} onClick={() => setTopic(topic === t ? null : t)}>{t} {n}</button>
+              ))}
+              <label className="ml-auto flex items-center gap-1.5 rounded-sm border border-border px-2 py-0.5 text-[12px]">
+                <Search className="h-3.5 w-3.5 text-muted-foreground" />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search titles, abstracts, authors" className="w-52 bg-transparent outline-none placeholder:text-muted-foreground" />
+              </label>
             </div>
           )}
 
           {error && (
-            <div className="flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200">
-              <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
-              <div>
-                <div className="text-sm font-bold text-red-700">Could not fetch papers</div>
-                <div className="text-sm text-red-600 mt-1">{error}</div>
-                <button onClick={() => fetchPapers(activeSource)} className="text-sm font-bold text-red-700 underline mt-2 hover:text-red-800">Retry Connection</button>
-              </div>
+            <div className="border-l-2 border-destructive py-1 pl-3 text-sm">
+              <div className="font-medium text-foreground">Could not fetch papers</div>
+              <div className="text-muted-foreground">{error}</div>
+              <button onClick={() => fetchPapers(activeSource)} className="mt-1 text-primary hover:underline">Try again</button>
             </div>
           )}
 
           {loading && (
-            <div className="space-y-4">
+            <div className="space-y-5">
               {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="animate-pulse rounded-2xl p-5 bg-white border border-slate-100 shadow-sm">
-                  <div className="h-4 rounded-full w-3/4 mb-4 bg-slate-200" />
-                  <div className="h-3 rounded-full w-full mb-2 bg-slate-100" />
-                  <div className="h-3 rounded-full w-2/3 bg-slate-100" />
+                <div key={i} className="animate-pulse space-y-2 border-b border-border pb-5">
+                  <div className="h-4 w-3/4 bg-muted" />
+                  <div className="h-3 w-full bg-muted/70" />
+                  <div className="h-3 w-2/3 bg-muted/70" />
                 </div>
               ))}
             </div>
           )}
 
-          {!loading && papers.map((paper) => (
-            <div
-              key={paper.id}
-              className="rounded-2xl p-5 bg-white shadow-sm hover:shadow-md transition-shadow border border-slate-200 relative overflow-hidden"
-            >
-              <div className="absolute top-0 left-0 bottom-0 w-1.5" style={{ backgroundColor: cfg.color }}></div>
-              <div className="flex items-start justify-between gap-4">
-                <h3 className="text-base font-bold text-slate-800 leading-snug flex-1">
-                  {paper.title}
-                </h3>
-                <a
-                  href={paper.link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 p-1.5 rounded-lg hover:bg-slate-100 transition-colors border border-slate-200 bg-slate-50"
-                  title="Open in new tab"
-                >
-                  <ExternalLink className="w-4 h-4 text-slate-600" />
-                </a>
-              </div>
+          {!loading && fetched && !shown.length && !error && (
+            <p className="text-sm text-muted-foreground">{papers.length ? 'No paper matches these filters.' : 'No recent papers from this source.'}</p>
+          )}
 
-              {paper.summary && (
-                <p className="text-sm text-slate-600 mt-3 leading-relaxed line-clamp-4">{paper.summary}</p>
-              )}
-
-              <div className="flex items-center gap-3 mt-4 flex-wrap">
-                {paper.authors.length > 0 && (
-                  <span className="text-xs font-medium text-slate-500">
-                    {paper.authors.slice(0, 3).join(', ')}{paper.authors.length > 3 ? ' et al.' : ''}
-                  </span>
-                )}
-                <span
-                  className="text-xs font-bold px-3 py-1 rounded-full"
-                  style={{ background: cfg.color + '15', color: cfg.color }}
-                >
-                  {paper.journal || paper.source}
-                </span>
-                {paper.published && (
-                  <span className="text-xs font-medium text-slate-500 flex items-center gap-1">
-                    &bull; {formatDate(paper.published)}
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Right: data platforms directory */}
-        <div className="w-full lg:w-80 shrink-0 overflow-y-auto bg-white border-l border-slate-200 z-0">
-          <div className="px-5 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest bg-slate-50 border-b border-slate-100">
-            Data Platforms Directory
-          </div>
-          <div className="p-4 space-y-4">
-            {DATA_PLATFORMS.map((p, i) => (
-              <div key={i} className="p-4 rounded-xl bg-white border border-slate-100 shadow-sm hover:shadow transition-shadow">
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <span className="text-sm font-bold text-slate-800 leading-tight">{p.name}</span>
-                  <a
-                    href={p.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="shrink-0 p-1 rounded-md hover:bg-slate-100 transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+          {!loading && (
+            <ol className="space-y-3">
+              {shown.map((paper, i) => (
+                <li key={paper.id} className="border-l-[3px] bg-muted/20 py-3 pl-4 pr-3" style={{ borderLeftColor: cfg.color }}>
+                  <a href={paper.link} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-2">
+                    <span className="mt-0.5 w-6 shrink-0 text-right text-[12px] tabular-nums text-muted-foreground">{i + 1}</span>
+                    <h3 className="flex-1 text-[15px] font-semibold leading-snug text-foreground group-hover:text-primary">{paper.title}</h3>
+                    <ExternalLink className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-primary" />
                   </a>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed mb-3">{p.description}</p>
-                <span className={`inline-block text-[10px] font-bold px-2 py-1 rounded-md border ${CATEGORY_COLORS[p.category] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                  {p.category}
-                </span>
-              </div>
-            ))}
-          </div>
+                  <div className="ml-8 mt-1 flex flex-wrap items-baseline gap-x-2 text-[12px] text-muted-foreground">
+                    {paper.authors.length > 0 && <span>{paper.authors.slice(0, 3).join(', ')}{paper.authors.length > 3 ? ' et al.' : ''}</span>}
+                    {paper.journal && <span className="hc-caps text-[11px] font-semibold" style={{ color: cfg.color }}>{paper.journal}</span>}
+                    {paper.published && <span>{formatDate(paper.published)}</span>}
+                    {topicsOf(paper).map((t) => <span key={t} className="rounded-sm bg-muted px-1.5 text-[11px]">{t}</span>)}
+                  </div>
+                  {paper.summary && <p className="ml-8 mt-2 line-clamp-3 text-[13px] leading-relaxed text-foreground/80">{paper.summary}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
+
+        <aside className="w-full shrink-0 overflow-y-auto border-l border-border px-5 py-4 lg:w-[22rem]">
+          <div className="hc-caps mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
+            <Sparkles className="h-3.5 w-3.5" style={{ color: cfg.color }} />What's new
+          </div>
+          <p className="mb-3 text-[11.5px] text-muted-foreground">
+            {cfg.label}{filterLabel ? `, ${filterLabel}` : ''}: {shown.length} paper{shown.length === 1 ? '' : 's'}. Numbers refer to the list.
+          </p>
+          {digesting && <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Summarizing (a lab model can take a few minutes)…</p>}
+          {digestError && <p className="text-[13px] text-muted-foreground">{digestError}</p>}
+          {digest && !digesting && (
+            <>
+              {digest.filter !== filterLabel && <p className="mb-2 text-[11.5px] text-amber-700 dark:text-amber-300">This summary covers {digest.filter || 'all papers'}; its numbers refer to that list.</p>}
+              <article className="prose prose-sm max-w-none text-[13px] dark:prose-invert prose-li:my-0.5 prose-ul:my-1 prose-p:my-1.5">
+                <ReactMarkdown>{digest.text}</ReactMarkdown>
+              </article>
+              <p className="mt-3 text-[11px] text-muted-foreground">
+                By {digest.model}{digest.cached ? ', saved earlier' : ''} · {formatDate(digest.at)}. Read the papers before citing them.
+              </p>
+            </>
+          )}
+          {(topic || query.trim()) && shown.length > 0 && !digesting && (
+            <button onClick={() => summarize(shown)} className="mt-3 flex items-center gap-1.5 rounded-sm border border-border px-2.5 py-1 text-[12px] hover:border-foreground">
+              <Sparkles className="h-3.5 w-3.5" />Summarize these {shown.length}
+            </button>
+          )}
+        </aside>
       </div>
     </div>
   );

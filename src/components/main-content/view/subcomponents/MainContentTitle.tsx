@@ -38,6 +38,10 @@ function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: st
     return t('tabs.news');
   }
 
+  if (activeTab === 'benchmark') {
+    return 'Benchmark';
+  }
+
   if (activeTab === 'tasks' && shouldShowTasksTab) {
     return 'TaskMaster';
   }
@@ -101,6 +105,13 @@ export default function MainContentTitle({
             </h2>
             <div className="text-[12px] text-muted-foreground truncate leading-tight mt-0.5">
               {t('newsDashboard.subtitle', 'Peer-reviewed publications and curated data platform directory for hydrology research')}
+            </div>
+          </div>
+        ) : activeTab === 'benchmark' && !selectedProject ? (
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-bold text-foreground leading-tight">Benchmark</h2>
+            <div className="text-[12px] text-muted-foreground truncate leading-tight mt-0.5">
+              Paper experiments: agents attempt method-coverage and workflow tasks with and without HydroClaw, scored against published values
             </div>
           </div>
         ) : activeTab === 'chat' && selectedSession && selectedProject ? (

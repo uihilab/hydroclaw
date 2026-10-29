@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * Static template files to copy into new Research Lab projects.
+ * Agent instruction templates copied into each new study.
  * Each entry maps a source template to its destination path relative to the project root.
  */
 const TEMPLATES = [
@@ -17,7 +17,7 @@ const TEMPLATES = [
 
 // Names that only appear in retired template versions: an existing file that
 // still contains one points agents at tools/skills that no longer exist.
-const RETIRED_TEMPLATE_MARKERS = ['execute_hydro_task', 'inno-pipeline-planner', 'POST /api/hydro-swarm/launch', 'call once per session to see each skill', 'Pipeline Task List', 'the script is archived with the run'];
+const RETIRED_TEMPLATE_MARKERS = ['execute_hydro_task', 'session-mode=workspace_qa', 'inno-pipeline-planner', 'POST /api/hydro-swarm/launch', 'call once per session to see each skill', 'Pipeline Task List', 'the script is archived with the run', 'If external data is needed, copy or symlink it into the project', 'Write only the marked slots'];
 
 /**
  * Write agent instruction template files into a project directory.

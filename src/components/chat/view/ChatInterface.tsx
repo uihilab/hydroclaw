@@ -1,8 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import QuickSettingsPanel from '../../QuickSettingsPanel';
 import ChatTaskProgressPill from './subcomponents/ChatTaskProgressPill';
-import { useTasksSettings } from '../../../contexts/TasksSettingsContext';
-import { useTaskMaster } from '../../../contexts/TaskMasterContext';
 import { useTranslation } from 'react-i18next';
 import ChatMessagesPane from './subcomponents/ChatMessagesPane';
 import ChatComposer from './subcomponents/ChatComposer';
@@ -56,7 +53,7 @@ const getImportedProjectAnalysisStorageKey = (projectName: string) => `imported_
 
 const ANALYSIS_PROVIDERS: Array<{ id: Provider; label: string }> = [
   { id: 'claude', label: 'Claude Code' },
-  { id: 'gemini', label: 'Gemini CLI' },
+  { id: 'gemini', label: 'Antigravity (Gemini)' },
   { id: 'codex', label: 'Codex' },
 ];
 
@@ -102,8 +99,6 @@ function ChatInterface({
   newSessionMode = 'research',
   onNewSessionModeChange,
 }: ChatInterfaceProps) {
-  const { tasksEnabled, isTaskMasterInstalled } = useTasksSettings();
-  const { refreshTasks } = useTaskMaster();
   const { t } = useTranslation('chat');
 
   const streamBufferRef = useRef('');
@@ -510,20 +505,6 @@ function ChatInterface({
     };
   }, [resetStreamingState]);
 
-  useEffect(() => {
-    if (!latestMessage?.type) {
-      return;
-    }
-
-    if (
-      latestMessage.type === 'claude-complete' ||
-      latestMessage.type === 'cursor-result' ||
-      latestMessage.type === 'codex-complete'
-    ) {
-      refreshTasks?.();
-    }
-  }, [latestMessage, refreshTasks]);
-
   const handleImportedProjectAnalysisDismiss = useCallback(() => {
     if (typeof window !== 'undefined' && selectedProject) {
       sessionStorage.setItem(getImportedProjectAnalysisStorageKey(selectedProject.name), 'dismissed');
@@ -601,6 +582,7 @@ function ChatInterface({
         </div>
         <div className="flex justify-end px-4 pb-4">
           <ChatTaskProgressPill
+            project={selectedProject}
             onStartTask={(prompt?: string) =>
               setInput(prompt && prompt.trim() ? prompt : t('tasks.nextTaskPrompt', { defaultValue: 'Start the next task' }))
             }
@@ -727,13 +709,14 @@ function ChatInterface({
           onNewSessionModeChange={onNewSessionModeChange}
         />
 
-        <div className="px-2 sm:px-4 max-w-5xl mx-auto w-full">
+        <div className="hc-chat-extras px-2 sm:px-4 max-w-5xl mx-auto w-full">
           <div className="flex gap-4">
             <div className="flex-1 min-w-0">
               <SkillShortcutsPanel setInput={setInput} textareaRef={textareaRef} />
             </div>
             <div className="flex-1 min-w-0">
               <ChatTaskProgressPill
+                project={selectedProject}
                 onStartTask={(prompt?: string) =>
                   setInput(prompt && prompt.trim() ? prompt : t('tasks.nextTaskPrompt', { defaultValue: 'Start the next task' }))
                 }
@@ -814,7 +797,6 @@ function ChatInterface({
         />
       </div>
 
-      <QuickSettingsPanel />
     </>
   );
 }

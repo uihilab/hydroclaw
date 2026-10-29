@@ -8,7 +8,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: 'http://localhost:5200',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
@@ -20,7 +20,8 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run dev',
-    url: 'http://localhost:5173',
+    url: 'http://localhost:5200',
+    env: { PORT: '3100', VITE_PORT: '5200', HYDROCLAW_SKIP_MCP_REGISTRATION: '1' },
     reuseExistingServer: true,
     timeout: 120 * 1000,
   },

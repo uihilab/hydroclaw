@@ -1,0 +1,52 @@
+{
+  "type": "complete",
+  "variable": "precip_mm",
+  "n_records": 33,
+  "period": [
+    "1992-09-30",
+    "2024-09-30"
+  ],
+  "timestep": "annual",
+  "timestep_days": 365.0,
+  "record_years": 33.0,
+  "mann_kendall": {
+    "S": 156,
+    "var_S": 4165.33,
+    "Z": 2.4016,
+    "tau": 0.2955,
+    "p_value": 0.016322,
+    "trend": "increasing",
+    "significant": true
+  },
+  "modified_mann_kendall": {
+    "Z": 2.4016,
+    "p_value": 0.016322,
+    "variance_factor": 1.0,
+    "significant_lags": 0,
+    "trend": "increasing",
+    "significant": true,
+    "method": "Hamed & Rao (1998)"
+  },
+  "sens_slope": {
+    "slope_per_step": 9.972692,
+    "intercept": 956.536923,
+    "slope_per_decade": 99.7269,
+    "units": "precip_mm per decade (annual timestep)"
+  },
+  "pettitt_change_point": {
+    "last_index_before_change": 23,
+    "date": "2015-09-30",
+    "K_statistic": 164,
+    "p_value": 0.025596,
+    "significant": true,
+    "mean_before": 1055.5958,
+    "mean_after": 1405.8222
+  },
+  "claim_result": {
+    "series_gt_20yr": true,
+    "annual_or_coarser": true,
+    "autocorr_checked": true,
+    "trend_detected": true,
+    "trend_direction": "increasing"
+  }
+}

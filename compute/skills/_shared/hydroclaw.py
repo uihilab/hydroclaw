@@ -6,6 +6,9 @@ Helpers for method scripts run by hydro-run-python (and importable by skills):
   emit(**fields)     progress line
   complete(result)   final result line (type: complete); ends the script
   fail(message)      final error line (type: error); ends the script
+
+Importing it also checks every figure a script saves against the figure
+rules (figure_checks.py), and complete() reports any problems found.
 """
 import json
 import os
@@ -29,6 +32,9 @@ class _Done(Exception):
 def complete(result=None):
     result = dict(result or {})
     result["type"] = "complete"
+    found = _figure_problems()
+    if found:
+        result["figure_checks"] = found
     print(json.dumps(result, default=str), flush=True)
     raise _Done()
 
@@ -45,3 +51,34 @@ def out(name):
     d = Path(os.environ.get("HYDROCLAW_OUTPUT_DIR", "Analysis/outputs"))
     d.mkdir(parents=True, exist_ok=True)
     return str(d / name)
+
+
+def _figure_problems():
+    mod = sys.modules.get("figure_checks")
+    return list(mod.FOUND) if mod else []
+
+
+def _install_figure_checks():
+    """Wrap Figure.savefig so each saved figure is checked (see figure_checks.py)."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        from matplotlib.figure import Figure
+    except Exception:
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import figure_checks
+    if getattr(Figure.savefig, "_hc_checked", False):
+        return
+    original = Figure.savefig
+
+    def savefig(self, fname, *args, **kwargs):
+        out = original(self, fname, *args, **kwargs)
+        figure_checks.after_save(self, fname, kwargs)
+        return out
+
+    savefig._hc_checked = True
+    Figure.savefig = savefig
+
+
+_install_figure_checks()

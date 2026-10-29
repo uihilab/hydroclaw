@@ -1,0 +1,50 @@
+{
+  "skill": "hydro-plot-timeseries",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "101a4ef41d6d71d68dc8aa1731133faacc10dae80a12e9e21ed99753cd87faeb",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.timeseries"
+  ],
+  "method": "matplotlib time-series figure with HydroClaw house style",
+  "references": [
+    "Hunter2007"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "startedAt": "2026-10-20T21:14:07.810Z",
+  "finishedAt": "2026-10-20T21:14:10.597Z",
+  "exitCode": 0,
+  "params": {
+    "files": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+    "col": "flow_cfs",
+    "title": "Annual peak discharge",
+    "ylabel": "Discharge (cfs)",
+    "output_name": "annual_peaks"
+  },
+  "inputs": {
+    "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv": "c9eb8f412aa665d3e4a3c9a2f605e8584660ccc879eadf3bc870c412c9536caf"
+  },
+  "outputs": {
+    "Figures\\annual_peaks.png": "49d43cf388873697d70d41dd388d3e67c7959df54da776e075af5b43b5b8988c",
+    "Figures\\annual_peaks.pdf": "ca956443774f72fa67619a74b5a2b601d4de7eb7b66a5c355fa04ddf28ba9ed7"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Figures\\annual_peaks.png",
+    "outputs": [
+      "Figures\\annual_peaks.png",
+      "Figures\\annual_peaks.pdf"
+    ],
+    "series_plotted": 1,
+    "claim_result": {
+      "plot_created": true,
+      "series_plotted": 1
+    }
+  }
+}

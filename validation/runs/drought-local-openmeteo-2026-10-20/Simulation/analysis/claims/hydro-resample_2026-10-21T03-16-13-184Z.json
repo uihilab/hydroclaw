@@ -1,0 +1,17 @@
+{
+  "skillId": "hydro-resample",
+  "ranAt": "2026-10-21T03:16:13.184Z",
+  "claimResult": {
+    "record_gt_1yr": true,
+    "record_gt_10yr": true,
+    "record_gt_30yr": true
+  },
+  "swarmId": "swarm-1792552571529-9fbae3",
+  "taskId": "monthly",
+  "checks": {
+    "passed": [],
+    "failed": [],
+    "valid": null
+  },
+  "provenance": ".hydroclaw/runs/2026-10-21T03-16-12-466Z_hydro-resample.json"
+}

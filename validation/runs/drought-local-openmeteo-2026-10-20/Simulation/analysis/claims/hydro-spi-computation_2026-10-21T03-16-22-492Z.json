@@ -1,0 +1,20 @@
+{
+  "skillId": "hydro-spi-computation",
+  "ranAt": "2026-10-21T03:16:22.492Z",
+  "claimResult": {
+    "record_years": 34,
+    "record_gt_30yr": true,
+    "all_scales_computed": true
+  },
+  "swarmId": "swarm-1792552571529-9fbae3",
+  "taskId": "spi",
+  "checks": {
+    "passed": [
+      "record_gt_30yr",
+      "all_scales_computed"
+    ],
+    "failed": [],
+    "valid": true
+  },
+  "provenance": ".hydroclaw/runs/2026-10-21T03-16-14-621Z_hydro-spi-computation.json"
+}

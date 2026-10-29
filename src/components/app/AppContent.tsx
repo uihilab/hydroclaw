@@ -1,32 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 
 import Sidebar from '../sidebar/view/Sidebar';
 import MainContent from '../main-content/view/MainContent';
-import MobileNav from '../MobileNav';
+import StudiesHome from '../shell/StudiesHome';
+import ProjectDashboard from '../project-dashboard/view/ProjectDashboard';
+import { TopBar, StudyHeader, AgentHeader, AgentReopen, AppFooter, useAgentDock } from '../shell/HydroShell';
 
 import { useWebSocket } from '../../contexts/WebSocketContext';
 import { useDeviceSettings } from '../../hooks/useDeviceSettings';
 import { useSessionProtection } from '../../hooks/useSessionProtection';
 import { useProjectsState } from '../../hooks/useProjectsState';
-import { useInteractionTelemetry } from '../../hooks/useInteractionTelemetry';
-import { useUiPreferences } from '../../hooks/useUiPreferences';
-import {
-  ensureTelemetryDefaultEnabled,
-  isTelemetryEnabled,
-  TELEMETRY_SETTINGS_EVENT,
-} from '../../utils/telemetry';
 
 export default function AppContent() {
   const navigate = useNavigate();
   const location = useLocation();
   const { sessionId } = useParams<{ sessionId?: string }>();
-  const { t } = useTranslation('common');
   const { isMobile } = useDeviceSettings({ trackPWA: false });
   const { ws, sendMessage, latestMessage, isConnected } = useWebSocket();
-  const { preferences } = useUiPreferences();
-  const { sidebarVisible } = preferences;
+  const openStudyRef = useRef<(name: string) => void>(() => {});
+  useEffect(() => {
+    const on = (e: Event) => openStudyRef.current((e as CustomEvent<{ name: string }>).detail?.name);
+    window.addEventListener('hydroclaw:open-study', on);
+    return () => window.removeEventListener('hydroclaw:open-study', on);
+  }, []);
 
   const {
     activeSessions,
@@ -43,9 +40,7 @@ export default function AppContent() {
     selectedProject,
     selectedSession,
     activeTab,
-    sidebarOpen,
     isLoadingProjects,
-    isInputFocused,
     externalMessageUpdate,
     importedProjectAnalysisPrompt,
     newSessionMode,
@@ -58,6 +53,9 @@ export default function AppContent() {
     fetchProjects,
     sidebarSharedProps,
     handleProjectSelect,
+    handleSessionSelect,
+    handleNewSession,
+    handleOpenDashboard,
     handleNavigateToSession,
     handleStartWorkspaceQa,
     pendingAutoIntake,
@@ -72,16 +70,6 @@ export default function AppContent() {
     activeSessions,
   });
 
-  useInteractionTelemetry({
-    selectedProjectName: selectedProject?.name || null,
-    selectedSessionId: selectedSession?.id || sessionId || null,
-    activeTab: activeTab || null,
-    routePath: location.pathname || null,
-  });
-
-  useEffect(() => {
-    ensureTelemetryDefaultEnabled();
-  }, []);
 
   useEffect(() => {
     window.refreshProjects = fetchProjects;
@@ -113,161 +101,82 @@ export default function AppContent() {
     };
   }, [handleProjectCreatedWithIntake]);
 
-  useEffect(() => {
-    if (!isConnected) {
-      return;
-    }
 
-    const syncTelemetrySetting = () => {
-      sendMessage({
-        type: 'telemetry-settings',
-        enabled: isTelemetryEnabled(),
-      });
-    };
+  const [agentOpen, setAgentOpen] = useAgentDock();
 
-    syncTelemetrySetting();
-    window.addEventListener(TELEMETRY_SETTINGS_EVENT, syncTelemetrySetting);
-    return () => {
-      window.removeEventListener(TELEMETRY_SETTINGS_EVENT, syncTelemetrySetting);
-    };
-  }, [isConnected, sendMessage]);
+  const mainContentProps = {
+    projects,
+    selectedProject,
+    selectedSession,
+    activeTab,
+    setActiveTab,
+    ws,
+    sendMessage,
+    latestMessage,
+    isMobile,
+    onMenuClick: () => setSidebarOpen(true),
+    isLoading: isLoadingProjects,
+    onInputFocusChange: setIsInputFocused,
+    onSessionActive: markSessionAsActive,
+    onSessionInactive: markSessionAsInactive,
+    onSessionProcessing: markSessionAsProcessing,
+    onSessionNotProcessing: markSessionAsNotProcessing,
+    processingSessions,
+    onReplaceTemporarySession: replaceTemporarySession,
+    onNavigateToSession: (targetSessionId: string, targetProvider?: any, targetProjectName?: string) =>
+      handleNavigateToSession(targetSessionId, targetProvider, targetProjectName),
+    onShowSettings: () => setShowSettings(true),
+    externalMessageUpdate,
+    pendingAutoIntake,
+    clearPendingAutoIntake,
+    importedProjectAnalysisPrompt,
+    clearImportedProjectAnalysisPrompt,
+    onProjectSelect: handleProjectSelect,
+    onStartWorkspaceQa: handleStartWorkspaceQa,
+    newSessionMode,
+    onNewSessionModeChange: setNewSessionMode,
+  };
 
-  const SIDEBAR_MIN = 220;
-  const SIDEBAR_MAX = 480;
-  const SIDEBAR_DEFAULT = 288; // w-72
-  const SIDEBAR_COLLAPSED_WIDTH = 48; // matches SidebarCollapsed w-12
-  const STORAGE_KEY = 'dr-claw-sidebar-width';
-  const LEGACY_STORAGE_KEY = 'vibelab-sidebar-width';
-
-  const [sidebarWidth, setSidebarWidth] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
-    const parsed = saved ? Number(saved) : NaN;
-    return Number.isFinite(parsed) && parsed >= SIDEBAR_MIN && parsed <= SIDEBAR_MAX
-      ? parsed
-      : SIDEBAR_DEFAULT;
-  });
-  const desktopSidebarWidth = sidebarVisible ? sidebarWidth : SIDEBAR_COLLAPSED_WIDTH;
-
-  const isResizing = useRef(false);
-
-  const handleResizeStart = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    isResizing.current = true;
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-
-    const onMouseMove = (ev: MouseEvent) => {
-      if (!isResizing.current) return;
-      const newWidth = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, ev.clientX));
-      setSidebarWidth(newWidth);
-    };
-
-    const onMouseUp = () => {
-      isResizing.current = false;
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-      setSidebarWidth((w) => {
-        localStorage.setItem(STORAGE_KEY, String(w));
-        localStorage.removeItem(LEGACY_STORAGE_KEY);
-        return w;
-      });
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-  }, []);
-
+  const openSection = (tab: typeof activeTab) => {
+    if (tab === 'dashboard') handleOpenDashboard();
+    else { handleOpenDashboard(); setActiveTab(tab); }
+  };
+  const openStudy = (project: (typeof projects)[number]) => {
+    handleProjectSelect(project);
+    setActiveTab('researchlab');
+  };
+  // Pages outside a study (Methods → Add a capability) open one with a drafted request.
+  openStudyRef.current = (name: string) => {
+    const p = projects.find((x) => x.name === name);
+    if (p) { openStudy(p); window.dispatchEvent(new Event('hydroclaw:open-agent')); }
+  };
   return (
-    <div className="fixed inset-0 flex bg-background">
-      {!isMobile ? (
-        <div
-          className="h-full flex-shrink-0 relative transition-[width] duration-150 ease-out"
-          style={{ width: desktopSidebarWidth }}
-        >
-          <div className="h-full border-r border-border/50">
-            <Sidebar {...sidebarSharedProps} />
-          </div>
-          {sidebarVisible && (
-            <div
-              className="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-primary/20 active:bg-primary/30 z-10"
-              onMouseDown={handleResizeStart}
+    <div className="fixed inset-0 flex flex-col bg-background text-foreground">
+      <Sidebar {...sidebarSharedProps} modalsOnly />
+      <TopBar selectedProject={selectedProject} activeTab={activeTab} onSection={openSection} onSettings={() => setShowSettings(true)} />
+      {selectedProject && <StudyHeader project={selectedProject} activeTab={activeTab} onTab={setActiveTab} />}
+      <div className="min-h-0 flex-1">
+        <MainContent
+          {...mainContentProps}
+          frame="study"
+          agentOpen={agentOpen}
+          agentReopen={<AgentReopen onOpen={() => setAgentOpen(true)} />}
+          agentHeader={selectedProject ? (
+            <AgentHeader project={selectedProject} selectedSession={selectedSession}
+              onSelect={handleSessionSelect} onNew={() => handleNewSession(selectedProject)} onCollapse={() => setAgentOpen(false)} />
+          ) : null}
+          home={(
+            <StudiesHome
+              projects={projects}
+              onOpenStudy={openStudy}
+              onNewStudy={() => window.dispatchEvent(new Event('hydroclaw:new-study'))}
+              onDeleted={(name) => sidebarSharedProps.onProjectDelete?.(name)}
+              workflows={<ProjectDashboard compact projects={projects} onProjectAction={(project: any, tab: any, sessionId?: string, provider?: any) => { handleProjectSelect(project); setActiveTab(tab); if (sessionId && tab === 'chat') handleNavigateToSession(sessionId, provider, project.name); }} />}
             />
           )}
-        </div>
-      ) : (
-        <div
-          className={`fixed inset-0 z-50 flex transition-all duration-150 ease-out ${sidebarOpen ? 'opacity-100 visible' : 'opacity-0 invisible'
-            }`}
-        >
-          <button
-            className="fixed inset-0 bg-background/60 backdrop-blur-sm transition-opacity duration-150 ease-out"
-            onClick={(event) => {
-              event.stopPropagation();
-              setSidebarOpen(false);
-            }}
-            onTouchStart={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              setSidebarOpen(false);
-            }}
-            aria-label={t('versionUpdate.ariaLabels.closeSidebar')}
-          />
-          <div
-            className={`relative w-[85vw] max-w-sm sm:w-80 h-full bg-card border-r border-border/40 transform transition-transform duration-150 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-              }`}
-            onClick={(event) => event.stopPropagation()}
-            onTouchStart={(event) => event.stopPropagation()}
-          >
-            <Sidebar {...sidebarSharedProps} />
-          </div>
-        </div>
-      )}
-
-      <div className={`flex-1 flex flex-col min-w-0 ${isMobile ? 'pb-mobile-nav' : ''}`}>
-        <MainContent
-          projects={projects}
-          selectedProject={selectedProject}
-          selectedSession={selectedSession}
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          ws={ws}
-          sendMessage={sendMessage}
-          latestMessage={latestMessage}
-          isMobile={isMobile}
-          onMenuClick={() => setSidebarOpen(true)}
-          isLoading={isLoadingProjects}
-          onInputFocusChange={setIsInputFocused}
-          onSessionActive={markSessionAsActive}
-          onSessionInactive={markSessionAsInactive}
-          onSessionProcessing={markSessionAsProcessing}
-          onSessionNotProcessing={markSessionAsNotProcessing}
-          processingSessions={processingSessions}
-          onReplaceTemporarySession={replaceTemporarySession}
-          onNavigateToSession={(targetSessionId: string, targetProvider?, targetProjectName?) =>
-            handleNavigateToSession(targetSessionId, targetProvider, targetProjectName)}
-          onShowSettings={() => setShowSettings(true)}
-          externalMessageUpdate={externalMessageUpdate}
-          pendingAutoIntake={pendingAutoIntake}
-          clearPendingAutoIntake={clearPendingAutoIntake}
-          importedProjectAnalysisPrompt={importedProjectAnalysisPrompt}
-          clearImportedProjectAnalysisPrompt={clearImportedProjectAnalysisPrompt}
-          onProjectSelect={handleProjectSelect}
-          onStartWorkspaceQa={handleStartWorkspaceQa}
-          newSessionMode={newSessionMode}
-          onNewSessionModeChange={setNewSessionMode}
         />
       </div>
-
-      {isMobile && (
-        <MobileNav
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          isInputFocused={isInputFocused}
-        />
-      )}
-
+      {!selectedProject && <AppFooter />}
     </div>
   );
 }

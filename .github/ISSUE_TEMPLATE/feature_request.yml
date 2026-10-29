@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose a new capability or product improvement.
+description: Propose a product improvement. For a new analysis capability, use the capability proposal form.
 title: "[Feature]: "
 labels:
   - enhancement

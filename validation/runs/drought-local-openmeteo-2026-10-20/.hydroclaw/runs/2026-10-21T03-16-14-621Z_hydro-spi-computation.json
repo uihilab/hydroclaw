@@ -1,0 +1,81 @@
+{
+  "skill": "hydro-spi-computation",
+  "skillVersion": "2.0.0",
+  "entrypointSha256": "d5795065b1c2d33357d08f84f165b983a8a175a7127f14e5b2271e78902ee100",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "drought.index.spi"
+  ],
+  "method": "SPI with per-calendar-month gamma fit (Thom 1958 MLE) and zero-precipitation probability",
+  "references": [
+    "McKee1993",
+    "Thom1958"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "startedAt": "2026-10-21T03:16:14.621Z",
+  "finishedAt": "2026-10-21T03:16:22.485Z",
+  "exitCode": 0,
+  "params": {
+    "precip_file": "Data\\processed\\openmeteo_daily_monthly.csv",
+    "scales": [
+      1,
+      3,
+      6,
+      12
+    ]
+  },
+  "inputs": {
+    "Data\\processed\\openmeteo_daily_monthly.csv": "8a0e08574174d2eb2b94ef5cba78a21be49316593e921976165a498bbc1a7849"
+  },
+  "outputs": {
+    "Analysis\\outputs\\spi_timeseries.csv": "e10b40a2614b18d74d00b4afc23277f5640b80d5aced54fe5faf0944836b9dc7"
+  },
+  "result": {
+    "type": "complete",
+    "method": "SPI (McKee et al. 1993), per-calendar-month gamma fit (Thom 1958)",
+    "output_file": "Analysis\\outputs\\spi_timeseries.csv",
+    "record_months": 408,
+    "record_years": 34,
+    "scales_computed": [
+      1,
+      3,
+      6,
+      12
+    ],
+    "valid_values": {
+      "SPI_1": 408,
+      "SPI_3": 406,
+      "SPI_6": 403,
+      "SPI_12": 397
+    },
+    "latest": {
+      "SPI_1": {
+        "value": 0.145,
+        "class": "near normal"
+      },
+      "SPI_3": {
+        "value": -1.02,
+        "class": "moderately dry"
+      },
+      "SPI_6": {
+        "value": -0.093,
+        "class": "near normal"
+      },
+      "SPI_12": {
+        "value": 0.334,
+        "class": "near normal"
+      }
+    },
+    "claim_result": {
+      "record_years": 34,
+      "record_gt_30yr": true,
+      "all_scales_computed": true
+    }
+  }
+}

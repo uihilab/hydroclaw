@@ -268,62 +268,13 @@
     "title": "Skill Shortcuts",
     "useAll": "Use All",
     "categories": {
-      "pipeline": "Pipeline Planning",
-      "deepResearch": "Deep Research",
-      "ideation": "Research Ideation",
-      "experiment": "Experiment Dev",
-      "paperWriting": "Paper Writing",
-      "paperReview": "Paper Review",
-      "grantWriting": "Grant Writing",
-      "promotion": "Promotion"
+      "data": "Data",
+      "analysis": "Analysis",
+      "spatial": "Spatial and figures",
+      "writing": "Writing and review"
     },
     "promptSingle": "Please use the {{skill}} skill to help me with this task.\n\nDescribe your task here:",
-    "promptMulti": "Please use the following skills for this task: {{skills}}.\n\nDescribe your research task here:"
-  },
-  "guidedStarter": {
-    "greeting": "Hi {{username}}",
-    "title": "What do you want to work on?",
-    "description": "Select a workflow to pre-load a structured prompt with the relevant skills.",
-    "refresh": "Randomize",
-    "recommendedSkills": "Recommended skills for this option",
-    "loadingSkills": "Checking available skills...",
-    "noAvailableSkills": "No matched installed skills for this option yet.",
-    "noAvailableSkillsFallback": "No installed match found, showing the default recommended skills for this option.",
-    "useAllSkills": "Use all skills",
-    "template": {
-      "intro": "Please help me with \"{{scenario}}\" and use these skills when needed: {{skills}}.",
-      "background": "Research background:",
-      "goal": "Goal and expected outcome:",
-      "inputs": "Current data/code/resources:",
-      "constraints": "Constraints (time/compute/venue/etc.):",
-      "output": "Please provide a step-by-step plan and start with the first actionable task."
-    },
-    "scenarios": {
-      "precipAnalysis": {
-        "title": "Precipitation analysis",
-        "description": "Evaluate, bias-correct, or intercompare precipitation datasets over a study region."
-      },
-      "droughtAssessment": {
-        "title": "Drought assessment",
-        "description": "Compute SPI, SPEI, or PDSI from precipitation and temperature data to characterize drought events."
-      },
-      "hydroModeling": {
-        "title": "Hydrological modeling",
-        "description": "Set up, calibrate, and validate a rainfall-runoff or land surface model against observed streamflow."
-      },
-      "paperReproduction": {
-        "title": "Reproduce a study",
-        "description": "Read a published hydrology paper, identify key implementation details, and build a reproducibility plan."
-      },
-      "literatureSurvey": {
-        "title": "Literature survey",
-        "description": "Collect recent hydrology papers, synthesize findings, and map open research gaps."
-      },
-      "paperWriting": {
-        "title": "Draft a manuscript",
-        "description": "Structure sections, write with precision, and align with target journal requirements."
-      }
-    }
+    "promptMulti": "Please use these skills where they apply: {{skills}}.\n\nDescribe the task:"
   },
   "pipelineOnboarding": {
     "noBrief": {

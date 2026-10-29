@@ -20,6 +20,7 @@ import { listSkills } from './skillRunner.js';
 import { getInfra, runtimeStatus } from './infra.js';
 import { R_LIB_DIR } from '../../scripts/setup-r-env.js';
 import { venvPythonPath } from '../../scripts/setup-python-env.js';
+import { loadGraph } from './graph.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COMPUTE_DIR = path.join(__dirname, '..', '..', 'compute');
@@ -27,20 +28,53 @@ const TOP_N = 4;
 
 const RUNNER_BY_RUNTIME = { python: 'hydro-run-python', r: 'hydro-run-r', node: 'hydro-run-node' };
 
-function loadMethods() {
+// Established packages: the hand-written catalog plus every implementation in
+// the method graph (compute/graph), one entry per method × implementation.
+function loadMethods(projectPath) {
+  let catalog = [];
   try {
-    return JSON.parse(fs.readFileSync(path.join(COMPUTE_DIR, 'methods', 'catalog.json'), 'utf8')).methods || [];
-  } catch {
-    return [];
+    catalog = JSON.parse(fs.readFileSync(path.join(COMPUTE_DIR, 'methods', 'catalog.json'), 'utf8')).methods || [];
+  } catch {}
+  const seen = new Set(catalog.map((m) => `${m.capability}|${m.function}`));
+  const graph = loadGraph({ projectPath });
+  for (const m of Object.values(graph.methods)) {
+    for (const impl of m.implementations || []) {
+      const key = `${m.capability}|${impl.function}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const pkg = impl.package;
+      catalog.push({
+        id: `${m.id}@${impl.runtime}:${impl.package}`,
+        graphMethod: m.id,
+        capability: m.capability,
+        runtime: impl.runtime,
+        packages: [pkg],
+        imports: impl.runtime === 'python' ? [impl.import || PY_IMPORT[pkg.toLowerCase()] || pkg.replace(/-/g, '_').toLowerCase()] : undefined,
+        function: impl.function,
+        citation: (m.references || [])[0],
+        docs: impl.docs || null,
+        summary: `${m.label}${m.validation?.length ? ` (reference values: ${m.validation[0].source})` : ''}`,
+        snippet: impl.call || null,
+      });
+    }
   }
+  return catalog;
 }
 
-function loadTaxonomy() {
+const STAGE_BY_FAMILY = { figures: 'figure', qaqc: 'prepare', temporal: 'prepare', sampling: 'prepare', climatology: 'prepare', spatial: 'prepare' };
+
+// Capabilities: the method graph, with older entries of compute/capabilities.json kept for ids the graph lacks.
+function loadTaxonomy(projectPath) {
+  let legacy = {};
   try {
-    return JSON.parse(fs.readFileSync(path.join(COMPUTE_DIR, 'capabilities.json'), 'utf8')).capabilities || {};
-  } catch {
-    return {};
+    legacy = JSON.parse(fs.readFileSync(path.join(COMPUTE_DIR, 'capabilities.json'), 'utf8')).capabilities || {};
+  } catch {}
+  const out = { ...legacy };
+  for (const c of Object.values(loadGraph({ projectPath }).capabilities)) {
+    const stage = c.id.startsWith('fetch') ? 'data' : STAGE_BY_FAMILY[c.family] || legacy[c.id]?.stage || 'analysis';
+    out[c.id] = { ...legacy[c.id], label: c.label, stage, domain: c.domain, family: c.family, in: c.in, out: c.out, produces: legacy[c.id]?.produces || Object.values(c.out || {})[0] };
   }
+  return out;
 }
 
 function sitePackagesDir() {
@@ -59,13 +93,16 @@ function listDirLower(dir) {
   }
 }
 
+const BASE_R = new Set(['base', 'stats', 'utils', 'graphics', 'grDevices', 'methods', 'splines', 'parallel', 'tools']);
+const PY_IMPORT = { 'scikit-learn': 'sklearn', pyyaml: 'yaml', 'python-dateutil': 'dateutil', 'pillow': 'PIL', 'xarray-regrid': 'xarray_regrid' };
+
 /** Packages a skill still needs installed in HydroClaw's private environment. */
 function missingPackages(skill) {
   const pkgs = skill.requiredRuntimePackages || [];
   if (!pkgs.length) return [];
   if (skill.runtime === 'r') {
     const have = listDirLower(R_LIB_DIR);
-    return pkgs.filter((p) => !have.has(p.toLowerCase()));
+    return pkgs.filter((p) => !BASE_R.has(p) && !have.has(p.toLowerCase()));
   }
   if (skill.runtime === 'python') {
     const have = listDirLower(sitePackagesDir());
@@ -161,7 +198,7 @@ function describe(skill, infra) {
 /** Full index: capability id -> { label, stage, produces, options: ranked implementations }. */
 export async function capabilityIndex({ refresh = false, projectPath } = {}) {
   const [skills, infra] = await Promise.all([listSkills(projectPath), getInfra({ refresh })]);
-  const taxonomy = loadTaxonomy();
+  const taxonomy = loadTaxonomy(projectPath);
   const index = {};
   for (const [id, meta] of Object.entries(taxonomy)) index[id] = { id, ...meta, options: [] };
   for (const skill of skills) {
@@ -170,7 +207,7 @@ export async function capabilityIndex({ refresh = false, projectPath } = {}) {
       index[cap].options.push(describe(skill, infra));
     }
   }
-  for (const m of loadMethods()) {
+  for (const m of loadMethods(projectPath)) {
     if (!RUNNER_BY_RUNTIME[m.runtime]) continue;
     for (const cap of [m.capability, ...(m.also || [])]) {
       index[cap] ??= { id: cap, label: cap.replace(/[._]/g, ' '), stage: null, produces: null, options: [] };
@@ -202,7 +239,7 @@ export async function findTools(query, { limit = TOP_N, projectPath } = {}) {
   const terms = String(query || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
   const haystack = (entry) => {
     const impl = skills.filter((s) => (s.capabilities || []).includes(entry.id));
-    return [entry.id, entry.label, ...impl.flatMap((s) => [s.id, s.name, s.method, s.description, ...(s.tags || [])]),
+    return [entry.id, entry.label, entry.domain, entry.family, ...impl.flatMap((s) => [s.id, s.name, s.method, s.description, ...(s.tags || [])]),
       ...entry.options.filter((o) => o.kind === 'package').flatMap((o) => [o.methodId, o.method, o.function, ...(o.packages || [])])]
       .filter(Boolean).join(' ').toLowerCase();
   };

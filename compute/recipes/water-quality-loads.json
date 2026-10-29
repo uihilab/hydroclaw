@@ -1,0 +1,124 @@
+{
+  "id": "water-quality-loads",
+  "title": "Constituent loads and flow-normalized trends",
+  "question": "What are the annual loads of these constituents at this gage, and how have flow-normalized concentrations and fluxes changed?",
+  "workflows": [
+    "water-quality-loads"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "variables",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "samples",
+      "capability": "fetch.waterquality.samples",
+      "forEach": {
+        "constituent": "{scope.variables}"
+      },
+      "purpose": "Discrete samples of each constituent at the gage (Water Quality Portal; scope variables are WQX names such as Nitrate, Phosphorus, Total suspended solids), with censoring flags",
+      "params": {
+        "site": "USGS-{scope.site}",
+        "characteristic": "{each.constituent.id}",
+        "service": "wqp",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "loads",
+      "capability": "waterquality.loads",
+      "forEach": {
+        "constituent": "{scope.variables}"
+      },
+      "dependsOn": [
+        "samples",
+        "flow"
+      ],
+      "purpose": "WRTDS daily and annual loads",
+      "params": {
+        "file": "{steps.samples.output_file}",
+        "flow": "{steps.flow.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "normalized",
+      "capability": "waterquality.flow_normalized",
+      "forEach": {
+        "constituent": "{scope.variables}"
+      },
+      "dependsOn": [
+        "samples",
+        "flow"
+      ],
+      "purpose": "Annual flow-normalized concentration and flux (water years)",
+      "params": {
+        "file": "{steps.samples.output_file}",
+        "flow": "{steps.flow.output_file}",
+        "window_side": 0
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "trend",
+      "capability": "waterquality.trend",
+      "forEach": {
+        "constituent": "{scope.variables}"
+      },
+      "dependsOn": [
+        "samples",
+        "flow"
+      ],
+      "purpose": "Change in flow-normalized concentration and flux between the first and last full water years, with bootstrap likelihood",
+      "params": {
+        "file": "{steps.samples.output_file}",
+        "flow": "{steps.flow.output_file}",
+        "window_side": 7,
+        "n_boot": 100
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_cq",
+      "capability": "figure.waterquality",
+      "forEach": {
+        "constituent": "{scope.variables}"
+      },
+      "dependsOn": [
+        "samples",
+        "flow"
+      ],
+      "purpose": "Concentration against discharge and the WRTDS concentration surface",
+      "params": {
+        "file": "{steps.samples.output_file}",
+        "flow": "{steps.flow.output_file}"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

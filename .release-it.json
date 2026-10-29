@@ -9,7 +9,7 @@
   },
   "github": {
     "release": true,
-    "releaseName": "Vibe Lab v${version}",
+    "releaseName": "HydroClaw v${version}",
     "releaseNotes": {
       "commit": "* ${commit.subject} (${sha}){ - thanks @${author.login}!}",
       "excludeMatches": ["viper151"]

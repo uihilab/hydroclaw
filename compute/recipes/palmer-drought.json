@@ -1,0 +1,254 @@
+{
+  "id": "palmer-drought",
+  "title": "Palmer drought severity and the Drought Monitor",
+  "question": "How has Palmer drought severity evolved at this location over the last decades, and how well does it agree with the U.S. Drought Monitor?",
+  "workflows": [
+    "drought-pdsi"
+  ],
+  "scope": {
+    "studyArea": [
+      "point",
+      "gage",
+      "bbox"
+    ],
+    "needs": [
+      "lat",
+      "lon",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 30
+  },
+  "steps": [
+    {
+      "id": "climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation and mean temperature at the study location (ERA5 via Open-Meteo)",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "variables": "precipitation_sum,temperature_2m_mean"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "monthly_p",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "climate"
+      ],
+      "purpose": "Monthly precipitation totals (months with < 90% of days are excluded)",
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "precip_mm",
+        "target_freq": "monthly",
+        "agg": "sum"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "monthly_t",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "climate"
+      ],
+      "purpose": "Monthly mean temperature",
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "temp_c",
+        "target_freq": "monthly",
+        "agg": "mean"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "pet",
+      "capability": "et.reference.temperature",
+      "method": "pet.thornthwaite@r:SPEI",
+      "dependsOn": [
+        "monthly_t"
+      ],
+      "purpose": "Monthly potential evapotranspiration by Thornthwaite, the PET of NOAA's operational PDSI; write CSV (date, pet_mm)",
+      "params": {
+        "file": "{steps.monthly_t.output_file}",
+        "latitude": "{scope.lat}",
+        "method": "thornthwaite"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "pdsi",
+      "capability": "drought.index.pdsi",
+      "dependsOn": [
+        "monthly_p",
+        "pet"
+      ],
+      "purpose": "Monthly PDSI from precipitation and PET (available water capacity 150 mm unless the soil survey gives another value; calibrated on the whole record); write CSV (date, pdsi)",
+      "params": {
+        "file": "{steps.monthly_p.output_file}",
+        "pet_file": "{steps.pet.output_file}",
+        "awc": 150,
+        "calibration_start": "{scope.period.start}",
+        "calibration_end": "{scope.period.end}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "events",
+      "capability": "drought.events",
+      "dependsOn": [
+        "pdsi"
+      ],
+      "purpose": "Drought events with PDSI at or below -2 (moderate drought) lasting at least 3 months, pooled across gaps of up to 2 months: onset, duration, severity, peak",
+      "params": {
+        "file": "{steps.pdsi.output_file}",
+        "threshold": -2,
+        "min_duration": 3,
+        "pooling": "inter_event",
+        "inter_event_time": 2
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "annual",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "pdsi"
+      ],
+      "purpose": "Water-year mean PDSI for trend analysis",
+      "params": {
+        "file": "{steps.pdsi.output_file}",
+        "value_cols": "pdsi",
+        "target_freq": "annual",
+        "agg": "mean",
+        "year_start_month": 10
+      }
+    },
+    {
+      "id": "trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "annual"
+      ],
+      "purpose": "Trend in water-year PDSI (Mann-Kendall with autocorrelation correction, Sen slope)",
+      "params": {
+        "file": "{steps.annual.output_file}",
+        "value_col": "pdsi"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "usdm",
+      "capability": "fetch.ocean_http",
+      "purpose": "U.S. Drought Monitor weekly statistics for the county containing the study location (USDM data services, 2000 onward): percent area in D1 or worse and the Drought Severity and Coverage Index (DSCI, 0-500); write CSV (date, d1_pct, dsci)",
+      "params": {
+        "url": "https://usdmdataservices.unl.edu/api/CountyStatistics/",
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "usdm_monthly",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "usdm"
+      ],
+      "purpose": "Monthly mean DSCI and percent area in D1 or worse",
+      "params": {
+        "file": "{steps.usdm.output_file}",
+        "value_cols": "d1_pct,dsci",
+        "target_freq": "monthly",
+        "agg": "mean",
+        "min_coverage": 0.5
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "agreement",
+      "capability": "dependence.correlation",
+      "dependsOn": [
+        "pdsi",
+        "usdm_monthly"
+      ],
+      "purpose": "Rank correlation of monthly PDSI with DSCI over the overlapping months (expected negative), with effective sample size",
+      "params": {
+        "file": "{steps.pdsi.output_file}",
+        "other": "{steps.usdm_monthly.output_file}",
+        "method": "spearman",
+        "effective_n": true
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "detection",
+      "capability": "eval.product.categorical",
+      "dependsOn": [
+        "pdsi",
+        "usdm_monthly"
+      ],
+      "purpose": "Drought detection against the Drought Monitor: PDSI at or below -2 against D1 or worse over at least half the county; POD, FAR, CSI, frequency bias, Heidke skill",
+      "params": {
+        "file": "{steps.pdsi.output_file}",
+        "obs": "{steps.usdm_monthly.output_file}",
+        "threshold": -2,
+        "obs_threshold": 50
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_pdsi",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "pdsi"
+      ],
+      "purpose": "Monthly PDSI with the moderate-drought threshold",
+      "params": {
+        "files": "{steps.pdsi.output_file}",
+        "col": "pdsi",
+        "threshold": -2,
+        "threshold_label": "Moderate drought (PDSI = -2)",
+        "title": "Palmer Drought Severity Index",
+        "ylabel": "PDSI",
+        "style": "drought",
+        "output_name": "pdsi_timeseries"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_usdm",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "pdsi",
+        "usdm_monthly"
+      ],
+      "purpose": "PDSI against the Drought Monitor DSCI over their common period",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.pdsi.output_file}",
+            "col": "pdsi",
+            "label": "PDSI"
+          },
+          {
+            "file": "{steps.usdm_monthly.output_file}",
+            "col": "dsci",
+            "label": "USDM DSCI",
+            "axis": 2
+          }
+        ],
+        "title": "PDSI and the U.S. Drought Monitor",
+        "ylabel": "PDSI",
+        "y2label": "DSCI (0-500)",
+        "output_name": "pdsi_usdm"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

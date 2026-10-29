@@ -62,7 +62,9 @@ function ClaudeStatus({ status, onAbort, isLoading, provider = 'claude' }) {
       {tokens > 0 && (
         <>
           <span className="text-gray-500">·</span>
-          <span className="text-gray-300 text-sm flex-shrink-0">⚒ {tokens.toLocaleString()}</span>
+          <span className="text-gray-300 text-sm flex-shrink-0" title="Tokens used so far in this turn">
+            {tokens >= 1000 ? `${(tokens / 1000).toFixed(tokens >= 100000 ? 0 : 1)}k` : tokens} tokens
+          </span>
         </>
       )}
       {canInterrupt && onAbort && (

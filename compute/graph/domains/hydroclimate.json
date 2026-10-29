@@ -1,0 +1,4161 @@
+{
+  "$comment": "Hydroclimatology and land–atmosphere: drought indices and drought events, ETCCDI and other climate-extreme indices, heat waves and compound events, climate-mode (teleconnection) indices and their links to hydrology, precipitation frequency and IDF curves, reference, potential and actual evapotranspiration, evaluation of gridded products against stations, bias adjustment and statistical downscaling, and climate-change signals from CMIP6 ensembles. General statistics (EOF/PCA multivariate.eof, correlation dependence.correlation, field significance stats.field_significance, GEV fitting extremes.block_maxima.return_levels) live in the statistics domain; the capabilities here chain to them.",
+  "domain": "hydroclimate",
+  "label": "Hydroclimatology and land–atmosphere",
+  "families": {
+    "data": "Fetchers for station records, gridded climate, hourly forcing, climate-index tables, CMIP6 projections and flux towers",
+    "drought": "Drought indices (SPI, SPEI, PDSI, EDDI) and drought event characteristics",
+    "climate_extremes": "ETCCDI climate-extreme indices, heat waves and compound hot–dry events",
+    "teleconnection": "Climate-mode indices (ENSO, PDO, NAO, AMO), phases, composites and lagged correlation with hydrologic variables",
+    "precip_frequency": "Annual maxima of n-hour and n-day totals and intensity–duration–frequency curves",
+    "evapotranspiration": "Reference, potential and actual evapotranspiration and flux-tower energy balance",
+    "evaluation": "Evaluation of gridded, satellite and reanalysis products against stations",
+    "climate_change": "Bias adjustment, statistical downscaling and climate-change signals from model ensembles"
+  },
+  "variables": {
+    "climate_extreme_index": {
+      "label": "A named ETCCDI or xclim climate-extreme index (column 'index'; the unit of each index, mm, days or degC, is recorded with it)",
+      "units": "1"
+    }
+  },
+  "assumptions": {
+    "energy_balance_closed": {
+      "label": "Turbulent fluxes close the surface energy balance (H + LE close to Rn − G)",
+      "tests": [
+        "et.flux.energy_closure"
+      ]
+    },
+    "stationary_bias": {
+      "label": "Model bias is the same in the calibration period and the period it is applied to",
+      "tests": [
+        "eval.product.continuous"
+      ]
+    }
+  },
+  "capabilities": {
+    "fetch.climate.daily": {
+      "label": "Daily climate (P, T, PET, radiation, wind, humidity) at a point",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "series<daily,point>[$v]"
+      },
+      "params": {
+        "lat": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "string[]"
+        },
+        "product": {
+          "type": "string",
+          "enum": [
+            "open-meteo",
+            "daymet",
+            "gridmet"
+          ],
+          "default": "open-meteo"
+        }
+      }
+    },
+    "fetch.climate.station": {
+      "label": "Station and climate-division records (GHCN-Daily, AgriMet, Meteostat, nClimDiv)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "series<$t,$s>[$v]"
+      },
+      "params": {
+        "stations": {
+          "type": "string[]",
+          "description": "Station or division ids; omit to select by bbox"
+        },
+        "bbox": {
+          "type": "number[]"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "string[]"
+        },
+        "product": {
+          "type": "string",
+          "enum": [
+            "ghcnd",
+            "agrimet",
+            "meteostat",
+            "nclimdiv"
+          ]
+        }
+      }
+    },
+    "fetch.climate.gridded": {
+      "label": "Gridded daily or monthly climate fields (PRISM, Daymet, gridMET, CHIRPS, ERSSTv5, ERA5 monthly)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "path": "grid<$t,grid>[$v]"
+      },
+      "params": {
+        "bbox": {
+          "type": "number[]"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "string[]"
+        },
+        "product": {
+          "type": "string",
+          "enum": [
+            "prism",
+            "daymet",
+            "gridmet",
+            "chirps",
+            "ersstv5",
+            "era5-monthly"
+          ]
+        }
+      }
+    },
+    "fetch.forcing.gridded": {
+      "label": "Hourly gridded meteorological forcing (AORC, NLDAS-2, ERA5)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "path": "grid<hourly,grid>[$v]"
+      },
+      "params": {
+        "bbox": {
+          "type": "number[]"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "string[]"
+        },
+        "product": {
+          "type": "string",
+          "enum": [
+            "aorc",
+            "nldas2",
+            "era5"
+          ]
+        }
+      }
+    },
+    "fetch.climate.index_table": {
+      "label": "Published monthly climate-mode index tables (NOAA CPC, NCEI, PSL)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "series<monthly,region>[climate_index]:index"
+      },
+      "params": {
+        "index": {
+          "type": "string",
+          "enum": [
+            "oni",
+            "roni",
+            "nino34",
+            "nao",
+            "ao",
+            "pna",
+            "pdo",
+            "amo"
+          ]
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      }
+    },
+    "fetch.climate.projections": {
+      "label": "CMIP6 model output from cloud catalogues (Pangeo) or ESGF",
+      "family": "data",
+      "in": {},
+      "out": {
+        "path": "grid<$t,grid>[$v]:simulated"
+      },
+      "params": {
+        "source_id": {
+          "type": "string[]",
+          "description": "Models; omit for all available"
+        },
+        "experiment_id": {
+          "type": "string[]",
+          "default": [
+            "historical",
+            "ssp245",
+            "ssp585"
+          ]
+        },
+        "member_id": {
+          "type": "string",
+          "default": "r1i1p1f1"
+        },
+        "table_id": {
+          "type": "string",
+          "enum": [
+            "day",
+            "Amon",
+            "Omon"
+          ],
+          "default": "Amon"
+        },
+        "variable_id": {
+          "type": "string[]"
+        },
+        "bbox": {
+          "type": "number[]"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      }
+    },
+    "fetch.flux.tower": {
+      "label": "Eddy-covariance flux-tower records (AmeriFlux BASE)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "series<$t,point>[$v]"
+      },
+      "params": {
+        "site": {
+          "type": "string",
+          "description": "AmeriFlux site id, e.g. US-Ha1"
+        },
+        "product": {
+          "type": "string",
+          "enum": [
+            "BASE",
+            "FLUXNET"
+          ],
+          "default": "BASE"
+        },
+        "variables": {
+          "type": "string[]"
+        }
+      }
+    },
+    "drought.index.spi": {
+      "label": "Standardized Precipitation Index",
+      "family": "drought",
+      "in": {
+        "file": "$k<monthly,$s>[precipitation]"
+      },
+      "out": {
+        "file": "$k<monthly,$s>[drought_index]:index"
+      },
+      "params": {
+        "scales": {
+          "type": "integer[]",
+          "default": [
+            3,
+            6,
+            12
+          ]
+        },
+        "distribution": {
+          "type": "string",
+          "enum": [
+            "gamma",
+            "pearson3"
+          ],
+          "default": "gamma"
+        },
+        "calibration_start": {
+          "type": "string"
+        },
+        "calibration_end": {
+          "type": "string"
+        }
+      },
+      "assumptions": [
+        "stationary",
+        "min_length_30",
+        "complete"
+      ]
+    },
+    "drought.index.spei": {
+      "label": "Standardized Precipitation–Evapotranspiration Index",
+      "family": "drought",
+      "in": {
+        "file": "$k<monthly,$s>[precipitation,reference_evapotranspiration]"
+      },
+      "out": {
+        "file": "$k<monthly,$s>[drought_index]:index"
+      },
+      "params": {
+        "scales": {
+          "type": "integer[]",
+          "default": [
+            3,
+            6,
+            12
+          ]
+        },
+        "distribution": {
+          "type": "string",
+          "enum": [
+            "loglogistic",
+            "pearson3",
+            "gev"
+          ],
+          "default": "loglogistic"
+        },
+        "calibration_start": {
+          "type": "string"
+        },
+        "calibration_end": {
+          "type": "string"
+        }
+      },
+      "assumptions": [
+        "stationary",
+        "min_length_30",
+        "complete"
+      ]
+    },
+    "drought.index.pdsi": {
+      "label": "Palmer Drought Severity Index (original or self-calibrated) with PHDI and Z-index",
+      "family": "drought",
+      "in": {
+        "file": "series<monthly,$s>[precipitation,reference_evapotranspiration]"
+      },
+      "out": {
+        "file": "series<monthly,$s>[drought_index]:index"
+      },
+      "params": {
+        "awc": {
+          "type": "number",
+          "description": "Available water capacity of the soil (mm)"
+        },
+        "calibration_start": {
+          "type": "string"
+        },
+        "calibration_end": {
+          "type": "string"
+        }
+      },
+      "assumptions": [
+        "min_length_30",
+        "complete"
+      ]
+    },
+    "drought.index.eddi": {
+      "label": "Evaporative Demand Drought Index",
+      "family": "drought",
+      "in": {
+        "file": "$k<$t,$s>[reference_evapotranspiration]"
+      },
+      "out": {
+        "file": "$k<$t,$s>[drought_index]:index"
+      },
+      "params": {
+        "scale": {
+          "type": "integer",
+          "description": "Accumulation window in time steps (weeks or months)"
+        },
+        "calibration_start": {
+          "type": "string"
+        },
+        "calibration_end": {
+          "type": "string"
+        }
+      },
+      "assumptions": [
+        "min_length_30"
+      ]
+    },
+    "drought.events": {
+      "label": "Drought events by run theory: onset, end, duration, severity, intensity",
+      "family": "drought",
+      "in": {
+        "file": "series<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "events<event,$s>[$v]"
+      },
+      "params": {
+        "threshold": {
+          "type": "number",
+          "description": "Index level (e.g. -1 for SPI) or variable value"
+        },
+        "threshold_quantile": {
+          "type": "number",
+          "description": "Threshold as a non-exceedance quantile (e.g. 0.2 for Q80) when threshold is omitted"
+        },
+        "min_duration": {
+          "type": "integer",
+          "default": 1
+        },
+        "pooling": {
+          "type": "string",
+          "enum": [
+            "none",
+            "inter_event",
+            "moving_average"
+          ],
+          "default": "none"
+        },
+        "inter_event_time": {
+          "type": "integer",
+          "default": 0
+        }
+      }
+    },
+    "climate.indices": {
+      "label": "ETCCDI climate-extreme indices from daily precipitation and temperature",
+      "family": "climate_extremes",
+      "in": {
+        "file": "$k<daily,$s>[precipitation,air_temperature_max,air_temperature_min]"
+      },
+      "out": {
+        "file": "$k<{freq},$s>[climate_extreme_index]:index"
+      },
+      "params": {
+        "indices": {
+          "type": "string[]",
+          "default": [
+            "rx1day",
+            "rx5day",
+            "r95ptot",
+            "r10mm",
+            "sdii",
+            "prcptot",
+            "cdd",
+            "cwd",
+            "txx",
+            "tnn",
+            "fd",
+            "su",
+            "id",
+            "tr",
+            "tx90p",
+            "tn10p",
+            "wsdi",
+            "csdi",
+            "gsl",
+            "dtr"
+          ]
+        },
+        "freq": {
+          "type": "string",
+          "enum": [
+            "annual",
+            "monthly",
+            "seasonal"
+          ],
+          "default": "annual"
+        },
+        "base_start": {
+          "type": "string",
+          "default": "1961"
+        },
+        "base_end": {
+          "type": "string",
+          "default": "1990"
+        }
+      },
+      "assumptions": [
+        "homogeneous",
+        "complete"
+      ]
+    },
+    "climate.extremes.precipitation": {
+      "label": "ETCCDI precipitation-extreme indices (Rx1day, Rx5day, R95pTOT, R10mm, SDII, PRCPTOT, CDD, CWD)",
+      "family": "climate_extremes",
+      "in": {
+        "file": "$k<daily,$s>[precipitation]"
+      },
+      "out": {
+        "file": "$k<{freq},$s>[climate_extreme_index]:index"
+      },
+      "params": {
+        "indices": {
+          "type": "string[]",
+          "default": [
+            "rx1day",
+            "rx5day",
+            "r95ptot",
+            "r99ptot",
+            "r10mm",
+            "r20mm",
+            "sdii",
+            "prcptot",
+            "cdd",
+            "cwd"
+          ]
+        },
+        "freq": {
+          "type": "string",
+          "enum": [
+            "annual",
+            "monthly",
+            "seasonal"
+          ],
+          "default": "annual"
+        },
+        "wet_day_threshold": {
+          "type": "number",
+          "default": 1
+        },
+        "base_start": {
+          "type": "string",
+          "default": "1961"
+        },
+        "base_end": {
+          "type": "string",
+          "default": "1990"
+        }
+      },
+      "assumptions": [
+        "homogeneous",
+        "complete"
+      ]
+    },
+    "climate.extremes.temperature": {
+      "label": "ETCCDI temperature-extreme indices (TXx, TNn, FD, SU, ID, TR, TX90p, TN10p, WSDI, CSDI, GSL, DTR)",
+      "family": "climate_extremes",
+      "in": {
+        "file": "$k<daily,$s>[air_temperature_max,air_temperature_min]"
+      },
+      "out": {
+        "file": "$k<{freq},$s>[climate_extreme_index]:index"
+      },
+      "params": {
+        "indices": {
+          "type": "string[]",
+          "default": [
+            "txx",
+            "txn",
+            "tnx",
+            "tnn",
+            "fd",
+            "su",
+            "id",
+            "tr",
+            "tx90p",
+            "tx10p",
+            "tn90p",
+            "tn10p",
+            "wsdi",
+            "csdi",
+            "gsl",
+            "dtr"
+          ]
+        },
+        "freq": {
+          "type": "string",
+          "enum": [
+            "annual",
+            "monthly",
+            "seasonal"
+          ],
+          "default": "annual"
+        },
+        "base_start": {
+          "type": "string",
+          "default": "1961"
+        },
+        "base_end": {
+          "type": "string",
+          "default": "1990"
+        }
+      },
+      "assumptions": [
+        "homogeneous",
+        "complete"
+      ]
+    },
+    "climate.heatwave": {
+      "label": "Heat-wave events and annual heat-wave indices (number, frequency, duration, magnitude, amplitude)",
+      "family": "climate_extremes",
+      "in": {
+        "file": "series<daily,$s>[air_temperature_max,air_temperature_min]"
+      },
+      "out": {
+        "file": "series<{freq},$s>[climate_extreme_index]:index",
+        "events": "events<event,$s>[air_temperature_max,air_temperature_min]"
+      },
+      "params": {
+        "freq": {
+          "type": "string",
+          "enum": [
+            "annual",
+            "seasonal"
+          ],
+          "default": "annual"
+        },
+        "base_start": {
+          "type": "string",
+          "default": "1961"
+        },
+        "base_end": {
+          "type": "string",
+          "default": "1990"
+        },
+        "min_duration": {
+          "type": "integer",
+          "default": 3
+        },
+        "thresh_tasmax": {
+          "type": "number",
+          "description": "Fixed Tmax threshold (degC) for threshold methods"
+        },
+        "thresh_tasmin": {
+          "type": "number",
+          "description": "Fixed Tmin threshold (degC) for threshold methods"
+        }
+      },
+      "assumptions": [
+        "complete",
+        "min_length_30"
+      ]
+    },
+    "climate.compound": {
+      "label": "Compound hot–dry, hot–wet, cold–dry and cold–wet day counts and concurrent events",
+      "family": "climate_extremes",
+      "in": {
+        "file": "series<daily,$s>[air_temperature,precipitation]"
+      },
+      "out": {
+        "file": "series<{freq},$s>[count]:counts",
+        "events": "events<event,$s>[air_temperature,precipitation]"
+      },
+      "params": {
+        "freq": {
+          "type": "string",
+          "enum": [
+            "annual",
+            "seasonal",
+            "monthly"
+          ],
+          "default": "annual"
+        },
+        "base_start": {
+          "type": "string"
+        },
+        "base_end": {
+          "type": "string"
+        },
+        "combination": {
+          "type": "string",
+          "enum": [
+            "warm_dry",
+            "warm_wet",
+            "cold_dry",
+            "cold_wet"
+          ],
+          "default": "warm_dry"
+        }
+      },
+      "assumptions": [
+        "complete",
+        "min_length_30"
+      ]
+    },
+    "teleconnection.index.enso": {
+      "label": "ENSO index from sea-surface temperature (ONI, Niño 3.4, relative ONI)",
+      "family": "teleconnection",
+      "in": {
+        "path": "grid<monthly,grid>[sea_surface_temperature]"
+      },
+      "out": {
+        "file": "series<monthly,region>[climate_index]:index"
+      },
+      "params": {
+        "base": {
+          "type": "string",
+          "enum": [
+            "sliding_30y",
+            "fixed"
+          ],
+          "default": "sliding_30y"
+        },
+        "base_start": {
+          "type": "string",
+          "default": "1991"
+        },
+        "base_end": {
+          "type": "string",
+          "default": "2020"
+        },
+        "smoothing_months": {
+          "type": "integer",
+          "default": 3
+        }
+      }
+    },
+    "teleconnection.index.pdo": {
+      "label": "Pacific Decadal Oscillation index from North Pacific SST",
+      "family": "teleconnection",
+      "in": {
+        "path": "grid<monthly,grid>[sea_surface_temperature]"
+      },
+      "out": {
+        "file": "series<monthly,region>[climate_index]:index",
+        "pattern": "grid<static,grid>[sea_surface_temperature]:eofs"
+      },
+      "params": {
+        "base_start": {
+          "type": "string",
+          "default": "1901"
+        },
+        "base_end": {
+          "type": "string",
+          "default": "2000"
+        },
+        "remove_global_mean": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "assumptions": [
+        "min_length_30"
+      ]
+    },
+    "teleconnection.index.nao": {
+      "label": "North Atlantic Oscillation index from sea-level pressure",
+      "family": "teleconnection",
+      "in": {
+        "path": "grid<monthly,grid>[sea_level_pressure]"
+      },
+      "out": {
+        "file": "series<monthly,region>[climate_index]:index"
+      },
+      "params": {
+        "season": {
+          "type": "string",
+          "description": "e.g. DJFM for the winter index; omit for monthly"
+        },
+        "base_start": {
+          "type": "string",
+          "default": "1951"
+        },
+        "base_end": {
+          "type": "string",
+          "default": "2000"
+        }
+      },
+      "assumptions": [
+        "min_length_30"
+      ]
+    },
+    "teleconnection.index.amo": {
+      "label": "Atlantic Multidecadal Oscillation index from North Atlantic SST",
+      "family": "teleconnection",
+      "in": {
+        "path": "grid<monthly,grid>[sea_surface_temperature]"
+      },
+      "out": {
+        "file": "series<monthly,region>[climate_index]:index"
+      },
+      "params": {
+        "smoothing_years": {
+          "type": "integer",
+          "default": 0,
+          "description": "Running-mean window in years (10 for the smoothed index)"
+        },
+        "base_start": {
+          "type": "string"
+        },
+        "base_end": {
+          "type": "string"
+        }
+      },
+      "assumptions": [
+        "min_length_30"
+      ]
+    },
+    "teleconnection.phase": {
+      "label": "Climate-mode phases (El Niño, La Niña, neutral; positive and negative NAO or PDO) from an index",
+      "family": "teleconnection",
+      "in": {
+        "file": "series<monthly,region>[climate_index]:index"
+      },
+      "out": {
+        "file": "events<event,region>[climate_index]"
+      },
+      "params": {
+        "threshold": {
+          "type": "number",
+          "default": 0.5
+        },
+        "min_months": {
+          "type": "integer",
+          "default": 5
+        }
+      }
+    },
+    "teleconnection.composite": {
+      "label": "Composites of a hydrologic variable or field by climate-mode phase, with significance",
+      "family": "teleconnection",
+      "in": {
+        "file": "$k<*,$s>[$v]",
+        "phases": "events<event,region>[climate_index]"
+      },
+      "out": {
+        "file": "$k<static,$s>[$v]:anomaly"
+      },
+      "params": {
+        "season": {
+          "type": "string",
+          "description": "Months to composite, e.g. DJF"
+        },
+        "lag_months": {
+          "type": "integer",
+          "default": 0
+        },
+        "alpha": {
+          "type": "number",
+          "default": 0.05
+        }
+      },
+      "assumptions": [
+        "independent",
+        "min_length_30"
+      ]
+    },
+    "teleconnection.lagged_correlation": {
+      "label": "Lagged correlation between a climate index and a hydrologic variable or field (pass p-values to stats.field_significance for fields)",
+      "family": "teleconnection",
+      "in": {
+        "file": "$k<*,$s>[$v]",
+        "index": "series<*,region>[climate_index]:index"
+      },
+      "out": {
+        "file": "$k<static,$s>[$v]:correlation"
+      },
+      "params": {
+        "lags": {
+          "type": "integer[]",
+          "default": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ]
+        },
+        "season": {
+          "type": "string"
+        },
+        "alpha": {
+          "type": "number",
+          "default": 0.05
+        }
+      },
+      "assumptions": [
+        "min_length_30"
+      ]
+    },
+    "precip.annual_maxima.durations": {
+      "label": "Annual maxima of n-minute, n-hour and n-day precipitation totals",
+      "family": "precip_frequency",
+      "in": {
+        "file": "series<*,$s>[precipitation]"
+      },
+      "out": {
+        "file": "series<annual,$s>[precipitation]:block_max"
+      },
+      "params": {
+        "durations": {
+          "type": "string[]",
+          "default": [
+            "1h",
+            "2h",
+            "3h",
+            "6h",
+            "12h",
+            "24h",
+            "2d",
+            "3d",
+            "4d",
+            "7d",
+            "10d"
+          ]
+        },
+        "window": {
+          "type": "string",
+          "enum": [
+            "sliding",
+            "fixed"
+          ],
+          "default": "sliding"
+        },
+        "year_start_month": {
+          "type": "integer",
+          "default": 1
+        },
+        "min_coverage": {
+          "type": "number",
+          "default": 0.85
+        }
+      },
+      "assumptions": [
+        "complete"
+      ]
+    },
+    "precip.idf": {
+      "label": "Precipitation-frequency estimates and IDF curves from annual maxima by duration",
+      "family": "precip_frequency",
+      "in": {
+        "file": "series<annual,$s>[precipitation]:block_max"
+      },
+      "out": {
+        "file": "table<static,$s>[precipitation]:return_levels",
+        "fit": "model<static,$s>[precipitation]:distribution"
+      },
+      "params": {
+        "return_periods": {
+          "type": "number[]",
+          "default": [
+            2,
+            5,
+            10,
+            25,
+            50,
+            100,
+            200,
+            500,
+            1000
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "default": 0.9
+        }
+      },
+      "assumptions": [
+        "stationary",
+        "independent",
+        "min_length_20"
+      ]
+    },
+    "et.reference": {
+      "label": "Reference evapotranspiration from daily weather by combination equations (FAO-56, ASCE standardized, Penman)",
+      "family": "evapotranspiration",
+      "in": {
+        "file": "$k<daily,$s>[air_temperature_max,air_temperature_min,shortwave_radiation,wind_speed]"
+      },
+      "out": {
+        "file": "$k<daily,$s>[reference_evapotranspiration]"
+      },
+      "params": {
+        "latitude": {
+          "type": "number"
+        },
+        "elevation": {
+          "type": "number"
+        },
+        "wind_height": {
+          "type": "number",
+          "default": 2
+        },
+        "surface": {
+          "type": "string",
+          "enum": [
+            "short",
+            "tall"
+          ],
+          "default": "short"
+        },
+        "humidity": {
+          "type": "string",
+          "enum": [
+            "relative_humidity",
+            "dewpoint_temperature",
+            "vapor_pressure",
+            "tmin"
+          ],
+          "default": "relative_humidity",
+          "description": "Humidity column used; 'tmin' estimates vapour pressure from Tmin (FAO-56)"
+        }
+      }
+    },
+    "et.reference.radiation": {
+      "label": "Reference or potential evapotranspiration from radiation and temperature (Priestley–Taylor, Abtew)",
+      "family": "evapotranspiration",
+      "in": {
+        "file": "$k<daily,$s>[air_temperature_max,air_temperature_min,shortwave_radiation]"
+      },
+      "out": {
+        "file": "$k<daily,$s>[reference_evapotranspiration]"
+      },
+      "params": {
+        "latitude": {
+          "type": "number"
+        },
+        "elevation": {
+          "type": "number"
+        },
+        "alpha": {
+          "type": "number",
+          "default": 1.26
+        }
+      }
+    },
+    "et.reference.temperature": {
+      "label": "Reference or potential evapotranspiration from temperature only (Hargreaves, Thornthwaite, Hamon, Oudin)",
+      "family": "evapotranspiration",
+      "in": {
+        "file": "$k<$t,$s>[air_temperature_max,air_temperature_min]"
+      },
+      "out": {
+        "file": "$k<$t,$s>[reference_evapotranspiration]"
+      },
+      "params": {
+        "latitude": {
+          "type": "number"
+        }
+      }
+    },
+    "et.actual.complementary": {
+      "label": "Actual evapotranspiration from routine weather by the complementary relationship",
+      "family": "evapotranspiration",
+      "in": {
+        "file": "series<daily,$s>[air_temperature_max,air_temperature_min,relative_humidity,wind_speed,shortwave_radiation]"
+      },
+      "out": {
+        "file": "series<daily,$s>[evapotranspiration]"
+      },
+      "params": {
+        "latitude": {
+          "type": "number"
+        },
+        "elevation": {
+          "type": "number"
+        }
+      }
+    },
+    "et.actual.flux": {
+      "label": "Actual evapotranspiration from eddy-covariance latent heat flux",
+      "family": "evapotranspiration",
+      "in": {
+        "file": "series<$t,$s>[latent_heat_flux,sensible_heat_flux,net_radiation,air_temperature]"
+      },
+      "out": {
+        "file": "series<$t,$s>[evapotranspiration]"
+      },
+      "params": {
+        "closure": {
+          "type": "string",
+          "enum": [
+            "none",
+            "bowen_ratio"
+          ],
+          "default": "none"
+        },
+        "window_days": {
+          "type": "integer",
+          "default": 15,
+          "description": "Moving window for the closure correction"
+        }
+      }
+    },
+    "et.flux.energy_closure": {
+      "label": "Surface energy-balance closure of flux-tower data (regression slope and energy balance ratio)",
+      "family": "evapotranspiration",
+      "in": {
+        "file": "series<$t,$s>[latent_heat_flux,sensible_heat_flux,net_radiation,ground_heat_flux]"
+      },
+      "out": {
+        "file": "table<static,$s>[latent_heat_flux,sensible_heat_flux]:metrics"
+      },
+      "params": {
+        "daytime_only": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "eval.product.continuous": {
+      "label": "Continuous error statistics of a product against reference observations (bias, RMSE, correlation, KGE)",
+      "family": "evaluation",
+      "in": {
+        "file": "$k<$t,$s>[$v]",
+        "obs": "$k<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:metrics"
+      },
+      "params": {
+        "season": {
+          "type": "string"
+        }
+      }
+    },
+    "eval.product.categorical": {
+      "label": "Categorical detection skill of a product against reference observations (POD, FAR, CSI, frequency bias, HSS)",
+      "family": "evaluation",
+      "in": {
+        "file": "$k<$t,$s>[$v]",
+        "obs": "$k<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:metrics"
+      },
+      "params": {
+        "threshold": {
+          "type": "number",
+          "default": 1,
+          "description": "Event threshold, e.g. 1 mm d-1 for rain days"
+        }
+      }
+    },
+    "downscale.bias_adjust": {
+      "label": "Bias adjustment and statistical downscaling of model output against observations",
+      "family": "climate_change",
+      "in": {
+        "file": "$k<$t,$s>[$v]:simulated",
+        "obs": "$k<$t,$s>[$v]",
+        "hist": "$k<$t,$s>[$v]:simulated"
+      },
+      "out": {
+        "file": "$k<$t,$s>[$v]:simulated"
+      },
+      "params": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "additive",
+            "multiplicative"
+          ],
+          "default": "additive",
+          "description": "Multiplicative for precipitation"
+        },
+        "group": {
+          "type": "string",
+          "enum": [
+            "time",
+            "time.month",
+            "time.season",
+            "time.dayofyear"
+          ],
+          "default": "time.month"
+        },
+        "nquantiles": {
+          "type": "integer",
+          "default": 50
+        },
+        "train_start": {
+          "type": "string"
+        },
+        "train_end": {
+          "type": "string"
+        }
+      },
+      "assumptions": [
+        "stationary_bias",
+        "min_length_30"
+      ]
+    },
+    "climate.change_signal": {
+      "label": "Climate-change signal of an ensemble (change factors per model, ensemble statistics and model agreement)",
+      "family": "climate_change",
+      "in": {
+        "file": "$k<*,$s>[$v]:simulated",
+        "hist": "$k<*,$s>[$v]:simulated"
+      },
+      "out": {
+        "file": "$k<static,$s>[$v]:anomaly",
+        "agreement": "$k<static,$s>[$v]:metrics"
+      },
+      "params": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "difference",
+            "relative"
+          ],
+          "default": "difference"
+        },
+        "ref_period": {
+          "type": "string",
+          "default": "1995-2014"
+        },
+        "future_period": {
+          "type": "string",
+          "default": "2041-2060"
+        },
+        "agreement_threshold": {
+          "type": "number",
+          "default": 0.8
+        }
+      },
+      "assumptions": [
+        "min_length_20"
+      ]
+    }
+  },
+  "methods": {
+    "fetch.point_service": {
+      "capability": "fetch.climate.daily",
+      "label": "Point time series from climate web services",
+      "procedure": "Request daily values for the nearest grid cell of the chosen product (Open-Meteo ERA5-based archive, Daymet, gridMET) for the period; convert to canonical units and name columns by variable id.",
+      "references": [
+        "OpenMeteo",
+        "Thornton2021",
+        "Abatzoglou2013"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "openmeteo-requests",
+          "function": "openmeteo_requests.Client",
+          "call": "Client().weather_api('https://archive-api.open-meteo.com/v1/archive', params={...})"
+        },
+        {
+          "runtime": "python",
+          "package": "pydaymet",
+          "function": "pydaymet.get_bycoords"
+        },
+        {
+          "runtime": "python",
+          "package": "pygridmet",
+          "function": "pygridmet.get_bycoords"
+        },
+        {
+          "runtime": "r",
+          "package": "daymetr",
+          "function": "daymetr::download_daymet"
+        },
+        {
+          "runtime": "node",
+          "package": "hydrolang",
+          "function": "hydro.data.retrieve",
+          "call": "hydro.data.retrieve({params:{source, datatype}, args})"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.station_archive": {
+      "capability": "fetch.climate.station",
+      "label": "Station and division records from agency archives",
+      "procedure": "Query station daily summaries (NCEI Access Data Service for GHCN-Daily, USBR AgriMet daily service, Meteostat) or climate-division files (nClimDiv); keep quality flags; convert to canonical units; long format with a site column.",
+      "references": [
+        "Menne2012",
+        "Vose2014"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "meteostat",
+          "function": "meteostat.daily"
+        },
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.read_csv",
+          "call": "read_csv('https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations=...&startDate=...&endDate=...&format=csv')"
+        },
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.read_fwf",
+          "call": "read_fwf(nclimdiv_file) for climdiv-*dv fixed-width files"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.gridded_subset": {
+      "capability": "fetch.climate.gridded",
+      "label": "Spatial subset of gridded climate products",
+      "procedure": "Open the product through its service (THREDDS/OPeNDAP, web service or CDS API), subset to the bounding box and period, and write CF NetCDF with canonical units.",
+      "references": [
+        "Daly2008",
+        "Thornton2021",
+        "Abatzoglou2013",
+        "Funk2015",
+        "Huang2017ersst"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pydaymet",
+          "function": "pydaymet.get_bygeom"
+        },
+        {
+          "runtime": "python",
+          "package": "pygridmet",
+          "function": "pygridmet.get_bygeom"
+        },
+        {
+          "runtime": "r",
+          "package": "prism",
+          "function": "prism::get_prism_dailys"
+        },
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.open_dataset",
+          "call": "open_dataset('https://psl.noaa.gov/thredds/dodsC/Datasets/noaa.ersst.v5/sst.mnmean.nc')"
+        },
+        {
+          "runtime": "python",
+          "package": "cdsapi",
+          "function": "cdsapi.Client",
+          "call": "Client().retrieve('reanalysis-era5-single-levels-monthly-means', {...}, target)"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.forcing_subset": {
+      "capability": "fetch.forcing.gridded",
+      "label": "Hourly forcing from cloud stores and archives",
+      "procedure": "Open AORC yearly Zarr stores on public S3, NLDAS-2 hourly files through NASA Earthdata, or ERA5 hourly through the CDS API; clip to the bounding box and period; write CF NetCDF with canonical units.",
+      "references": [
+        "Fall2023",
+        "Xia2012",
+        "Hersbach2020"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.open_zarr",
+          "call": "open_zarr('s3://noaa-nws-aorc-v1-1-1km/{year}.zarr', storage_options={'anon': True})"
+        },
+        {
+          "runtime": "python",
+          "package": "earthaccess",
+          "function": "earthaccess.search_data",
+          "call": "search_data(short_name='NLDAS_FORA0125_H', version='2.0', bounding_box=..., temporal=...)"
+        },
+        {
+          "runtime": "python",
+          "package": "cdsapi",
+          "function": "cdsapi.Client",
+          "call": "Client().retrieve('reanalysis-era5-single-levels', {...}, target)"
+        },
+        {
+          "runtime": "r",
+          "package": "ecmwfr",
+          "function": "ecmwfr::wf_request"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.index_tables": {
+      "capability": "fetch.climate.index_table",
+      "label": "Read published climate-index tables",
+      "procedure": "Download the agency table for the index (CPC ONI, RONI, NAO; NCEI PDO; PSL AMO), reshape year-by-month layouts to one row per month, and set missing-value codes to missing.",
+      "references": [],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.read_csv",
+          "call": "read_csv('https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt', sep=r'\\s+')"
+        },
+        {
+          "runtime": "r",
+          "package": "rsoi",
+          "function": "rsoi::download_oni"
+        },
+        {
+          "runtime": "r",
+          "package": "rsoi",
+          "function": "rsoi::download_pdo"
+        },
+        {
+          "runtime": "r",
+          "package": "rsoi",
+          "function": "rsoi::download_nao"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.cmip6_cloud": {
+      "capability": "fetch.climate.projections",
+      "label": "CMIP6 from the Pangeo cloud catalogue or ESGF",
+      "procedure": "Search the catalogue by source, experiment, member, table and variable; open the matching Zarr stores (or ESGF files), subset space and time, convert units, and stack models along a member dimension.",
+      "references": [
+        "Eyring2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "intake-esm",
+          "function": "intake.open_esm_datastore",
+          "call": "open_esm_datastore('https://storage.googleapis.com/cmip6/pangeo-cmip6.json').search(...).to_dataset_dict()"
+        },
+        {
+          "runtime": "python",
+          "package": "esgf-pyclient",
+          "function": "pyesgf.search.SearchConnection"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.ameriflux": {
+      "capability": "fetch.flux.tower",
+      "label": "AmeriFlux BASE or FLUXNET files for a site",
+      "procedure": "Download the site's BASE (or FLUXNET-processed) archive with the user's AmeriFlux account under the CC-BY-4.0 data policy, read half-hourly records, set -9999 to missing, and map AmeriFlux variable names (LE, H, NETRAD, G, TA, P, VPD, WS, SW_IN, RH) to variable ids.",
+      "references": [
+        "Novick2018",
+        "Pastorello2020"
+      ],
+      "implementations": [],
+      "validation": []
+    },
+    "spi.gamma_mle": {
+      "capability": "drought.index.spi",
+      "label": "SPI with a gamma distribution fitted by maximum likelihood (McKee)",
+      "procedure": "Accumulate monthly precipitation over k months; for each calendar month fit a two-parameter gamma distribution to the non-zero totals of the calibration period by maximum likelihood (Thom's approximation) and mix in the probability of zero; transform cumulative probabilities to standard normal quantiles.",
+      "assumptions": [
+        "stationary",
+        "min_length_30"
+      ],
+      "references": [
+        "McKee1993",
+        "Thom1958",
+        "Guttman1999"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "climate-indices",
+          "function": "climate_indices.indices.spi",
+          "call": "spi(p, scale, indices.Distribution.gamma, data_start_year, cal_start, cal_end, compute.Periodicity.monthly)"
+        },
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.standardized_precipitation_index",
+          "call": "standardized_precipitation_index(pr, freq='MS', window=k, dist='gamma', method='ML', cal_start=..., cal_end=...)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA NCEI nClimDiv SPI by climate division (climdiv-sp01dv … sp24dv)",
+          "url": "https://www.ncei.noaa.gov/pub/data/cirs/climdiv/"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "climate_indices versus xclim gamma-ML SPI"
+        }
+      ]
+    },
+    "spi.gamma_pwm": {
+      "capability": "drought.index.spi",
+      "label": "SPI with a gamma distribution fitted by unbiased probability-weighted moments",
+      "procedure": "Accumulate monthly precipitation over k months; for each calendar month fit a gamma distribution to the non-zero totals by unbiased probability-weighted moments and mix in the probability of zero; transform cumulative probabilities to standard normal quantiles.",
+      "assumptions": [
+        "stationary",
+        "min_length_30"
+      ],
+      "references": [
+        "McKee1993",
+        "Begueria2014"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "SPEI",
+          "function": "SPEI::spi",
+          "call": "spi(ts(p, frequency=12), scale=k, distribution='Gamma', fit='ub-pwm')"
+        },
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.standardized_precipitation_index",
+          "call": "standardized_precipitation_index(pr, window=k, dist='gamma', method='PWM')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "SPEI::spi versus xclim PWM SPI (done for hydro-r-spei against hydro-spi-computation)"
+        }
+      ]
+    },
+    "spi.pearson3": {
+      "capability": "drought.index.spi",
+      "label": "SPI with a Pearson type III distribution",
+      "procedure": "Accumulate monthly precipitation over k months; fit a Pearson type III distribution per calendar month over the calibration period (L-moments), handling zeros as a point mass; transform cumulative probabilities to standard normal quantiles.",
+      "assumptions": [
+        "stationary",
+        "min_length_30"
+      ],
+      "references": [
+        "Guttman1999",
+        "Stagge2015"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "climate-indices",
+          "function": "climate_indices.indices.spi",
+          "call": "spi(p, scale, indices.Distribution.pearson, data_start_year, cal_start, cal_end, compute.Periodicity.monthly)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "climate_indices test fixtures for SPI Pearson III",
+          "url": "https://github.com/monocongo/climate_indices"
+        }
+      ]
+    },
+    "spei.loglogistic": {
+      "capability": "drought.index.spei",
+      "label": "SPEI with a three-parameter log-logistic distribution (Vicente-Serrano)",
+      "procedure": "Compute the climatic water balance D = P − ET0 per month; accumulate over k months; fit a three-parameter log-logistic distribution per calendar month by unbiased probability-weighted moments; transform cumulative probabilities to standard normal quantiles.",
+      "assumptions": [
+        "stationary",
+        "min_length_30"
+      ],
+      "references": [
+        "VicenteSerrano2010",
+        "Begueria2014"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "SPEI",
+          "function": "SPEI::spei",
+          "call": "spei(ts(p - pet, frequency=12), scale=k, distribution='log-Logistic', fit='ub-pwm')"
+        },
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.standardized_precipitation_evapotranspiration_index",
+          "call": "standardized_precipitation_evapotranspiration_index(wb, window=k, dist='fisk')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "SPEIbase global SPEI database (CSIC)",
+          "url": "https://spei.csic.es/database.html"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "SPEI::spei versus xclim fisk SPEI"
+        }
+      ]
+    },
+    "spei.pearson3": {
+      "capability": "drought.index.spei",
+      "label": "SPEI with a Pearson type III distribution",
+      "procedure": "Compute the climatic water balance P − ET0, accumulate over k months, fit a Pearson type III distribution per calendar month over the calibration period, and transform cumulative probabilities to standard normal quantiles.",
+      "assumptions": [
+        "stationary",
+        "min_length_30"
+      ],
+      "references": [
+        "VicenteSerrano2010",
+        "Stagge2015"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "climate-indices",
+          "function": "climate_indices.indices.spei",
+          "call": "spei(p, pet, scale, indices.Distribution.pearson, compute.Periodicity.monthly, data_start_year, cal_start, cal_end)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "climate_indices test fixtures for SPEI",
+          "url": "https://github.com/monocongo/climate_indices"
+        }
+      ]
+    },
+    "pdsi.palmer": {
+      "capability": "drought.index.pdsi",
+      "label": "Palmer Drought Severity Index (two-layer water balance)",
+      "procedure": "Run Palmer's two-layer soil water balance with monthly P and PET and the soil's available water capacity; derive CAFEC precipitation from coefficients calibrated over the calibration period; compute the moisture anomaly Z and accumulate it with Palmer's duration factors and backtracking rules into PDSI, PHDI and PMDI.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Palmer1965"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "climate-indices",
+          "function": "climate_indices.palmer.pdsi",
+          "call": "pdsi(precips_in, pet_in, awc_in, data_start_year, cal_start, cal_end)  # inputs in inches"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA NCEI nClimDiv PDSI, PHDI, PMDI and Z-index by climate division (climdiv-pdsidv, phdidv, pmdidv, zndxdv)",
+          "url": "https://www.ncei.noaa.gov/pub/data/cirs/climdiv/"
+        }
+      ]
+    },
+    "pdsi.self_calibrated": {
+      "capability": "drought.index.pdsi",
+      "label": "Self-calibrating PDSI (Wells)",
+      "procedure": "Run the Palmer water balance as for PDSI, but calibrate the climatic characteristic and the duration factors at each site from its own record so that the 2nd and 98th percentiles of the index map to −4 and +4.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Wells2004"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scPDSI R package (archived on CRAN in 2021; source still available)",
+          "url": "https://cran.r-project.org/src/contrib/Archive/scPDSI/"
+        }
+      ]
+    },
+    "eddi.nonparametric": {
+      "capability": "drought.index.eddi",
+      "label": "EDDI by empirical ranking of accumulated evaporative demand",
+      "procedure": "Accumulate reference ET over the window; rank the accumulations of each calendar period across the calibration years; convert ranks to probabilities with the Tukey plotting position and to standard normal values with the Hastings inverse-normal approximation (positive EDDI means drier).",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Hobbins2016",
+        "McEvoy2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "climate-indices",
+          "function": "climate_indices.indices.eddi",
+          "call": "eddi(pet, scale, data_start_year, cal_start, cal_end, compute.Periodicity.monthly)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA PSL EDDI product",
+          "url": "https://psl.noaa.gov/eddi/"
+        }
+      ]
+    },
+    "drought.run_theory": {
+      "capability": "drought.events",
+      "label": "Run theory on a drought index (Yevjevich)",
+      "procedure": "A drought run starts when the index falls below the threshold and ends when it rises above it; duration is the run length, severity the cumulative deficit below the threshold, intensity severity divided by duration; runs shorter than min_duration are discarded.",
+      "references": [
+        "Yevjevich1967",
+        "Mishra2010"
+      ],
+      "implementations": [],
+      "validation": []
+    },
+    "drought.threshold_level_pooled": {
+      "capability": "drought.events",
+      "label": "Threshold-level method with event pooling",
+      "procedure": "Define deficit periods below a fixed or varying threshold (e.g. the 80th-percentile exceedance level); pool dependent events separated by fewer than the inter-event time (or by moving-average smoothing); remove minor events; report onset, end, duration, deficit volume and intensity.",
+      "references": [
+        "Fleig2006"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "lfstat",
+          "function": "lfstat::find_droughts",
+          "call": "pool_ic(find_droughts(x, threshold='Q80', varying='constant'), tmin=5)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "lfstat examples for find_droughts and pool_ic",
+          "url": "https://cran.r-project.org/package=lfstat"
+        }
+      ]
+    },
+    "etccdi.fixed_base": {
+      "capability": "climate.indices",
+      "label": "ETCCDI indices with base-period percentiles (no bootstrap)",
+      "procedure": "Compute absolute-threshold indices (Rx1day, Rx5day, R10mm, SDII, PRCPTOT, CDD, CWD, TXx, TNn, FD, SU, ID, TR, GSL, DTR) per period from daily values; compute percentile thresholds from the base period (5-day windows for temperature, wet days ≥ 1 mm for precipitation) and the percentile indices from them.",
+      "assumptions": [
+        "complete"
+      ],
+      "references": [
+        "Zhang2011",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.max_1day_precipitation_amount",
+          "call": "one xclim.indicators.atmos indicator per index: max_1day_precipitation_amount, max_n_day_precipitation_amount, maximum_consecutive_dry_days, maximum_consecutive_wet_days, daily_pr_intensity, tx_max, tn_min, frost_days, tropical_nights, tx90p, tn10p, warm_spell_duration_index, cold_spell_duration_index, growing_season_length, daily_temperature_range"
+        },
+        {
+          "runtime": "python",
+          "package": "icclim",
+          "function": "icclim.index",
+          "call": "index(index_name='RX1day', in_files=ds, slice_mode='year')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xclim versus icclim on the same station records"
+        },
+        {
+          "kind": "published",
+          "source": "HadEX3 gridded ETCCDI indices (comparison of gridded or station aggregates)",
+          "url": "https://www.metoffice.gov.uk/hadobs/hadex3/"
+        }
+      ]
+    },
+    "etccdi.bootstrap": {
+      "capability": "climate.indices",
+      "label": "ETCCDI percentile indices with in-base bootstrap resampling (Zhang)",
+      "procedure": "As the fixed-base method, but for years inside the base period compute exceedance rates by replacing that year with each other base year in turn and averaging, which removes the inhomogeneity at the base-period edges.",
+      "assumptions": [
+        "complete",
+        "min_length_30"
+      ],
+      "references": [
+        "Zhang2005",
+        "Zhang2011"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.tx90p",
+          "call": "tx90p(tasmax, tasmax_per, freq='YS', bootstrap=True)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim bootstrapping tests",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "etccdi.precipitation": {
+      "capability": "climate.extremes.precipitation",
+      "label": "ETCCDI precipitation indices",
+      "procedure": "Rx1day and Rx5day are the period maxima of 1-day and 5-day totals; R10mm and R20mm count days at or above 10 and 20 mm; SDII is total wet-day precipitation divided by wet days (≥ 1 mm); PRCPTOT is total wet-day precipitation; R95pTOT and R99pTOT sum wet-day amounts above the base-period 95th and 99th wet-day percentiles; CDD and CWD are the longest runs of dry (< 1 mm) and wet days.",
+      "assumptions": [
+        "complete"
+      ],
+      "references": [
+        "Zhang2011",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.max_n_day_precipitation_amount",
+          "call": "max_n_day_precipitation_amount(pr, window=5, freq='YS'); also max_1day_precipitation_amount, daily_pr_intensity, maximum_consecutive_dry_days, maximum_consecutive_wet_days, fraction_over_precip_thresh"
+        },
+        {
+          "runtime": "python",
+          "package": "icclim",
+          "function": "icclim.index",
+          "call": "index(index_name='RX5day', in_files=ds, slice_mode='year')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xclim versus icclim precipitation indices"
+        }
+      ]
+    },
+    "etccdi.temperature": {
+      "capability": "climate.extremes.temperature",
+      "label": "ETCCDI temperature indices",
+      "procedure": "TXx, TXn, TNx, TNn are period extremes of daily Tmax and Tmin; FD, SU, ID, TR count days with Tmin < 0, Tmax > 25, Tmax < 0 and Tmin > 20 degC; TX90p and TN10p are percentages of days beyond base-period percentiles from 5-day windows; WSDI and CSDI count days in runs of at least 6 days beyond those percentiles; GSL and DTR follow the ETCCDI definitions.",
+      "assumptions": [
+        "complete"
+      ],
+      "references": [
+        "Zhang2011",
+        "Zhang2005"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.tx_max",
+          "call": "tx_max(tasmax, freq='YS'); also tn_min, frost_days, ice_days, tropical_nights, tx90p, tn10p, warm_spell_duration_index, cold_spell_duration_index, growing_season_length, daily_temperature_range"
+        },
+        {
+          "runtime": "python",
+          "package": "icclim",
+          "function": "icclim.index",
+          "call": "index(index_name='TXx', in_files=ds, slice_mode='year')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xclim versus icclim temperature indices"
+        }
+      ]
+    },
+    "heatwave.joint_threshold": {
+      "capability": "climate.heatwave",
+      "label": "Heat waves as runs with both Tmin and Tmax above thresholds",
+      "procedure": "A heat wave is a run of at least min_duration days on which both Tmin and Tmax exceed their thresholds (fixed values or base-period percentiles); report the number of events, the longest event and the total heat-wave days per period.",
+      "references": [
+        "Robinson2001",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.heat_wave_frequency",
+          "call": "heat_wave_frequency(tasmin, tasmax, thresh_tasmin='22 degC', thresh_tasmax='30 degC', window=3, freq='YS'); also heat_wave_max_length, heat_wave_total_length"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim heat-wave indicator tests",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "heatwave.ehf": {
+      "capability": "climate.heatwave",
+      "label": "Excess Heat Factor heat waves with Perkins–Alexander metrics",
+      "procedure": "Daily mean temperature is (Tmax + Tmin)/2; the significance index is the 3-day mean minus the base-period 95th percentile and the acclimatization index is the 3-day mean minus the preceding 30-day mean; EHF is the significance index times max(1, acclimatization index) when positive; heat waves are runs of at least 3 days with positive EHF; report HWN, HWF, HWD, HWM and HWA per season.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Nairn2015",
+        "Perkins2013"
+      ],
+      "implementations": [],
+      "validation": []
+    },
+    "heatwave.hobday": {
+      "capability": "climate.heatwave",
+      "label": "Percentile-climatology events (Hobday hierarchical definition)",
+      "procedure": "Compute a day-of-year climatology and 90th-percentile threshold over the base period with an 11-day window and 31-day smoothing; an event is a run of at least min_duration days above the threshold, joining runs separated by two days or less; report duration, mean and maximum intensity and cumulative intensity.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Hobday2016",
+        "Schlegel2018"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "heatwaveR",
+          "function": "heatwaveR::detect_event",
+          "call": "detect_event(ts2clm(df, climatologyPeriod=c(base_start, base_end)), minDuration=3)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "heatwaveR tests against the original marineHeatWaves Python code",
+          "url": "https://cran.r-project.org/package=heatwaveR"
+        }
+      ]
+    },
+    "compound.joint_quantile_days": {
+      "capability": "climate.compound",
+      "label": "Joint-quantile compound days (warm/cold × dry/wet)",
+      "procedure": "Compute base-period 25th and 75th percentiles of daily mean temperature (by day of year) and of wet-day precipitation; count days per period on which temperature is above the 75th (warm) or below the 25th (cold) percentile and precipitation is below the 25th (dry) or above the 75th (wet) percentile.",
+      "references": [
+        "Beniston2009",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.warm_and_dry_days",
+          "call": "warm_and_dry_days(tas, pr, tas_per, pr_per, freq='YS'); also warm_and_wet_days, cold_and_dry_days, cold_and_wet_days"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim compound-index tests",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "compound.concurrent_drought_heat": {
+      "capability": "climate.compound",
+      "label": "Concurrent droughts and heat waves",
+      "procedure": "Identify drought months from a standardized precipitation index below a threshold and heat-wave days from a percentile threshold of temperature; count concurrent events per period and compare their frequency with that expected from the marginal frequencies under independence.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Mazdiyasni2015",
+        "Zscheischler2018"
+      ],
+      "implementations": [],
+      "validation": []
+    },
+    "enso.oni_cpc": {
+      "capability": "teleconnection.index.enso",
+      "label": "Oceanic Niño Index (NOAA CPC convention)",
+      "procedure": "Average ERSSTv5 SST over the Niño 3.4 region (5°N–5°S, 170°W–120°W) with cos(latitude) weights; take anomalies from centred 30-year base periods updated every 5 years; apply a 3-month running mean.",
+      "references": [
+        "Huang2017ersst"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.DataArray.rolling",
+          "call": "sst.sel(lat=slice(-5,5), lon=slice(190,240)).weighted(np.cos(np.deg2rad(sst.lat))).mean(('lat','lon')) → sliding-base anomalies → .rolling(time=3, center=True).mean()"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA CPC Oceanic Niño Index table",
+          "url": "https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/ensostuff/ONI_v5.php"
+        }
+      ]
+    },
+    "enso.nino34_fixed": {
+      "capability": "teleconnection.index.enso",
+      "label": "Niño 3.4 anomaly with a fixed base period (Trenberth)",
+      "procedure": "Average SST over the Niño 3.4 region; subtract the monthly climatology of a fixed base period; smooth with a 5-month running mean.",
+      "references": [
+        "Trenberth1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.DataArray.rolling",
+          "call": "nino34.groupby('time.month') - clim → .rolling(time=5, center=True).mean()"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA CPC monthly Niño region SST indices (sstoi.indices)",
+          "url": "https://www.cpc.ncep.noaa.gov/data/indices/sstoi.indices"
+        }
+      ]
+    },
+    "enso.roni": {
+      "capability": "teleconnection.index.enso",
+      "label": "Relative Oceanic Niño Index",
+      "procedure": "Subtract the tropical-mean (20°N–20°S) SST anomaly from the Niño 3.4 anomaly each month, rescale so its variance matches the Niño 3.4 anomaly over the base period, and apply a 3-month running mean.",
+      "references": [
+        "LHeureux2024"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.DataArray.weighted",
+          "call": "(nino34_anom - tropical_mean_anom) * (std(nino34_anom) / std(diff)) → .rolling(time=3, center=True).mean()"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA CPC Relative ONI table",
+          "url": "https://www.cpc.ncep.noaa.gov/data/indices/RONI.ascii.txt"
+        }
+      ]
+    },
+    "pdo.eof_mantua": {
+      "capability": "teleconnection.index.pdo",
+      "label": "PDO as the leading EOF of North Pacific SST anomalies (Mantua, Zhang)",
+      "procedure": "Compute monthly SST anomalies poleward of 20°N in the North Pacific; subtract the monthly global-mean SST anomaly; weight by sqrt(cos(latitude)); the PDO pattern is the leading EOF (same solver as multivariate.eof) and the index is its principal component standardized over the base period.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Mantua1997",
+        "Zhang1997pdo"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "eofs",
+          "function": "eofs.xarray.Eof",
+          "call": "Eof(ssta, weights=np.sqrt(coslat)).pcs(npcs=1, pcscaling=1)"
+        },
+        {
+          "runtime": "python",
+          "package": "xeofs",
+          "function": "xeofs.single.EOF"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::prcomp"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA NCEI PDO index (ERSSTv5)",
+          "url": "https://www.ncei.noaa.gov/access/monitoring/pdo/"
+        }
+      ]
+    },
+    "pdo.projection": {
+      "capability": "teleconnection.index.pdo",
+      "label": "PDO by projection onto a fixed reference pattern (NCEI convention)",
+      "procedure": "Regress North Pacific SST anomalies (poleward of 20°N) on a reference PDO index over their overlap to obtain a regression map; project each month's anomaly field onto that map to obtain the index.",
+      "references": [
+        "Mantua1997",
+        "Huang2017ersst"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "eofs",
+          "function": "eofs.xarray.Eof",
+          "call": "solver.projectField(ssta, neofs=1)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA NCEI PDO index (ersst.v5.pdo.dat)",
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/index/ersst.v5.pdo.dat"
+        }
+      ]
+    },
+    "nao.station_difference": {
+      "capability": "teleconnection.index.nao",
+      "label": "Station-based NAO (Lisbon minus Stykkisholmur/Reykjavik) from SLP",
+      "procedure": "Take sea-level pressure at the grid cells nearest Lisbon (or Ponta Delgada) and Stykkisholmur/Reykjavik; standardize each by its own monthly or seasonal base-period mean and standard deviation; the index is the southern minus the northern standardized pressure.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Hurrell1995"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.Dataset.sel",
+          "call": "slp.sel(lat=38.7, lon=-9.1, method='nearest') and slp.sel(lat=65.1, lon=-22.7, method='nearest'), each standardized by month"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Hurrell station-based NAO index (NCAR Climate Data Guide)",
+          "url": "https://climatedataguide.ucar.edu/climate-data/hurrell-north-atlantic-oscillation-nao-index-station-based"
+        }
+      ]
+    },
+    "nao.pc": {
+      "capability": "teleconnection.index.nao",
+      "label": "PC-based NAO: leading EOF of Atlantic-sector SLP anomalies",
+      "procedure": "Compute monthly or seasonal SLP anomalies over 20–80°N, 90°W–40°E; weight by sqrt(cos(latitude)); the index is the standardized leading principal component, signed so that positive means a stronger Azores–Iceland gradient.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Hurrell1995"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "eofs",
+          "function": "eofs.xarray.Eof",
+          "call": "Eof(slpa, weights=np.sqrt(coslat)).pcs(npcs=1, pcscaling=1)"
+        },
+        {
+          "runtime": "python",
+          "package": "xeofs",
+          "function": "xeofs.single.EOF"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Hurrell PC-based NAO index (NCAR Climate Data Guide)",
+          "url": "https://climatedataguide.ucar.edu/climate-data/hurrell-north-atlantic-oscillation-nao-index-pc-based"
+        }
+      ]
+    },
+    "amo.enfield": {
+      "capability": "teleconnection.index.amo",
+      "label": "AMO as detrended North Atlantic mean SST (Enfield)",
+      "procedure": "Average SST over the North Atlantic 0–70°N with area weights; take monthly anomalies; remove a linear trend fitted over the record; optionally smooth with a 10-year running mean.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Enfield2001"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.signal.detrend",
+          "call": "detrend(natl_mean_anom, type='linear')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA PSL AMO index (Enfield et al. definition)",
+          "url": "https://psl.noaa.gov/data/timeseries/AMO/"
+        }
+      ]
+    },
+    "amo.trenberth_shea": {
+      "capability": "teleconnection.index.amo",
+      "label": "AMO relative to near-global mean SST (Trenberth and Shea)",
+      "procedure": "Average SST anomalies over the North Atlantic (0–60°N, 80°W–0°) and subtract the 60°S–60°N mean SST anomaly each month, removing the globally forced signal instead of a linear trend.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "TrenberthShea2006"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.DataArray.weighted",
+          "call": "natl.weighted(coslat).mean(('lat','lon')) - glob60.weighted(coslat).mean(('lat','lon'))"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "Correlation with the Enfield index on the same SST product"
+        }
+      ]
+    },
+    "phase.cpc_oni": {
+      "capability": "teleconnection.phase",
+      "label": "ENSO episodes by the CPC ONI rule",
+      "procedure": "A warm (cold) episode is a run of at least 5 consecutive overlapping 3-month seasons with ONI at or above +0.5 °C (at or below −0.5 °C); remaining seasons are neutral.",
+      "references": [
+        "Huang2017ersst"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.Series.rolling",
+          "call": "(oni >= 0.5).rolling(5).sum() == 5, extended back over each qualifying run"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA CPC ONI table (warm and cold episodes)",
+          "url": "https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/ensostuff/ONI_v5.php"
+        }
+      ]
+    },
+    "phase.trenberth": {
+      "capability": "teleconnection.phase",
+      "label": "ENSO events by the Trenberth Niño 3.4 rule",
+      "procedure": "An El Niño (La Niña) event occurs when the 5-month running mean of Niño 3.4 anomalies exceeds +0.4 °C (falls below −0.4 °C) for six months or more.",
+      "references": [
+        "Trenberth1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.Series.rolling",
+          "call": "(nino34.rolling(5, center=True).mean() > 0.4).rolling(6).sum() == 6"
+        }
+      ],
+      "validation": []
+    },
+    "composite.welch": {
+      "capability": "teleconnection.composite",
+      "label": "Phase composites with Welch's t-test",
+      "procedure": "Select the season (and lag) of each year by phase; composite anomaly is the mean of the warm (or cold) years minus the mean of neutral years; significance from Welch's unequal-variance t-test at each site or grid cell (field significance through stats.field_significance).",
+      "assumptions": [
+        "independent"
+      ],
+      "references": [
+        "Ropelewski1987"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.ttest_ind",
+          "call": "ttest_ind(x_phase, x_neutral, equal_var=False)"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::t.test"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy versus R stats::t.test"
+        }
+      ]
+    },
+    "composite.permutation": {
+      "capability": "teleconnection.composite",
+      "label": "Phase composites with a permutation (resampling) test",
+      "procedure": "Compute the composite difference as in the t-test method; build its null distribution by repeatedly reassigning phase labels among years at random; the p-value is the fraction of permuted differences at least as large in magnitude.",
+      "assumptions": [
+        "independent"
+      ],
+      "references": [
+        "Ropelewski1987"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.permutation_test",
+          "call": "permutation_test((x_phase, x_neutral), lambda a, b: a.mean() - b.mean(), n_resamples=9999)"
+        }
+      ],
+      "validation": []
+    },
+    "lagcorr.pearson_neff": {
+      "capability": "teleconnection.lagged_correlation",
+      "label": "Lagged Pearson correlation with effective sample size",
+      "procedure": "Shift the index by each lag and correlate it with the variable over common seasons; test r with the effective sample size reduced for the lag-1 autocorrelation of both series (Bretherton et al.); pass p-values to stats.field_significance for fields.",
+      "assumptions": [
+        "normal_residuals"
+      ],
+      "references": [
+        "Bretherton1999"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.pearson_r_eff_p_value",
+          "call": "pearson_r_eff_p_value(index.shift(time=lag), field, dim='time')"
+        },
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.pearson_r"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::ccf"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xskillscore versus R stats::cor.test at each lag"
+        }
+      ]
+    },
+    "lagcorr.spearman": {
+      "capability": "teleconnection.lagged_correlation",
+      "label": "Lagged Spearman rank correlation",
+      "procedure": "Shift the index by each lag and compute Spearman's rank correlation with the variable over common seasons; p-values from the t approximation, with the effective sample size reduced for autocorrelation when it is significant.",
+      "references": [
+        "Bretherton1999"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.spearmanr"
+        },
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.spearman_r"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::cor.test",
+          "call": "cor.test(x, y, method='spearman')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy versus R stats::cor.test(method='spearman')"
+        }
+      ]
+    },
+    "amax.sliding_window": {
+      "capability": "precip.annual_maxima.durations",
+      "label": "Annual maxima of sliding-window totals (unconstrained)",
+      "procedure": "For each duration compute moving-window precipitation totals at the record's native step; take each year's maximum from years meeting the coverage rule; one column per duration.",
+      "assumptions": [
+        "complete"
+      ],
+      "references": [
+        "Bonnin2011atlas14"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.DataFrame.rolling",
+          "call": "p.rolling('24h').sum().resample('YS').max()"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA Atlas 14 annual maximum series by station (PFDS supplementary data)",
+          "url": "https://hdsc.nws.noaa.gov/pfds/"
+        }
+      ]
+    },
+    "amax.fixed_interval": {
+      "capability": "precip.annual_maxima.durations",
+      "label": "Annual maxima of fixed-interval totals with conversion factors",
+      "procedure": "Sum precipitation over fixed clock hours or observation days; take annual maxima per duration; multiply by the empirical constrained-to-unconstrained conversion factors of TP-40 and NOAA Atlas 14 so maxima approximate sliding-window values.",
+      "assumptions": [
+        "complete"
+      ],
+      "references": [
+        "Hershfield1961",
+        "Bonnin2011atlas14"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.DataFrame.resample",
+          "call": "p.resample('1D').sum().resample('YS').max() * factor"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA Atlas 14 documentation of conversion factors and annual maximum series",
+          "url": "https://www.weather.gov/media/owp/oh/hdsc/docs/Atlas14_Volume1.pdf"
+        }
+      ]
+    },
+    "idf.at_site_gev": {
+      "capability": "precip.idf",
+      "label": "At-site GEV by L-moments for each duration",
+      "procedure": "For each duration fit a GEV distribution to the annual maxima by L-moments (the same fit as extremes.block_maxima.return_levels); compute depths for each return period; enforce that depths increase with duration; intensities are depth divided by duration.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "min_length_20"
+      ],
+      "references": [
+        "Hosking1990",
+        "Bonnin2011atlas14"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "lmoments3",
+          "function": "lmoments3.distr.gev.lmom_fit"
+        },
+        {
+          "runtime": "r",
+          "package": "lmom",
+          "function": "lmom::pelgev",
+          "call": "quagev(1 - 1/T, pelgev(samlmu(x)))"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA Atlas 14 point precipitation-frequency estimates (PFDS)",
+          "url": "https://hdsc.nws.noaa.gov/pfds/"
+        }
+      ]
+    },
+    "idf.regional_lmom": {
+      "capability": "precip.idf",
+      "label": "Regional L-moment frequency analysis (NOAA Atlas 14 approach)",
+      "procedure": "Scale each station's annual maxima by its mean (index flood); form regions and test discordancy and heterogeneity; choose the regional distribution by the L-moment goodness-of-fit statistic (GEV in Atlas 14); site quantiles are the regional growth curve times the site mean; confidence limits by Monte Carlo simulation.",
+      "assumptions": [
+        "regional_homogeneity",
+        "stationary",
+        "independent"
+      ],
+      "references": [
+        "HoskingWallis1997",
+        "Bonnin2011atlas14"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "lmomRFA",
+          "function": "lmomRFA::regfit",
+          "call": "regquant(1 - 1/T, regfit(regsamlmu(ams_list), 'gev'))"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA Atlas 14 point precipitation-frequency estimates (PFDS)",
+          "url": "https://hdsc.nws.noaa.gov/pfds/"
+        }
+      ]
+    },
+    "idf.duration_dependent_gev": {
+      "capability": "precip.idf",
+      "label": "Duration-dependent GEV fitted jointly across durations (Koutsoyiannis)",
+      "procedure": "Model annual maximum intensities of all durations with one GEV whose scale decays with duration as σ0/(d + θ)^η and whose location is proportional to scale; fit all parameters jointly by maximum likelihood; IDF curves are the quantiles of this model, consistent across durations.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "min_length_20"
+      ],
+      "references": [
+        "Koutsoyiannis1998",
+        "Ulrich2020"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "IDF",
+          "function": "IDF::gev.d.fit",
+          "call": "qgev.d(1 - 1/T, ..., d = durations) with parameters from gev.d.fit(xdat = ams, ds = durations)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "IDF package examples",
+          "url": "https://cran.r-project.org/package=IDF"
+        }
+      ]
+    },
+    "et0.fao56_pm": {
+      "capability": "et.reference",
+      "label": "FAO-56 Penman–Monteith grass reference ET (daily)",
+      "procedure": "Compute the slope of the vapour-pressure curve and the psychrometric constant from mean temperature and elevation; saturation vapour pressure as the mean at Tmax and Tmin; actual vapour pressure from the humidity column (or Tmin); net radiation from Rs with albedo 0.23 and the FAO-56 net longwave term; G = 0 at daily step; wind adjusted to 2 m with the logarithmic profile.",
+      "references": [
+        "Allen1998"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyet",
+          "function": "pyet.pm_fao56"
+        },
+        {
+          "runtime": "r",
+          "package": "Evapotranspiration",
+          "function": "Evapotranspiration::ET.PenmanMonteith",
+          "call": "ET.PenmanMonteith(data, constants, solar='data', wind='yes', crop='short')"
+        },
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.convert.potential_evapotranspiration",
+          "call": "potential_evapotranspiration(tasmin=..., tasmax=..., hurs=..., rsds=..., sfcWind=..., method='allen98')"
+        },
+        {
+          "runtime": "node",
+          "package": "hydrolang",
+          "function": "hydro.analyze.hydro.ETPenmanMontheith"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "FAO-56 Chapter 4 worked examples (daily ET0, Example 18; monthly, Example 17)",
+          "url": "https://www.fao.org/3/x0490e/x0490e00.htm"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "pyet versus Evapotranspiration::ET.PenmanMonteith"
+        }
+      ]
+    },
+    "et0.asce_standardized": {
+      "capability": "et.reference",
+      "label": "ASCE-EWRI standardized reference ET (ETos short, ETrs tall)",
+      "procedure": "Apply the standardized Penman–Monteith form with daily constants for the short (grass, Cn = 900, Cd = 0.34) or tall (alfalfa, Cn = 1600, Cd = 0.38) reference; vapour pressure from dew point or RH, net radiation from Rs and clear-sky radiation per ASCE-EWRI.",
+      "references": [
+        "Allen2005asce"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "refet",
+          "function": "refet.Daily",
+          "call": "Daily(tmin, tmax, ea, rs, uz, zw, elev, lat, doy).eto()  # .etr() for tall"
+        },
+        {
+          "runtime": "python",
+          "package": "pyet",
+          "function": "pyet.pm_asce"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "USBR AgriMet daily ETo/ETr, used to validate refet (Fallon, NV, 2015)",
+          "url": "https://github.com/WSWUP/RefET/blob/main/VALIDATION.md"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "refet versus pyet.pm_asce"
+        }
+      ]
+    },
+    "et0.penman1948": {
+      "capability": "et.reference",
+      "label": "Penman (1948) combination equation",
+      "procedure": "Combine the radiation term (Δ/(Δ+γ) · Rn) and the aerodynamic term with Penman's wind function f(u) = 2.6(1 + 0.54u2) times the vapour-pressure deficit.",
+      "references": [
+        "Penman1948"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyet",
+          "function": "pyet.penman"
+        },
+        {
+          "runtime": "r",
+          "package": "Evapotranspiration",
+          "function": "Evapotranspiration::ET.Penman"
+        },
+        {
+          "runtime": "r",
+          "package": "SPEI",
+          "function": "SPEI::penman"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pyet versus Evapotranspiration::ET.Penman"
+        }
+      ]
+    },
+    "et.priestley_taylor": {
+      "capability": "et.reference.radiation",
+      "label": "Priestley–Taylor",
+      "procedure": "Potential ET is α (1.26 by default) times equilibrium evaporation Δ/(Δ+γ)·(Rn − G)/λ, with Rn estimated from Rs and temperature by the FAO-56 procedure and G = 0 at daily step.",
+      "references": [
+        "PriestleyTaylor1972"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyet",
+          "function": "pyet.priestley_taylor"
+        },
+        {
+          "runtime": "r",
+          "package": "Evapotranspiration",
+          "function": "Evapotranspiration::ET.PriestleyTaylor"
+        },
+        {
+          "runtime": "node",
+          "package": "hydrolang",
+          "function": "hydro.analyze.hydro.ETPriestelyTaylor"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pyet versus Evapotranspiration::ET.PriestleyTaylor"
+        }
+      ]
+    },
+    "et.abtew": {
+      "capability": "et.reference.radiation",
+      "label": "Abtew radiation method",
+      "procedure": "ET is proportional to incoming shortwave radiation divided by the latent heat of vaporization, with Abtew's empirical coefficient (0.53 for daily totals).",
+      "references": [
+        "Abtew1996"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyet",
+          "function": "pyet.abtew"
+        },
+        {
+          "runtime": "r",
+          "package": "Evapotranspiration",
+          "function": "Evapotranspiration::ET.Abtew"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pyet versus Evapotranspiration::ET.Abtew"
+        }
+      ]
+    },
+    "pet.hargreaves": {
+      "capability": "et.reference.temperature",
+      "label": "Hargreaves–Samani",
+      "procedure": "ET0 = 0.0023 · Ra · (Tmean + 17.8) · sqrt(Tmax − Tmin), with extraterrestrial radiation Ra from latitude and day of year (in evaporation-equivalent units); daily or monthly.",
+      "references": [
+        "HargreavesSamani1985",
+        "Allen1998"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyet",
+          "function": "pyet.hargreaves"
+        },
+        {
+          "runtime": "r",
+          "package": "SPEI",
+          "function": "SPEI::hargreaves"
+        },
+        {
+          "runtime": "python",
+          "package": "climate-indices",
+          "function": "climate_indices.eto.eto_hargreaves"
+        },
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.convert.potential_evapotranspiration",
+          "call": "potential_evapotranspiration(tasmin=..., tasmax=..., method='hargreaves85')"
+        },
+        {
+          "runtime": "node",
+          "package": "hydrolang",
+          "function": "hydro.analyze.hydro.ETHargreaves"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pyet versus SPEI::hargreaves and climate_indices"
+        }
+      ]
+    },
+    "pet.thornthwaite": {
+      "capability": "et.reference.temperature",
+      "label": "Thornthwaite (monthly)",
+      "procedure": "From monthly mean temperature compute the annual heat index and exponent; unadjusted PET from Thornthwaite's power law; adjust for day length and days in month from latitude. Monthly data only.",
+      "assumptions": [
+        "complete"
+      ],
+      "references": [
+        "Thornthwaite1948"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "SPEI",
+          "function": "SPEI::thornthwaite"
+        },
+        {
+          "runtime": "python",
+          "package": "climate-indices",
+          "function": "climate_indices.eto.eto_thornthwaite"
+        },
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.convert.potential_evapotranspiration",
+          "call": "potential_evapotranspiration(tas=..., method='thornthwaite48')"
+        },
+        {
+          "runtime": "node",
+          "package": "hydrolang",
+          "function": "hydro.analyze.hydro.ETThornthwaite"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "SPEI::thornthwaite versus climate_indices eto_thornthwaite"
+        }
+      ]
+    },
+    "pet.hamon": {
+      "capability": "et.reference.temperature",
+      "label": "Hamon",
+      "procedure": "Daily PET is proportional to the square of day length and to saturated vapour density at mean air temperature, with Hamon's empirical coefficient.",
+      "references": [
+        "Hamon1961"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyet",
+          "function": "pyet.hamon"
+        },
+        {
+          "runtime": "r",
+          "package": "Evapotranspiration",
+          "function": "Evapotranspiration::ET.Hamon"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pyet versus Evapotranspiration::ET.Hamon"
+        }
+      ]
+    },
+    "pet.oudin": {
+      "capability": "et.reference.temperature",
+      "label": "Oudin",
+      "procedure": "PET = Ra/(λρ) · (Tmean + 5)/100 when Tmean + 5 > 0, else zero, with Ra the extraterrestrial radiation from latitude and day of year.",
+      "references": [
+        "Oudin2005"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyet",
+          "function": "pyet.oudin"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "pyet test suite",
+          "url": "https://github.com/pyet-org/pyet"
+        }
+      ]
+    },
+    "aet.advection_aridity": {
+      "capability": "et.actual.complementary",
+      "label": "Advection–aridity model (Brutsaert–Stricker)",
+      "procedure": "Actual ET is twice the Priestley–Taylor wet-environment evaporation minus the Penman potential evaporation, following the complementary relationship.",
+      "references": [
+        "BrutsaertStricker1979",
+        "Guo2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "Evapotranspiration",
+          "function": "Evapotranspiration::ET.BrutsaertStrickler"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "Evapotranspiration package examples (processeddata)",
+          "url": "https://cran.r-project.org/package=Evapotranspiration"
+        }
+      ]
+    },
+    "aet.morton_crae": {
+      "capability": "et.actual.complementary",
+      "label": "Morton's complementary relationship areal evapotranspiration (CRAE)",
+      "procedure": "Iteratively solve for the equilibrium temperature at which the energy-balance and vapour-transfer equations agree; potential and wet-environment evaporation follow from it, and areal ET is their complementary difference.",
+      "references": [
+        "Morton1983",
+        "Guo2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "Evapotranspiration",
+          "function": "Evapotranspiration::ET.MortonCRAE"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "Evapotranspiration package examples (processeddata)",
+          "url": "https://cran.r-project.org/package=Evapotranspiration"
+        }
+      ]
+    },
+    "aet.szilagyi_jozsa": {
+      "capability": "et.actual.complementary",
+      "label": "Szilagyi–Jozsa complementary relationship",
+      "procedure": "Estimate the wet-surface temperature from the Bowen-ratio relationship, compute wet-environment evaporation with Priestley–Taylor at that temperature, and obtain actual ET as twice wet-environment evaporation minus Penman potential evaporation.",
+      "references": [
+        "SzilagyiJozsa2008",
+        "Guo2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "Evapotranspiration",
+          "function": "Evapotranspiration::ET.SzilagyiJozsa"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "Evapotranspiration package examples (processeddata)",
+          "url": "https://cran.r-project.org/package=Evapotranspiration"
+        }
+      ]
+    },
+    "aet.flux_le": {
+      "capability": "et.actual.flux",
+      "label": "ET from latent heat flux",
+      "procedure": "Convert gap-filled latent heat flux to evaporated water with the temperature-dependent latent heat of vaporization; sum half-hourly values to daily totals (glue transform.resample with agg=sum).",
+      "references": [
+        "Knauer2018",
+        "Pastorello2020"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "bigleaf",
+          "function": "bigleaf::LE.to.ET",
+          "call": "LE.to.ET(LE, Tair) * 1800  # kg m-2 per half hour"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "bigleaf examples",
+          "url": "https://cran.r-project.org/package=bigleaf"
+        }
+      ]
+    },
+    "aet.flux_bowen_closure": {
+      "capability": "et.actual.flux",
+      "label": "ET from latent heat flux with Bowen-ratio energy-balance closure",
+      "procedure": "Within a moving window, compute the energy balance ratio (H + LE)/(Rn − G) and scale LE (and H) by its inverse so the Bowen ratio is preserved and the energy balance closes; convert the corrected LE to ET as in the uncorrected method.",
+      "assumptions": [
+        "energy_balance_closed"
+      ],
+      "references": [
+        "Twine2000",
+        "Pastorello2020"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "FLUXNET2015 LE_CORR (energy-balance-corrected latent heat)",
+          "url": "https://fluxnet.org/data/fluxnet2015-dataset/"
+        }
+      ]
+    },
+    "ebc.ols_ebr": {
+      "capability": "et.flux.energy_closure",
+      "label": "Energy-balance closure by OLS slope and energy balance ratio",
+      "procedure": "Regress H + LE on Rn − G by ordinary least squares over half-hours with all four fluxes present (slope and intercept), and compute the energy balance ratio as the sum of H + LE over the sum of Rn − G.",
+      "references": [
+        "Wilson2002",
+        "Knauer2018"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "bigleaf",
+          "function": "bigleaf::energy.closure"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "bigleaf examples for energy.closure",
+          "url": "https://cran.r-project.org/package=bigleaf"
+        }
+      ]
+    },
+    "eval.error_stats": {
+      "capability": "eval.product.continuous",
+      "label": "Bias, relative bias, MAE, RMSE and correlation",
+      "procedure": "Pair product and reference values at common sites and times; compute mean error, relative bias, mean absolute error, root-mean-square error and Pearson correlation per site and overall.",
+      "references": [
+        "JolliffeStephenson2012",
+        "Ebert2007"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.rmse"
+        },
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.me"
+        },
+        {
+          "runtime": "r",
+          "package": "hydroGOF",
+          "function": "hydroGOF::rmse"
+        },
+        {
+          "runtime": "r",
+          "package": "hydroGOF",
+          "function": "hydroGOF::pbias"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xskillscore versus hydroGOF"
+        }
+      ]
+    },
+    "eval.kge": {
+      "capability": "eval.product.continuous",
+      "label": "Kling–Gupta efficiency and its components",
+      "procedure": "Compute correlation r, bias ratio β (mean ratio) and variability ratio γ (ratio of coefficients of variation); KGE' = 1 − sqrt((r − 1)² + (β − 1)² + (γ − 1)²).",
+      "references": [
+        "Gupta2009",
+        "Kling2012"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "hydroGOF",
+          "function": "hydroGOF::KGE",
+          "call": "KGE(sim, obs, method='2012', out.type='full')"
+        },
+        {
+          "runtime": "python",
+          "package": "hydroeval",
+          "function": "hydroeval.evaluator",
+          "call": "evaluator(kgeprime, sim, obs)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "hydroGOF versus hydroeval"
+        }
+      ]
+    },
+    "eval.contingency": {
+      "capability": "eval.product.categorical",
+      "label": "2×2 contingency scores (POD, FAR, CSI, frequency bias, HSS)",
+      "procedure": "Classify each paired value as event or non-event at the threshold; count hits, misses, false alarms and correct negatives; POD = hits/(hits + misses), FAR = false alarms/(hits + false alarms), CSI = hits/(hits + misses + false alarms), frequency bias and Heidke skill score.",
+      "references": [
+        "JolliffeStephenson2012",
+        "Ebert2007"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.Contingency",
+          "call": "Contingency(obs, prod, [-inf, thr, inf], [-inf, thr, inf], dim='time').hit_rate(); .false_alarm_ratio(); .threat_score(); .bias_score(); .heidke_score()"
+        },
+        {
+          "runtime": "r",
+          "package": "verification",
+          "function": "verification::verify",
+          "call": "verify(obs_binary, pred_binary, frcst.type='binary', obs.type='binary')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xskillscore versus R verification"
+        }
+      ]
+    },
+    "eval.volumetric": {
+      "capability": "eval.product.categorical",
+      "label": "Volumetric contingency indices (VHI, VFAR, VMI, VCSI)",
+      "procedure": "Weight each contingency category by the precipitation amounts involved: volumetric hit index, volumetric false alarm ratio, volumetric miss index and volumetric critical success index, computed above the threshold.",
+      "references": [
+        "AghaKouchak2013"
+      ],
+      "implementations": [],
+      "validation": []
+    },
+    "bc.eqm": {
+      "capability": "downscale.bias_adjust",
+      "label": "Empirical quantile mapping",
+      "procedure": "Per group (e.g. calendar month), build empirical quantile functions of the historical simulation and the observations over the training period; map each simulated value through the simulated CDF to the observed quantile (additive or multiplicative adjustment factors interpolated between quantiles).",
+      "assumptions": [
+        "stationary_bias",
+        "min_length_30"
+      ],
+      "references": [
+        "Gudmundsson2012",
+        "Maraun2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xsdba",
+          "function": "xsdba.EmpiricalQuantileMapping",
+          "call": "EmpiricalQuantileMapping.train(obs, hist, nquantiles=50, group='time.month', kind='*').adjust(sim)"
+        },
+        {
+          "runtime": "python",
+          "package": "ibicus",
+          "function": "ibicus.debias.QuantileMapping"
+        },
+        {
+          "runtime": "r",
+          "package": "qmap",
+          "function": "qmap::fitQmapQUANT",
+          "call": "doQmapQUANT(sim, fitQmapQUANT(obs, hist))"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xsdba versus qmap versus ibicus on the same training data"
+        },
+        {
+          "kind": "package_tests",
+          "source": "xsdba adjustment tests",
+          "url": "https://github.com/Ouranosinc/xsdba"
+        }
+      ]
+    },
+    "bc.qdm": {
+      "capability": "downscale.bias_adjust",
+      "label": "Quantile delta mapping (trend-preserving)",
+      "procedure": "For each future value find its quantile in the future simulation's own window; apply the observed value at that quantile plus (or times) the model's change at that quantile between historical and future simulations, which preserves the model's quantile changes.",
+      "assumptions": [
+        "stationary_bias",
+        "min_length_30"
+      ],
+      "references": [
+        "Cannon2015"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xsdba",
+          "function": "xsdba.QuantileDeltaMapping",
+          "call": "QuantileDeltaMapping.train(obs, hist, nquantiles=50, group='time.month', kind='*').adjust(sim)"
+        },
+        {
+          "runtime": "python",
+          "package": "ibicus",
+          "function": "ibicus.debias.QuantileDeltaMapping"
+        },
+        {
+          "runtime": "r",
+          "package": "MBC",
+          "function": "MBC::QDM"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xsdba versus MBC::QDM"
+        }
+      ]
+    },
+    "bc.dqm": {
+      "capability": "downscale.bias_adjust",
+      "label": "Detrended quantile mapping",
+      "procedure": "Remove the simulated long-term mean change (a fitted trend) from the projection, apply quantile mapping trained on the historical period, then restore the trend, so the model's mean change is preserved.",
+      "assumptions": [
+        "stationary_bias",
+        "min_length_30"
+      ],
+      "references": [
+        "Cannon2015"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xsdba",
+          "function": "xsdba.DetrendedQuantileMapping"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xsdba adjustment tests",
+          "url": "https://github.com/Ouranosinc/xsdba"
+        }
+      ]
+    },
+    "bc.linear_scaling": {
+      "capability": "downscale.bias_adjust",
+      "label": "Linear scaling of monthly means",
+      "procedure": "Correct each simulated value by the difference (temperature) or ratio (precipitation) between observed and historical-simulated monthly means.",
+      "assumptions": [
+        "stationary_bias"
+      ],
+      "references": [
+        "Teutschbein2012",
+        "Spuler2024"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "ibicus",
+          "function": "ibicus.debias.LinearScaling"
+        },
+        {
+          "runtime": "python",
+          "package": "xsdba",
+          "function": "xsdba.Scaling"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "ibicus versus xsdba Scaling"
+        }
+      ]
+    },
+    "bc.delta_change": {
+      "capability": "downscale.bias_adjust",
+      "label": "Delta change (perturbed observations)",
+      "procedure": "Compute the model's change between historical and future periods per month (difference or ratio of means) and apply it to the observed series, which then stands for the future climate.",
+      "assumptions": [
+        "stationary_bias"
+      ],
+      "references": [
+        "Teutschbein2012",
+        "Spuler2024"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "ibicus",
+          "function": "ibicus.debias.DeltaChange"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "ibicus tests",
+          "url": "https://github.com/ecmwf-projects/ibicus"
+        }
+      ]
+    },
+    "bc.isimip3basd": {
+      "capability": "downscale.bias_adjust",
+      "label": "ISIMIP3BASD trend-preserving parametric quantile mapping",
+      "procedure": "Per day-of-year window, detrend, fit parametric distributions to observations and simulations, transfer the simulated change in each quantile onto the observed distribution, handle bounds and dry-day frequency explicitly, and restore the trend.",
+      "assumptions": [
+        "stationary_bias",
+        "min_length_30"
+      ],
+      "references": [
+        "Lange2019",
+        "Spuler2024"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "ibicus",
+          "function": "ibicus.debias.ISIMIP"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "ibicus ISIMIP tests against the ISIMIP3BASD reference code",
+          "url": "https://github.com/ecmwf-projects/ibicus"
+        }
+      ]
+    },
+    "bc.mbcn": {
+      "capability": "downscale.bias_adjust",
+      "label": "Multivariate N-dimensional pdf transform (MBCn)",
+      "procedure": "Iteratively rotate the multivariate data by random orthogonal matrices and apply univariate quantile delta mapping along each rotated axis until the simulated joint distribution matches the observed one; finish with univariate QDM to restore marginals.",
+      "assumptions": [
+        "stationary_bias",
+        "min_length_30"
+      ],
+      "references": [
+        "Cannon2018"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "MBC",
+          "function": "MBC::MBCn"
+        },
+        {
+          "runtime": "python",
+          "package": "xsdba",
+          "function": "xsdba.MBCn"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "MBC::MBCn versus xsdba MBCn"
+        }
+      ]
+    },
+    "bc.bcsd": {
+      "capability": "downscale.bias_adjust",
+      "label": "Bias correction and spatial disaggregation (BCSD)",
+      "procedure": "Aggregate observations to the model grid; quantile-map the model per month at that scale; express the corrected fields as anomalies (differences or ratios) from the coarse climatology, interpolate them to the fine grid and apply them to the fine-scale observed climatology.",
+      "assumptions": [
+        "stationary_bias",
+        "min_length_30"
+      ],
+      "references": [
+        "Wood2004"
+      ],
+      "implementations": [],
+      "validation": []
+    },
+    "bc.loca": {
+      "capability": "downscale.bias_adjust",
+      "label": "Localized constructed analogs (LOCA)",
+      "procedure": "Bias-correct the coarse model field, find for each day the observed days whose coarse patterns best match it within a region around each fine cell, and build the fine-scale field from the single best local analog scaled to match the model's coarse value.",
+      "assumptions": [
+        "stationary_bias",
+        "min_length_30"
+      ],
+      "references": [
+        "Pierce2014"
+      ],
+      "implementations": [],
+      "validation": []
+    },
+    "change.delta_agreement": {
+      "capability": "climate.change_signal",
+      "label": "Ensemble change factors with sign agreement",
+      "procedure": "For each model compute the change between future and reference period means (difference, or percent for precipitation); report the ensemble median and percentiles; mark changes where at least the agreement threshold (80 %) of models share the sign of the median.",
+      "references": [
+        "Tebaldi2011",
+        "Gutierrez2021atlas"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.ensembles.robustness_fractions",
+          "call": "robustness_fractions(fut, ref, test=None)"
+        },
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.ensembles.ensemble_percentiles"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim ensemble robustness tests",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "change.ar6_advanced": {
+      "capability": "climate.change_signal",
+      "label": "IPCC AR6 advanced robustness categories",
+      "procedure": "For each model compare the change with internal variability (threshold √2 · 1.645 · σ of 20-year means from detrended annual values); a change is robust when at least 66 % of models exceed the threshold and at least 80 % of those agree on sign, conflicting when 66 % exceed it but agreement is lower, and no change when fewer than 66 % exceed it.",
+      "assumptions": [
+        "min_length_20"
+      ],
+      "references": [
+        "Gutierrez2021atlas"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.ensembles.robustness_categories",
+          "call": "robustness_categories(robustness_fractions(fut, ref, test='threshold', abs_thresh=gamma))"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "IPCC AR6 WGI Interactive Atlas robustness hatching",
+          "url": "https://interactive-atlas.ipcc.ch/"
+        }
+      ]
+    }
+  },
+  "datasets": {
+    "ghcnd": {
+      "label": "GHCN-Daily station observations",
+      "provider": "NOAA NCEI",
+      "produces": {
+        "file": "series<daily,stations>[precipitation,air_temperature_max,air_temperature_min,snowfall,snow_depth]"
+      },
+      "scope": [
+        "stations",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global land stations (>100,000)",
+        "time": "1763–present",
+        "resolution": "daily"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://www.ncei.noaa.gov/access/services/data/v1",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.station",
+      "fetchParams": {
+        "product": "ghcnd"
+      },
+      "references": [
+        "Menne2012"
+      ]
+    },
+    "nclimdiv": {
+      "label": "NOAA nClimDiv climate-division monthly temperature, precipitation and drought indices",
+      "provider": "NOAA NCEI",
+      "produces": {
+        "file": "series<monthly,region>[precipitation,air_temperature,air_temperature_max,air_temperature_min,drought_index]"
+      },
+      "scope": [
+        "stations",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "344 CONUS climate divisions, states and nation",
+        "time": "1895–present",
+        "resolution": "monthly"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://www.ncei.noaa.gov/pub/data/cirs/climdiv/",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.station",
+      "fetchParams": {
+        "product": "nclimdiv"
+      },
+      "references": [
+        "Vose2014"
+      ]
+    },
+    "agrimet": {
+      "label": "USBR AgriMet agricultural weather stations (with ASCE reference ET)",
+      "provider": "U.S. Bureau of Reclamation",
+      "produces": {
+        "file": "series<daily,stations>[precipitation,air_temperature_max,air_temperature_min,dewpoint_temperature,wind_speed,shortwave_radiation,reference_evapotranspiration]"
+      },
+      "scope": [
+        "stations",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Pacific Northwest (Idaho, Oregon, Washington, Montana, Nevada)",
+        "time": "1983–present",
+        "resolution": "daily"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://www.usbr.gov/pn-bin/daily.pl",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.station",
+      "fetchParams": {
+        "product": "agrimet"
+      },
+      "references": []
+    },
+    "meteostat-daily": {
+      "label": "Meteostat daily station data",
+      "provider": "Meteostat",
+      "produces": {
+        "file": "series<daily,stations>[precipitation,air_temperature,air_temperature_max,air_temperature_min,snow_depth,wind_speed,sea_level_pressure,sunshine_duration]"
+      },
+      "scope": [
+        "stations",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global (GHCN, ISD and national services)",
+        "time": "varies by station",
+        "resolution": "daily"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://dev.meteostat.net/",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.station",
+      "fetchParams": {
+        "product": "meteostat"
+      },
+      "references": [],
+      "license": "CC BY 4.0"
+    },
+    "open-meteo-archive": {
+      "label": "Open-Meteo historical weather archive (ERA5-based) at a point",
+      "provider": "Open-Meteo",
+      "produces": {
+        "file": "series<daily,point>[precipitation,air_temperature,air_temperature_max,air_temperature_min,reference_evapotranspiration,wind_speed,shortwave_radiation,relative_humidity]"
+      },
+      "scope": [
+        "lat",
+        "lon",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global",
+        "time": "1940–present",
+        "resolution": "daily at the nearest reanalysis cell"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://archive-api.open-meteo.com/v1/archive",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.daily",
+      "fetchParams": {
+        "product": "open-meteo"
+      },
+      "references": [
+        "OpenMeteo",
+        "Hersbach2020"
+      ],
+      "license": "CC BY 4.0"
+    },
+    "prism-daily": {
+      "label": "PRISM daily gridded precipitation and temperature",
+      "provider": "PRISM Climate Group, Oregon State University",
+      "produces": {
+        "path": "grid<daily,grid>[precipitation,air_temperature,air_temperature_max,air_temperature_min,dewpoint_temperature,vapor_pressure_deficit]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS",
+        "time": "1981–present",
+        "resolution": "4 km (800 m for some products)"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://prism.oregonstate.edu/",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.gridded",
+      "fetchParams": {
+        "product": "prism"
+      },
+      "references": [
+        "Daly2008"
+      ]
+    },
+    "daymet": {
+      "label": "Daymet v4 daily surface weather",
+      "provider": "ORNL DAAC (NASA)",
+      "produces": {
+        "path": "grid<daily,grid>[precipitation,air_temperature_max,air_temperature_min,shortwave_radiation,vapor_pressure,snow_water_equivalent]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "North America, Hawaii, Puerto Rico",
+        "time": "1980–present",
+        "resolution": "1 km"
+      },
+      "access": {
+        "protocol": "thredds",
+        "url": "https://daymet.ornl.gov/",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.gridded",
+      "fetchParams": {
+        "product": "daymet"
+      },
+      "references": [
+        "Thornton2021"
+      ]
+    },
+    "gridmet": {
+      "label": "gridMET daily surface meteorology with reference ET",
+      "provider": "Climatology Lab, University of California Merced",
+      "produces": {
+        "path": "grid<daily,grid>[precipitation,air_temperature_max,air_temperature_min,relative_humidity,specific_humidity,shortwave_radiation,wind_speed,reference_evapotranspiration,vapor_pressure_deficit]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS",
+        "time": "1979–present",
+        "resolution": "4 km"
+      },
+      "access": {
+        "protocol": "thredds",
+        "url": "https://www.climatologylab.org/gridmet.html",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.gridded",
+      "fetchParams": {
+        "product": "gridmet"
+      },
+      "references": [
+        "Abatzoglou2013"
+      ]
+    },
+    "chirps": {
+      "label": "CHIRPS v2.0 daily precipitation",
+      "provider": "UCSB Climate Hazards Center",
+      "produces": {
+        "path": "grid<daily,grid>[precipitation]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "50°S–50°N, all longitudes",
+        "time": "1981–present",
+        "resolution": "0.05°"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://data.chc.ucsb.edu/products/CHIRPS-2.0/",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.gridded",
+      "fetchParams": {
+        "product": "chirps"
+      },
+      "references": [
+        "Funk2015"
+      ]
+    },
+    "noaa-ersst-v5": {
+      "label": "NOAA Extended Reconstructed SST v5 (monthly)",
+      "provider": "NOAA NCEI (served by NOAA PSL)",
+      "produces": {
+        "path": "grid<monthly,grid>[sea_surface_temperature]"
+      },
+      "scope": [
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global ocean",
+        "time": "1854–present",
+        "resolution": "2°"
+      },
+      "access": {
+        "protocol": "opendap",
+        "url": "https://psl.noaa.gov/thredds/dodsC/Datasets/noaa.ersst.v5/sst.mnmean.nc",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.gridded",
+      "fetchParams": {
+        "product": "ersstv5"
+      },
+      "references": [
+        "Huang2017ersst"
+      ]
+    },
+    "era5-monthly": {
+      "label": "ERA5 monthly averaged single-level fields",
+      "provider": "ECMWF Copernicus Climate Change Service",
+      "produces": {
+        "path": "grid<monthly,grid>[precipitation,air_temperature,sea_level_pressure,sea_surface_temperature]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global",
+        "time": "1940–present",
+        "resolution": "0.25°"
+      },
+      "access": {
+        "protocol": "cds-api",
+        "url": "https://cds.climate.copernicus.eu/",
+        "auth": "cds"
+      },
+      "fetch": "fetch.climate.gridded",
+      "fetchParams": {
+        "product": "era5-monthly",
+        "dataset": "reanalysis-era5-single-levels-monthly-means"
+      },
+      "references": [
+        "Hersbach2020"
+      ]
+    },
+    "era5-hourly": {
+      "label": "ERA5 hourly single-level reanalysis",
+      "provider": "ECMWF Copernicus Climate Change Service",
+      "produces": {
+        "path": "grid<hourly,grid>[precipitation,air_temperature,dewpoint_temperature,air_pressure,sea_level_pressure,eastward_wind,northward_wind,shortwave_radiation,longwave_radiation]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global",
+        "time": "1940–present",
+        "resolution": "0.25°, hourly"
+      },
+      "access": {
+        "protocol": "cds-api",
+        "url": "https://cds.climate.copernicus.eu/",
+        "auth": "cds"
+      },
+      "fetch": "fetch.forcing.gridded",
+      "fetchParams": {
+        "product": "era5",
+        "dataset": "reanalysis-era5-single-levels"
+      },
+      "references": [
+        "Hersbach2020"
+      ]
+    },
+    "aorc": {
+      "label": "NOAA Analysis of Record for Calibration (AORC) v1.1 hourly forcing",
+      "provider": "NOAA NWS Office of Water Prediction",
+      "produces": {
+        "path": "grid<hourly,grid>[precipitation,air_temperature,specific_humidity,air_pressure,eastward_wind,northward_wind,shortwave_radiation,longwave_radiation]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS and contributing areas",
+        "time": "1979–present",
+        "resolution": "~1 km, hourly"
+      },
+      "access": {
+        "protocol": "s3-zarr",
+        "url": "https://noaa-nws-aorc-v1-1-1km.s3.amazonaws.com/index.html",
+        "auth": "none"
+      },
+      "fetch": "fetch.forcing.gridded",
+      "fetchParams": {
+        "product": "aorc"
+      },
+      "references": [
+        "Fall2023"
+      ]
+    },
+    "nldas2-forcing": {
+      "label": "NLDAS-2 primary forcing (hourly)",
+      "provider": "NASA GES DISC",
+      "produces": {
+        "path": "grid<hourly,grid>[precipitation,air_temperature,specific_humidity,air_pressure,eastward_wind,northward_wind,shortwave_radiation,longwave_radiation]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS (25–53°N, 125–67°W)",
+        "time": "1979–present",
+        "resolution": "0.125°, hourly"
+      },
+      "access": {
+        "protocol": "earthdata",
+        "url": "https://disc.gsfc.nasa.gov/datasets/NLDAS_FORA0125_H_2.0/summary",
+        "auth": "earthdata"
+      },
+      "fetch": "fetch.forcing.gridded",
+      "fetchParams": {
+        "product": "nldas2"
+      },
+      "references": [
+        "Xia2012"
+      ]
+    },
+    "cpc-teleconnection-indices": {
+      "label": "NOAA CPC climate-mode index tables (ONI, RONI, NAO, AO, PNA)",
+      "provider": "NOAA Climate Prediction Center",
+      "produces": {
+        "file": "series<monthly,region>[climate_index]:index"
+      },
+      "scope": [
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Index regions",
+        "time": "1950–present",
+        "resolution": "monthly"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.index_table",
+      "fetchParams": {
+        "index": "oni"
+      },
+      "references": [
+        "Huang2017ersst"
+      ]
+    },
+    "ncei-pdo": {
+      "label": "NOAA NCEI Pacific Decadal Oscillation index (ERSSTv5)",
+      "provider": "NOAA NCEI",
+      "produces": {
+        "file": "series<monthly,region>[climate_index]:index"
+      },
+      "scope": [
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "North Pacific poleward of 20°N",
+        "time": "1854–present",
+        "resolution": "monthly"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/index/ersst.v5.pdo.dat",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.index_table",
+      "fetchParams": {
+        "index": "pdo"
+      },
+      "references": [
+        "Mantua1997",
+        "Huang2017ersst"
+      ]
+    },
+    "psl-amo": {
+      "label": "NOAA PSL Atlantic Multidecadal Oscillation index (unsmoothed, long)",
+      "provider": "NOAA Physical Sciences Laboratory",
+      "produces": {
+        "file": "series<monthly,region>[climate_index]:index"
+      },
+      "scope": [
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "North Atlantic 0–70°N",
+        "time": "1856–present",
+        "resolution": "monthly"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://psl.noaa.gov/data/correlation/amon.us.long.data",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.index_table",
+      "fetchParams": {
+        "index": "amo"
+      },
+      "references": [
+        "Enfield2001"
+      ]
+    },
+    "cmip6-pangeo-monthly": {
+      "label": "CMIP6 monthly model output on Pangeo cloud (Zarr)",
+      "provider": "WCRP CMIP6 via Pangeo / Google Cloud public datasets",
+      "produces": {
+        "path": "grid<monthly,grid>[precipitation,air_temperature,air_temperature_max,air_temperature_min,sea_level_pressure]:simulated"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global",
+        "time": "1850–2100 (historical and ScenarioMIP)",
+        "resolution": "model native (~0.7–2.8°)"
+      },
+      "access": {
+        "protocol": "intake-esm",
+        "url": "https://storage.googleapis.com/cmip6/pangeo-cmip6.json",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.projections",
+      "fetchParams": {
+        "table_id": "Amon"
+      },
+      "references": [
+        "Eyring2016"
+      ],
+      "license": "CC BY 4.0 (most models)"
+    },
+    "cmip6-pangeo-daily": {
+      "label": "CMIP6 daily model output on Pangeo cloud (Zarr)",
+      "provider": "WCRP CMIP6 via Pangeo / Google Cloud public datasets",
+      "produces": {
+        "path": "grid<daily,grid>[precipitation,air_temperature,air_temperature_max,air_temperature_min]:simulated"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global",
+        "time": "1850–2100 (historical and ScenarioMIP)",
+        "resolution": "model native"
+      },
+      "access": {
+        "protocol": "intake-esm",
+        "url": "https://storage.googleapis.com/cmip6/pangeo-cmip6.json",
+        "auth": "none"
+      },
+      "fetch": "fetch.climate.projections",
+      "fetchParams": {
+        "table_id": "day"
+      },
+      "references": [
+        "Eyring2016"
+      ],
+      "license": "CC BY 4.0 (most models)"
+    },
+    "ameriflux-base": {
+      "label": "AmeriFlux BASE eddy-covariance site data",
+      "provider": "AmeriFlux Management Project (LBNL)",
+      "produces": {
+        "file": "series<subdaily,point>[latent_heat_flux,sensible_heat_flux,ground_heat_flux,net_radiation,air_temperature,precipitation,vapor_pressure_deficit,wind_speed,shortwave_radiation,relative_humidity]"
+      },
+      "scope": [
+        "site"
+      ],
+      "coverage": {
+        "space": "Americas flux towers (>500 sites)",
+        "time": "1991–present (site dependent)",
+        "resolution": "30 or 60 min"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://ameriflux.lbl.gov/",
+        "auth": "token"
+      },
+      "fetch": "fetch.flux.tower",
+      "fetchParams": {
+        "product": "BASE"
+      },
+      "references": [
+        "Novick2018"
+      ],
+      "license": "CC BY 4.0"
+    }
+  },
+  "references": {
+    "Guttman1999": {
+      "doi": "10.1111/j.1752-1688.1999.tb03592.x",
+      "cite": "Guttman, N. B. (1999). Accepting the standardized precipitation index: A calculation algorithm. Journal of the American Water Resources Association, 35(2), 311–322."
+    },
+    "Stagge2015": {
+      "doi": "10.1002/joc.4267",
+      "cite": "Stagge, J. H., Tallaksen, L. M., Gudmundsson, L., Van Loon, A. F., & Stahl, K. (2015). Candidate distributions for climatological drought indices (SPI and SPEI). International Journal of Climatology, 35(13), 4027–4040."
+    },
+    "Palmer1965": {
+      "url": "https://www.ncei.noaa.gov/monitoring-content/temp-and-precip/drought/docs/palmer.pdf",
+      "cite": "Palmer, W. C. (1965). Meteorological drought (Research Paper No. 45). U.S. Weather Bureau."
+    },
+    "Wells2004": {
+      "doi": "10.1175/1520-0442(2004)017<2335:ASPDSI>2.0.CO;2",
+      "cite": "Wells, N., Goddard, S., & Hayes, M. J. (2004). A self-calibrating Palmer Drought Severity Index. Journal of Climate, 17(12), 2335–2351."
+    },
+    "Hobbins2016": {
+      "doi": "10.1175/JHM-D-15-0121.1",
+      "cite": "Hobbins, M. T., Wood, A., McEvoy, D. J., Huntington, J. L., Morton, C., Anderson, M., & Hain, C. (2016). The Evaporative Demand Drought Index. Part I: Linking drought evolution to variations in evaporative demand. Journal of Hydrometeorology, 17(6), 1745–1761."
+    },
+    "McEvoy2016": {
+      "doi": "10.1175/JHM-D-15-0122.1",
+      "cite": "McEvoy, D. J., Huntington, J. L., Hobbins, M. T., Wood, A., Morton, C., Anderson, M., & Hain, C. (2016). The Evaporative Demand Drought Index. Part II: CONUS-wide assessment against common drought indicators. Journal of Hydrometeorology, 17(6), 1763–1779."
+    },
+    "Yevjevich1967": {
+      "url": "https://mountainscholar.org/handle/10217/61303",
+      "cite": "Yevjevich, V. (1967). An objective approach to definitions and investigations of continental hydrologic droughts (Hydrology Paper No. 23). Colorado State University."
+    },
+    "Mishra2010": {
+      "doi": "10.1016/j.jhydrol.2010.07.012",
+      "cite": "Mishra, A. K., & Singh, V. P. (2010). A review of drought concepts. Journal of Hydrology, 391(1–2), 202–216."
+    },
+    "Fleig2006": {
+      "doi": "10.5194/hess-10-535-2006",
+      "cite": "Fleig, A. K., Tallaksen, L. M., Hisdal, H., & Demuth, S. (2006). A global evaluation of streamflow drought characteristics. Hydrology and Earth System Sciences, 10(4), 535–552."
+    },
+    "Zhang2011": {
+      "doi": "10.1002/wcc.147",
+      "cite": "Zhang, X., Alexander, L., Hegerl, G. C., Jones, P., Klein Tank, A., Peterson, T. C., Trewin, B., & Zwiers, F. W. (2011). Indices for monitoring changes in extremes based on daily temperature and precipitation data. WIREs Climate Change, 2(6), 851–870."
+    },
+    "Zhang2005": {
+      "doi": "10.1175/JCLI3366.1",
+      "cite": "Zhang, X., Hegerl, G., Zwiers, F. W., & Kenyon, J. (2005). Avoiding inhomogeneity in percentile-based indices of temperature extremes. Journal of Climate, 18(11), 1641–1651."
+    },
+    "Bourgault2023": {
+      "doi": "10.21105/joss.05415",
+      "cite": "Bourgault, P., Huard, D., Smith, T. J., Logan, T., Aoun, A., Lavoie, J., et al. (2023). xclim: xarray-based climate data analytics. Journal of Open Source Software, 8(85), 5415."
+    },
+    "Robinson2001": {
+      "doi": "10.1175/1520-0450(2001)040<0762:OTDOAH>2.0.CO;2",
+      "cite": "Robinson, P. J. (2001). On the definition of a heat wave. Journal of Applied Meteorology, 40(4), 762–775."
+    },
+    "Perkins2013": {
+      "doi": "10.1175/JCLI-D-12-00383.1",
+      "cite": "Perkins, S. E., & Alexander, L. V. (2013). On the measurement of heat waves. Journal of Climate, 26(13), 4500–4517."
+    },
+    "Nairn2015": {
+      "doi": "10.3390/ijerph120100227",
+      "cite": "Nairn, J. R., & Fawcett, R. J. B. (2015). The excess heat factor: A metric for heatwave intensity and its use in classifying heatwave severity. International Journal of Environmental Research and Public Health, 12(1), 227–253."
+    },
+    "Hobday2016": {
+      "doi": "10.1016/j.pocean.2015.12.014",
+      "cite": "Hobday, A. J., Alexander, L. V., Perkins, S. E., Smale, D. A., Straub, S. C., Oliver, E. C. J., et al. (2016). A hierarchical approach to defining marine heatwaves. Progress in Oceanography, 141, 227–238."
+    },
+    "Schlegel2018": {
+      "doi": "10.21105/joss.00821",
+      "cite": "Schlegel, R. W., & Smit, A. J. (2018). heatwaveR: A central algorithm for the detection of heatwaves and cold-spells. Journal of Open Source Software, 3(27), 821."
+    },
+    "Beniston2009": {
+      "doi": "10.1029/2008GL037119",
+      "cite": "Beniston, M. (2009). Trends in joint quantiles of temperature and precipitation in Europe since 1901 and projected for 2100. Geophysical Research Letters, 36(7), L07707."
+    },
+    "Mazdiyasni2015": {
+      "doi": "10.1073/pnas.1422945112",
+      "cite": "Mazdiyasni, O., & AghaKouchak, A. (2015). Substantial increase in concurrent droughts and heatwaves in the United States. Proceedings of the National Academy of Sciences, 112(37), 11484–11489."
+    },
+    "Zscheischler2018": {
+      "doi": "10.1038/s41558-018-0156-3",
+      "cite": "Zscheischler, J., Westra, S., van den Hurk, B. J. J. M., Seneviratne, S. I., Ward, P. J., Pitman, A., et al. (2018). Future climate risk from compound events. Nature Climate Change, 8(6), 469–477."
+    },
+    "Trenberth1997": {
+      "doi": "10.1175/1520-0477(1997)078<2771:TDOENO>2.0.CO;2",
+      "cite": "Trenberth, K. E. (1997). The definition of El Niño. Bulletin of the American Meteorological Society, 78(12), 2771–2777."
+    },
+    "LHeureux2024": {
+      "doi": "10.1175/JCLI-D-23-0406.1",
+      "cite": "L'Heureux, M. L., Tippett, M. K., Wheeler, M. C., Nguyen, H., Narsey, S., Johnson, N., et al. (2024). A relative sea surface temperature index for classifying ENSO events in a changing climate. Journal of Climate, 37(4), 1197–1211."
+    },
+    "Mantua1997": {
+      "doi": "10.1175/1520-0477(1997)078<1069:APICOW>2.0.CO;2",
+      "cite": "Mantua, N. J., Hare, S. R., Zhang, Y., Wallace, J. M., & Francis, R. C. (1997). A Pacific interdecadal climate oscillation with impacts on salmon production. Bulletin of the American Meteorological Society, 78(6), 1069–1079."
+    },
+    "Zhang1997pdo": {
+      "doi": "10.1175/1520-0442(1997)010<1004:ELIV>2.0.CO;2",
+      "cite": "Zhang, Y., Wallace, J. M., & Battisti, D. S. (1997). ENSO-like interdecadal variability: 1900–93. Journal of Climate, 10(5), 1004–1020."
+    },
+    "Hurrell1995": {
+      "doi": "10.1126/science.269.5224.676",
+      "cite": "Hurrell, J. W. (1995). Decadal trends in the North Atlantic Oscillation: Regional temperatures and precipitation. Science, 269(5224), 676–679."
+    },
+    "Enfield2001": {
+      "doi": "10.1029/2000GL012745",
+      "cite": "Enfield, D. B., Mestas-Nuñez, A. M., & Trimble, P. J. (2001). The Atlantic Multidecadal Oscillation and its relation to rainfall and river flows in the continental U.S. Geophysical Research Letters, 28(10), 2077–2080."
+    },
+    "TrenberthShea2006": {
+      "doi": "10.1029/2006GL026894",
+      "cite": "Trenberth, K. E., & Shea, D. J. (2006). Atlantic hurricanes and natural variability in 2005. Geophysical Research Letters, 33(12), L12704."
+    },
+    "Ropelewski1987": {
+      "doi": "10.1175/1520-0493(1987)115<1606:GARSPP>2.0.CO;2",
+      "cite": "Ropelewski, C. F., & Halpert, M. S. (1987). Global and regional scale precipitation patterns associated with the El Niño/Southern Oscillation. Monthly Weather Review, 115(8), 1606–1626."
+    },
+    "Bonnin2011atlas14": {
+      "url": "https://www.weather.gov/media/owp/oh/hdsc/docs/Atlas14_Volume1.pdf",
+      "cite": "Bonnin, G. M., Martin, D., Lin, B., Parzybok, T., Yekta, M., & Riley, D. (2011). Precipitation-frequency atlas of the United States: Vol. 1, Version 5.0. Semiarid Southwest (NOAA Atlas 14). NOAA National Weather Service."
+    },
+    "Hershfield1961": {
+      "url": "https://www.weather.gov/media/owp/oh/hdsc/docs/TP40.pdf",
+      "cite": "Hershfield, D. M. (1961). Rainfall frequency atlas of the United States for durations from 30 minutes to 24 hours and return periods from 1 to 100 years (Technical Paper No. 40). U.S. Weather Bureau."
+    },
+    "Koutsoyiannis1998": {
+      "doi": "10.1016/S0022-1694(98)00097-3",
+      "cite": "Koutsoyiannis, D., Kozonis, D., & Manetas, A. (1998). A mathematical framework for studying rainfall intensity-duration-frequency relationships. Journal of Hydrology, 206(1–2), 118–135."
+    },
+    "Ulrich2020": {
+      "doi": "10.3390/w12113119",
+      "cite": "Ulrich, J., Jurado, O. E., Peter, M., Scheibel, M., & Rust, H. W. (2020). Estimating IDF curves consistently over durations with spatial covariates. Water, 12(11), 3119."
+    },
+    "Allen2005asce": {
+      "doi": "10.1061/9780784408056",
+      "cite": "Allen, R. G., Walter, I. A., Elliott, R. L., Howell, T. A., Itenfisu, D., Jensen, M. E., & Snyder, R. L. (Eds.). (2005). The ASCE standardized reference evapotranspiration equation. American Society of Civil Engineers."
+    },
+    "Penman1948": {
+      "doi": "10.1098/rspa.1948.0037",
+      "cite": "Penman, H. L. (1948). Natural evaporation from open water, bare soil and grass. Proceedings of the Royal Society of London. Series A, 193(1032), 120–145."
+    },
+    "Abtew1996": {
+      "doi": "10.1111/j.1752-1688.1996.tb04044.x",
+      "cite": "Abtew, W. (1996). Evapotranspiration measurements and modeling for three wetland systems in South Florida. Journal of the American Water Resources Association, 32(3), 465–473."
+    },
+    "Thornthwaite1948": {
+      "doi": "10.2307/210739",
+      "cite": "Thornthwaite, C. W. (1948). An approach toward a rational classification of climate. Geographical Review, 38(1), 55–94."
+    },
+    "Hamon1961": {
+      "doi": "10.1061/JYCEAJ.0000599",
+      "cite": "Hamon, W. R. (1961). Estimating potential evapotranspiration. Journal of the Hydraulics Division, 87(3), 107–120."
+    },
+    "Oudin2005": {
+      "doi": "10.1016/j.jhydrol.2004.08.026",
+      "cite": "Oudin, L., Hervieu, F., Michel, C., Perrin, C., Andréassian, V., Anctil, F., & Loumagne, C. (2005). Which potential evapotranspiration input for a lumped rainfall–runoff model? Part 2—Towards a simple and efficient potential evapotranspiration model for rainfall–runoff modelling. Journal of Hydrology, 303(1–4), 290–306."
+    },
+    "BrutsaertStricker1979": {
+      "doi": "10.1029/WR015i002p00443",
+      "cite": "Brutsaert, W., & Stricker, H. (1979). An advection-aridity approach to estimate actual regional evapotranspiration. Water Resources Research, 15(2), 443–450."
+    },
+    "Morton1983": {
+      "doi": "10.1016/0022-1694(83)90177-4",
+      "cite": "Morton, F. I. (1983). Operational estimates of areal evapotranspiration and their significance to the science and practice of hydrology. Journal of Hydrology, 66(1–4), 1–76."
+    },
+    "SzilagyiJozsa2008": {
+      "doi": "10.1016/j.jhydrol.2008.03.008",
+      "cite": "Szilagyi, J., & Jozsa, J. (2008). New findings about the complementary relationship-based evaporation estimation methods. Journal of Hydrology, 354(1–4), 171–186."
+    },
+    "Guo2016": {
+      "doi": "10.1016/j.envsoft.2015.12.019",
+      "cite": "Guo, D., Westra, S., & Maier, H. R. (2016). An R package for modelling actual, potential and reference evapotranspiration. Environmental Modelling & Software, 78, 216–224."
+    },
+    "Knauer2018": {
+      "doi": "10.1371/journal.pone.0201114",
+      "cite": "Knauer, J., El-Madany, T. S., Zaehle, S., & Migliavacca, M. (2018). Bigleaf—An R package for the calculation of physical and physiological ecosystem properties from eddy covariance data. PLoS ONE, 13(8), e0201114."
+    },
+    "Wilson2002": {
+      "doi": "10.1016/S0168-1923(02)00109-0",
+      "cite": "Wilson, K., Goldstein, A., Falge, E., Aubinet, M., Baldocchi, D., Berbigier, P., et al. (2002). Energy balance closure at FLUXNET sites. Agricultural and Forest Meteorology, 113(1–4), 223–243."
+    },
+    "Twine2000": {
+      "doi": "10.1016/S0168-1923(00)00123-4",
+      "cite": "Twine, T. E., Kustas, W. P., Norman, J. M., Cook, D. R., Houser, P. R., Meyers, T. P., et al. (2000). Correcting eddy-covariance flux underestimates over a grassland. Agricultural and Forest Meteorology, 103(3), 279–300."
+    },
+    "Pastorello2020": {
+      "doi": "10.1038/s41597-020-0534-3",
+      "cite": "Pastorello, G., Trotta, C., Canfora, E., Chu, H., Christianson, D., Cheah, Y.-W., et al. (2020). The FLUXNET2015 dataset and the ONEFlux processing pipeline for eddy covariance data. Scientific Data, 7, 225."
+    },
+    "Novick2018": {
+      "doi": "10.1016/j.agrformet.2017.10.009",
+      "cite": "Novick, K. A., Biederman, J. A., Desai, A. R., Litvak, M. E., Moore, D. J. P., Scott, R. L., & Torn, M. S. (2018). The AmeriFlux network: A coalition of the willing. Agricultural and Forest Meteorology, 249, 444–456."
+    },
+    "Ebert2007": {
+      "doi": "10.1175/BAMS-88-1-47",
+      "cite": "Ebert, E. E., Janowiak, J. E., & Kidd, C. (2007). Comparison of near-real-time precipitation estimates from satellite observations and numerical models. Bulletin of the American Meteorological Society, 88(1), 47–64."
+    },
+    "AghaKouchak2013": {
+      "doi": "10.1002/wrcr.20498",
+      "cite": "AghaKouchak, A., & Mehran, A. (2013). Extended contingency table: Performance metrics for satellite observations and climate model simulations. Water Resources Research, 49(10), 7144–7149."
+    },
+    "JolliffeStephenson2012": {
+      "doi": "10.1002/9781119960003",
+      "cite": "Jolliffe, I. T., & Stephenson, D. B. (Eds.). (2012). Forecast verification: A practitioner's guide in atmospheric science (2nd ed.). Wiley."
+    },
+    "Gudmundsson2012": {
+      "doi": "10.5194/hess-16-3383-2012",
+      "cite": "Gudmundsson, L., Bremnes, J. B., Haugen, J. E., & Engen-Skaugen, T. (2012). Technical note: Downscaling RCM precipitation to the station scale using statistical transformations – a comparison of methods. Hydrology and Earth System Sciences, 16(9), 3383–3390."
+    },
+    "Cannon2015": {
+      "doi": "10.1175/JCLI-D-14-00754.1",
+      "cite": "Cannon, A. J., Sobie, S. R., & Murdock, T. Q. (2015). Bias correction of GCM precipitation by quantile mapping: How well do methods preserve changes in quantiles and extremes? Journal of Climate, 28(17), 6938–6959."
+    },
+    "Cannon2018": {
+      "doi": "10.1007/s00382-017-3580-6",
+      "cite": "Cannon, A. J. (2018). Multivariate quantile mapping bias correction: An N-dimensional probability density function transform for climate model simulations of multiple variables. Climate Dynamics, 50(1–2), 31–49."
+    },
+    "Teutschbein2012": {
+      "doi": "10.1016/j.jhydrol.2012.05.052",
+      "cite": "Teutschbein, C., & Seibert, J. (2012). Bias correction of regional climate model simulations for hydrological climate-change impact studies: Review and evaluation of different methods. Journal of Hydrology, 456–457, 12–29."
+    },
+    "Lange2019": {
+      "doi": "10.5194/gmd-12-3055-2019",
+      "cite": "Lange, S. (2019). Trend-preserving bias adjustment and statistical downscaling with ISIMIP3BASD (v1.0). Geoscientific Model Development, 12(7), 3055–3070."
+    },
+    "Spuler2024": {
+      "doi": "10.5194/gmd-17-1249-2024",
+      "cite": "Spuler, F. R., Wessel, J. B., Comyn-Platt, E., Varndell, J., & Cagnazzo, C. (2024). ibicus: A new open-source Python package and comprehensive interface for statistical bias adjustment and evaluation in climate modelling (v1.0.1). Geoscientific Model Development, 17(3), 1249–1269."
+    },
+    "Maraun2016": {
+      "doi": "10.1007/s40641-016-0050-x",
+      "cite": "Maraun, D. (2016). Bias correcting climate change simulations – a critical review. Current Climate Change Reports, 2(4), 211–220."
+    },
+    "Wood2004": {
+      "doi": "10.1023/B:CLIM.0000013685.99609.9e",
+      "cite": "Wood, A. W., Leung, L. R., Sridhar, V., & Lettenmaier, D. P. (2004). Hydrologic implications of dynamical and statistical approaches to downscaling climate model outputs. Climatic Change, 62(1–3), 189–216."
+    },
+    "Pierce2014": {
+      "doi": "10.1175/JHM-D-14-0082.1",
+      "cite": "Pierce, D. W., Cayan, D. R., & Thrasher, B. L. (2014). Statistical downscaling using localized constructed analogs (LOCA). Journal of Hydrometeorology, 15(6), 2558–2585."
+    },
+    "Tebaldi2011": {
+      "doi": "10.1029/2011GL049863",
+      "cite": "Tebaldi, C., Arblaster, J. M., & Knutti, R. (2011). Mapping model agreement on future climate projections. Geophysical Research Letters, 38(23), L23701."
+    },
+    "Gutierrez2021atlas": {
+      "doi": "10.1017/9781009157896.021",
+      "cite": "Gutiérrez, J. M., Jones, R. G., Narisma, G. T., Alves, L. M., Amjad, M., Gorodetskaya, I. V., et al. (2021). Atlas. In Climate Change 2021: The Physical Science Basis. Contribution of Working Group I to the Sixth Assessment Report of the Intergovernmental Panel on Climate Change (pp. 1927–2058). Cambridge University Press."
+    },
+    "Eyring2016": {
+      "doi": "10.5194/gmd-9-1937-2016",
+      "cite": "Eyring, V., Bony, S., Meehl, G. A., Senior, C. A., Stevens, B., Stouffer, R. J., & Taylor, K. E. (2016). Overview of the Coupled Model Intercomparison Project Phase 6 (CMIP6) experimental design and organization. Geoscientific Model Development, 9(5), 1937–1958."
+    },
+    "Vose2014": {
+      "doi": "10.1175/JAMC-D-13-0248.1",
+      "cite": "Vose, R. S., Applequist, S., Squires, M., Durre, I., Menne, M. J., Williams, C. N., Jr., et al. (2014). Improved historical temperature and precipitation time series for U.S. climate divisions. Journal of Applied Meteorology and Climatology, 53(5), 1232–1251."
+    },
+    "Thornton2021": {
+      "doi": "10.1038/s41597-021-00973-0",
+      "cite": "Thornton, P. E., Shrestha, R., Thornton, M., Kao, S.-C., Wei, Y., & Wilson, B. E. (2021). Gridded daily weather data for North America with comprehensive uncertainty quantification. Scientific Data, 8, 190."
+    },
+    "Abatzoglou2013": {
+      "doi": "10.1002/joc.3413",
+      "cite": "Abatzoglou, J. T. (2013). Development of gridded surface meteorological data for ecological applications and modelling. International Journal of Climatology, 33(1), 121–131."
+    },
+    "Xia2012": {
+      "doi": "10.1029/2011JD016048",
+      "cite": "Xia, Y., Mitchell, K., Ek, M., Sheffield, J., Cosgrove, B., Wood, E., et al. (2012). Continental-scale water and energy flux analysis and validation for the North American Land Data Assimilation System project phase 2 (NLDAS-2): 1. Intercomparison and application of model products. Journal of Geophysical Research: Atmospheres, 117, D03109."
+    }
+  }
+}

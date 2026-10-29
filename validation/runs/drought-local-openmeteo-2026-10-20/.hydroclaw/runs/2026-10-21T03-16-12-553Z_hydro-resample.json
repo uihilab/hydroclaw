@@ -1,0 +1,54 @@
+{
+  "skill": "hydro-resample",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "651e28fd60a2d81ecb7bdff07e9442b1b8bf5baf5d8c5a34a0c543a0d70058ae",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "transform.resample"
+  ],
+  "method": "Calendar aggregation (sum/mean/max/min) with a daily-coverage threshold",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "startedAt": "2026-10-21T03:16:12.553Z",
+  "finishedAt": "2026-10-21T03:16:13.380Z",
+  "exitCode": 0,
+  "params": {
+    "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+    "value_cols": "precip_mm",
+    "target_freq": "water_year",
+    "agg": "sum"
+  },
+  "inputs": {
+    "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv": "d61e5890fff9c7e5851047997cae8f5a16da4cd7724c8c4d88771202784ff4fe"
+  },
+  "outputs": {
+    "Data\\processed\\openmeteo_daily_water_year.csv": "4b48727a592902bf77cf382b9697217b2d0dd6e4dd6a374069d8cee02ce3de46"
+  },
+  "result": {
+    "type": "complete",
+    "input_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+    "output_file": "Data\\processed\\openmeteo_daily_water_year.csv",
+    "input_rows": 12419,
+    "output_rows": 33,
+    "target_freq": "water_year",
+    "aggregation": "sum",
+    "daily_source": true,
+    "min_coverage": 0.9,
+    "incomplete_periods_blanked": 2,
+    "value_cols": [
+      "precip_mm"
+    ],
+    "record_years": 33,
+    "claim_result": {
+      "record_gt_1yr": true,
+      "record_gt_10yr": true,
+      "record_gt_30yr": true
+    }
+  }
+}

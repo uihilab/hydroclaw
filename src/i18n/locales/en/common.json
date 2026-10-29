@@ -26,7 +26,7 @@
     "files": "Files",
     "git": "Source Control",
     "tasks": "Tasks",
-    "researchLab": "Analysis",
+    "researchLab": "Study",
     "skills": "Skills",
     "compute": "Remote compute",
     "news": "Hydro Literature"
@@ -34,29 +34,6 @@
   "newsDashboard": {
     "title": "Hydro Literature",
     "subtitle": "Peer-reviewed publications and curated data platform directory for hydrology research"
-  },
-  "researchLabGuide": {
-    "title": "How to Use HydroClaw",
-    "description": "Use the hydro-pipeline-planner skill in Chat to start a 5-stage research pipeline, then review tasks and artifacts here in Research Lab.",
-    "step1": "Go to Chat and ask the agent to use the hydro-pipeline-planner skill for your research topic, goal, or paper idea.",
-    "step2": "Answer the clarifying questions so the agent can define your research brief and pipeline correctly.",
-    "step3": "The agent creates your research brief and stage-based task pipeline.",
-    "step4": "Return to Research Lab to review progress across the 5 stages: Data Acquisition, Model Development, Simulation, Reporting, and Dissemination.",
-    "step5": "Click Go to Chat on any task to execute it, then refresh this page to inspect the latest artifacts and keep the pipeline moving.",
-    "interfaceMap": "Interface: Task pipeline on the left, Artifacts Explorer and preview on the right. Click an artifact to inspect it or Go to Chat on any task to execute it.",
-    "readmeHint": "For full process details, see README.md -> Usage Guide.",
-    "briefEditingTitle": "Research Brief Editing Guidance",
-    "briefEditingStep1": "Fill core constraints first (goal, boundaries, metrics). Incomplete inputs are acceptable for initial task generation.",
-    "briefEditingStep2": "Click Apply Template + Generate Tasks to update the research brief and regenerate the task list.",
-    "briefEditingStep3": "Use Use in Chat from the Pipeline Task List below in sequence, and keep writing clarified conclusions back to the research brief."
-  },
-  "researchLabTaskBoard": {
-    "doubleClickToEdit": "Double-click to edit",
-    "taskTitlePlaceholder": "Task title",
-    "taskDescriptionPlaceholder": "Task description",
-    "saving": "Saving...",
-    "untitledTask": "Untitled Task",
-    "editHint": "Double-click task card or use Edit button"
   },
   "status": {
     "loading": "Loading...",
@@ -89,7 +66,7 @@
   },
   "mobileNav": {
     "survey": "Survey",
-    "researchLab": "Lab",
+    "researchLab": "Study",
     "git": "Git"
   },
   "surveyPage": {
@@ -205,9 +182,9 @@
     "subtitle": "Track every workspace and jump back into active work quickly.",
     "overviewBadge": "Workspace Overview",
     "sharedBadge": "Shared Workspace Resource",
-    "skillsTitle": "Skills Library",
-    "skillsDescription": "All projects use the same installed skills. Manage and inspect them here from the global dashboard instead of inside each project.",
-    "openSkillsLibrary": "Open Skills Library",
+    "skillsTitle": "Methods & Skills",
+    "skillsDescription": "The method graph every project plans over, and the agent skills linked into each project.",
+    "openSkillsLibrary": "Open Methods & Skills",
     "activityTitle": "Latest Activity",
     "projectsSectionTitle": "Projects",
     "projectsSectionSubtitle": "Open active workspaces, review progress, and jump into the next task without digging through the sidebar.",
@@ -232,7 +209,7 @@
     "actions": {
       "chat": "Open Chat",
       "files": "Browse Files",
-      "researchLab": "Open Lab",
+      "researchLab": "Open study",
       "shell": "Open Shell"
     },
     "openProject": "Open Project",
@@ -374,7 +351,7 @@
     "viewFullRelease": "View full release",
     "updateProgress": "Update Progress:",
     "manualUpgrade": "Manual upgrade:",
-    "npmUpgradeCommand": "npm install -g dr-claw@latest",
+    "npmUpgradeCommand": "npm install -g hydroclaw@latest",
     "manualUpgradeHint": "Or click \"Update Now\" to run the update automatically.",
     "updateCompleted": "Update completed successfully!",
     "restartServer": "Please restart the server to apply changes.",
@@ -395,4 +372,3 @@
     }
   }
 }
-

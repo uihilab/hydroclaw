@@ -18,19 +18,14 @@ export default function MainContentStateView({ mode, isMobile, onMenuClick }: Ma
 
       {isLoading ? (
         <div className="flex-1 flex items-center justify-center">
-          <div className="text-center text-muted-foreground">
-            <div className="w-10 h-10 mx-auto mb-4">
-              <div
-                className="w-full h-full rounded-full border-[3px] border-muted border-t-primary"
-                style={{
-                  animation: 'spin 1s linear infinite',
-                  WebkitAnimation: 'spin 1s linear infinite',
-                  MozAnimation: 'spin 1s linear infinite',
-                }}
-              />
-            </div>
-            <h2 className="text-lg font-semibold text-foreground mb-1">{t('mainContent.loading')}</h2>
-            <p className="text-sm">{t('mainContent.settingUpWorkspace')}</p>
+          {/* A water line rising and falling (the frame's loading mark). */}
+          <div className="hc-caps flex flex-col items-center gap-3 text-[13px] text-muted-foreground">
+            <svg width="120" height="18" viewBox="0 0 120 18" aria-hidden="true">
+              <path d="M0 9 C10 3 20 3 30 9 S50 15 60 9 S80 3 90 9 S110 15 120 9 S140 3 150 9 S170 15 180 9" fill="none" stroke="hsl(var(--primary))" strokeWidth="1.5">
+                <animateTransform attributeName="transform" type="translate" values="0 0;-60 0" dur="1.6s" repeatCount="indefinite" />
+              </path>
+            </svg>
+            <span>{t('mainContent.settingUpWorkspace')}</span>
           </div>
         </div>
       ) : (

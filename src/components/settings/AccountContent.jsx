@@ -3,51 +3,22 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Input } from '../ui/input';
 import { LogIn, Server, Key, RefreshCw } from 'lucide-react';
-import SessionProviderLogo from '../SessionProviderLogo';
 import { useTranslation } from 'react-i18next';
 import { authenticatedFetch } from '../../utils/api';
+import CustomEndpointsContent from './CustomEndpointsContent';
+import OpenAIKeyContent from './OpenAIKeyContent';
 
+const neutral = {
+  bgClass: '',
+  borderClass: 'border-border',
+  textClass: 'text-foreground',
+  subtextClass: 'text-muted-foreground',
+  buttonClass: 'bg-primary hover:opacity-90',
+};
 const agentConfig = {
-  claude: {
-    name: 'Claude',
-    description: 'Anthropic Claude AI assistant',
-    cliCommand: 'claude',
-    bgClass: 'bg-blue-50 dark:bg-blue-900/20',
-    borderClass: 'border-blue-200 dark:border-blue-800',
-    textClass: 'text-blue-900 dark:text-blue-100',
-    subtextClass: 'text-blue-700 dark:text-blue-300',
-    buttonClass: 'bg-blue-600 hover:bg-blue-700',
-  },
-  cursor: {
-    name: 'Cursor',
-    description: 'Cursor AI-powered code editor',
-    cliCommand: 'agent',
-    bgClass: 'bg-purple-50 dark:bg-purple-900/20',
-    borderClass: 'border-purple-200 dark:border-purple-800',
-    textClass: 'text-purple-900 dark:text-purple-100',
-    subtextClass: 'text-purple-700 dark:text-purple-300',
-    buttonClass: 'bg-purple-600 hover:bg-purple-700',
-  },
-  codex: {
-    name: 'Codex',
-    description: 'OpenAI Codex AI assistant',
-    cliCommand: 'codex',
-    bgClass: 'bg-gray-100 dark:bg-gray-800/50',
-    borderClass: 'border-gray-300 dark:border-gray-600',
-    textClass: 'text-gray-900 dark:text-gray-100',
-    subtextClass: 'text-gray-700 dark:text-gray-300',
-    buttonClass: 'bg-gray-800 hover:bg-gray-900 dark:bg-gray-700 dark:hover:bg-gray-600',
-  },
-  gemini: {
-    name: 'Gemini',
-    description: 'Google Gemini AI CLI assistant',
-    cliCommand: 'gemini',
-    bgClass: 'bg-blue-50 dark:bg-blue-900/20',
-    borderClass: 'border-blue-200 dark:border-blue-800',
-    textClass: 'text-blue-900 dark:text-blue-100',
-    subtextClass: 'text-blue-700 dark:text-blue-300',
-    buttonClass: 'bg-blue-600 hover:bg-blue-700',
-  },
+  claude: { name: 'Claude Code', cliCommand: 'claude', ...neutral },
+  codex: { name: 'Codex', cliCommand: 'codex', ...neutral },
+  gemini: { name: 'Antigravity (Gemini)', cliCommand: 'agy', ...neutral },
 };
 
 // Providers reached over an HTTP API rather than a CLI login: local model
@@ -64,6 +35,43 @@ const apiProviderConfig = {
 };
 
 const BASE_URL_KEY = 'openai-compat-baseurl';
+
+// Installed and published versions of the agent CLIs, and notices such as a
+// retired CLI; one request per page load (the server caches for 12 hours).
+let healthRequest = null;
+const loadHealth = (refresh) => {
+  if (refresh || !healthRequest) healthRequest = authenticatedFetch(`/api/cli/health${refresh ? '?refresh=1' : ''}`).then((r) => r.json()).catch(() => null);
+  return healthRequest;
+};
+
+function CliVersionStatus({ agent }) {
+  const [health, setHealth] = useState(null);
+  const [checking, setChecking] = useState(false);
+  useEffect(() => { loadHealth(false).then(setHealth); }, []);
+  const row = health?.clis?.find((c) => c.id === agent);
+  if (!row) return null;
+  const refresh = async () => { setChecking(true); setHealth(await loadHealth(true)); setChecking(false); };
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-4 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="font-medium text-foreground">{row.name} <code className="ml-1 text-xs text-muted-foreground">{row.command}</code></div>
+          <div className="text-muted-foreground">
+            {row.installed ? `Version ${row.version}${row.via ? ` (${row.via})` : ''}` : 'Not installed'}
+            {row.latest ? (row.updateAvailable ? `; ${row.latest} is available` : '; up to date') : ''}
+            {row.replaces?.installed ? `. ${row.replaces.name} ${row.replaces.version} is also installed${row.active === row.replaces.command ? ' and in use' : ''}.` : ''}
+          </div>
+        </div>
+        <Button variant="outline" size="sm" onClick={refresh} disabled={checking}><RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />Check</Button>
+      </div>
+      {(!row.installed || row.updateAvailable) && (
+        <pre className="overflow-x-auto rounded bg-muted px-3 py-2 text-xs"><code>{row.installed ? row.update : row.install}</code></pre>
+      )}
+      {row.notices.map((n) => <p key={n} className="border-l-2 border-amber-500 pl-2.5 text-[13px] text-muted-foreground">{n}</p>)}
+      {row.docs && <a className="text-xs text-primary hover:underline" href={row.docs} target="_blank" rel="noopener noreferrer">Install and sign-in guide</a>}
+    </div>
+  );
+}
 
 function ApiProviderContent({ agent }) {
   const config = apiProviderConfig[agent];
@@ -105,10 +113,6 @@ function ApiProviderContent({ agent }) {
   const ok = status?.available;
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3 mb-4">
-        <SessionProviderLogo provider={agent} className="w-6 h-6" />
-        <h3 className="text-lg font-medium text-foreground">{config.name}</h3>
-      </div>
 
       <div className="border border-border rounded-lg p-4 space-y-4">
         <div className="flex items-center justify-between gap-3">
@@ -162,6 +166,8 @@ function ApiProviderContent({ agent }) {
 }
 
 export default function AccountContent(props) {
+  if (props.agent === 'openai-compatible') return <CustomEndpointsContent />;
+  if (props.agent === 'openai') return <OpenAIKeyContent />;
   if (apiProviderConfig[props.agent]) return <ApiProviderContent agent={props.agent} />;
   if (!agentConfig[props.agent]) return null;
   return <CliAccountContent {...props} />;
@@ -204,13 +210,7 @@ function CliAccountContent({ agent, authStatus, onLogin }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3 mb-4">
-        <SessionProviderLogo provider={agent} className="w-6 h-6" />
-        <div>
-          <h3 className="text-lg font-medium text-foreground">{config.name}</h3>
-          <p className="text-sm text-muted-foreground">{t(`agents.account.${agent}.description`)}</p>
-        </div>
-      </div>
+      <CliVersionStatus agent={agent} />
 
       <div className={`${config.bgClass} border ${config.borderClass} rounded-lg p-4`}>
         <div className="space-y-4">
@@ -252,7 +252,7 @@ function CliAccountContent({ agent, authStatus, onLogin }) {
             </div>
           </div>
 
-          <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+          <div className="border-t border-border pt-4">
             <div className="flex items-center justify-between">
               <div>
                 <div className={`font-medium ${config.textClass}`}>
@@ -279,7 +279,7 @@ function CliAccountContent({ agent, authStatus, onLogin }) {
           </div>
 
           {cliMissing && installHint && (
-            <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+            <div className="border-t border-border pt-4">
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
                 <div className="font-medium">{t('agents.install.title')}</div>
                 <div className="mt-1">{installHint}</div>
@@ -289,14 +289,14 @@ function CliAccountContent({ agent, authStatus, onLogin }) {
           )}
 
           {agent === 'claude' && (
-            <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+            <div className="border-t border-border pt-4">
               <div className="flex items-center gap-2 mb-3">
-                <Server className="w-4 h-4 text-gray-500" />
-                <div className="font-medium text-gray-900 dark:text-gray-100">Custom API Config</div>
+                <Server className="w-4 h-4 text-muted-foreground" />
+                <div className="font-medium text-foreground">Use an Anthropic API key instead of signing in</div>
               </div>
               <div className="space-y-3">
                 <div>
-                  <label className="text-sm text-gray-600 dark:text-gray-400 block mb-1">API Base URL</label>
+                  <label className="text-sm text-muted-foreground block mb-1">API Base URL</label>
                   <Input
                     placeholder="https://api.anthropic.com (default)"
                     value={customApiUrl}
@@ -304,7 +304,7 @@ function CliAccountContent({ agent, authStatus, onLogin }) {
                   />
                 </div>
                 <div>
-                  <label className="text-sm text-gray-600 dark:text-gray-400 block mb-1 flex items-center gap-1">
+                  <label className="text-sm text-muted-foreground block mb-1 flex items-center gap-1">
                     <Key className="w-3.5 h-3.5" /> API Token
                   </label>
                   <Input
@@ -332,8 +332,8 @@ function CliAccountContent({ agent, authStatus, onLogin }) {
             </div>
           )}
 
-          {authStatus?.error && !cliMissing && (
-            <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+          {authStatus?.error && !cliMissing && !/not authenticated/i.test(authStatus.error) && (
+            <div className="border-t border-border pt-4">
               <div className="text-sm text-red-600 dark:text-red-400">
                 {t('agents.error', { error: authStatus.error })}
               </div>

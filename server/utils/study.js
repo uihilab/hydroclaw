@@ -4,17 +4,23 @@
  * One read-only view of a project's study, assembled from the files the
  * other parts already write — nothing here is a second copy of state:
  *   workflow_brief.json          scope and workflow card
- *   .hydroclaw/plan.json         current plan (tools chosen per step)
+ *   .hydroclaw/questions.json    the study's questions (server/utils/questions.js)
+ *   .hydroclaw/questions/<id>/plan.json   each question's plan (tools chosen per step)
  *   .hydroclaw/pipelines/*.json  pipeline runs (hydro-swarm)
  *   .hydroclaw/runs/*.json       one provenance record per skill run
  *   .hydroclaw/decisions.jsonl   analysis decisions (record_decision)
- *   Figures/, Analysis/outputs/  figures
+ *   Figures/, Analysis/<question>/  figures (Data/<dataset>/ holds the data)
  *   Reporting/paper/             manuscript files
  */
 import { promises as fs } from 'fs';
 import path from 'path';
 import { readBrief } from './scope.js';
-import { readPlan, planSummary } from './planner.js';
+import { studyUnits } from './layout.js';
+
+// Manuscript sections the agent drafts (on the user's request); the rest are the author's.
+const AGENT_SECTIONS = ['data', 'methods', 'results'];
+import { readPlan, planSummary, recipeForWorkflow } from './planner.js';
+import { readQuestions, questionOfPipeline, DEFAULT_QUESTION } from './questions.js';
 import { isSwarmLive } from '../routes/hydro-swarm.js';
 import { usageSummary } from './usage.js';
 import { listDatasets, describeDatasets } from './datasets.js';
@@ -45,10 +51,10 @@ async function walk(dir, root, depth = 0, acc = []) {
   return acc;
 }
 
-export async function recordDecision(projectPath, { what, why, step }) {
+export async function recordDecision(projectPath, { what, why, step, question }) {
   const dir = path.join(projectPath, '.hydroclaw');
   await fs.mkdir(dir, { recursive: true });
-  const entry = { at: new Date().toISOString(), what: String(what).slice(0, 2000), why: why ? String(why).slice(0, 4000) : null, step: step || null };
+  const entry = { at: new Date().toISOString(), what: String(what).slice(0, 2000), why: why ? String(why).slice(0, 4000) : null, step: step || null, ...(question ? { question } : {}) };
   await fs.appendFile(path.join(dir, 'decisions.jsonl'), `${JSON.stringify(entry)}\n`, 'utf8');
   return entry;
 }
@@ -72,6 +78,7 @@ function compactRun({ file, data: r }) {
     outputs: Object.keys(r.outputs || {}),
     claims: res.claim_result || null,
     via: r.via,
+    question: r.run?.questionId || null,
   };
 }
 
@@ -153,80 +160,149 @@ function stageStatus(items) {
   return 'todo';
 }
 
-function nextAction({ scope, plan, latest, manuscript, review }) {
-  if (!scope?.studyArea?.type && !scope?.domains?.length) return { stage: 'scope', text: 'Define the study area and period.', prompt: 'Help me define the scope of this study: ask me in one message for the study area, period and any data I already have, then record it with set_scope.' };
-  if (!scope.confirmed) return { stage: 'scope', text: 'Confirm the scope so the plan can be built.', prompt: 'Review the scope in workflow_brief.json with me and confirm it with set_scope.' };
-  if (!plan) return { stage: 'analysis', text: 'Build the analysis plan.', prompt: 'Build the analysis plan for this study with plan_study and show me the plan table.' };
+// Labels and tool arguments that name the question only when the study has several.
+const qLabel = (q, many) => (many && q ? `${q.id.toUpperCase()}: ` : '');
+const qArg = (q, many) => (many && q ? ` (question: "${q.id}")` : '');
+const qName = (q, many) => (many && q ? `question ${q.id} ("${q.text}")` : 'this study');
+
+// A workflow without a recipe is a description; the agent composes its plan
+// from the method graph using the card's description, datasets and outputs.
+const workflowPrompt = (wf, q, many) => `Build the analysis plan for ${qName(q, many)}, which follows the "${wf.title}" workflow: ${wf.description || ''}`
+  + `${wf.datasets?.length ? ` Datasets: ${wf.datasets.join(', ')}.` : ''}${wf.outputs?.length ? ` Expected outputs: ${wf.outputs.join(', ')}.` : ''}`
+  + ` It has no ready-made recipe, so compose the plan from the method graph (find_tools for each part, then plan_study with a goal or steps, forEach over the datasets it compares)${qArg(q, many)}.`
+  + ' Tell me which parts have no tool yet, and show me the plan table.';
+
+/** What one question needs next, or null once its results are in. */
+function questionAction({ q, plan, latest }, many, done, workflow) {
+  const label = qLabel(q, many);
+  const arg = qArg(q, many);
+  // The study's workflow describes its first question.
+  const wf = !plan && workflow && (!many || q?.id === DEFAULT_QUESTION) ? workflow : null;
+  if (wf?.recipe) return { stage: 'analysis', text: `${label}Build the plan of the ${wf.title} workflow.`, prompt: `Build the analysis plan for ${qName(q, many)} with plan_study (recipe_id: "${wf.recipe}")${arg} and show me the plan table.` };
+  if (wf) return { stage: 'analysis', text: `${label}The ${wf.title} workflow has no ready-made plan; the agent composes one from the method graph.`, prompt: workflowPrompt(wf, q, many) };
+  if (!plan) return { stage: 'analysis', text: `${label}Build the analysis plan.`, prompt: `Build the analysis plan for ${qName(q, many)} with plan_study${arg} and show me the plan table.` };
   if (plan.holes?.length) {
     const h = plan.holes;
-    return { stage: 'analysis', text: `${h.length} capabilit${h.length > 1 ? 'ies are' : 'y is'} missing: ${h.map((x) => x.capability).join(', ')}.`,
-      prompt: `The plan is missing ${h.map((x) => x.capability).join(', ')}. ${h.some((x) => x.candidates.length) ? 'Candidate functions were found in registered sources; ' : ''}induce skills for them from the source I point to (register_source, inspect_source, register_skills, validate_skill), or use run_method with an established package, then re-plan. Keep within the induction budget.` };
+    return { stage: 'analysis', text: `${label}${h.length} capabilit${h.length > 1 ? 'ies are' : 'y is'} missing: ${h.map((x) => x.capability).join(', ')}.`,
+      prompt: `The plan for ${qName(q, many)} is missing ${h.map((x) => x.capability).join(', ')}. ${h.some((x) => x.candidates.length) ? 'Candidate functions were found in registered sources; ' : ''}induce skills for them from the source I point to (register_source, inspect_source, register_skills, validate_skill), or use run_method with an established package, then re-plan${arg}. Keep within the induction budget.` };
   }
-  if (plan.status !== 'ready') return { stage: 'analysis', text: `The plan is ${plan.status.replace(/_/g, ' ')}${plan.missingScope?.length ? `: needs ${plan.missingScope.join(', ')}` : ''}.`, prompt: 'The plan is not ready to run. Tell me what is blocking it and fix it with me.' };
-  if (!latest) return { stage: 'analysis', text: 'Run the plan.', prompt: 'Run the confirmed plan with run_plan and report each step with its key numbers.' };
-  if (latest.status === 'running') return { stage: 'analysis', text: 'The plan is running.', prompt: null };
+  if (plan.waitingOn?.length) {
+    const up = plan.waitingOn.map((x) => x.toUpperCase()).join(', ');
+    return plan.waitingOn.every((x) => done.has(x))
+      ? { stage: 'analysis', text: `${label}${up} results are in; rebuild this plan to use them.`, prompt: `Rebuild the plan for ${qName(q, many)} with plan_study${arg} now that ${up} has results, and show me the plan table.` }
+      : { stage: 'analysis', text: `${label}Uses the results of ${up}; run ${up} first.`, prompt: null };
+  }
+  // Steps that use an established package wait for a short script from the agent.
+  const blocked = plan.steps.filter((s) => !['ready', 'skipped'].includes(s.status));
+  if (plan.status === 'blocked' && blocked.length && blocked.every((s) => s.status === 'needs_script')) {
+    return { stage: 'analysis', text: `${label}${blocked.length} step${blocked.length > 1 ? 's use' : ' uses'} an established package; the agent writes ${blocked.length > 1 ? 'their scripts' : 'its script'}.`,
+      prompt: `In the plan for ${qName(q, many)}, these steps use an established package and need a short script: ${blocked.map((s) => `${s.id} (${s.chosen?.methodId})`).join(', ')}. Write each from the method's snippet and the step's purpose (report output_file and the columns the purpose names), pass them to plan_study${arg} as overrides {step: {method, script}}, then show me the plan table.` };
+  }
+  if (plan.status !== 'ready') return { stage: 'analysis', text: `${label}The plan is ${plan.status.replace(/_/g, ' ')}${plan.missingScope?.length ? `: needs ${plan.missingScope.join(', ')}` : ''}.`, prompt: `The plan for ${qName(q, many)} is not ready to run. Tell me what is blocking it and fix it with me.` };
+  if (!latest) return { stage: 'analysis', text: `${label}Run the plan.`, prompt: `Run the confirmed plan for ${qName(q, many)} with run_plan${arg} and report each step with its key numbers.` };
+  if (latest.status === 'running') return { stage: 'analysis', text: `${label}The plan is running.`, prompt: null };
   const failed = latest.tasks.filter((t) => t.status === 'failed');
-  if (failed.length) return { stage: 'analysis', text: `${failed.length} step(s) failed: ${failed.map((t) => t.id).join(', ')}.`, prompt: `These plan steps failed: ${failed.map((t) => `${t.id} (${(t.error || '').slice(0, 160)})`).join('; ')}. Diagnose and fix them, then re-run.` };
-  if (!manuscript) return { stage: 'manuscript', text: 'Results are in. Assemble the manuscript.', prompt: 'Summarize the results with their run records, then assemble the manuscript with hydro-assemble-manuscript.' };
-  if (manuscript.openSlots.length) return { stage: 'manuscript', text: `Write the ${manuscript.openSlots.join(', ')}.`, prompt: `Write the open manuscript sections (${manuscript.openSlots.join(', ')}) in Reporting/paper/manuscript.qmd, citing verified papers, then re-assemble.` };
+  if (failed.length) return { stage: 'analysis', text: `${label}${failed.length} step(s) failed: ${failed.map((t) => t.id).join(', ')}.`, prompt: `These plan steps of ${qName(q, many)} failed: ${failed.map((t) => `${t.id} (${(t.error || '').slice(0, 160)})`).join('; ')}. Diagnose and fix them, then re-run${arg}.` };
+  return null;
+}
+
+/** A study area is set: one gage, point or region, lists of gages or tide gauges, or domains. */
+const hasArea = (scope) => !!(scope?.studyArea?.type || scope?.studyArea?.sites?.length || scope?.studyArea?.stations?.length || scope?.domains?.length);
+
+function nextAction({ scope, perQuestion, manuscript, review, workflow }) {
+  if (!hasArea(scope)) return { stage: 'scope', text: 'Define the study area and period.', prompt: 'Help me define the scope of this study: ask me in one message for the study area, period and any data I already have, then record it with set_scope.' };
+  if (!scope.confirmed) return { stage: 'scope', text: 'Confirm the scope so the plan can be built.', prompt: 'Review the scope in workflow_brief.json with me and confirm it with set_scope.' };
+  if (!perQuestion.length) return questionAction({ q: null, plan: null, latest: null }, false, new Set(), workflow);
+  const many = perQuestion.length > 1;
+  const done = new Set(perQuestion.filter((x) => x.latest?.status === 'complete').map((x) => x.q.id));
+  for (const x of perQuestion) {
+    const a = questionAction(x, many, done, workflow);
+    if (a) return { ...a, question: x.q.id };
+  }
+  const all = many ? 'All questions have results. ' : 'Results are in. ';
+  if (!manuscript) return { stage: 'manuscript', text: `${all}Assemble the facts sheet and manuscript.`, prompt: 'Assemble the manuscript with hydro-assemble-manuscript (it writes the facts sheet and lays out the sections), then stop.' };
+  const toDraft = manuscript.openSlots.filter((s) => AGENT_SECTIONS.includes(s));
+  if (toDraft.length) return { stage: 'manuscript', text: `Draft the ${toDraft.join(', ')} section${toDraft.length > 1 ? 's' : ''} from the facts sheet, one at a time, and approve each.`, prompt: null };
+  const unapproved = AGENT_SECTIONS.filter((s) => !manuscript.approved.includes(s));
+  if (unapproved.length) return { stage: 'manuscript', text: `Review and approve the ${unapproved.join(', ')} section${unapproved.length > 1 ? 's' : ''}.`, prompt: null };
+  const yours = manuscript.openSlots.filter((s) => !AGENT_SECTIONS.includes(s));
+  if (yours.length) return { stage: 'manuscript', text: `Write your sections: ${yours.join(', ')}.`, prompt: null };
   if (!review) return { stage: 'manuscript', text: 'Review the manuscript.', prompt: 'Run hydro-paper-reviewer on the manuscript and list what must be fixed.' };
   if (!review.overallReady) return { stage: 'manuscript', text: 'Address the reviewer findings.', prompt: 'Address the findings in Reporting/paper/review_result.json, then review again.' };
   return { stage: 'manuscript', text: 'The manuscript is ready for submission checks.', prompt: null };
 }
 
-// ── tasks.json derived from the plan ─────────────────────────────────────────
-// The Research Lab task list (.pipeline/tasks/tasks.json, read by the task
-// pill and banner) is generated from the plan so there is one source of
-// truth. A task list that wasn't generated here is kept as tasks.legacy.json.
+// ── tasks.json derived from the plans ────────────────────────────────────────
+// The study task list (.pipeline/tasks/tasks.json, read by the chat task
+// pill and the Survey page via GET /api/hydro-plan/tasks) is generated from
+// the questions' plans so there is one source of truth: each question's steps
+// (titled "Q2 · …" when there are several), then the reporting chain once. A
+// task list that wasn't generated here is kept as tasks.legacy.json.
 const TASK_STATUS = { complete: 'done', running: 'in-progress', failed: 'review', skipped: 'deferred', pending: 'pending' };
 
-async function syncTasks(projectPath, plan, steps, manuscript, review) {
+async function syncTasks(projectPath, perQuestion, manuscript, review) {
   const file = path.join(projectPath, '.pipeline', 'tasks', 'tasks.json');
   const existing = await fs.readFile(file, 'utf8').then(JSON.parse).catch(() => null);
   if (existing && !existing.derivedFrom) {
     await fs.writeFile(path.join(path.dirname(file), 'tasks.legacy.json'), JSON.stringify(existing, null, 2)).catch(() => {});
   }
   const now = new Date().toISOString();
-  const ids = new Map(steps.map(({ step }, i) => [step.id, i + 1]));
-  const tasks = steps.map(({ step, task }, i) => ({
-    id: i + 1,
-    title: step.purpose || step.label,
-    description: `${step.label} — ${step.chosen ? `${step.chosen.key} (${step.chosen.runtime})` : 'no tool selected'}`,
-    status: step.status === 'skipped' ? 'deferred' : TASK_STATUS[task?.status] || 'pending',
-    stage: STAGE_OF(step.capability) === 'data' ? 'dataAcquisition' : 'simulation',
-    priority: step.optional ? 'low' : 'high',
-    dependencies: (step.dependsOn || []).map((d) => ids.get(d)).filter(Boolean),
-    taskType: STAGE_OF(step.capability) === 'data' ? 'exploration' : 'analysis',
-    suggestedSkills: step.chosen ? [step.chosen.key] : [],
-    planStep: step.id,
-    nextActionPrompt: `Run plan step '${step.id}' (${step.purpose || step.label}) with run_plan, or fix it if it failed.`,
-    createdAt: now,
-    updatedAt: now,
-  }));
+  const many = perQuestion.length > 1;
+  const tasks = [];
+  for (const { q, steps } of perQuestion) {
+    const ids = new Map(steps.map(({ step }, i) => [step.id, tasks.length + i + 1]));
+    const prefix = many ? `${q.id.toUpperCase()} · ` : '';
+    steps.forEach(({ step, task }) => tasks.push({
+      id: tasks.length + 1,
+      title: `${prefix}${step.purpose || step.label}`,
+      description: `${step.label} — ${step.chosen ? `${step.chosen.key} (${step.chosen.runtime})` : 'no tool selected'}`,
+      status: step.status === 'skipped' ? 'deferred' : TASK_STATUS[task?.status] || 'pending',
+      stage: STAGE_OF(step.capability) === 'data' ? 'dataAcquisition' : 'simulation',
+      priority: step.optional ? 'low' : 'high',
+      dependencies: (step.dependsOn || []).map((d) => ids.get(d)).filter(Boolean),
+      taskType: STAGE_OF(step.capability) === 'data' ? 'exploration' : 'analysis',
+      suggestedSkills: step.chosen ? [step.chosen.key] : [],
+      planStep: step.id,
+      ...(q ? { question: q.id } : {}),
+      nextActionPrompt: `Run plan step '${step.id}' (${step.purpose || step.label}) with run_plan${qArg(q, many)}, or fix it if it failed.`,
+      createdAt: now,
+      updatedAt: now,
+    }));
+  }
   const n = tasks.length;
   const after = (k) => (k > 0 ? [k] : []);
   tasks.push(
     { id: n + 1, title: 'Assemble the manuscript from the run records', status: manuscript ? 'done' : 'pending', stage: 'reporting', priority: 'high', dependencies: tasks.filter((t) => t.priority === 'high').map((t) => t.id), taskType: 'writing', suggestedSkills: ['hydro-assemble-manuscript'], nextActionPrompt: 'Assemble the manuscript with hydro-assemble-manuscript.', createdAt: now, updatedAt: now },
-    { id: n + 2, title: 'Write abstract, introduction, discussion and conclusions', status: manuscript && !manuscript.openSlots.length ? 'done' : 'pending', stage: 'reporting', priority: 'high', dependencies: after(n + 1), taskType: 'writing', suggestedSkills: ['hydro-paper-writing'], nextActionPrompt: 'Write the open manuscript sections in Reporting/paper/manuscript.qmd, citing verified papers.', createdAt: now, updatedAt: now },
+    { id: n + 2, title: 'Draft study area and data, methods and results; the author approves each', status: manuscript && AGENT_SECTIONS.every((s) => manuscript.approved.includes(s)) ? 'done' : 'pending', stage: 'reporting', priority: 'high', dependencies: after(n + 1), taskType: 'writing', suggestedSkills: ['hydro-paper-writing'], nextActionPrompt: null, createdAt: now, updatedAt: now },
     { id: n + 3, title: 'Review the manuscript against the run records', status: review?.overallReady ? 'done' : review ? 'review' : 'pending', stage: 'reporting', priority: 'high', dependencies: after(n + 2), taskType: 'writing', suggestedSkills: ['hydro-paper-reviewer'], nextActionPrompt: 'Run hydro-paper-reviewer and address its findings.', createdAt: now, updatedAt: now },
   );
-  const next = { derivedFrom: '.hydroclaw/plan.json', master: { tasks } };
+  const next = { derivedFrom: '.hydroclaw/questions.json', master: { tasks } };
   const strip = (o) => JSON.stringify({ ...o, master: { tasks: (o?.master?.tasks || []).map(({ createdAt, updatedAt, ...t }) => t) } });
   if (existing && strip(existing) === strip(next)) return;
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, JSON.stringify(next, null, 2));
 }
 
-export async function readStudy(projectPath) {
+export async function readTasks(projectPath) {
+  const d = await fs.readFile(path.join(projectPath, '.pipeline', 'tasks', 'tasks.json'), 'utf8').then(JSON.parse).catch(() => null);
+  return d?.master?.tasks || [];
+}
+
+/**
+ * The study with one question in detail (`question`, else the active one):
+ * its plan, latest run, steps, checks and stages; every question in summary.
+ */
+export async function readStudy(projectPath, { question } = {}) {
   const hc = path.join(projectPath, '.hydroclaw');
   const paperDir = path.join(projectPath, 'Reporting', 'paper');
-  const [brief, plan, pipelines, runs, decisionsRaw, figures, paperFiles, qmd, review] = await Promise.all([
+  const { active, questions } = await readQuestions(projectPath);
+  const [brief, plans, pipelines, runs, decisionsRaw, figures, paperFiles, qmd, review] = await Promise.all([
     readBrief(projectPath),
-    readPlan(projectPath),
+    Promise.all(questions.map((q) => readPlan(projectPath, q.id))),
     readJsonDir(path.join(hc, 'pipelines')),
     readJsonDir(path.join(hc, 'runs')),
     fs.readFile(path.join(hc, 'decisions.jsonl'), 'utf8').catch(() => ''),
-    Promise.all([walk(path.join(projectPath, 'Figures'), projectPath), walk(path.join(projectPath, 'Analysis', 'outputs'), projectPath)]),
+    Promise.all([walk(path.join(projectPath, 'Figures'), projectPath), walk(path.join(projectPath, 'Analysis'), projectPath)]),
     fs.readdir(paperDir).catch(() => []),
     fs.readFile(path.join(paperDir, 'manuscript.qmd'), 'utf8').catch(() => null),
     fs.readFile(path.join(paperDir, 'review_result.json'), 'utf8').then(JSON.parse).catch(() => null),
@@ -234,7 +310,7 @@ export async function readStudy(projectPath) {
 
   const decisions = decisionsRaw.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const pipes = pipelines.map(({ data: p }) => ({
-    swarmId: p.swarmId, objective: p.objective,
+    swarmId: p.swarmId, objective: p.objective, questionId: questionOfPipeline(p),
     status: p.status === 'running' && !isSwarmLive(p.swarmId) ? 'interrupted' : p.status,
     startedAt: p.startedAt, completedAt: p.completedAt, planFile: p.planFile || null,
     tasks: (p.tasks || []).map((t) => ({
@@ -246,11 +322,21 @@ export async function readStudy(projectPath) {
     })),
   })).sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
 
-  // The pipeline that ran the current plan (the newest one started after the plan was built).
-  const latest = plan ? pipes.find((p) => String(p.startedAt) >= String(plan.createdAt)) || null : pipes[0] || null;
-  const steps = stepRuns(plan, latest);
+  // Each question's latest run: the newest pipeline of that question started after its plan was built.
+  const perQuestion = questions.map((q, i) => {
+    const plan = plans[i];
+    const own = pipes.filter((p) => p.questionId === q.id);
+    const latest = plan ? own.find((p) => String(p.startedAt) >= String(plan.createdAt)) || null : own[0] || null;
+    return { q, plan, latest, steps: stepRuns(plan, latest) };
+  });
+  const selectedId = questions.some((q) => q.id === question) ? question : active || questions[0]?.id || null;
+  const sel = perQuestion.find((x) => x.q.id === selectedId)
+    || { q: null, plan: null, latest: pipes[0] || null, steps: [] };
+  const { plan, latest, steps } = sel;
+
   const openSlots = qmd ? [...qmd.matchAll(/<!-- SLOT:(\w+) -->\r?\n\s*\*\[/g)].map((m) => m[1]) : [];
-  const manuscript = paperFiles.length ? { dir: 'Reporting/paper', files: paperFiles, openSlots, hasQmd: !!qmd } : null;
+  const approvals = await fs.readFile(path.join(projectPath, 'Reporting', 'paper', 'sections.json'), 'utf8').then(JSON.parse).catch(() => ({}));
+  const manuscript = paperFiles.length ? { dir: 'Reporting/paper', files: paperFiles, openSlots, approved: Object.keys(approvals), hasQmd: !!qmd } : null;
   const reviewInfo = review ? { overallReady: !!review.overallReady, summary: review.summary || null, issues: (review.issues || review.blockers || []).length } : null;
 
   const checks = (latest?.tasks || []).flatMap((t) => [
@@ -258,34 +344,60 @@ export async function readStudy(projectPath) {
     ...(t.claims?.failed || []).map((c) => ({ step: t.id, check: c, passed: false })),
   ]);
 
-  const stageItems = (name) => steps.filter(({ step }) => STAGE_OF(step.capability) === name);
-  const scope = brief.scope || null;
+  const stagesOf = (x) => {
+    const items = (name) => x.steps.filter(({ step }) => STAGE_OF(step.capability) === name);
+    return {
+      data: x.plan ? stageStatus(items('data')) : 'todo',
+      analysis: x.plan ? stageStatus(items('analysis')) : 'todo',
+      results: x.latest?.status === 'complete' ? 'done' : x.latest ? stageStatus(items('results')) : 'todo',
+    };
+  };
+  // unitsUsed: the choice, or the default for where the study is.
+  const scope = brief.scope ? { ...brief.scope, unitsUsed: studyUnits(brief.scope) } : null;
+  const own = stagesOf(sel);
   const stages = {
-    scope: { status: scope?.confirmed ? 'done' : scope?.studyArea?.type || scope?.domains?.length ? 'attention' : 'todo' },
-    data: { status: plan ? stageStatus(stageItems('data')) : 'todo' },
-    analysis: { status: plan ? stageStatus(stageItems('analysis')) : 'todo' },
-    results: { status: latest?.status === 'complete' ? 'done' : latest ? stageStatus(stageItems('results')) : 'todo' },
+    scope: { status: scope?.confirmed ? 'done' : hasArea(scope) ? 'attention' : 'todo' },
+    data: { status: own.data },
+    analysis: { status: own.analysis },
+    results: { status: own.results },
     manuscript: { status: reviewInfo?.overallReady ? 'done' : manuscript ? 'attention' : 'todo' },
   };
 
-  if (plan) await syncTasks(projectPath, plan, steps, manuscript, reviewInfo).catch((e) => console.error('[study] task sync failed:', e.message));
+  if (perQuestion.some((x) => x.plan)) await syncTasks(projectPath, perQuestion.filter((x) => x.plan), manuscript, reviewInfo).catch((e) => console.error('[study] task sync failed:', e.message));
+
+  // A later question's figures are in Figures/<id>/ (planner.js); q1's are the rest.
+  const many = questions.length > 1;
+  const figureList = figures.flat().sort((a, b) => String(b.modified).localeCompare(String(a.modified)));
+  const figureQuestion = (p) => (p.match(/^(?:Figures|Analysis\/outputs)\/(q[0-9]+)\//)?.[1]) || DEFAULT_QUESTION;
+  const usage = await usageSummary(projectPath).catch(() => null);
+  const workflow = brief.workflowId ? { id: brief.workflowId, title: brief.title, description: brief.description, recipe: (await recipeForWorkflow(brief.workflowId, projectPath)) || brief.recipe || null, datasets: brief.datasets || [], outputs: brief.outputs || [] } : null;
 
   return {
-    workflow: brief.workflowId ? { id: brief.workflowId, title: brief.title, description: brief.description, recipe: brief.recipe || null, datasets: brief.datasets || [] } : null,
-    question: plan?.recipe?.question || null,
+    workflow,
+    title: brief.title || null,
+    question: sel.q?.text || plan?.recipe?.question || null,
+    questions: perQuestion.map((x) => ({
+      id: x.q.id, text: x.q.text, places: x.q.places, period: x.q.period, variables: x.q.variables,
+      plan: x.plan ? { title: x.plan.title, status: x.plan.status, steps: x.plan.steps.length, waitingOn: x.plan.waitingOn || [], recipe: x.plan.recipe?.id || null, goal: x.plan.goal?.capability || null } : null,
+      run: x.latest ? { status: x.latest.status, startedAt: x.latest.startedAt, completedAt: x.latest.completedAt || null } : null,
+      stages: stagesOf(x),
+      tokens: usage?.byQuestion?.[x.q.id] || 0,
+    })),
+    activeQuestion: active,
+    selectedQuestion: sel.q?.id || null,
     scope,
     plan: plan ? { ...plan, summary: planSummary(plan) } : null,
     latestRun: latest,
     stages,
-    nextAction: nextAction({ scope, plan, latest, manuscript, review: reviewInfo }),
+    nextAction: nextAction({ scope, perQuestion, manuscript, review: reviewInfo, workflow }),
     checks,
     pipelines: pipes,
     runs: runs.slice(-MAX_RUNS).map(compactRun).reverse(),
     decisions,
-    figures: figures.flat().sort((a, b) => String(b.modified).localeCompare(String(a.modified))),
+    figures: many && sel.q ? figureList.filter((f) => figureQuestion(f.path) === sel.q.id) : figureList,
     manuscript,
     review: reviewInfo,
-    usage: await usageSummary(projectPath).catch(() => null),
+    usage,
     datasets: describeDatasets(await listDatasets(projectPath).catch(() => [])),
     inducedSkills: (await listSkills(projectPath).catch(() => [])).filter((x) => x.scope !== 'core')
       .map((x) => ({ id: x.id, scope: x.scope, status: x.status, capabilities: x.capabilities, source: x.source ? { repo: x.source.repo, path: x.source.path, commit: x.source.commit, function: `${x.source.module}:${x.source.function}` } : null, validation: x.validation })),

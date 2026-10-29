@@ -1,0 +1,24 @@
+{
+  "id": "hydro-plot-compare",
+  "name": "Comparison Figures",
+  "description": "Figures that compare a study's places on shared axes, drawn from the CSVs of their per-place steps as the recipe's `figure` spec describes (layout per place or per panel; layers of lines with 95% bands, points, grouped bars, percentile lines and event timelines; column aliases; values converted to the study's units by column suffix). No script per study. Writes <name>.png and <name>.csv with every value drawn.",
+  "version": "1.0.1",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": ["matplotlib", "pandas", "numpy"],
+  "singleton": false,
+  "timeoutMs": 300000,
+  "params": {
+    "required": ["figure"],
+    "optional": ["output_dir", "display_units"],
+    "defaults": { "output_dir": "Analysis/study/compare" }
+  },
+  "capabilities": ["figure.multipanel"],
+  "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+  "references": [],
+  "methodsText": "",
+  "estimatedSeconds": 10,
+  "tags": ["figure", "comparison", "multipanel", "synthesis"],
+  "domain": "hydrology",
+  "intent": "reporting"
+}

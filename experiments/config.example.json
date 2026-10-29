@@ -1,0 +1,16 @@
+{
+  "workRoot": "~/HydroClaw/experiments",
+  "claudeModel": "claude-sonnet-5-5",
+  "endpointId": "tulane-lab-qwen",
+  "maxTurns": 60,
+  "timeoutMin": 45,
+  "promoteThreshold": 0.95,
+  "inputs": {
+    "bench_inputs": "~/HydroClaw/experiments/data/inputs",
+    "bench_references": "~/HydroClaw/benchmark-references",
+    "coverage": "~/HydroClaw/experiments/data/coverage",
+    "hydrosuite_domain_mean": "E:/HydroSuite/results/full_2001_2020/gridpass_v2/domain_southern.parquet",
+    "hydrosuite_repo": "C:/Users/cerazoramirez/Documents/HydroSuiteAnalysis",
+    "hydrosuite_tables": "C:/Users/cerazoramirez/Documents/HydroSuiteAnalysis/paper/tables"
+  }
+}

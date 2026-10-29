@@ -2,6 +2,9 @@ import express from 'express';
 import fetch from 'node-fetch';
 import fs from 'fs/promises';
 import path from 'path';
+import os from 'os';
+import crypto from 'crypto';
+import { readEndpoints, complete } from '../agent/endpoints.js';
 
 const router = express.Router();
 
@@ -19,53 +22,99 @@ function withTimeout(ms) {
     return { signal: ctrl.signal, clear: () => clearTimeout(timer) };
 }
 
-// GET /api/hydro-data/literature/eartharxiv
-// Query main arXiv API for hydrology/geophysics papers
-router.get('/literature/eartharxiv', async (req, res) => {
-    const { signal, clear } = withTimeout(15000);
+// POST /api/hydro-data/literature/digest {source, filter?, papers: [{title, summary}]}
+// A short digest of a list of papers by the cheapest model the user set up
+// (the OpenAI key, else the active custom endpoint). Cached by the exact
+// list, so a source costs one small call until new papers appear.
+const DIGEST_DIR = path.join(os.homedir(), '.hydroclaw', 'literature-digests');
+const DIGEST_PROMPT = [
+    'You brief a hydrologist on recent papers. From the numbered titles and abstract excerpts, write 3 to 5 bullets on what is new, each naming the theme and citing paper numbers like [2][7].',
+    'Then one line starting "Worth reading:" with the one or two papers most useful to a water researcher and why, in a few words.',
+    'Plain language, no hype, at most 220 words. Use only what the excerpts say.',
+].join(' ');
+router.post('/literature/digest', async (req, res) => {
+    const { source = '', filter = '', papers = [] } = req.body || {};
+    if (!Array.isArray(papers) || !papers.length) return res.status(400).json({ error: 'No papers to summarize' });
+    const list = papers.slice(0, 30).map((p, i) => `[${i + 1}] ${String(p.title || '').slice(0, 220)}\n${String(p.summary || '').slice(0, 320)}`).join('\n\n');
+    const key = crypto.createHash('sha1').update(`${source}|${filter}|${list}`).digest('hex').slice(0, 16);
+    const file = path.join(DIGEST_DIR, `${key}.json`);
+    const cached = await fs.readFile(file, 'utf8').then(JSON.parse).catch(() => null);
+    if (cached) return res.json({ ...cached, cached: true });
+    const cfg = await readEndpoints();
+    const ep = cfg.endpoints.find((e) => e.id === 'openai') || cfg.endpoints.find((e) => e.id === cfg.active);
+    if (!ep) return res.status(400).json({ error: 'Add an OpenAI key or a custom endpoint in Settings → Agents to get summaries.' });
     try {
-        const url = `http://export.arxiv.org/api/query?search_query=all:hydrology+OR+cat:physics.geo-ph&sortBy=submittedDate&sortOrder=descending&max_results=20`;
-        const resp = await fetch(url, { signal, headers: HYDRO_HEADERS });
-        clear();
-        if (!resp.ok) return res.status(resp.status).json({ error: 'arXiv API unavailable' });
-
-        const xml = await resp.text();
-        const papers = [];
-        const entryRe = /<entry>([\s\S]*?)<\/entry>/g;
-        let m;
-        while ((m = entryRe.exec(xml)) !== null) {
-            const block = m[1];
-            const g = (tag) => { const r = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`)); return r ? r[1].trim() : ''; };
-            const authors = [];
-            const authorRe = /<name>([\s\S]*?)<\/name>/g;
-            let am;
-            while ((am = authorRe.exec(block)) !== null) authors.push(am[1].trim());
-
-            papers.push({
-                id:        g('id'),
-                title:     g('title').replace(/\s+/g, ' '),
-                summary:   g('summary').replace(/\s+/g, ' ').slice(0, 350),
-                authors,
-                link:      g('id'),
-                published: g('published'),
-                source:    'arXiv',
-                journal:   'Earth and Planetary Astrophysics',
-            });
-        }
-        res.json({ papers, total: papers.length, page: 1 });
+        const { text, usage } = await complete(ep, { system: DIGEST_PROMPT, turns: [{ role: 'user', content: list }] },
+            // A job API (a lab server) queues requests; give it longer than a chat API.
+            AbortSignal.timeout(ep.format === 'job' ? 300000 : 90000));
+        const out = { text: text.replace(/<think>[\s\S]*?<\/think>/g, '').trim(), model: ep.model, usage, at: new Date().toISOString() };
+        await fs.mkdir(DIGEST_DIR, { recursive: true });
+        await fs.writeFile(file, JSON.stringify(out));
+        res.json({ ...out, cached: false });
     } catch (err) {
-        clear();
-        console.error('arXiv error:', err.message);
-        res.status(503).json({ error: 'Could not reach arXiv API', detail: err.message });
+        res.status(502).json({ error: `The summary model failed: ${err.message}` });
     }
 });
+
+// GET /api/hydro-data/literature/eartharxiv
+// EarthArXiv's OAI-PMH feed: preprints of the last three weeks (oldest
+// first, 50 a page), kept when their subjects, title or abstract are about
+// water, newest first.
+const EARTHARXIV_OAI = 'https://eartharxiv.org/api/oai/';
+const WATER = /hydrolog|water|flood|drought|river|stream|groundwater|aquifer|precipitat|rainfall|runoff|catchment|watershed|snow|glacier|soil moisture|evapotranspir|ocean|coast|sea level|estuar|wetland|lake|irrigation/i;
+router.get('/literature/eartharxiv', async (req, res) => {
+    const { signal, clear } = withTimeout(25000);
+    try {
+        const from = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10);
+        let url = `${EARTHARXIV_OAI}?verb=ListRecords&metadataPrefix=oai_dc&from=${from}`;
+        const papers = [];
+        for (let page = 0; url && page < 6; page += 1) {
+            const resp = await fetch(url, { signal, headers: HYDRO_HEADERS });
+            if (!resp.ok) { clear(); return res.status(502).json({ error: `EarthArXiv answered ${resp.status}` }); }
+            const xml = await resp.text();
+            for (const [, rec] of xml.matchAll(/<record>([\s\S]*?)<\/record>/g)) {
+                const all = (tag) => [...rec.matchAll(new RegExp(`<dc:${tag}>([\\s\\S]*?)<\\/dc:${tag}>`, 'g'))].map((m) => decodeEntities(m[1].trim()));
+                const title = (all('title')[0] || '').replace(/\s+/g, ' ');
+                const summary = (all('description')[0] || '').replace(/\s+/g, ' ');
+                const subjects = all('subject').join(' ');
+                if (!title || !WATER.test(`${title} ${subjects} ${summary}`)) continue;
+                const ids = all('identifier');
+                const doi = ids.find((x) => /^10\.\d+\//.test(x));
+                const num = ids.find((x) => /^\d+$/.test(x));
+                papers.push({
+                    id: doi || num || title,
+                    title,
+                    summary: summary.slice(0, 600),
+                    authors: all('creator').map((a) => a.replace(/[.]$/, '')),
+                    link: doi ? `https://doi.org/${doi}` : `https://eartharxiv.org/repository/view/${num}/`,
+                    published: all('date')[0] || '',
+                    source: 'EarthArXiv',
+                    journal: 'EarthArXiv preprint',
+                });
+            }
+            const token = xml.match(/<resumptionToken[^>]*>([^<]+)<\/resumptionToken>/)?.[1];
+            url = token ? `${EARTHARXIV_OAI}?verb=ListRecords&resumptionToken=${encodeURIComponent(decodeEntities(token))}` : null;
+        }
+        clear();
+        papers.sort((x, y) => String(y.published).localeCompare(String(x.published)));
+        res.json({ papers: papers.slice(0, 25), total: papers.length, page: 1 });
+    } catch (err) {
+        clear();
+        console.error('EarthArXiv error:', err.message);
+        res.status(503).json({ error: 'Could not reach EarthArXiv', detail: err.message });
+    }
+});
+
+const decodeEntities = (t) => String(t || '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, '&');
 
 // GET /api/hydro-data/literature/hess
 // Hydrology and Earth System Sciences (EGU/Copernicus) RSS feed
 router.get('/literature/hess', async (req, res) => {
     const { signal, clear } = withTimeout(12000);
     try {
-        const url = 'https://hess.copernicus.org/recent_papers.rss';
+        const url = 'https://hess.copernicus.org/xml/rss2_0.xml';
         const resp = await fetch(url, { signal, headers: { ...HYDRO_HEADERS, Accept: 'application/rss+xml, text/xml' } });
         clear();
         if (!resp.ok) return res.status(resp.status).json({ error: 'HESS RSS unavailable' });
@@ -78,11 +127,13 @@ router.get('/literature/hess', async (req, res) => {
         while ((m = itemRe.exec(xml)) !== null) {
             const block = m[1];
             const g = (tag) => { const r = block.match(new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>|<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`)); return r ? (r[1] || r[2] || '').trim() : ''; };
+            // The description holds escaped HTML: title<br>authors<br>citation<br>abstract.
+            const parts = decodeEntities(g('description')).split(/<br\s*\/?>/i).map((t) => t.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
             papers.push({
                 id:        g('link') || g('guid'),
-                title:     g('title'),
-                summary:   g('description').slice(0, 350),
-                authors:   g('dc:creator') ? [g('dc:creator')] : [],
+                title:     decodeEntities(g('title')),
+                summary:   (parts[3] || parts[parts.length - 1] || '').slice(0, 350),
+                authors:   (parts[1] || '').split(/,\s*|\s+and\s+/).filter(Boolean).slice(0, 4),
                 link:      g('link') || g('guid'),
                 published: g('pubDate'),
                 source:    'HESS',
@@ -103,7 +154,7 @@ router.get('/literature/usgs-pubs', async (req, res) => {
     const { q = 'hydrology', page = 1 } = req.query;
     const { signal, clear } = withTimeout(15000);
     try {
-        const url = `https://pubs.usgs.gov/api/pubs/publication/?q=${encodeURIComponent(q)}&format=json&page_size=20&page_number=${page}&pub_x_days=365`;
+        const url = `https://pubs.usgs.gov/pubs-services/publication/?q=${encodeURIComponent(q)}&page_size=20&page_number=${page}&pub_x_days=365`;
         const resp = await fetch(url, { signal, headers: HYDRO_HEADERS });
         clear();
         if (!resp.ok) return res.status(resp.status).json({ error: 'USGS Publications unavailable' });
@@ -112,10 +163,10 @@ router.get('/literature/usgs-pubs', async (req, res) => {
         const papers = (json.records || []).map((item) => ({
             id:        item.indexId || String(item.id),
             title:     item.title || 'Untitled',
-            summary:   (item.docAbstract || '').slice(0, 350),
+            summary:   (item.docAbstract || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 350),
             authors:   (item.contributors?.authors || []).slice(0, 4).map((a) => `${a.given || ''} ${a.family || ''}`.trim()),
-            link:      item.links?.find((l) => l.type?.id === 'pub')?.url || `https://pubs.usgs.gov/publication/${item.indexId}`,
-            published: item.publicationYear ? `${item.publicationYear}-01-01` : '',
+            link:      item.doi ? `https://doi.org/${item.doi}` : `https://pubs.usgs.gov/publication/${item.indexId}`,
+            published: item.publicationDate || item.displayToPublicDate || (item.publicationYear ? `${item.publicationYear}-01-01` : ''),
             source:    'USGS',
             journal:   item.seriesTitle?.text || 'USGS Publications',
         }));

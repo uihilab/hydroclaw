@@ -25,35 +25,6 @@ export interface EditingFile {
   [key: string]: unknown;
 }
 
-export interface TaskMasterTask {
-  id: string | number;
-  title?: string;
-  description?: string;
-  status?: string;
-  priority?: string;
-  details?: string;
-  testStrategy?: string;
-  parentId?: string | number;
-  dependencies?: Array<string | number>;
-  subtasks?: TaskMasterTask[];
-  [key: string]: unknown;
-}
-
-export interface TaskReference {
-  id: string | number;
-  title?: string;
-  [key: string]: unknown;
-}
-
-export type TaskSelection = TaskMasterTask | TaskReference;
-
-export interface PrdFile {
-  name: string;
-  content?: string;
-  isExisting?: boolean;
-  [key: string]: unknown;
-}
-
 export interface MainContentProps {
   projects: Project[];
   selectedProject: Project | null;
@@ -88,6 +59,12 @@ export interface MainContentProps {
   onStartWorkspaceQa?: (project: Project, prompt: string) => void;
   newSessionMode?: SessionMode;
   onNewSessionModeChange?: (mode: SessionMode) => void;
+  /** 'study': the HydroClaw frame (no inner header; the agent docked on the right). */
+  frame?: 'classic' | 'study';
+  home?: React.ReactNode;
+  agentHeader?: React.ReactNode;
+  agentOpen?: boolean;
+  agentReopen?: React.ReactNode;
 }
 
 export interface MainContentHeaderProps {
@@ -124,8 +101,4 @@ export interface EditorSidebarProps {
   selectedProject?: Project | null;
   onStartWorkspaceQa?: (project: Project, prompt: string) => void;
   fillSpace?: boolean;
-}
-
-export interface TaskMasterPanelProps {
-  isVisible: boolean;
 }

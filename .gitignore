@@ -172,3 +172,8 @@ compute/.venv/
 compute/.Rlib/
 # Reference packages used only by the validation suite
 validation/.venv/
+
+# Experiment configuration (local paths)
+experiments/config.json
+
+manuscript/

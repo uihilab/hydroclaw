@@ -2,7 +2,7 @@
   "id": "baseflow-water-balance",
   "title": "Baseflow and catchment water balance",
   "question": "How much of streamflow is baseflow, and how do precipitation, runoff and the residual (ET + storage) partition over the record?",
-  "workflows": ["water-balance", "gw-sw-interaction", "glacier-meltwater-contribution"],
+  "workflows": ["water-balance", "gw-sw-interaction"],
   "scope": { "studyArea": ["gage"], "needs": ["site", "lat", "lon", "period.start", "period.end"], "minYears": 10 },
   "steps": [
     {

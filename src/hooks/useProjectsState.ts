@@ -10,6 +10,7 @@ import type {
   ProjectCreationOptions,
   Project,
   ProjectSession,
+  SessionProvider,
   ProjectsUpdatedMessage,
   PendingAutoIntake,
   SessionMode,
@@ -21,7 +22,7 @@ declare global {
   }
 }
 
-const SESSION_MODE_STORAGE_KEY = 'dr-claw-new-session-mode';
+const SESSION_MODE_STORAGE_KEY = 'hydroclaw-new-session-mode';
 
 const isSessionMode = (value: string | null | undefined): value is SessionMode =>
   value === 'research' || value === 'workspace_qa';
@@ -113,6 +114,7 @@ const getProjectSessions = (project: Project): ProjectSession[] => {
     ...(project.codexSessions ?? []),
     ...(project.cursorSessions ?? []),
     ...(project.geminiSessions ?? []),
+    ...(project.agentSessions ?? []),
   ];
 };
 
@@ -158,8 +160,8 @@ const isUpdateAdditive = (
     projectName?: string,
   ): ProjectSession => ({
     id: sessionId,
-    name: 'Auto Research Session',
-    summary: 'Auto Research Session',
+    name: 'Agent session',
+    summary: 'Agent session',
     mode: 'research',
     __provider: provider,
     __projectName: projectName,
@@ -183,7 +185,7 @@ export function useProjectsState({
   const [loadingProgress, setLoadingProgress] = useState<LoadingProgress | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState('agents');
+  const [settingsInitialTab, setSettingsInitialTab] = useState('agent');
   const [externalMessageUpdate, setExternalMessageUpdate] = useState(0);
   const [pendingAutoIntake, setPendingAutoIntake] = useState<PendingAutoIntake | null>(null);
   const [importedProjectAnalysisPrompt, setImportedProjectAnalysisPrompt] = useState<ImportedProjectAnalysisPrompt | null>(null);
@@ -215,7 +217,7 @@ export function useProjectsState({
     }
   }, []);
 
-  const openSettings = useCallback((tab = 'tools') => {
+  const openSettings = useCallback((tab = 'agent') => {
     setSettingsInitialTab(tab);
     setShowSettings(true);
   }, []);
@@ -482,6 +484,13 @@ export function useProjectsState({
         matchedSession = { ...geminiSession, __provider: 'gemini' };
         break;
       }
+
+      const agentSession = project.agentSessions?.find((session) => session.id === targetSessionId);
+      if (agentSession) {
+        matchedProject = project;
+        matchedSession = { ...agentSession, __provider: (agentSession.provider as SessionProvider) || 'openai-compatible' };
+        break;
+      }
     }
 
     const providerHint = targetProvider ?? matchedSession?.__provider;
@@ -642,6 +651,17 @@ export function useProjectsState({
     }
   }, [isMobile, navigate]);
 
+  const handleOpenBenchmark = useCallback(() => {
+    setSelectedProject(null);
+    setSelectedSession(null);
+    setActiveTab('benchmark');
+    navigate('/');
+
+    if (isMobile) {
+      setSidebarOpen(false);
+    }
+  }, [isMobile, navigate]);
+
   const handleOpenNews = useCallback(() => {
     setSelectedProject(null);
     setSelectedSession(null);
@@ -758,6 +778,7 @@ export function useProjectsState({
       onOpenDashboard: handleOpenDashboard,
       onOpenSkills: handleOpenSkills,
       onOpenNews: handleOpenNews,
+      onOpenBenchmark: handleOpenBenchmark,
       onImportedProjectCreated: handleProjectCreatedWithIntake,
       importedProjectAnalysisPrompt,
       onDismissImportedProjectAnalysisPrompt: clearImportedProjectAnalysisPrompt,

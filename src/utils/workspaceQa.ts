@@ -1,7 +1,7 @@
-const WORKSPACE_QA_DRAFT_PREFIX = 'dr-claw-workspace-qa-draft:';
+const WORKSPACE_QA_DRAFT_PREFIX = 'hydroclaw-workspace-qa-draft:';
 const WORKFLOW_PENDING_PREFIX = 'hydroclaw_workflow_pending:';
 
-export const WORKSPACE_QA_DRAFT_EVENT = 'dr-claw:workspace-qa-draft';
+export const WORKSPACE_QA_DRAFT_EVENT = 'hydroclaw:workspace-qa-draft';
 
 const getDraftKey = (projectName: string) => `${WORKSPACE_QA_DRAFT_PREFIX}${projectName}`;
 const getPendingKey = (projectName: string) => `${WORKFLOW_PENDING_PREFIX}${projectName}`;

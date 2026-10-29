@@ -1,104 +1,57 @@
-[English](./configuration.md) | [中文](./configuration.zh-CN.md)
+# Configuration reference
 
-# Configuration Reference
+HydroClaw reads environment variables from a `.env` file at the repository root. This page lists the variables the code reads, with the defaults the code uses.
 
-Dr. Claw is configured through environment variables in a `.env` file at the project root. This guide documents every variable the application reads.
+## How `.env` is loaded
 
-## How `.env` Loading Works
+1. **Server and `npm run dev`.** `server/load-env.js` reads `.env` and sets every key that is not already set. `npm run dev` (`scripts/start-dev.js`) loads it the same way before choosing ports, so `PORT` and `VITE_PORT` in `.env` apply.
+2. **Frontend.** Vite reads `.env` itself; only `VITE_`-prefixed variables reach browser code.
+3. **Precedence.** A variable set in the shell wins over `.env`.
 
-1. **Backend** — `server/load-env.js` reads `.env` line-by-line on startup and sets any key not already present in `process.env`. System environment variables always take precedence.
-2. **Frontend** — Vite loads `.env` automatically. Only variables prefixed with `VITE_` are exposed to browser code.
-3. **Precedence** — System env > `.env` file values.
+`cp .env.example .env` gives the defaults below. The [user guide](guide/getting-started.md) walks through a first install.
 
-> **Quick start:** `cp .env.example .env` gives you sensible defaults. See the [Quickstart guide](./quickstart.md) for a step-by-step walkthrough.
+## Server
 
----
-
-## Configuration Reference
-
-### Server
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `PORT` | No | `3001` | Express API + WebSocket server port. |
-| `VITE_PORT` | No | `5173` | Vite dev server port (development only). |
-| `CLAUDE_CLI_PATH` | No | `claude` | Absolute or relative path to the Claude Code binary. Override if `claude` is not on your `PATH`. |
-| `CURSOR_CLI_PATH` | No | Auto-detect (`cursor-agent` then `agent`) | Override Cursor CLI command/binary. Useful when your environment only provides one alias. |
-
-### Database
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `DATABASE_PATH` | No | `server/database/auth.db` | Absolute path to the SQLite database file. The directory is created automatically if it does not exist. |
-
-### Authentication
-
-> These variables are **security-sensitive**. See the [Security Checklist](#security-checklist) below.
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `JWT_SECRET` | **Yes** (production) | `claude-ui-dev-secret-change-in-production` | Secret used to sign and verify JWT tokens. **Must** be changed before exposing Dr. Claw outside localhost. Generate one with: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-| `API_KEY` | No | *(none — validation skipped)* | When set, every HTTP request must include an `X-Api-Key` header with this value. Useful for restricting access in hosted setups. |
-
-### Context Window
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `CONTEXT_WINDOW` | No | `160000` | Maximum token context window sent to the backend CLI process. |
-| `VITE_CONTEXT_WINDOW` | No | `160000` | Same value exposed to the frontend (must match `CONTEXT_WINDOW`). |
-
-### Platform Mode
-
-Platform mode is an advanced deployment option. Most users should leave these commented out.
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `VITE_IS_PLATFORM` | No | `false` | Set to `true` to enable Platform mode. In this mode JWT authentication is bypassed and the first database user is used for all requests. |
-| `WORKSPACES_ROOT` | No | User home directory (`os.homedir()`) | Root directory where Dr. Claw looks for and creates project workspaces. Only meaningful when `VITE_IS_PLATFORM=true`. |
-
-### Integrations
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `OPENAI_API_KEY` | No | *(none)* | OpenAI API key for Codex integration. Required only if you use the Codex CLI backend. |
-
-### Advanced
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `CLAUDE_TOOL_APPROVAL_TIMEOUT_MS` | No | `55000` | Timeout in milliseconds for Claude tool-approval prompts before auto-declining. |
-
----
-
-## OSS Mode vs Platform Mode
-
-Dr. Claw supports two authentication paths:
-
-| | OSS Mode (default) | Platform Mode |
+| Variable | Default | Description |
 |---|---|---|
-| **Who uses it** | Individual developers running Dr. Claw locally | Hosted / multi-tenant deployments |
-| **Auth flow** | Register/login with username + password; JWT issued per session | JWT auth bypassed; first DB user auto-selected |
-| **Enable** | Default — no extra config needed | Set `VITE_IS_PLATFORM=true` |
-| **`WORKSPACES_ROOT`** | Ignored | Defines the root directory for all project workspaces |
+| `PORT` | `3100` | Express API and WebSocket port. `npm start` serves the built app (`dist/`) here. |
+| `VITE_PORT` | `5200` | Vite dev server port (`npm run dev` only). If a port is taken, `npm run dev` uses the next free one. |
+| `HOST` | `0.0.0.0` | Address the server binds to. Use `127.0.0.1` to accept connections from this machine only. |
+| `WORKSPACES_ROOT` | `~/HydroClaw` | Folder where studies are created and listed. Without the variable, HydroClaw uses the root saved in its project config (`_workspacesRoot`), else `~/HydroClaw`. |
+| `DATABASE_PATH` | `~/.hydroclaw/auth.db` | SQLite file holding the local user and settings. Its folder is created when missing. |
 
-> In OSS mode the `WORKSPACES_ROOT` variable is ignored — Dr. Claw discovers projects from Claude Code / Cursor / Codex session directories under the user's home folder.
+## Access and security
 
----
+| Variable | Default | Description |
+|---|---|---|
+| `JWT_SECRET` | a public development value | Signs session tokens. Set a long random value before HydroClaw is reachable from other machines: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. |
+| `API_KEY` | not set | When set, every request must send it in an `X-Api-Key` header. |
+| `VITE_IS_PLATFORM` | `false` | Hosted mode: token checks are skipped and the first database user serves every request. Use only behind your own authentication. |
 
-## Security Checklist
+There is no sign-in page. A browser on the same machine as the server gets a session for a local user automatically (`POST /api/auth/local-session` accepts loopback requests only). Requests from other machines need a token from `POST /api/auth/login`, so to use HydroClaw remotely, put it behind your own authentication (a reverse proxy with sign-in, an SSH tunnel, or a VPN) and set `JWT_SECRET` and `API_KEY`.
 
-Before deploying Dr. Claw on a network (not just `localhost`), review the following:
+## Agents
 
-1. **`JWT_SECRET`** — Replace the default with a strong random string. The default value is public and provides zero security.
-2. **`API_KEY`** — Consider setting an API key to add an extra authentication layer.
-3. **`WORKSPACES_ROOT`** — In Platform mode, ensure this is scoped to a directory you trust. Dr. Claw serves file contents from this tree.
-4. **`.gitignore`** — Verify that `.env` is listed in `.gitignore` (it is by default) so secrets are never committed.
-5. **HTTPS** — When exposing Dr. Claw to the internet, place it behind a reverse proxy (e.g. Nginx, Caddy) with TLS termination.
+| Variable | Default | Description |
+|---|---|---|
+| `CLAUDE_CLI_PATH` | `claude` on `PATH`, else the CLI bundled with the Agent SDK | Claude Code binary. |
+| `CURSOR_CLI_PATH` | `cursor-agent`, then `agent` | Cursor CLI command. |
+| `GEMINI_BACKEND` | Antigravity when `agy` is installed | `antigravity` or `gemini` forces the CLI the Gemini provider runs. Google retired Gemini CLI for individual accounts in June 2026. |
+| `GEMINI_CLI_PATH` | `gemini` | Gemini CLI binary; setting it also selects Gemini CLI over Antigravity. |
+| `OPENAI_API_KEY` | not set | Used by Codex when it signs in with an API key instead of a ChatGPT account. |
+| `CONTEXT_WINDOW` | `200000` (Claude), `2000000` (Gemini) | Context window shown in the token gauge. `GEMINI_CONTEXT_WINDOW` overrides it for Gemini. |
+| `GROQ_API_KEY`, `TOGETHER_API_KEY`, `MISTRAL_API_KEY`, `FIREWORKS_API_KEY` | not set | Enable those API providers (restart the server after setting). |
+| `HYDROCLAW_SKIP_MCP_REGISTRATION` | not set | `1` stops the server from registering HydroClaw's MCP server with Codex, Gemini CLI and Antigravity at start. |
+| `HYDROCLAW_MCP_TOOLS` | core tools only | `all` registers every HydroClaw tool with the agent directly instead of through `hydro`. |
+| `CLAUDE_TOOL_APPROVAL_TIMEOUT_MS` | `55000` | How long a Claude tool approval waits before it is declined. |
 
----
+Settings → Agents shows each agent CLI's installed and latest version, the command to update, and notices such as a retired CLI.
+
+## Where HydroClaw keeps its own files
+
+`~/.hydroclaw/` holds the study list, model endpoints (`endpoints.json`), skills and graph entries added on this instance (`skills/`, `graph/`), pinned code sources (`sources/`), datasets registered for every study (`datasets.json`), and the database. Each study keeps its own additions in `<study>/.hydroclaw/`.
 
 ## Troubleshooting
 
-- Variable not taking effect? Check that there is no system environment variable with the same name overriding it.
-- Database errors? See [FAQ — SQLITE_CANTOPEN](./faq.md#8-database-permission-errors-sqlite_cantopen).
-- JWT issues? See [FAQ — JWT_SECRET security warning](./faq.md#11-jwt_secret-security-warning).
+- A variable has no effect: a variable with the same name set in the shell wins over `.env`.
+- Database errors: see [FAQ, SQLITE_CANTOPEN](./faq.md#8-database-permission-errors-sqlite_cantopen).

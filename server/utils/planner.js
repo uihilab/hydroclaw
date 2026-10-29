@@ -12,8 +12,11 @@
  *   - data availability is probed for fetch steps whose skill supports a
  *     check_only run;
  *   - {steps.<id>.<field>} references are kept for the executor to bind.
- * The plan is written to <project>/.hydroclaw/plan.json and can be launched
- * as a pipeline with toPipelineTasks().
+ * Each plan answers one of the study's questions (server/utils/questions.js)
+ * and is written to <project>/.hydroclaw/questions/<id>/plan.json; it can be
+ * launched as a pipeline with toPipelineTasks(). A step may use another
+ * question's results with {questions.<id>.steps.<step>.<field>}, bound when the
+ * plan is built.
  */
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -21,9 +24,13 @@ import { fileURLToPath } from 'url';
 import { spawn } from 'child_process';
 import os from 'os';
 import { capabilityIndex } from './capabilities.js';
+import { loadGraph, planGoal } from './graph.js';
+import { getInfra } from './infra.js';
 import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs } from './skillRunner.js';
 import { listDatasets } from './datasets.js';
 import { listSources, SOURCES_DIR } from './induction.js';
+import { resolveQuestion, narrowScope, bindQuestionRefs, planFileOf, readQuestions, placeQuestions, addQuestion, DEFAULT_QUESTION } from './questions.js';
+import { stepFolder, takesOutputDir, writeQuestionFolder, studyUnits } from './layout.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RECIPES_DIR = path.join(__dirname, '..', '..', 'compute', 'recipes');
@@ -57,6 +64,12 @@ export async function listRecipes(projectPath) {
   return out;
 }
 
+/** The recipe that serves a dashboard workflow (recipe.workflows), if any. */
+export async function recipeForWorkflow(workflowId, projectPath) {
+  if (!workflowId) return null;
+  return (await listRecipes(projectPath)).find((r) => (r.workflows || []).includes(workflowId))?.id || null;
+}
+
 export async function loadRecipe(id, projectPath) {
   if (!/^[a-z0-9-]+$/.test(id || '')) return null;
   for (const { dir } of recipeDirs(projectPath)) {
@@ -68,15 +81,15 @@ export async function loadRecipe(id, projectPath) {
 }
 
 /** Save the current plan's steps (with their fan-out, unexpanded) as a reusable recipe. */
-export async function saveRecipe(projectPath, { id, title, question, layer = 'project' }) {
+export async function saveRecipe(projectPath, { id, title, question, questionId, layer = 'project' }) {
   if (!/^[a-z0-9-]{3,60}$/.test(id || '')) throw new Error('recipe id must be 3-60 lowercase letters, digits or hyphens');
-  const plan = await readPlan(projectPath);
+  const plan = await readPlan(projectPath, questionId);
   if (!plan?.recipeSteps?.length) throw new Error('No plan to save; build one with plan_study first');
   if ((await loadRecipe(id)) && layer !== 'project') throw new Error(`A recipe '${id}' already exists`);
   const dir = layer === 'user' ? USER_RECIPES_DIR : path.join(projectPath, '.hydroclaw', 'recipes');
   await fs.mkdir(dir, { recursive: true });
   const recipe = {
-    id, title: title || plan.title, question: question || plan.recipe?.question || null,
+    id, title: title || plan.title, question: question || plan.recipe?.question || plan.question?.text || null,
     savedFrom: projectPath, savedAt: new Date().toISOString(), steps: plan.recipeSteps,
   };
   await fs.writeFile(path.join(dir, `${id}.json`), JSON.stringify(recipe, null, 2));
@@ -119,7 +132,16 @@ export async function readScope(projectPath) {
     bbox,
     areaKm2: area.areaKm2 ?? null,
     period: { start: s.period?.start || null, end: s.period?.end || null },
+    // Keys datasets are fetched by: gauges (the study gauge unless several are
+    // set), weather stations, and the hydrologic unit and state (from the gauge
+    // lookup, a study area or a huc domain).
+    sites: area.sites?.length ? area.sites : area.site ? [area.site] : null,
+    stations: area.stations?.length ? area.stations : null,
+    huc: area.huc || (s.domains || []).find((d) => d.huc)?.huc || null,
+    state: area.state || null,
     variables: (s.variables || []).map((v) => (typeof v === 'string' ? { id: v } : v)),
+    // si or us: the user's choice, else by where the study is.
+    units: studyUnits(s),
     datasets: await withRegistry(projectPath, s.datasets || []),
     domains: s.domains || [],
     strata: s.strata || [],
@@ -283,6 +305,49 @@ async function sourceCandidates(capability, purpose) {
   return hits.sort((a, b) => b.score - a.score).slice(0, 5).map(({ score, ...h }) => h);
 }
 
+// ── Goal planning over the method graph ──────────────────────────────────────
+// Cost of a capability from its best-ranked implementation (graph.js §6).
+function capabilityCost(entry) {
+  const o = entry?.options?.[0];
+  if (!o) return 20;
+  if (o.availability === 'unavailable') return 10;
+  if (o.kind === 'skill') return o.status === 'induced' && !o.validated ? 6 : o.validated ? 1 : 2;
+  return o.availability === 'ready' ? 3 : 4;
+}
+
+const SPACE_BY_AREA = { gage: 'point', point: 'point', station: 'point', basin: 'basin', bbox: 'region', region: 'region', stations: 'stations', grid: 'grid' };
+
+/**
+ * Compose steps for a goal ({capability} or {type}, optional variables, space,
+ * params) by hyperpath search over the method graph (server/utils/graph.js).
+ */
+export async function stepsForGoal(projectPath, goal, question = null) {
+  const scope = narrowScope(await readScope(projectPath), question);
+  const graph = loadGraph({ projectPath });
+  const { index } = await capabilityIndex({ projectPath });
+  const infra = await getInfra();
+  const registered = (await listDatasets(projectPath)).filter((d) => d.produces).map((d) => ({ id: d.id, path: d.path, produces: d.produces }));
+  const result = planGoal({
+    graph,
+    capability: goal.capability,
+    type: goal.type,
+    variables: goal.variables || scope.variables.map((v) => v.id),
+    space: goal.space || SPACE_BY_AREA[scope.type] || undefined,
+    params: goal.params || {},
+    costOf: (id) => capabilityCost(index[id]),
+    registered,
+    infra: { credentials: { earthdata: !!infra.credentials?.nasa_earthdata, cds: !!infra.credentials?.copernicus_cds } },
+    diagnostics: goal.diagnostics !== false,
+  });
+  if (!result.steps.length) {
+    const generic = goal.capability && !(goal.variables || []).length && !scope.variables.length;
+    throw new Error(generic
+      ? `${goal.capability} works on any variable: give goal.variables (e.g. ['discharge']) or set scope variables`
+      : `No path in the method graph reaches ${goal.capability || goal.type}; find_tools or induce the missing capability`);
+  }
+  return result;
+}
+
 // ── Plan building ─────────────────────────────────────────────────────────────
 const optionKey = (o) => o.methodId || o.skill;
 
@@ -298,6 +363,33 @@ function option(o) {
 }
 
 /**
+ * Package scripts already written in a study, by capability and method: the
+ * newest original from the saved plans of its questions (copies taken from
+ * another question don't count, so a fix in q1 reaches q2 on its next build).
+ * Scripts read their stations and settings from inputs(), so one written for
+ * q1 runs unchanged for q2.
+ */
+async function studyScripts(projectPath) {
+  const ids = (await readQuestions(projectPath)).questions.map((q) => q.id);
+  const plans = [];
+  for (const qid of ids) {
+    try { plans.push({ qid, plan: JSON.parse(await fs.readFile(path.join(projectPath, planFileOf(qid)), 'utf8')) }); } catch { /* no plan yet */ }
+  }
+  plans.sort((a, b) => String(b.plan.createdAt || '').localeCompare(String(a.plan.createdAt || '')));
+  const found = new Map();
+  for (const { qid, plan } of plans) {
+    for (const st of plan.steps || []) {
+      if (!st.params?.script || !st.chosen?.methodId || st.scriptFrom || st.scriptReused) continue;
+      const entry = { script: st.params.script, packages: st.params.packages, from: qid };
+      for (const key of [`${st.baseId || st.id}|${st.capability}|${st.chosen.methodId}`, `${st.capability}|${st.chosen.methodId}`]) {
+        if (!found.has(key)) found.set(key, entry);
+      }
+    }
+  }
+  return found;
+}
+
+/**
  * Build (and save) a plan.
  * @param {object} args
  * @param {string} args.projectPath
@@ -308,44 +400,95 @@ function option(o) {
  *   to become runnable; without one the step is 'needs_script'.
  * @param {string[]} [args.skip]    optional step ids to leave out
  * @param {boolean} [args.checkData=true]
+ * @param {string}  [args.question]  question id (q1, q2…); the active one when omitted
  */
-export async function buildPlan({ projectPath, recipeId, steps, overrides = {}, skip = [], checkData = true, title }) {
+export async function buildPlan({ projectPath, recipeId, steps, goal, overrides = {}, skip = [], checkData = true, title, question }) {
   const recipe = recipeId ? await loadRecipe(recipeId, projectPath) : null;
   if (recipeId && !recipe) throw new Error(`Unknown recipe '${recipeId}'`);
-  const recipeSteps = (recipe?.steps || steps || []).filter((s) => !skip.includes(s.id));
+  // A study without questions gets q1 from the first plan.
+  const q = projectPath
+    ? await resolveQuestion(projectPath, question, { create: true, text: recipe?.question || title || (goal ? `Plan for ${goal.capability || goal.type}` : null) })
+    : null;
+  const composed = !recipe && !steps?.length && goal ? await stepsForGoal(projectPath, goal, q) : null;
+  const places = projectPath ? await placeQuestions(projectPath) : [];
+  // With several questions about places, a recipe's comparison steps get a question of their own.
+  if (projectPath && recipe?.synthesis && places.length > 1 && !(await readQuestions(projectPath)).questions.some((x) => x.kind === 'synthesis')) {
+    await addQuestion(projectPath, { text: recipe.synthesis.question, kind: 'synthesis', active: false });
+  }
+  const synthesis = q?.kind === 'synthesis';
+  const own = synthesis ? recipe?.synthesis?.steps || steps || [] : recipe?.steps || steps || composed?.steps || [];
+  // The study-level steps (map, data overview) go to the synthesis question, or to the only question.
+  const studyLevel = projectPath && (synthesis || (places.length <= 1 && !(await readQuestions(projectPath)).questions.some((x) => x.kind === 'synthesis')));
+  const recipeSteps = [...own, ...(studyLevel ? standardSteps(own, synthesis, recipe?.steps || []) : [])].filter((s) => !skip.includes(s.id));
   if (!recipeSteps.length) throw new Error('A plan needs a recipe id or at least one step');
 
-  const scope = await readScope(projectPath);
+  const scope = narrowScope(await readScope(projectPath), q);
   const expanded = expandFanOut(recipeSteps, scope);
   const { index, infra } = await capabilityIndex({ projectPath });
   const missingScope = new Set();
   const warnings = [];
   const planSteps = [];
+  const written = projectPath && q ? await studyScripts(projectPath) : new Map();
+  // With a recipe, steps passed alongside it still carry their scripts and
+  // methods: take those as overrides rather than dropping them.
+  if (recipe && steps?.length) {
+    overrides = { ...overrides };
+    for (const st of steps) {
+      const p = st?.params || {};
+      const script = p.script || st?.script;
+      if (st?.id && script && overrides[st.id] == null) {
+        overrides[st.id] = { method: p.method_id || st.method, script, ...(p.packages ? { packages: p.packages } : {}) };
+      }
+    }
+    warnings.push('The recipe defines the steps; scripts passed in steps were applied as overrides.');
+  }
 
   for (const step of expanded) {
     const cap = index[step.capability];
     const options = cap?.options || [];
     let chosen = null;
-    const ov = overrides[step.id] ?? overrides[step.baseId];
+    // A recipe step may name the method it needs (step.method); an override still wins.
+    const ov = overrides[step.id] ?? overrides[step.baseId] ?? step.method;
     const ovKey = typeof ov === 'string' ? ov : ov?.method;
     if (ovKey) {
       chosen = options.find((o) => optionKey(o) === ovKey) || null;
       if (!chosen) warnings.push(`${step.id}: '${ovKey}' does not implement ${step.capability}; using the top-ranked option`);
     }
     chosen ||= options.find((o) => o.availability !== 'unavailable') || null;
-    const script = chosen?.kind === 'package' && typeof ov === 'object' ? ov.script : null;
+    const given = chosen?.kind === 'package' && typeof ov === 'object' ? ov.script : null;
+    // Without a script of its own, a package step takes the one this study already has.
+    // By step first; by capability and method only when no other step of this plan shares the capability
+    // (two steps with one method can still do different jobs, e.g. chi at three thresholds and chi(u)).
+    const alone = expanded.filter((x) => (x.baseId || x.id) !== (step.baseId || step.id) && x.capability === step.capability).length === 0;
+    const byStep = chosen?.kind === 'package' && !given ? written.get(`${step.baseId || step.id}|${step.capability}|${chosen.methodId}`) || null : null;
+    const byMethod = chosen?.kind === 'package' && !given && !byStep && alone ? written.get(`${step.capability}|${chosen.methodId}`) || null : null;
+    const reused = byStep || byMethod;
+    const script = given || reused?.script || null;
 
-    const manifest = chosen?.kind === 'skill' ? await loadSkillManifest(chosen.skill, projectPath) : null;
+    const runner = chosen?.skill ? await loadSkillManifest(chosen.skill, projectPath) : null;
+    const manifest = chosen?.kind === 'skill' ? runner : null;
     const fixed = manifest?.capabilityParams?.[step.capability] || {};
     const bound = bindScope({ ...fixed, ...(step.params || {}) }, scope);
     if (step.emptyFanOut) bound.missing.push(...step.emptyFanOut);
     if (!step.optional) bound.missing.forEach((m) => missingScope.add(m));
     // A package method runs through its runtime's runner: the step params
     // become the script's inputs().
-    const params = chosen?.kind === 'package'
-      ? { name: step.id, method_id: chosen.methodId, packages: (typeof ov === 'object' && ov.packages) || chosen.packages,
+    const unlinked = chosen?.kind === 'package'
+      ? { name: step.id, method_id: chosen.methodId, packages: (typeof ov === 'object' && ov.packages) || reused?.packages || chosen.packages,
           ...(chosen.imports ? { imports: chosen.imports } : {}), script, inputs: bound.value }
       : bound.value;
+    const linked = projectPath ? await bindQuestionRefs(unlinked, projectPath, q?.id) : { value: unlinked, waiting: [], uses: [] };
+    const params = linked.value;
+    // A fetch writes to its dataset's folder (shared by questions asking for
+    // the same data), any other step to its question's folder (see layout.js).
+    let dataset = null;
+    if (q && params && typeof params === 'object' && params.output_dir == null && takesOutputDir(chosen, runner)) {
+      const where = stepFolder({ capability: step.capability, chosen, params, qid: q.id, stepId: step.id });
+      params.output_dir = where.dir;
+      dataset = where.dataset;
+    }
+    // Figures and tables show the study's units (units.py); a change re-makes them.
+    if (params && typeof params === 'object' && !step.capability.startsWith('fetch.')) params.display_units = scope.units;
 
     planSteps.push({
       id: step.id,
@@ -357,13 +500,21 @@ export async function buildPlan({ projectPath, recipeId, steps, overrides = {}, 
       optional: !!step.optional,
       dependsOn: step.dependsOn || [],
       params,
+      dataset,
+      usesQuestions: linked.uses,
+      standard: !!step.standard,
       missingScope: bound.missing,
+      waitingOn: linked.waiting,
       claims: step.claims || [],
       paperSection: step.paperSection || null,
       chosen: chosen ? option(chosen) : null,
+      scriptFrom: reused && reused.from !== q?.id ? reused.from : null,
+      // A script borrowed from another step (same capability and method) is a copy, not this step's own.
+      scriptReused: !!byMethod,
       alternatives: options.filter((o) => optionKey(o) !== (chosen && optionKey(chosen))).slice(0, ALTERNATIVES).map(option),
       status: !chosen ? (options.length ? 'no_runnable_option' : 'no_tool')
         : bound.missing.length ? 'needs_scope'
+        : linked.waiting.length ? 'needs_upstream'
         : chosen.kind === 'package' && !script ? 'needs_script'
         : 'ready',
     });
@@ -384,6 +535,7 @@ export async function buildPlan({ projectPath, recipeId, steps, overrides = {}, 
     s.skipReason = s.status === 'no_tool' ? `no tool or catalog package implements ${s.capability} yet`
       : s.status === 'needs_script' ? `uses ${s.chosen.methodId}; supply its script to include it`
       : s.status === 'needs_scope' ? `needs ${s.missingScope.join(', ')}`
+      : s.status === 'needs_upstream' ? `needs the results of ${s.waitingOn.join(', ')}`
       : s.status === 'no_runnable_option' ? 'its runtime is not installed'
       : 'depends on a step that was left out';
     warnings.push(`Optional step '${id}' left out: ${s.skipReason}`);
@@ -407,12 +559,15 @@ export async function buildPlan({ projectPath, recipeId, steps, overrides = {}, 
   const status = missingScope.size ? 'needs_scope' : blocked.length ? 'blocked' : 'ready';
   const plan = {
     version: 1,
+    question: q ? { id: q.id, text: q.text, kind: q.kind || 'question' } : null,
     recipe: recipe ? { id: recipe.id, title: recipe.title, question: recipe.question } : null,
-    title: title || recipe?.title || 'Custom analysis',
+    title: title || recipe?.title || (goal ? `Plan for ${goal.capability || goal.type}` : 'Custom analysis'),
+    goal: composed ? { ...goal, graphCost: composed.cost, graphHoles: composed.holes } : null,
     createdAt: new Date().toISOString(),
     status,
     scope,
     missingScope: [...missingScope],
+    waitingOn: [...new Set(active.flatMap((s) => s.waitingOn || []))],
     environment: {
       python: infra.runtimes.python.version, r: infra.runtimes.r.version, node: infra.runtimes.node.version,
       quarto: infra.tools.quarto.available ? infra.tools.quarto.version : null,
@@ -423,17 +578,95 @@ export async function buildPlan({ projectPath, recipeId, steps, overrides = {}, 
     estimatedSeconds: active.reduce((t, s) => t + (s.chosen?.estimatedSeconds || 10), 0),
     warnings,
   };
+  plan.scriptBriefs = scriptBriefs(plan, recipe);
   if (projectPath) {
-    const dir = path.join(projectPath, '.hydroclaw');
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, 'plan.json'), JSON.stringify(plan, null, 2));
+    await writePlan(projectPath, plan);
+    await writeQuestionFolder(projectPath, plan);
   }
   return plan;
 }
 
-export async function readPlan(projectPath) {
+const HELPERS = {
+  python: 'inputs() -> dict; out(name) -> path in the step\'s folder; complete({...}) ends the script with its result (output_file plus the key numbers); fail(msg). pandas, numpy and scipy are available; list other packages in packages.',
+  r: 'inputs() -> list; out(name) -> path in the step\'s folder; complete(list(...)) ends the script with its result (output_file plus the key numbers); fail(msg). jsonlite is loaded; list other packages in packages.',
+  node: 'inputs(); out(name); complete({...}); fail(msg).',
+};
+
+/**
+ * What an agent needs to write each script a plan is missing: the inputs its
+ * script receives (with the files and columns behind references to other
+ * steps), what it must write, and the method to call. Returned with the plan,
+ * so a model writes the scripts in one pass instead of exploring the study.
+ */
+function scriptBriefs(plan, recipe) {
+  const todo = plan.steps.filter((s) => s.status === 'needs_script' || (s.status === 'needs_upstream' && s.chosen?.kind === 'package' && !s.params?.script));
+  if (!todo.length) return null;
+  const known = Object.fromEntries([...(recipe?.steps || []), ...(recipe?.synthesis?.steps || []), ...plan.steps].map((s) => [s.baseId || s.id, s]));
+  const what = (id) => {
+    const s = known[id];
+    if (!s) return `step ${id}'s result`;
+    const contract = (s.purpose || '').match(/write (CSV|NetCDF|GeoJSON|JSON)[^;]*$/i) || (s.purpose || '').match(/\((CSV [^)]*)\)/);
+    return `${id} (${contract ? contract[0] : s.purpose || s.capability})`;
+  };
+  const show = (v) => {
+    if (typeof v === 'string') {
+      const step = v.match(/^\{steps\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_.]+)\}$/);
+      if (step) return `path from ${what(step[1])}`;
+      const every = v.match(/^\{questions\.\*\.steps\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_.]+)\}$/);
+      if (every) return `list of {question, places, value}, one per estuary/place question, value = ${what(every[1])}`;
+      return JSON.stringify(v);
+    }
+    if (Array.isArray(v) && v.every((x) => x && typeof x === 'object' && 'question' in x)) {
+      return `list of {question, places, value}, one per place question (e.g. ${JSON.stringify(v[0]).slice(0, 120)})`;
+    }
+    return JSON.stringify(v).slice(0, 160);
+  };
+  const runtimes = [...new Set(todo.map((s) => s.chosen?.runtime).filter(Boolean))];
+  const lines = [
+    `Scripts needed for ${plan.question?.id || 'this plan'}: ${todo.length}. Pass them in one plan_study call: {question, recipe_id, overrides: {<step>: {method: <method id>, script: <code>}}}. A script written for a step is reused by the study's other questions, so it must read its places and files from inputs(), never hard-code them.`,
+    ...runtimes.map((r) => `${r} helpers: ${HELPERS[r] || HELPERS.python}`),
+    'Figures: no title in the image, short panel labels (the place), every numeric axis labelled with units, no overlapping or clipped text, no data cut off (the step fails otherwise); compute in SI and show values with show()/label() (Python) or show_units()/unit_of() (R).',
+  ];
+  for (const s of todo) {
+    const inputs = s.params?.inputs || {};
+    lines.push('', `[${s.id}] ${s.chosen?.methodId} (${s.chosen?.runtime}${s.chosen?.function ? `, ${s.chosen.function}` : ''})`);
+    lines.push(`  does: ${s.purpose || s.label}`);
+    const ins = Object.entries(inputs).map(([k, v]) => `${k} = ${show(v)}`);
+    lines.push(`  inputs(): ${ins.join('; ') || 'none'}`);
+    if (s.chosen?.snippet) lines.push(`  call: ${s.chosen.snippet}`);
+    if (s.chosen?.packages?.length) lines.push(`  packages: ${s.chosen.packages.join(', ')}`);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Steps every study gets, whatever its workflow: a map of where it is and an
+ * overview of the data it used. They run with the synthesis question, or with
+ * the only question, after its data is in.
+ */
+function standardSteps(own, synthesis, perPlace) {
+  const fetchIds = (list) => list.filter((s) => s.capability?.startsWith('fetch.')).map((s) => s.id);
+  const fetches = synthesis ? [] : fetchIds(own);
+  return [
+    { id: 'study_map', capability: 'map.study_area', standard: true, optional: true, paperSection: 'data',
+      purpose: 'Map of the study area: gauges, stations and basins, with a locator', params: {}, dependsOn: [] },
+    { id: 'data_overview', capability: 'figure.data_coverage', standard: true, optional: true, paperSection: 'data',
+      purpose: 'Record length, coverage and gaps of every dataset', params: synthesis ? { datasets: fetchIds(perPlace).map((id) => `{questions.*.steps.${id}.output_file}`) } : {}, dependsOn: fetches },
+  ];
+}
+
+export async function writePlan(projectPath, plan) {
+  const file = path.join(projectPath, planFileOf(plan.question?.id || DEFAULT_QUESTION));
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, JSON.stringify(plan, null, 2));
+}
+
+/** The plan of a question (the active one when no id is given), or null. */
+export async function readPlan(projectPath, questionId) {
   try {
-    return JSON.parse(await fs.readFile(path.join(projectPath, '.hydroclaw', 'plan.json'), 'utf8'));
+    const q = await resolveQuestion(projectPath, questionId);
+    if (!q) return null;
+    return JSON.parse(await fs.readFile(path.join(projectPath, planFileOf(q.id)), 'utf8'));
   } catch {
     return null;
   }
@@ -451,7 +684,10 @@ export function toPipelineTasks(plan) {
 
 /** Compact text table of a plan, for agents to show the user as-is. */
 export function planSummary(plan) {
-  const lines = [`Plan: ${plan.title} — status: ${plan.status}`];
+  const lines = [`Plan${plan.question ? ` for ${plan.question.id} (${plan.question.text})` : ''}: ${plan.title} — status: ${plan.status}`];
+  if (plan.waitingOn?.length) lines.push(`Uses the results of ${plan.waitingOn.join(', ')}, which are not in yet: run ${plan.waitingOn.length > 1 ? 'those questions' : 'that question'} first, then rebuild this plan.`);
+  const reusedFrom = [...new Set(plan.steps.filter((s) => s.scriptFrom).map((s) => s.scriptFrom))];
+  if (reusedFrom.length) lines.push(`Scripts already written for ${reusedFrom.join(', ')} are reused: ${plan.steps.filter((s) => s.scriptFrom).length} steps need no new script.`);
   const scripted = plan.steps.filter((s) => s.status === 'needs_script');
   if (scripted.length) {
     lines.push(`Steps using an established package need a short script (see the method's snippet): ${scripted.map((s) => `${s.id} → ${s.chosen.methodId}`).join(', ')}. Pass it via plan_study overrides {step: {method, script}}.`);

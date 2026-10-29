@@ -38,7 +38,7 @@ function mcpCommand() {
 
 function hydroclawEnv() {
   return {
-    HYDROCLAW_SERVER_URL: process.env.HYDROCLAW_SERVER_URL || `http://localhost:${process.env.PORT || 3001}`,
+    HYDROCLAW_SERVER_URL: process.env.HYDROCLAW_SERVER_URL || `http://localhost:${process.env.PORT || 3100}`,
     HYDROCLAW_INTERNAL_TOKEN: process.env.HYDROCLAW_INTERNAL_TOKEN || '',
   };
 }
@@ -107,6 +107,29 @@ async function registerForCodex() {
   }
 }
 
+// Antigravity CLI (which replaced Gemini CLI) reads its MCP servers from
+// ~/.gemini/config/mcp_config.json, in the same mcpServers shape.
+async function registerForAntigravity() {
+  try {
+    const configPath = path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json');
+    let config = {};
+    try {
+      config = JSON.parse(await fs.readFile(configPath, 'utf8'));
+    } catch {
+      config = {};
+    }
+    const { command, args } = mcpCommand();
+    const entry = { command, args, env: hydroclawEnv() };
+    if (JSON.stringify(config?.mcpServers?.[MCP_SERVER_NAME]) === JSON.stringify(entry)) return;
+    config.mcpServers = { ...(config.mcpServers || {}), [MCP_SERVER_NAME]: entry };
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+    console.log('[mcp-registration] Registered HydroClaw MCP server for Antigravity CLI');
+  } catch (error) {
+    console.warn('[mcp-registration] Error registering HydroClaw MCP server for Antigravity:', error.message);
+  }
+}
+
 async function registerForGemini() {
   try {
     const settingsPath = path.join(os.homedir(), '.gemini', 'settings.json');
@@ -138,5 +161,5 @@ async function registerForGemini() {
 
 /** Called once at server startup — registers the global (Codex/Gemini) entries. */
 export async function registerHydroclawMcpGlobalServers() {
-  await Promise.all([registerForCodex(), registerForGemini()]);
+  await Promise.all([registerForCodex(), registerForGemini(), registerForAntigravity()]);
 }

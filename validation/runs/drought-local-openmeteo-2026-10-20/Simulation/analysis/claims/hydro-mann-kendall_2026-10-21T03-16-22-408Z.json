@@ -1,0 +1,22 @@
+{
+  "skillId": "hydro-mann-kendall",
+  "ranAt": "2026-10-21T03:16:22.408Z",
+  "claimResult": {
+    "series_gt_20yr": true,
+    "annual_or_coarser": true,
+    "autocorr_checked": true,
+    "trend_detected": true,
+    "trend_direction": "increasing"
+  },
+  "swarmId": "swarm-1792552571529-9fbae3",
+  "taskId": "trend",
+  "checks": {
+    "passed": [
+      "series_gt_20yr",
+      "annual_or_coarser"
+    ],
+    "failed": [],
+    "valid": true
+  },
+  "provenance": ".hydroclaw/runs/2026-10-21T03-16-14-910Z_hydro-mann-kendall.json"
+}

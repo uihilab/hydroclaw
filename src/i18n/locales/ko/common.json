@@ -25,33 +25,10 @@
     "files": "파일",
     "git": "소스 관리",
     "tasks": "작업",
-    "researchLab": "Research Lab",
+    "researchLab": "연구",
     "skills": "Skills",
     "compute": "컴퓨팅",
     "news": "논문 뉴스"
-  },
-  "researchLabGuide": {
-    "title": "HydroClaw 사용 방법",
-    "description": "Chat에서 hydro-pipeline-planner 스킬을 사용해 5단계 연구 파이프라인을 시작한 뒤, Research Lab에서 작업과 산출물을 검토하세요.",
-    "step1": "Chat으로 이동해 연구 주제, 목표 또는 논문 아이디어와 함께 hydro-pipeline-planner 스킬을 사용해 달라고 요청하세요.",
-    "step2": "에이전트가 연구 브리프와 파이프라인을 정확히 만들 수 있도록 명확화 질문에 답하세요.",
-    "step3": "에이전트가 연구 브리프와 단계별 작업 파이프라인을 생성합니다.",
-    "step4": "Research Lab으로 돌아와 Data Acquisition(데이터 수집), Model Development(모델 개발), Simulation(시뮬레이션), Reporting(보고), Dissemination(성과 공유)의 5단계 진행 상황을 검토하세요.",
-    "step5": "작업의 Go to Chat을 눌러 실행하고, 이 페이지를 새로고침해 최신 산출물을 확인하며 파이프라인을 계속 진행하세요.",
-    "interfaceMap": "인터페이스: 왼쪽에 작업 파이프라인, 오른쪽에 Artifacts Explorer와 미리보기가 표시됩니다. 산출물을 클릭해 확인하거나 작업의 Go to Chat을 눌러 실행하세요.",
-    "readmeHint": "전체 절차는 README.md -> Usage Guide를 참고하세요.",
-    "briefEditingTitle": "Research Brief 편집 가이드",
-    "briefEditingStep1": "핵심 제약(목표, 경계, 지표)부터 입력하세요. 입력이 불완전해도 초기 작업 생성은 가능합니다.",
-    "briefEditingStep2": "Apply Template + Generate Tasks를 클릭하면 연구 브리프와 작업 목록이 함께 갱신됩니다.",
-    "briefEditingStep3": "아래 Pipeline Task List에서 Use in Chat을 순서대로 실행하고, 정리된 결론을 연구 브리프에 계속 반영하세요."
-  },
-  "researchLabTaskBoard": {
-    "doubleClickToEdit": "더블클릭하여 편집",
-    "taskTitlePlaceholder": "작업 제목",
-    "taskDescriptionPlaceholder": "작업 설명",
-    "saving": "저장 중...",
-    "untitledTask": "제목 없는 작업",
-    "editHint": "작업 카드를 더블클릭하거나 편집 버튼을 사용하세요"
   },
   "status": {
     "loading": "로딩 중...",
@@ -84,7 +61,7 @@
   },
   "mobileNav": {
     "survey": "서베이",
-    "researchLab": "랩",
+    "researchLab": "연구",
     "git": "Git"
   },
   "surveyPage": {
@@ -227,7 +204,7 @@
     "actions": {
       "chat": "채팅 열기",
       "files": "파일 보기",
-      "researchLab": "랩 열기",
+      "researchLab": "연구 열기",
       "shell": "Shell 열기"
     },
     "openProject": "프로젝트 열기",
@@ -365,7 +342,7 @@
     "viewFullRelease": "전체 릴리스 보기",
     "updateProgress": "업데이트 진행 상황:",
     "manualUpgrade": "수동 업그레이드:",
-    "npmUpgradeCommand": "npm install -g dr-claw@latest",
+    "npmUpgradeCommand": "npm install -g hydroclaw@latest",
     "manualUpgradeHint": "또는 \"지금 업데이트\"를 클릭하여 자동으로 업데이트합니다.",
     "updateCompleted": "업데이트가 완료되었습니다!",
     "restartServer": "변경사항을 적용하려면 서버를 재시작하세요.",

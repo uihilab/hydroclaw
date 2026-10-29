@@ -1,3 +1,5 @@
+// .env first, so PORT and VITE_PORT set there apply (a value set in the shell still wins).
+import '../server/load-env.js';
 import net from 'net';
 import { spawn } from 'child_process';
 import path from 'path';

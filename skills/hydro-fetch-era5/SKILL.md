@@ -1,137 +1,41 @@
 ---
 name: hydro-fetch-era5
-description: Fetch ERA5 reanalysis variables via Copernicus CDS API.
-version: 1.0
-
-inputs:
-  - id: year
-    label: Year
-    type: string
-    required: true
-    formats: [YYYY]
-    description: Year to download.
-  - id: month
-    label: Month
-    type: string
-    required: true
-    formats: [MM]
-    description: Month to download.
-  - id: bbox
-    label: Bounding Box
-    type: string
-    required: true
-    formats: [North, West, South, East]
-    description: Bounding box for the region.
-
-outputs:
-  - id: era5_data
-    label: ERA5 NetCDF files
-    path: Data/raw/era5/
-    format: NetCDF
-    description: ERA5 variables downloaded for the specified bounding box.
-
-creates_directories:
-  - Data/raw/era5/
-
-requires:
-  skills: []
-  packages: [cdsapi, xarray]
-  credentials: [Copernicus CDS API key in ~/.cdsapirc]
-  system: []
-
-handoff_to: []
+description: Use when a study needs ERA5 reanalysis (global, 0.25°, 1940 on), hourly or monthly; covers CDS access, accumulation conventions, and units.
 ---
 
-> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: fetch.climate.daily (hydro-open-meteo-fetch, ERA5-based, no key); full ERA5 via CDS needs a ~/.cdsapirc key. Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+# ERA5 reanalysis
 
-## Skill Contract
+## Tools
+- Hourly: capability `fetch.forcing.gridded` with `product: "era5"` (dataset `era5-hourly`, method `fetch.forcing_subset`, `cdsapi.Client` or `ecmwfr::wf_request`).
+- Monthly: capability `fetch.climate.gridded` with `product: "era5-monthly"` (dataset `era5-monthly`, method `fetch.gridded_subset`).
+- Daily series at a point with no key: capability `fetch.climate.daily`, compute skill `hydro-open-meteo-fetch` (Open-Meteo archive, ERA5-based).
+- Sequence: `find_tools "ERA5"` → `plan_study` with goal `fetch.forcing.gridded` or `fetch.climate.gridded` (params `bbox`, `start`, `end`, `variables`) → `run_plan`.
+- Credentials: the CDS API needs a key in `~/.cdsapirc` and the dataset licence accepted on the CDS website. Check with `hydro get_environment` (`copernicus_cds`). HydroClaw never asks for or enters keys; if it is missing, tell the user to set it up and stop.
 
-### What this skill does
-This skill interacts with the Copernicus CDS API to download ERA5 single-level climate variables, subsetted to a specified bounding box, in NetCDF format.
+## Choosing a product
+| Option | When to use | Reference |
+|---|---|---|
+| `era5-hourly` | Sub-daily forcing, daily Tmax/Tmin, wind, radiation for ET0 | Hersbach2020 |
+| `era5-monthly` | Monthly climatology, anomalies, teleconnection work | Hersbach2020 |
+| `hydro-open-meteo-fetch` | One or a few points, daily, no CDS account | OpenMeteo, Hersbach2020 |
+| AORC or NLDAS-2 | CONUS studies at finer resolution | Fall2023, Xia2012 |
 
-### What you need before running this skill
-1. Copernicus CDS API account and key configured in ~/.cdsapirc.
-2. cdsapi and xarray Python packages installed.
+## Data and checks
+- Native units: `tp` m (accumulated); `t2m` and `d2m` K; `sp` and `msl` Pa; `ssrd` and `strd` J m-2 (accumulated); `u10`, `v10` m s-1 at 10 m.
+- Conversions to canonical units: precipitation ×1000 to mm; temperature −273.15 to degC; pressure ÷1000 to kPa; radiation J m-2 per day ÷ 10^6 to MJ m-2 d-1.
+- Hourly accumulations are for the hour ending at the time stamp. A UTC daily total sums 01:00 to 00:00 of the next day.
+- Monthly-means `tp` is a mean daily rate (m d-1); multiply by days in the month for a monthly total.
+- Relative humidity is not archived; derive it from `t2m` and `d2m`.
+- Keep requests small: scope `bbox`, only the variables needed, and the study period. Run `qaqc.completeness` on extracted series.
 
-### What this skill produces
-- ERA5 NetCDF files in Data/raw/era5/
+## Reporting
+- Dataset (single levels, hourly or monthly means), variables, bounding box, period, grid (0.25°), and retrieval date.
+- Unit conversions and the daily accumulation rule.
+- Methods text comes from the run record; cite Hersbach2020 (and OpenMeteo when the point service was used).
 
-### Directory structure created
-```
-Data/
-  raw/
-    era5/
-      ...
-```
-
-### Passing output to the next skill
-Next skill should read the NetCDF files from Data/raw/era5/ using xarray.
-
-# Fetch ERA5 Data
-
-A focused skill designed to fetch ERA5 reanalysis variables via the CDS API.
-
-## When to use this skill
-
-**Use this skill when:**
-- Downloading ERA5 climate data (e.g., total_precipitation, 2m_temperature, u10, v10, sp).
-- Accessing pressure levels vs single levels from the Copernicus Climate Data Store.
-
-**Key features:**
-- Uses the `cdsapi` Python library.
-- Supports regional subsetting through bounding boxes.
-
-## Credentials Required
-
-To use this skill, the user must have a CDS account and configure their API key.
-1. Register at the Copernicus CDS.
-2. Find the API key on the profile page.
-3. Save it to `~/.cdsapirc` or set `CDSAPI_URL` and `CDSAPI_KEY` environment variables.
-
-## Quick Start: Fetching Data
-
-```python
-import os
-import cdsapi
-
-def fetch_era5_monthly_chunk(year, month, bbox, output_dir="Data/raw/era5/"):
-    """
-    Fetches ERA5 single levels data for a given month and bounding box.
-    bbox: [North, West, South, East]
-    """
-    os.makedirs(output_dir, exist_ok=True)
-    c = cdsapi.Client()
-    
-    filename = f"era5_vars_{year}_{month:02d}.nc"
-    output_path = os.path.join(output_dir, filename)
-    
-    if os.path.exists(output_path):
-        print(f"File {filename} already exists. Skipping.")
-        return output_path
-        
-    c.retrieve(
-        'reanalysis-era5-single-levels',
-        {
-            'product_type': 'reanalysis',
-            'format': 'netcdf',
-            'variable': [
-                'total_precipitation', '2m_temperature', 
-                '10m_u_component_of_wind', '10m_v_component_of_wind', 
-                'surface_pressure'
-            ],
-            'year': str(year),
-            'month': f"{month:02d}",
-            'day': [f"{d:02d}" for d in range(1, 32)],
-            'time': [f"{h:02d}:00" for h in range(24)],
-            'area': bbox, # North, West, South, East
-        },
-        output_path)
-    
-    return output_path
-```
-
-## Agent Best Practices
-
-1. **Chunk requests:** Always request in monthly chunks to stay within API limits and avoid long queue times.
-2. **Verify data:** Verify file integrity (e.g., checksum or simple `xarray.open_dataset` test) after download.
-3. **Storage:** Output files should be saved as NetCDF in `Data/raw/era5/`.
+## Pitfalls
+- The most recent months are preliminary (ERA5T) and can change; record the retrieval date.
+- Daily totals built from 00–23 UTC shift precipitation by one hour; use the 01–24 rule.
+- ERA5 grid cells (~31 km) are not point values. Station comparisons carry a scale mismatch; report it.
+- Longitudes may be 0–360; convert to −180–180 before clipping or extracting points.
+- ERA5 precipitation is a model forecast, not an observation. Do not call it observed precipitation.

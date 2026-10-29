@@ -1,0 +1,29 @@
+{
+  "skill": "local-validation-peaks",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "d6ede78e68a9f17fa47498de101a3f44f4e26fa01d7d5c2fac5bf26521f7bc91",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.peaks"
+  ],
+  "method": "Local HydroClaw validation fixture; no network request",
+  "references": [
+    "repository validation/data/usgs_01646500_peaks.csv"
+  ],
+  "skillScope": "project",
+  "skillStatus": "induced",
+  "source": null,
+  "via": "hydro-swarm",
+  "startedAt": "2026-10-20T21:13:48.519Z",
+  "finishedAt": "2026-10-20T21:13:49.537Z",
+  "exitCode": 1,
+  "params": {
+    "site": "01646500"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": null
+}

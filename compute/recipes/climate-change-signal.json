@@ -1,0 +1,127 @@
+{
+  "id": "climate-change-signal",
+  "title": "Projected precipitation and temperature change",
+  "question": "How much do CMIP6 models project precipitation, temperature and precipitation extremes to change over the study region by mid-century, and how well do the models agree?",
+  "workflows": [
+    "climate-impact"
+  ],
+  "scope": {
+    "studyArea": [
+      "bbox"
+    ],
+    "needs": [
+      "bbox",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 20
+  },
+  "steps": [
+    {
+      "id": "projections",
+      "capability": "fetch.climate.projections",
+      "purpose": "Daily CMIP6 precipitation and temperature (historical, SSP2-4.5, SSP5-8.5) over the region; write NetCDF",
+      "params": {
+        "experiment_id": [
+          "historical",
+          "ssp245",
+          "ssp585"
+        ],
+        "table_id": "day",
+        "variable_id": [
+          "pr",
+          "tas"
+        ],
+        "bbox": "{scope.bbox}",
+        "start": "1985-01-01",
+        "end": "2070-12-31"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "observed",
+      "capability": "fetch.climate.gridded",
+      "purpose": "Observed daily precipitation and temperature over the region for the baseline (gridMET; PRISM is monthly); write NetCDF",
+      "params": {
+        "product": "gridmet",
+        "variables": [
+          "pr",
+          "tmmn",
+          "tmmx"
+        ],
+        "bbox": "{scope.bbox}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "adjust",
+      "capability": "downscale.bias_adjust",
+      "dependsOn": [
+        "projections",
+        "observed"
+      ],
+      "purpose": "Empirical quantile mapping of each model to the observations on the observation grid (multiplicative for precipitation, additive for temperature), trained on the baseline period",
+      "params": {
+        "file": "{steps.projections.output_file}",
+        "obs": "{steps.observed.output_file}",
+        "hist": "{steps.projections.output_file}",
+        "group": "time.month",
+        "nquantiles": 50,
+        "train_start": "{scope.period.start}",
+        "train_end": "{scope.period.end}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "signal",
+      "capability": "climate.change_signal",
+      "dependsOn": [
+        "adjust"
+      ],
+      "purpose": "Change from 1995-2014 to 2041-2060 per model and scenario, ensemble median and model agreement (relative for precipitation, difference for temperature)",
+      "params": {
+        "file": "{steps.adjust.output_file}",
+        "hist": "{steps.adjust.output_file}",
+        "ref_period": "1995-2014",
+        "future_period": "2041-2060",
+        "agreement_threshold": 0.8
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "extremes",
+      "capability": "climate.extremes.precipitation",
+      "dependsOn": [
+        "adjust"
+      ],
+      "purpose": "Annual precipitation extremes (Rx1day, Rx5day, R95pTOT, CDD) for the baseline and future periods",
+      "params": {
+        "file": "{steps.adjust.output_file}",
+        "indices": [
+          "rx1day",
+          "rx5day",
+          "r95ptot",
+          "cdd"
+        ],
+        "freq": "annual",
+        "base_start": "1995",
+        "base_end": "2014"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_signal",
+      "capability": "figure.map",
+      "dependsOn": [
+        "signal"
+      ],
+      "purpose": "Maps of the ensemble-median change with hatching where models disagree",
+      "params": {
+        "file": "{steps.signal.output_file}"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

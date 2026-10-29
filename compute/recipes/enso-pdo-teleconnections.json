@@ -1,0 +1,222 @@
+{
+  "id": "enso-pdo-teleconnections",
+  "title": "ENSO and PDO streamflow teleconnections",
+  "question": "Do El Niño and La Niña phases and the PDO shift streamflow and precipitation at this gage, and at what lead time?",
+  "workflows": [
+    "climate-teleconnections"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "lat",
+      "lon",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 30
+  },
+  "steps": [
+    {
+      "id": "oni",
+      "capability": "fetch.climate.index_table",
+      "purpose": "Monthly Oceanic Niño Index (NOAA CPC)",
+      "params": {
+        "index": "oni",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "pdo",
+      "capability": "fetch.climate.index_table",
+      "purpose": "Monthly Pacific Decadal Oscillation index (NOAA NCEI)",
+      "params": {
+        "index": "pdo",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation at the gage",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "variables": "precipitation_sum"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "flow_monthly",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "flow"
+      ],
+      "purpose": "Monthly mean discharge",
+      "params": {
+        "file": "{steps.flow.output_file}",
+        "value_cols": "flow_cfs",
+        "target_freq": "monthly",
+        "agg": "mean"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "precip_monthly",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "climate"
+      ],
+      "purpose": "Monthly precipitation totals",
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "precip_mm",
+        "target_freq": "monthly",
+        "agg": "sum"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "flow_anomaly",
+      "capability": "transform.anomaly",
+      "dependsOn": [
+        "flow_monthly"
+      ],
+      "purpose": "Monthly discharge anomalies from the calendar-month means (log space)",
+      "params": {
+        "file": "{steps.flow_monthly.output_file}",
+        "by": "month"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "precip_anomaly",
+      "capability": "transform.anomaly",
+      "dependsOn": [
+        "precip_monthly"
+      ],
+      "purpose": "Monthly precipitation anomalies from the calendar-month means",
+      "params": {
+        "file": "{steps.precip_monthly.output_file}",
+        "by": "month"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "phases",
+      "capability": "teleconnection.phase",
+      "dependsOn": [
+        "oni"
+      ],
+      "purpose": "El Niño, La Niña and neutral episodes (ONI beyond ±0.5 °C for 5 overlapping seasons)",
+      "params": {
+        "file": "{steps.oni.output_file}",
+        "threshold": 0.5,
+        "min_months": 5
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "composite",
+      "capability": "teleconnection.composite",
+      "dependsOn": [
+        "flow_anomaly",
+        "phases"
+      ],
+      "purpose": "Discharge anomalies composited by ENSO phase, with significance",
+      "params": {
+        "file": "{steps.flow_anomaly.output_file}",
+        "phases": "{steps.phases.output_file}",
+        "lag_months": 0,
+        "alpha": 0.05
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lag_flow_oni",
+      "capability": "teleconnection.lagged_correlation",
+      "dependsOn": [
+        "flow_anomaly",
+        "oni"
+      ],
+      "purpose": "Lagged correlation of discharge anomalies with ONI (0-6 months lead)",
+      "params": {
+        "file": "{steps.flow_anomaly.output_file}",
+        "index": "{steps.oni.output_file}",
+        "lags": [
+          0,
+          1,
+          2,
+          3,
+          6
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lag_flow_pdo",
+      "capability": "teleconnection.lagged_correlation",
+      "dependsOn": [
+        "flow_anomaly",
+        "pdo"
+      ],
+      "purpose": "Lagged correlation of discharge anomalies with the PDO (0-6 months lead)",
+      "params": {
+        "file": "{steps.flow_anomaly.output_file}",
+        "index": "{steps.pdo.output_file}",
+        "lags": [
+          0,
+          1,
+          2,
+          3,
+          6
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lag_precip_oni",
+      "capability": "teleconnection.lagged_correlation",
+      "dependsOn": [
+        "precip_anomaly",
+        "oni"
+      ],
+      "purpose": "Lagged correlation of precipitation anomalies with ONI (0-6 months lead)",
+      "params": {
+        "file": "{steps.precip_anomaly.output_file}",
+        "index": "{steps.oni.output_file}",
+        "lags": [
+          0,
+          1,
+          2,
+          3,
+          6
+        ]
+      },
+      "paperSection": "results"
+    }
+  ]
+}

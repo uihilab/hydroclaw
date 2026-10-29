@@ -1,19 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Rectangle, useMapEvents, useMap } from 'react-leaflet';
+import { MapContainer, CircleMarker, Rectangle, useMapEvents, useMap } from 'react-leaflet';
+import OpenFreeMapLayer from '../maps/OpenFreeMapLayer';
 import 'leaflet/dist/leaflet.css';
 import {
   MapPin, Database, FlaskConical, BarChart3, BookOpen, CheckCircle2, AlertTriangle, Loader2, Circle, XCircle,
-  Play, RefreshCw, MessageSquare, ChevronDown, ChevronRight, FileText, ShieldCheck, ArrowRight, Calendar, Ruler,
+  Play, RefreshCw, MessageSquare, ChevronDown, ChevronRight, FileText, ShieldCheck, ArrowRight, Calendar, Ruler, Plus,
 } from 'lucide-react';
 import type { Project } from '../../types/app';
 import { authenticatedFetch } from '../../utils/api';
 import { queueWorkspaceQaDraft } from '../../utils/workspaceQa';
+import LayeredGraph, { GraphLegend, type GraphNode } from '../graph/LayeredGraph';
+import ManuscriptWorkspace from './ManuscriptWorkspace';
 
 // The study, end to end: Scope → Data → Analysis → Results → Manuscript.
+// A study is one paper and can ask several questions; Data, Analysis and
+// Results show the selected question, Scope and Manuscript the whole study.
 // Everything shown here is read from the files the agent works from
-// (workflow_brief.json, .hydroclaw/plan.json, pipelines, run records,
-// Reporting/paper/) via GET /api/hydro-plan/study, so the chat and this view
-// always describe the same study. Actions either run directly (build/run the
+// (workflow_brief.json, .hydroclaw/questions.json and each question's plan,
+// pipelines, run records, Reporting/paper/) via GET /api/hydro-plan/study, so
+// the chat and this view always describe the same study. Actions either run directly (build/run the
 // plan, assemble the manuscript) or hand a precise request to the agent.
 
 type StageId = 'scope' | 'data' | 'analysis' | 'results' | 'manuscript';
@@ -23,7 +28,7 @@ type Option = {
 };
 type PlanStep = {
   id: string; baseId?: string; each?: Record<string, string> | null; capability: string; label: string; purpose: string | null;
-  status: string; skipReason?: string; optional: boolean;
+  status: string; skipReason?: string; optional: boolean; dependsOn?: string[]; params?: Record<string, unknown>;
   chosen: Option | null; alternatives: Option[]; dataAvailability?: { status: string; detail?: string } | null;
 };
 type Hole = { capability: string; step: string; purpose: string | null; candidates: { source: string; function: string; doc?: string | null }[] };
@@ -38,21 +43,33 @@ type RunTask = {
   outputFile: string | null; provenanceFile: string | null; keyResults: KeyResult[];
 };
 type Scope = {
-  studyArea?: { type?: string; name?: string; site?: string; lat?: number; lon?: number; areaKm2?: number;
+  studyArea?: { type?: string; name?: string; site?: string; sites?: string[]; lat?: number; lon?: number; areaKm2?: number;
     bbox?: { west: number; south: number; east: number; north: number } };
   period?: { start?: string; end?: string }; confirmed?: boolean;
+  domains?: { id: string; name?: string }[];
+  units?: 'si' | 'us' | null; unitsUsed?: 'si' | 'us';
+};
+type QuestionInfo = {
+  id: string; text: string; places: string[] | null; period: { start?: string | null; end?: string | null } | null;
+  plan: { title: string; status: string; steps: number; waitingOn: string[]; recipe: string | null; goal: string | null } | null;
+  run: { status: string; startedAt: string; completedAt: string | null } | null;
+  stages: { data: string; analysis: string; results: string }; tokens: number;
 };
 type Study = {
-  workflow: { id: string; title: string; description?: string; recipe: string | null; datasets: string[] } | null;
+  workflow: { id: string; title: string; description?: string; recipe: string | null; datasets: string[]; outputs?: string[] } | null;
+  title: string | null;
   question: string | null;
+  questions: QuestionInfo[];
+  activeQuestion: string | null;
+  selectedQuestion: string | null;
   scope: Scope | null;
-  plan: { title: string; status: string; missingScope: string[]; warnings: string[]; steps: PlanStep[]; holes?: Hole[]; recipe?: { id: string; title: string } | null; estimatedSeconds: number } | null;
+  plan: { title: string; status: string; goal?: { capability?: string; variables?: string[] } | null; missingScope: string[]; waitingOn?: string[]; warnings: string[]; steps: PlanStep[]; holes?: Hole[]; recipe?: { id: string; title: string } | null; estimatedSeconds: number } | null;
   latestRun: { swarmId: string; status: string; startedAt: string; completedAt?: string; tasks: RunTask[] } | null;
   stages: Record<StageId, { status: string }>;
-  nextAction: { stage: StageId; text: string; prompt: string | null };
+  nextAction: { stage: StageId; text: string; prompt: string | null; question?: string };
   checks: { step: string; check: string; passed: boolean }[];
   runs: { record: string; skill: string; methodId: string | null; runtime: string; ok: boolean; error: string | null; startedAt: string; outputs: string[] }[];
-  decisions: { at: string; what: string; why: string | null }[];
+  decisions: { at: string; what: string; why: string | null; question?: string }[];
   figures: { path: string }[];
   manuscript: { dir: string; files: string[]; openSlots: string[]; hasQmd: boolean } | null;
   review: { overallReady: boolean; summary: string | null; issues: number } | null;
@@ -79,6 +96,27 @@ const RUNTIME_NAME: Record<string, string> = { python: 'Python', r: 'R', node: '
 const isFetch = (cap?: string | null) => !!cap?.startsWith('fetch.');
 const isFigure = (cap?: string | null) => !!cap?.startsWith('figure.');
 
+/** The plan as a graph: data → method steps → figures, with assumption checks dashed. */
+function PlanGraph({ steps }: { steps: PlanStep[] }) {
+  const nodes: GraphNode[] = steps.map((s) => {
+    const dataset = typeof s.params?.dataset === 'string' ? s.params.dataset : null;
+    const check = s.optional && s.id.startsWith('check_');
+    const kind: GraphNode['kind'] = isFetch(s.capability) || dataset ? 'data'
+      : !s.chosen ? 'hole' : check ? 'check' : isFigure(s.capability) ? 'output' : 'method';
+    const how = s.chosen ? `${s.chosen.method || s.chosen.key} (${s.chosen.runtime})` : 'no implementation yet';
+    return { id: s.id, label: dataset || s.label, sub: kind === 'data' ? s.capability : how, kind,
+      tag: kind === 'output' ? 'Figure' : kind === 'hole' ? 'No implementation' : undefined,
+      title: [s.label, s.capability, how, s.purpose].filter(Boolean).join('\n') };
+  });
+  const edges = steps.flatMap((s) => (s.dependsOn || []).map((d) => ({ from: d, to: s.id, dashed: s.optional })));
+  return (
+    <div className="space-y-2">
+      <LayeredGraph nodes={nodes} edges={edges} maxHeight={420} />
+      <GraphLegend kinds={['data', 'method', 'check', 'output', 'hole']} labels={{ output: 'Figure' }} />
+    </div>
+  );
+}
+
 // ── Small pieces ─────────────────────────────────────────────────────────────
 const StatusGlyph: React.FC<{ status?: string; className?: string }> = ({ status, className = 'w-4 h-4' }) => {
   switch (status) {
@@ -88,7 +126,7 @@ const StatusGlyph: React.FC<{ status?: string; className?: string }> = ({ status
       return <Loader2 className={`${className} animate-spin text-sky-600 dark:text-sky-400`} aria-label="running" />;
     case 'failed': case 'interrupted': case 'unavailable': case 'data_unavailable': case 'no_tool': case 'no_runnable_option':
       return <XCircle className={`${className} text-red-600 dark:text-red-400`} aria-label="failed" />;
-    case 'attention': case 'needs_scope': case 'needs_script': case 'partial': case 'blocked':
+    case 'attention': case 'needs_scope': case 'needs_script': case 'needs_upstream': case 'partial': case 'blocked':
       return <AlertTriangle className={`${className} text-amber-600 dark:text-amber-400`} aria-label="needs attention" />;
     default:
       return <Circle className={`${className} text-muted-foreground/60`} aria-label="to do" />;
@@ -112,20 +150,49 @@ const Badge: React.FC<{ tone: 'good' | 'info' | 'muted' | 'warn'; children: Reac
 };
 
 const Panel: React.FC<{ title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }> = ({ title, action, children, className = '' }) => (
-  <section className={`rounded-xl border border-border bg-card ${className}`}>
+  <section className={`border-t border-border ${className}`}>
     {(title || action) && (
-      <header className="flex items-center justify-between gap-3 px-5 pt-4">
-        {title && <h3 className="text-sm font-semibold text-foreground">{title}</h3>}
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-2.5">
+        {title && <h3 className="hc-caps min-w-0 text-[13px] font-semibold text-foreground">{title}</h3>}
         {action}
       </header>
     )}
-    <div className="p-5">{children}</div>
+    <div className="py-4">{children}</div>
   </section>
 );
 
 const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">{children}</div>
 );
+
+type Bbox = { west: number; south: number; east: number; north: number };
+const round4 = (v: number) => Number(v.toFixed(4));
+
+// Region on the map: click one corner, then the opposite one; the box follows
+// the pointer in between. Dragging still pans, and Esc cancels.
+const RegionDraw: React.FC<{ onBox: (b: Bbox) => void }> = ({ onBox }) => {
+  const [start, setStart] = useState<[number, number] | null>(null);
+  const [end, setEnd] = useState<[number, number] | null>(null);
+  const map = useMapEvents({
+    click: (e) => {
+      const p: [number, number] = [e.latlng.lat, e.latlng.lng];
+      if (!start) { setStart(p); setEnd(p); return; }
+      if (p[0] !== start[0] && p[1] !== start[1]) {
+        onBox({ south: round4(Math.min(start[0], p[0])), north: round4(Math.max(start[0], p[0])), west: round4(Math.min(start[1], p[1])), east: round4(Math.max(start[1], p[1])) });
+      }
+      setStart(null);
+      setEnd(null);
+    },
+    mousemove: (e) => { if (start) setEnd([e.latlng.lat, e.latlng.lng]); },
+    keydown: (e) => { if (e.originalEvent.key === 'Escape') { setStart(null); setEnd(null); } },
+  });
+  useEffect(() => {
+    const el = map.getContainer();
+    el.style.cursor = 'crosshair';
+    return () => { el.style.cursor = ''; };
+  }, [map]);
+  return start && end ? <Rectangle bounds={[start, end]} interactive={false} pathOptions={{ color: '#0369a1', weight: 2, dashArray: '5 4', fillOpacity: 0.1 }} /> : null;
+};
 
 const MapClick: React.FC<{ onPick: (lat: number, lon: number) => void }> = ({ onPick }) => {
   useMapEvents({ click: (e) => onPick(Number(e.latlng.lat.toFixed(5)), Number(e.latlng.lng.toFixed(5))) });
@@ -263,36 +330,55 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [recipes, setRecipes] = useState<{ id: string; title: string; question: string }[]>([]);
+  // Any capability of the method graph can be the goal of a plan ('cap:<id>' in the chooser).
+  const [graphDomains, setGraphDomains] = useState<{ id: string; label: string; capabilities: { id: string; label: string }[] }[]>([]);
+  const [goalVars, setGoalVars] = useState('');
   const [draft, setDraft] = useState<Scope>({});
   const [recipeId, setRecipeId] = useState('');
+  // The question shown in Data, Analysis and Results (null: the study's active one).
+  const [qid, setQid] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newText, setNewText] = useState('');
+  const [newPlaces, setNewPlaces] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     if (!projectPath) return null;
-    const r = await authenticatedFetch(`/api/hydro-plan/study?projectPath=${encodeURIComponent(projectPath)}`);
+    const r = await authenticatedFetch(`/api/hydro-plan/study?projectPath=${encodeURIComponent(projectPath)}${qid ? `&question=${encodeURIComponent(qid)}` : ''}`);
     if (!r.ok) return null;
     const s: Study = await r.json();
     setStudy(s);
     return s;
+  }, [projectPath, qid]);
+
+  useEffect(() => {
+    setStage(null);
+    setQid(null);
+    setAdding(false);
   }, [projectPath]);
 
   useEffect(() => {
     setLoading(true);
-    setStage(null);
     load().then((s) => {
       setDraft(s?.scope || {});
-      setRecipeId(s?.plan?.recipe?.id || s?.workflow?.recipe || '');
+      setRecipeId(s?.plan?.recipe?.id || (s?.plan?.goal?.capability ? `cap:${s.plan.goal.capability}` : '') || (s?.plan || (s?.questions?.length || 0) > 1 ? '' : s?.workflow?.recipe) || '');
+      setGoalVars((s?.plan?.goal?.variables || []).join(', '));
       setLoading(false);
     });
-    authenticatedFetch('/api/hydro-plan/recipes').then((r) => r.json()).then((d) => setRecipes(d.recipes || [])).catch(() => {});
   }, [load]);
 
-  // Follow a running pipeline, including one an agent started from chat.
-  const running = study?.latestRun?.status === 'running';
   useEffect(() => {
-    if (!running) return undefined;
+    authenticatedFetch('/api/hydro-plan/recipes').then((r) => r.json()).then((d) => setRecipes(d.recipes || [])).catch(() => {});
+    authenticatedFetch('/api/hydro-plan/graph?index=1').then((r) => r.json()).then((d) => setGraphDomains(d.domains || [])).catch(() => {});
+  }, []);
+
+  // Follow a running pipeline, including one an agent started from chat, for any question.
+  const running = study?.latestRun?.status === 'running';
+  const anyRunning = running || !!study?.questions?.some((q) => q.run?.status === 'running');
+  useEffect(() => {
+    if (!anyRunning) return undefined;
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
-  }, [running, load]);
+  }, [anyRunning, load]);
 
   const active: StageId = stage || study?.nextAction?.stage || 'scope';
 
@@ -314,10 +400,39 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
 
   const post = (url: string, body: unknown, method = 'POST') => () => authenticatedFetch(url, { method, body: JSON.stringify(body) });
   const saveScope = (confirm?: boolean) => act('scope', post('/api/hydro-plan/scope',
-    { projectPath, studyArea: draft.studyArea, period: draft.period, ...(confirm !== undefined ? { confirm } : {}) }, 'PUT'),
-  (s) => s?.scope && setDraft(s.scope));
-  const buildPlan = (overrides?: Record<string, string>) => act('plan', post('/api/hydro-plan/plan', { projectPath, recipeId: recipeId || undefined, overrides }));
-  const runPlan = () => act('run', post('/api/hydro-plan/run', { projectPath }));
+    { projectPath, studyArea: draft.studyArea, period: draft.period, units: draft.units ?? null, ...(confirm !== undefined ? { confirm } : {}) }, 'PUT'),
+  (s) => { if (s?.scope) setDraft(s.scope); if (confirm) setStage(null); });
+  const selected = study?.selectedQuestion || undefined;
+  const goalCapability = recipeId.startsWith('cap:') ? recipeId.slice(4) : null;
+  const buildPlan = (overrides?: Record<string, string>) => act('plan', post('/api/hydro-plan/plan', goalCapability
+    ? { projectPath, question: selected, goal: { capability: goalCapability, variables: goalVars.split(',').map((v) => v.trim()).filter(Boolean) }, overrides }
+    : { projectPath, question: selected, recipeId: recipeId || undefined, overrides }));
+  const runPlan = () => act('run', post('/api/hydro-plan/run', { projectPath, question: selected }));
+
+  // Selecting a question also makes it the active one, so the agent's tools default to it.
+  const selectQuestion = (id: string) => {
+    setQid(id);
+    authenticatedFetch(`/api/hydro-plan/questions/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ projectPath, active: true }) }).catch(() => {});
+  };
+  const addQuestion = async () => {
+    setBusy('question');
+    setError(null);
+    try {
+      const r = await authenticatedFetch('/api/hydro-plan/questions', { method: 'POST', body: JSON.stringify({ projectPath, text: newText, places: newPlaces }) });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) { setError(body.error || `Adding the question failed (HTTP ${r.status})`); return; }
+      setAdding(false);
+      setNewText('');
+      setNewPlaces([]);
+      setQid(body.question.id);
+      setStage('analysis');
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const setPlaces = (places: string[]) => selected && act('question', post(`/api/hydro-plan/questions/${encodeURIComponent(selected)}`, { projectPath, places }, 'PUT'));
   const assemble = () => act('manuscript', post('/api/hydro-fetch/run', { skillId: 'hydro-assemble-manuscript', projectPath, payload: {} }));
 
   const pickOption = (stepId: string, key: string) => buildPlan({ ...overridesFromPlan, [stepId]: key });
@@ -345,30 +460,130 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
   const analysisSteps = steps.filter((s) => !isFetch(s.capability) && !isFigure(s.capability));
   const figureSteps = steps.filter((s) => isFigure(s.capability));
   const next = study?.nextAction;
+  const questions = study?.questions || [];
+  const many = questions.length > 1;
+  const selectedQ = questions.find((q) => q.id === selected) || null;
   const primaryAction = next && (
-    next.stage === 'analysis' && !study?.plan ? { label: 'Build plan', run: () => buildPlan(), disabled: !recipeId }
+    next.question && next.question !== selected ? { label: `Go to ${next.question.toUpperCase()}`, run: () => selectQuestion(next.question!), disabled: false }
+      : next.stage === 'analysis' && !study?.plan ? (recipeId ? { label: 'Build plan', run: () => buildPlan(), disabled: false } : null)
       : next.stage === 'analysis' && study?.plan?.status === 'ready' && !study?.latestRun ? { label: 'Run plan', run: runPlan, disabled: false }
       : next.stage === 'manuscript' && !study?.manuscript ? { label: 'Assemble manuscript', run: assemble, disabled: false }
       : null);
 
   // ── Stage panes ───────────────────────────────────────────────────────────
+  // Confirming the scope of a workflow study with a recipe also builds its plan (server: planFromWorkflow).
+  const autoPlan = !!study?.workflow?.recipe && !study?.plan && !study?.scope?.confirmed && !many;
   const field = 'w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30';
   const d = draft.studyArea || {};
   const setArea = (patch: Partial<NonNullable<Scope['studyArea']>>) => setDraft((x) => ({ ...x, studyArea: { ...(x.studyArea || {}), ...patch } }));
   const setPeriod = (patch: Partial<NonNullable<Scope['period']>>) => setDraft((x) => ({ ...x, period: { ...(x.period || {}), ...patch } }));
 
+  // ── Questions ─────────────────────────────────────────────────────────────
+  // A question uses some of the study's places (none chosen: all of them).
+  const scopePlaces = [
+    ...(study?.scope?.domains || []).map((p) => ({ id: String(p.id), label: p.name || String(p.id) })),
+    ...(study?.scope?.studyArea?.sites || []).map((x) => ({ id: x, label: `USGS ${x}` })),
+  ];
+  const placeLabel = (id: string) => scopePlaces.find((p) => p.id === id)?.label || id;
+  const togglePlace = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const placeChips = (value: string[], onToggle: (id: string) => void) => (
+    <div className="flex flex-wrap gap-1.5">
+      {scopePlaces.map((p) => (
+        <button key={p.id} type="button" disabled={!!busy} onClick={() => onToggle(p.id)} aria-pressed={value.includes(p.id)}
+          className={`rounded-md border px-2 py-0.5 text-xs disabled:opacity-50 ${value.includes(p.id) ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`}>
+          {p.label}
+        </button>
+      ))}
+    </div>
+  );
+  const qStatus = (q: QuestionInfo) => (q.run?.status === 'running' ? 'running'
+    : q.stages.results === 'done' ? 'done'
+      : q.run && ['failed', 'interrupted'].includes(q.run.status) ? 'failed'
+        : q.plan?.waitingOn?.length ? 'blocked' : 'todo');
+  const qDetail = (q: QuestionInfo) => [
+    q.places?.length ? q.places.map(placeLabel).join(', ') : scopePlaces.length > 1 ? 'all places' : null,
+    q.period?.start ? `${q.period.start} – ${q.period.end || 'present'}` : null,
+    !q.plan ? 'no plan yet' : q.plan.waitingOn.length ? `uses ${q.plan.waitingOn.map((x) => x.toUpperCase()).join(', ')} results` : `plan ${q.plan.status.replace(/_/g, ' ')}`,
+    q.run ? `run ${q.run.status}` : null,
+    q.tokens > 0 ? `${Math.round(q.tokens / 1000)}K tokens` : null,
+  ].filter(Boolean).join(' · ');
+
+  const QuestionsList = many ? (
+    <div className="space-y-1.5">
+      <div className="hc-caps text-[12px] text-muted-foreground">Questions</div>
+      <ul className="divide-y divide-border border-y border-border">
+        {questions.map((q) => {
+          const on = q.id === selected;
+          return (
+            <li key={q.id}>
+              <button onClick={() => selectQuestion(q.id)} aria-current={on ? 'true' : undefined}
+                className={`flex w-full items-start gap-3 border-l-2 px-3 py-2 text-left ${on ? 'border-primary bg-background' : 'border-transparent hover:bg-muted/60'}`}>
+                <span className={`hc-caps pt-0.5 text-[12px] font-semibold tabular-nums ${on ? 'text-primary' : 'text-muted-foreground'}`}>{q.id.toUpperCase()}</span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block text-sm ${on ? 'font-medium text-foreground' : 'text-foreground/85'}`}>{q.text}</span>
+                  <span className="block text-xs text-muted-foreground">{qDetail(q)}</span>
+                </span>
+                <StatusGlyph status={qStatus(q)} className="mt-0.5 h-4 w-4 shrink-0" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  ) : null;
+
+  const AddQuestionForm = adding ? (
+    <div className="space-y-3 border border-border bg-background p-3">
+      <label className="block space-y-1 text-sm"><span className="text-muted-foreground">{questions.length ? `Question ${questions.length + 1}` : 'Question'}</span>
+        <textarea rows={2} className={field} value={newText} onChange={(e) => setNewText(e.target.value)}
+          placeholder="e.g. Has the timing of the annual flood peak shifted since 1980?" />
+      </label>
+      {scopePlaces.length > 1 && (
+        <div className="space-y-1.5 text-sm">
+          <span className="text-muted-foreground">Places it uses (none chosen: all of the study's places)</span>
+          {placeChips(newPlaces, (id) => setNewPlaces((x) => togglePlace(x, id)))}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">It gets its own plan, runs and results; the manuscript reports it in its own Results subsection.</p>
+      <div className="flex gap-2">
+        <button disabled={!!busy || !newText.trim()} onClick={addQuestion} className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+          {busy === 'question' ? 'Adding…' : 'Add question'}
+        </button>
+        <button onClick={() => setAdding(false)} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">Cancel</button>
+      </div>
+    </div>
+  ) : null;
+
+  const QuestionPlaces = selectedQ && scopePlaces.length > 1 ? (
+    <div className="space-y-1.5">
+      <p className="text-xs text-muted-foreground">
+        Places {many ? `${selectedQ.id.toUpperCase()} uses` : 'this question uses'}{selectedQ.places?.length ? '' : ' (none chosen: all of them)'}. Rebuild the plan after changing them.
+      </p>
+      {placeChips(selectedQ.places || [], (id) => setPlaces(togglePlace(selectedQ.places || [], id)))}
+    </div>
+  ) : null;
+
   const ScopePane = (
-    <div className="grid gap-5 lg:grid-cols-5">
-      <div className="h-[22rem] overflow-hidden rounded-xl border border-border lg:col-span-3">
+    <div className="grid grid-cols-1 gap-5 cq-lg:grid-cols-5">
+      <div className="cq-lg:col-span-3"><div className="h-[22rem] overflow-hidden border border-border">
         <MapContainer center={[d.lat ?? 37, d.lon ?? -95]} zoom={d.lat != null ? 8 : 4} className="h-full w-full" scrollWheelZoom={false}>
-          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" />
+          <OpenFreeMapLayer />
           <FitTo area={study?.scope?.studyArea} />
-          <MapClick onPick={(lat, lon) => { if (d.type === 'point' || !d.type) setArea({ type: 'point', lat, lon }); }} />
+          {d.type === 'bbox'
+            ? <RegionDraw onBox={(bbox) => setArea({ bbox, lat: undefined, lon: undefined })} />
+            : <MapClick onPick={(lat, lon) => { if (d.type === 'point' || !d.type) setArea({ type: 'point', lat, lon }); }} />}
           {d.lat != null && d.lon != null && <CircleMarker center={[d.lat, d.lon]} radius={8} pathOptions={{ color: '#0369a1', fillColor: '#0284c7', fillOpacity: 0.6, weight: 2 }} />}
           {d.bbox && <Rectangle bounds={[[d.bbox.south, d.bbox.west], [d.bbox.north, d.bbox.east]]} pathOptions={{ color: '#0369a1', weight: 2, fillOpacity: 0.08 }} />}
-        </MapContainer>
+        </MapContainer></div>
+        <p className="mt-1.5 text-[12px] text-muted-foreground">
+          {d.type === 'bbox' ? 'Click one corner of the region on the map, then the opposite corner (Esc cancels). Its edges fill in on the right, where they can also be typed.'
+            : area?.type === 'gage' && area.site
+            ? `The dot is USGS gage ${area.site}; its location and drainage area come from the USGS monitoring-location record.`
+              : area?.lat != null ? 'The dot is the study point entered on the right or clicked on the map.'
+                : 'Choose a gage, a point or a region on the right; it is drawn here and used to pick data.'}
+        </p>
       </div>
-      <div className="flex flex-col gap-4 lg:col-span-2">
+      <div className="flex flex-col gap-4 cq-lg:col-span-2">
         <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 text-sm">
           {[['gage', 'USGS gage'], ['point', 'Point'], ['bbox', 'Region']].map(([k, label]) => (
             <button key={k} onClick={() => setArea({ type: k })} className={`rounded-md px-2 py-1.5 ${d.type === k ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
@@ -399,6 +614,14 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
           <label className="space-y-1"><span className="text-muted-foreground">Start</span><input className={field} type="date" value={draft.period?.start || ''} onChange={(e) => setPeriod({ start: e.target.value })} /></label>
           <label className="space-y-1"><span className="text-muted-foreground">End</span><input className={field} type="date" value={draft.period?.end || ''} onChange={(e) => setPeriod({ end: e.target.value })} /></label>
         </div>
+        <label className="block space-y-1 text-sm">
+          <span className="text-muted-foreground">Units in figures and tables</span>
+          <select className={field} value={draft.units || ''} onChange={(e) => setDraft((x) => ({ ...x, units: (e.target.value || null) as Scope['units'] }))}>
+            <option value="">By location ({(study?.scope?.unitsUsed || 'si') === 'us' ? 'US customary' : 'SI'} here)</option>
+            <option value="si">SI (m, m³/s, mm)</option>
+            <option value="us">US customary (ft, ft³/s, in)</option>
+          </select>
+        </label>
         {area?.name && (
           <div className="rounded-lg bg-muted/50 p-3 text-sm">
             <div className="font-medium text-foreground">{area.name}</div>
@@ -410,7 +633,7 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
         <div className="mt-auto flex gap-2">
           <button disabled={!!busy} onClick={() => saveScope()} className="rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50">Save</button>
           <button disabled={!!busy || !d.type} onClick={() => saveScope(true)} className="flex-1 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-            {busy === 'scope' ? 'Saving…' : study?.scope?.confirmed ? 'Update and keep confirmed' : 'Confirm scope'}
+            {busy === 'scope' ? (autoPlan ? 'Confirming and building the plan…' : 'Saving…') : study?.scope?.confirmed ? 'Update and keep confirmed' : autoPlan ? 'Confirm scope and build plan' : 'Confirm scope'}
           </button>
         </div>
       </div>
@@ -419,10 +642,22 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
 
   const PlanControls = (
     <div className="flex flex-wrap items-center gap-2">
-      <select className="rounded-md border border-border bg-background px-2 py-1.5 text-xs" value={recipeId} onChange={(e) => setRecipeId(e.target.value)}>
+      <select className="w-full min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-xs cq-sm:w-auto cq-sm:max-w-[20rem]" value={recipeId} onChange={(e) => setRecipeId(e.target.value)}>
         <option value="">Choose an analysis…</option>
-        {recipes.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+        <optgroup label="Ready-made analyses">
+          {recipes.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+        </optgroup>
+        {graphDomains.map((d) => (
+          <optgroup key={d.id} label={`Method graph: ${d.label.split(':')[0]}`}>
+            {d.capabilities.map((c) => <option key={c.id} value={`cap:${c.id}`}>{c.label}</option>)}
+          </optgroup>
+        ))}
       </select>
+      {goalCapability && (
+        <input value={goalVars} onChange={(e) => setGoalVars(e.target.value)} placeholder="variables, e.g. discharge"
+          title="Variables the goal is about (needed for general methods such as trend tests)"
+          className="w-40 rounded-md border border-border bg-background px-2 py-1.5 text-xs" />
+      )}
       <button disabled={!!busy || !recipeId} onClick={() => buildPlan()} className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50">
         {busy === 'plan' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}{study?.plan ? 'Rebuild plan' : 'Build plan'}
       </button>
@@ -432,9 +667,19 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
     </div>
   );
 
+  // A workflow without a ready-made plan: the agent composes it from the workflow card.
+  const workflowAsk = study?.workflow && !study.workflow.recipe && !study?.plan && (!many || selected === 'q1') && next?.stage === 'analysis' && next.prompt ? next.prompt : null;
   const noPlan = (
     <Empty>
-      {study?.scope?.confirmed ? 'Choose an analysis above and build the plan, or ask the agent to propose one.' : 'Confirm the scope first; the plan uses it to choose data and check coverage.'}
+      {!study?.scope?.confirmed ? 'Confirm the scope first; the plan uses it to choose data and check coverage.'
+        : workflowAsk ? (
+          <div className="space-y-3">
+            <p>The {study!.workflow!.title} workflow has no ready-made plan. The agent composes one from the method graph, using the workflow's description, datasets and outputs. You can also choose an analysis above.</p>
+            <button onClick={() => askAgent(workflowAsk)} className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+              <MessageSquare className="h-4 w-4" />Ask the agent to plan it
+            </button>
+          </div>
+        ) : 'Choose an analysis above and build the plan, or ask the agent to propose one.'}
     </Empty>
   );
 
@@ -517,9 +762,17 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
   const AnalysisPane = (
     <div className="space-y-5">
       {HolesPanel}
-      <Panel title={study?.plan ? `${study.plan.title}` : 'Analysis plan'} action={PlanControls}>
+      {steps.length > 1 && (
+        <Panel title="How this plan connects">
+          <p className="mb-2 text-xs text-muted-foreground">Each box is a step HydroClaw runs: data on the left, methods from the method graph in the middle, figures and checks on the right. Hover a box for the method and package chosen.</p>
+          <PlanGraph steps={steps} />
+        </Panel>
+      )}
+      <Panel title={study?.plan ? `${many && selected ? `${selected.toUpperCase()} · ` : ''}${study.plan.title}` : 'Analysis plan'} action={PlanControls}>
+        {QuestionPlaces && <div className="mb-4">{QuestionPlaces}</div>}
         {!study?.plan ? noPlan : (
           <div className="space-y-3">
+            {study.plan.waitingOn?.length ? <p className="text-sm text-amber-700 dark:text-amber-300">Uses the results of {study.plan.waitingOn.map((x) => x.toUpperCase()).join(', ')}: run {study.plan.waitingOn.length > 1 ? 'those questions' : 'it'} first, then rebuild this plan.</p> : null}
             {study.plan.missingScope.length > 0 && <p className="text-sm text-amber-700 dark:text-amber-300">Needs from the scope: {study.plan.missingScope.join(', ')}</p>}
             {grouped(analysisSteps)}
             {study.plan.warnings.map((w) => <p key={w} className="text-xs text-muted-foreground">{w}</p>)}
@@ -527,9 +780,9 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
         )}
       </Panel>
       {InducedPanel}
-      {study?.decisions?.length ? (
+      {study?.decisions?.some((x) => !many || !x.question || x.question === selected) ? (
         <Panel title="Decisions">
-          <ul className="space-y-3">{study.decisions.slice().reverse().map((x, i) => (
+          <ul className="space-y-3">{study.decisions.filter((x) => !many || !x.question || x.question === selected).reverse().map((x, i) => (
             <li key={i} className="text-sm"><div className="text-foreground">{x.what}</div>{x.why && <div className="text-xs text-muted-foreground">{x.why}</div>}</li>
           ))}</ul>
         </Panel>
@@ -544,10 +797,10 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
       {!study?.latestRun ? <Empty>No results yet. Run the plan to produce them.</Empty> : (
         <>
           {resultTasks.length > 0 && (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 cq-md:grid-cols-2">
               {resultTasks.map((t) => (
                 <Panel key={t.id} title={t.purpose || t.id}>
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-4 cq-sm:grid-cols-3">
                     {t.keyResults.map((k) => (
                       <div key={k.label}>
                         <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{k.label}</div>
@@ -566,7 +819,7 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
           )}
           {study.figures.length > 0 && (
             <Panel title="Figures">
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 cq-md:grid-cols-2">
                 {study.figures.slice(0, 8).map((f) => (
                   <a key={f.path} href={fileUrl(f.path)} target="_blank" rel="noreferrer" className="group overflow-hidden rounded-lg border border-border bg-background">
                     <img src={fileUrl(f.path)} alt={f.path} className="h-56 w-full bg-white object-contain" />
@@ -578,7 +831,7 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
           )}
           <Panel title="Quality checks" action={<span className="text-xs text-muted-foreground">{passed} of {study.checks.length} met</span>}>
             {study.checks.length ? (
-              <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+              <ul className="grid gap-x-6 gap-y-1.5 cq-sm:grid-cols-2">
                 {study.checks.map((c) => (
                   <li key={`${c.step}-${c.check}`} className="flex items-center gap-2 text-sm">
                     <StatusGlyph status={c.passed ? 'done' : 'attention'} className="h-4 w-4 shrink-0" />
@@ -604,8 +857,8 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
     { label: 'Reviewed against the evidence', done: !!study?.review?.overallReady, detail: study?.review ? (study.review.overallReady ? 'Ready' : `${study.review.issues} issue(s) to address`) : 'hydro-paper-reviewer checks every claim against the run records' },
   ];
   const ManuscriptPane = (
-    <div className="grid gap-5 lg:grid-cols-5">
-      <Panel title="Progress" className="lg:col-span-3" action={
+    <div className="grid grid-cols-1 gap-5 cq-lg:grid-cols-5">
+      <Panel title="Progress" className="cq-lg:col-span-3" action={
         <button disabled={!!busy || !study?.runs.some((r) => r.ok)} onClick={assemble} className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50">
           {busy === 'manuscript' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}{ms ? 'Re-assemble' : 'Assemble'}
         </button>}>
@@ -618,11 +871,10 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
           ))}
         </ol>
         {ms?.openSlots.length ? (
-          <button onClick={() => askAgent(`Write the open manuscript sections (${ms.openSlots.join(', ')}) in Reporting/paper/manuscript.qmd from the results and verified literature, then re-assemble.`)}
-            className="mt-5 flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><MessageSquare className="h-4 w-4" />Ask the agent to write them</button>
+          <p className="mt-5 text-xs text-muted-foreground">Write the open sections one at a time below: draft one with the agent, read it, leave notes or edit it, then move to the next.</p>
         ) : null}
       </Panel>
-      <Panel title="Files" className="lg:col-span-2">
+      <Panel title="Files" className="cq-lg:col-span-2">
         {ms ? (
           <ul className="space-y-1.5 text-sm">
             {ms.files.filter((f) => !f.startsWith('.')).map((f) => (
@@ -634,32 +886,47 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
     </div>
   );
 
-  const panes: Record<StageId, React.ReactNode> = { scope: ScopePane, data: <div className="space-y-5">{DatasetsPanel}{DataPane}</div>, analysis: AnalysisPane, results: ResultsPane, manuscript: ManuscriptPane };
+  const panes: Record<StageId, React.ReactNode> = {
+    scope: ScopePane, data: <div className="space-y-5">{DatasetsPanel}{DataPane}</div>, analysis: AnalysisPane, results: ResultsPane,
+    manuscript: (
+      <div className="space-y-5">
+        {ManuscriptPane}
+        {ms?.hasQmd && <Panel title="Write and review"><ManuscriptWorkspace projectPath={projectPath} askAgent={askAgent} fileUrl={fileUrl} /></Panel>}
+      </div>
+    ),
+  };
   const stageMeta = (id: StageId) => study?.stages?.[id]?.status || 'todo';
 
   return (
     <div className="h-full overflow-y-auto bg-muted/20">
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8">
+      <div className="mx-auto max-w-6xl space-y-5 px-6 py-5">
         {/* Header */}
         <header className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{study?.plan?.recipe?.title || study?.workflow?.title || 'Study'}</p>
-              <h1 className="text-2xl font-semibold leading-tight text-foreground">{study?.question || study?.workflow?.description || (project as any).displayName || project.name}</h1>
+              <p className="hc-caps text-[13px] text-muted-foreground">{many ? `Study · ${questions.length} questions` : study?.plan?.recipe?.title || study?.workflow?.title || 'Study'}</p>
+              <h1 className="text-[21px] font-medium leading-snug text-foreground">{many ? study?.title || study?.workflow?.title || (project as any).displayName || project.name : study?.question || study?.workflow?.description || (project as any).displayName || project.name}</h1>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-sm text-muted-foreground">
                 <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4" />{area?.name || (area?.site ? `USGS ${area.site}` : area?.lat != null ? `${area.lat.toFixed(3)}, ${area.lon?.toFixed(3)}` : 'No study area yet')}</span>
                 {period?.start && <span className="flex items-center gap-1.5"><Calendar className="h-4 w-4" />{period.start} – {period.end || 'present'}</span>}
                 {area?.areaKm2 ? <span className="flex items-center gap-1.5"><Ruler className="h-4 w-4" />{area.areaKm2.toLocaleString()} km²</span> : null}
               </div>
             </div>
-            <button onClick={() => load()} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><RefreshCw className="h-3.5 w-3.5" />Refresh</button>
+            <div className="flex items-center gap-4">
+              {!adding && (
+                <button onClick={() => setAdding(true)} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><Plus className="h-3.5 w-3.5" />Add question</button>
+              )}
+              <button onClick={() => load()} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><RefreshCw className="h-3.5 w-3.5" />Refresh</button>
+            </div>
           </div>
+          {QuestionsList}
+          {AddQuestionForm}
 
           {next && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary py-1 pl-4">
               <div className="flex items-center gap-3">
                 <ArrowRight className="h-5 w-5 shrink-0 text-primary" />
-                <div><div className="text-[11px] font-medium uppercase tracking-wider text-primary">Next</div><div className="text-sm font-medium text-foreground">{next.text}</div></div>
+                <div><div className="hc-caps text-[12px] font-semibold text-primary">Next</div><div className="text-sm font-medium text-foreground">{next.text}</div></div>
               </div>
               <div className="flex gap-2">
                 {primaryAction && (
@@ -668,7 +935,7 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
                   </button>
                 )}
                 {next.prompt && (
-                  <button onClick={() => askAgent(next.prompt!)} className="flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-sm hover:bg-muted">
+                  <button onClick={() => askAgent(next.prompt!)} className={primaryAction ? 'flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-sm hover:bg-muted' : 'flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90'}>
                     <MessageSquare className="h-4 w-4" />Ask the agent
                   </button>
                 )}
@@ -678,11 +945,20 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
           {study?.usage && study.usage.total > 0 && (
             <div className="space-y-1.5" title={Object.entries(study.usage.byStage).filter(([, v]) => v.weighted > 0).map(([k, v]) => `${k}: ${v.weighted.toLocaleString()}${v.budget ? ` of ${v.budget.toLocaleString()}` : ''}`).join('\n')}>
               <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-                <span>Tokens used on this study: {study.usage.total.toLocaleString()} of {study.usage.budget.total.toLocaleString()}</span>
-                <span>{Object.entries(study.usage.byStage).filter(([, v]) => v.weighted > 0).map(([k, v]) => `${k} ${Math.round(v.weighted / 1000)}K`).join(' · ')}</span>
+                <span>
+                  Agent tokens used on this study: {study.usage.total.toLocaleString()} of {study.usage.budget.total.toLocaleString()}
+                  {study.usage.total >= 0.9 * study.usage.budget.total && (
+                    // At the limit the agent is not started; raising the budget is the user's call.
+                    <button type="button" disabled={!!busy} className="ml-2 underline hover:text-foreground disabled:opacity-50"
+                      onClick={() => act('budget', post('/api/hydro-plan/budget', { projectPath, total: study.usage.budget.total + 100000 }, 'PUT'))}>
+                      Raise budget by 100K
+                    </button>
+                  )}
+                </span>
+                <span>{Object.entries(study.usage.byStage).filter(([, v]) => v.weighted > 0).map(([k, v]) => `${k === 'other' ? 'not tied to a stage' : k} ${Math.round(v.weighted / 1000)}K`).join(' · ')}</span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                <div className={`h-full rounded-full ${study.usage.total / study.usage.budget.total > 0.9 ? 'bg-red-500' : study.usage.total / study.usage.budget.total > 0.7 ? 'bg-amber-500' : 'bg-primary'}`}
+              <div className="h-1 overflow-hidden bg-muted">
+                <div className={`h-full ${study.usage.total / study.usage.budget.total > 0.9 ? 'bg-red-500' : study.usage.total / study.usage.budget.total > 0.7 ? 'bg-amber-500' : 'bg-primary'}`}
                   style={{ width: `${Math.min(100, (100 * study.usage.total) / study.usage.budget.total)}%` }} />
               </div>
             </div>
@@ -690,21 +966,20 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
           {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">{error}</div>}
         </header>
 
-        {/* Stage rail */}
-        <nav className="grid grid-cols-5 gap-1 rounded-xl border border-border bg-card p-1.5" aria-label="Study stages">
-          {STAGES.map((s) => {
-            const Icon = s.icon;
+        {/* Stage rail: five columns from 768 px, a sideways-scrolling row below. */}
+        <nav className="scrollbar-hide flex overflow-x-auto border-y border-border cq-md:grid cq-md:grid-cols-5" aria-label="Study stages">
+          {STAGES.map((s, i) => {
             const st = stageMeta(s.id);
             const on = active === s.id;
             return (
               <button key={s.id} onClick={() => setStage(s.id)} aria-current={on ? 'step' : undefined}
-                className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors ${on ? 'bg-primary/10 ring-1 ring-inset ring-primary/30' : 'hover:bg-muted'}`}>
-                <Icon className={`h-4 w-4 shrink-0 ${on ? 'text-primary' : 'text-muted-foreground'}`} />
+                className={`-mb-px flex shrink-0 items-start gap-2 border-b-2 px-2.5 py-2.5 text-left cq-md:shrink cq-md:gap-2.5 cq-md:px-1 ${on ? 'border-primary' : 'border-transparent hover:border-border'}`}>
+                <span className="hc-caps pt-px text-[12px] tabular-nums text-muted-foreground">{i + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <div className={`text-sm font-medium ${on ? 'text-foreground' : 'text-foreground/80'}`}>{s.label}</div>
-                  <div className="hidden truncate text-[11px] text-muted-foreground md:block">{s.blurb}</div>
+                  <div className={`hc-caps text-[13px] ${on ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>{s.label}</div>
+                  <div className="hidden truncate text-[11.5px] text-muted-foreground cq-md:block">{s.blurb}</div>
                 </div>
-                <StatusGlyph status={st} className="h-4 w-4 shrink-0" />
+                <StatusGlyph status={st} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               </button>
             );
           })}

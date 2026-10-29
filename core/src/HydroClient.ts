@@ -6,7 +6,7 @@ import * as path from 'path';
 // here (the old execute_hydro_task path spun up a second full agent session
 // per step just to classify intent, ~20-30K tokens each).
 
-const SERVER_URL = process.env.HYDROCLAW_SERVER_URL || 'http://localhost:3001';
+const SERVER_URL = process.env.HYDROCLAW_SERVER_URL || 'http://localhost:3100';
 const INTERNAL_TOKEN = process.env.HYDROCLAW_INTERNAL_TOKEN || '';
 // Tool output is paid for on every later turn of the conversation, so results
 // come back as compact summaries that point to the full run record on disk.
@@ -272,16 +272,26 @@ export async function findTools(query: string, projectPath?: string) {
   }));
 }
 
-// One line per capability; parameters and snippets come from find_tools when needed.
+// Capability ids grouped by domain/family (the graph is large); details come
+// from find_tools or describe_capability. Validated skills are marked with *.
 export async function capabilityCatalog(projectPath?: string) {
   const q = projectPath ? `?projectPath=${encodeURIComponent(projectPath)}` : '';
   const caps = await api('GET', `/capabilities${q}`);
-  return (caps.data.capabilities || [])
-    .filter((c: any) => c.options.length)
-    .map((c: any) => {
-      const top = c.options[0];
-      return `${c.id} — ${c.label}: ${top.methodId || top.skill} (${top.runtime}${top.validated ? ', validated' : ''})${c.options.length > 1 ? ` +${c.options.length - 1} alternative${c.options.length > 2 ? 's' : ''}` : ''}`;
-    });
+  const groups: Record<string, string[]> = {};
+  for (const c of caps.data.capabilities || []) {
+    const key = `${c.domain || 'other'}/${c.family || c.stage || 'misc'}`;
+    const mark = c.options?.[0]?.validated ? '*' : c.options?.length ? '' : ' (hole)';
+    (groups[key] ??= []).push(`${c.id}${mark}`);
+  }
+  return Object.entries(groups).sort().map(([k, ids]) => `${k}: ${ids.join(', ')}`);
+}
+
+export async function describeCapability(capability?: string, projectPath?: string) {
+  const q = new URLSearchParams();
+  if (capability) q.set('capability', capability);
+  if (projectPath) q.set('projectPath', projectPath);
+  const r = await api('GET', `/graph?${q}`);
+  return r.ok ? r.data : { ok: false, error: r.data.error || `HTTP ${r.status}` };
 }
 
 export async function listRecipes(projectPath?: string) {
@@ -301,32 +311,38 @@ export interface PlanStepInput {
 
 export async function planStudy(args: {
   projectPath: string;
+  goal?: { capability?: string | undefined; type?: string | undefined; variables?: string[] | undefined; space?: string | undefined; params?: Record<string, unknown> | undefined } | undefined;
   recipeId?: string | undefined;
   steps?: PlanStepInput[] | undefined;
   overrides?: Record<string, string> | undefined;
   skip?: string[] | undefined;
   title?: string | undefined;
+  question?: string | undefined;
 }) {
   const r = await api('POST', '/plan', {
-    projectPath: args.projectPath, recipeId: args.recipeId, steps: args.steps,
-    overrides: args.overrides, skip: args.skip, title: args.title,
+    projectPath: args.projectPath, goal: args.goal, recipeId: args.recipeId, steps: args.steps,
+    overrides: args.overrides, skip: args.skip, title: args.title, question: args.question,
   });
   if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}` };
   const plan = r.data.plan;
   return {
     ok: true,
+    question: plan.question,
     status: plan.status,
     missingScope: plan.missingScope,
+    waitingOn: plan.waitingOn || [],
     summary: r.data.summary,
     holes: plan.holes || [],
     budget: r.data.budget,
     notReady: plan.steps.filter((s: any) => s.status !== 'ready').slice(0, 12).map((s: any) => ({ id: s.id, status: s.status, why: s.skipReason || s.missingScope?.join(', ') || s.dataAvailability?.detail })),
-    planFile: '.hydroclaw/plan.json',
+    // What each missing script receives and must write; write them all from this.
+    scriptBriefs: r.data.scriptBriefs || undefined,
+    planFile: r.data.planFile,
   };
 }
 
-export async function runPlan(projectPath: string, maxWallTimeMin = 60, fresh = false) {
-  const r = await api('POST', '/run', { projectPath, maxWallTimeMin, fresh });
+export async function runPlan(projectPath: string, maxWallTimeMin = 60, fresh = false, question?: string) {
+  const r = await api('POST', '/run', { projectPath, maxWallTimeMin, fresh, question });
   if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}`, summary: r.data.summary };
   return waitForPipeline(r.data.swarmId, projectPath, maxWallTimeMin);
 }
@@ -337,8 +353,16 @@ export async function setScope(projectPath: string, patch: Record<string, unknow
   return r.ok ? { ok: true, ...r.data } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
 }
 
-export async function recordDecision(projectPath: string, what: string, why?: string, step?: string) {
-  const r = await api('POST', '/decision', { projectPath, what, why, step });
+/** Write one manuscript section (data, methods, results, or the author's sections when asked); it then waits for the user's approval. */
+export async function writeSection(projectPath: string, id: string, text: string) {
+  const r = await api('PUT', '/manuscript/section', { projectPath, id, text });
+  if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}` };
+  const s = (r.data.sections || []).find((x: { id: string }) => x.id === id);
+  return { ok: true, section: id, approved: !!s?.approved, numbersNotInRecords: s?.unchecked || [] };
+}
+
+export async function recordDecision(projectPath: string, what: string, why?: string, step?: string, question?: string) {
+  const r = await api('POST', '/decision', { projectPath, what, why, step, question });
   return r.ok ? { ok: true, decision: r.data } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
 }
 
@@ -358,13 +382,28 @@ export async function runMethod(args: {
   return runSkill(skill, payload, args.projectPath);
 }
 
-export async function getStudy(projectPath: string) {
-  const r = await api('GET', `/study?projectPath=${encodeURIComponent(projectPath)}`);
+/** Add a question to the study (no id) or change one (id); the new or changed one becomes active. */
+export async function setQuestion(projectPath: string, args: { id?: string | undefined; text?: string | undefined; places?: string[] | undefined; period?: { start?: string | undefined; end?: string | undefined } | undefined; variables?: string[] | undefined }) {
+  const { id, ...patch } = args;
+  const r = id
+    ? await api('PUT', `/questions/${encodeURIComponent(id)}`, { projectPath, ...patch, active: true })
+    : await api('POST', '/questions', { projectPath, ...patch });
+  return r.ok ? { ok: true, question: r.data.question, questions: r.data.questions.map((q: any) => `${q.id}: ${q.text}`) } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
+}
+
+export async function getStudy(projectPath: string, question?: string) {
+  const r = await api('GET', `/study?projectPath=${encodeURIComponent(projectPath)}${question ? `&question=${encodeURIComponent(question)}` : ''}`);
   if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}` };
   const s = r.data;
   return {
     ok: true,
     workflow: s.workflow,
+    // A study is one paper; each question has its own plan and runs. Details below are for `question`.
+    questions: (s.questions || []).map((q: any) => ({
+      id: q.id, text: q.text, ...(q.places ? { places: q.places } : {}), ...(q.period ? { period: q.period } : {}),
+      plan: q.plan ? `${q.plan.status}${q.plan.waitingOn?.length ? `, waits for ${q.plan.waitingOn.join(', ')}` : ''}` : 'none', run: q.run?.status || 'none',
+    })),
+    question: s.selectedQuestion,
     scope: s.scope,
     plan: s.plan ? { status: s.plan.status, title: s.plan.title } : null,
     latestRun: s.latestRun ? {
@@ -397,6 +436,15 @@ export async function listDatasets(projectPath: string) {
   return result(await api('GET', `/datasets?projectPath=${encodeURIComponent(projectPath)}`));
 }
 
+export async function notifyUser(projectPath: string, message: string, files: string[] = []) {
+  const r = await fetch(`${SERVER_URL}/api/bridge/notify`, { method: 'POST', headers: headers(), body: JSON.stringify({ projectPath, message, files }) });
+  return r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+}
+
+export async function proposeCapability(projectPath: string, proposal: Record<string, unknown>) {
+  return (await api('POST', '/graph/propose', { projectPath, ...proposal })).data;
+}
+
 export async function registerSource(projectPath: string, src: Record<string, unknown>) {
   return result(await api('POST', '/sources', { projectPath, ...src }));
 }
@@ -407,6 +455,25 @@ export async function inspectSource(id: string, opts: { module?: string | undefi
   if (opts.query) q.set('query', opts.query);
   if (opts.page) q.set('page', String(opts.page));
   return result(await api('GET', `/sources/${encodeURIComponent(id)}?${q}`));
+}
+
+export async function retrieveMethods(projectPath: string | undefined, o: { capability?: string | undefined; method?: string | undefined; query?: string | undefined; sources?: string[] | undefined; k?: number | undefined; catalog?: boolean | undefined }) {
+  const q = new URLSearchParams();
+  if (projectPath) q.set('projectPath', projectPath);
+  if (o.capability) q.set('capability', o.capability);
+  if (o.method) q.set('method', o.method);
+  if (o.query) q.set('query', o.query);
+  if (o.sources?.length) q.set('sources', o.sources.join(','));
+  if (o.k) q.set('k', String(o.k));
+  if (o.catalog === false) q.set('catalog', '0');
+  return result(await api('GET', `/retrieve?${q}`));
+}
+
+export async function findApps(o: { query?: string | undefined; slug?: string | undefined; type?: string | undefined }) {
+  if (o.slug) return result(await api('GET', `/apps/${encodeURIComponent(o.slug)}`));
+  const q = new URLSearchParams({ query: o.query || '' });
+  if (o.type) q.set('type', o.type);
+  return result(await api('GET', `/apps?${q}`));
 }
 
 export async function registerSkills(projectPath: string, sourceId: string, skills: unknown[]) {
@@ -438,4 +505,9 @@ export async function saveRecipe(projectPath: string, args: Record<string, unkno
 
 export async function setBudget(projectPath: string, budget: Record<string, unknown>) {
   return result(await api('PUT', '/budget', { projectPath, ...budget }));
+}
+
+export async function traceOutput(projectPath: string, file: string) {
+  const r = await api('GET', `/prov?projectPath=${encodeURIComponent(projectPath)}&file=${encodeURIComponent(file)}`);
+  return r.ok ? r.data : { ok: false, error: r.data.error || `HTTP ${r.status}` };
 }

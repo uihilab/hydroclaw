@@ -1,0 +1,14 @@
+{
+  "id": "local-validation-climate",
+  "name": "Local Open-Meteo validation climate",
+  "description": "Copies HydroClaw's checked-in Open-Meteo daily precipitation and PET fixture to the study workspace.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": [],
+  "capabilities": ["fetch.climate.daily"],
+  "method": "Local HydroClaw validation fixture; no network request",
+  "references": ["repository validation/data/openmeteo_38.95_-77.13_daily_p_pet.csv"],
+  "params": { "required": ["lat", "lon"], "optional": ["output_dir"] },
+  "estimatedSeconds": 1
+}

@@ -9,7 +9,7 @@
  * 1. **Claude Projects** (stored in ~/.claude/projects/)
  *    - Each project is a directory named with the project path encoded (/ replaced with -)
  *    - Contains .jsonl files with conversation history including 'cwd' field
- *    - Project metadata stored in ~/.claude/project-config.json
+ *    - Project metadata stored in ~/.hydroclaw/project-config.json
  *
  * 2. **Cursor Projects** (stored in ~/.cursor/chats/)
  *    - Each project directory is named with MD5 hash of the absolute project path
@@ -32,7 +32,7 @@
  *
  * 3. **Manual Project Addition**:
  *    - Users can manually add project paths via UI
- *    - Stored in ~/.claude/project-config.json with 'manuallyAdded' flag
+ *    - Stored in ~/.hydroclaw/project-config.json with 'manuallyAdded' flag
  *    - Allows discovering Cursor sessions for projects without Claude sessions
  *
  * ## Critical Limitations
@@ -66,15 +66,17 @@ import crypto from 'crypto';
 import sqlite3 from 'sqlite3';
 import { open } from 'sqlite';
 import os from 'os';
+import { listAgentSessions, getAgentSessionMessages } from './agent/sessions.js';
+import { HANDOFF_RE, linkedThreads, linkedThreadIds } from './utils/freshTurns.js';
+import { API_PROVIDERS } from './agent/endpoints.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const VIBELAB_SKILLS_DIR = path.join(__dirname, '..', 'skills');
+const SKILLS_DIR = path.join(__dirname, '..', 'skills');
 const PROJECT_SKILL_FOLDERS = ['.claude', '.agents', '.cursor', '.gemini'];
-// Hydrology-native pipeline stages, replacing Dr. Claw's generic
+// Hydrology-native pipeline stages, replacing HydroClaw's generic
 // Survey/Ideation/Experiment/Publication/Promotion academic-research folders.
 const PROJECT_PIPELINE_FOLDERS = ['DataAcquisition', 'ModelDevelopment', 'Simulation', 'Reporting', 'Dissemination'];
-const LEGACY_DEFAULT_WORKSPACES_ROOT = path.join(os.homedir(), 'vibelab');
-const CURRENT_DEFAULT_WORKSPACES_ROOT = path.join(os.homedir(), 'dr-claw');
+const CURRENT_DEFAULT_WORKSPACES_ROOT = path.join(os.homedir(), 'HydroClaw');
 
 function normalizeSessionMode(value) {
     return value === 'workspace_qa' ? 'workspace_qa' : 'research';
@@ -88,158 +90,6 @@ function extractSessionModeFromMetadata(metadata) {
     return normalizeSessionMode(metadata.sessionMode || metadata.mode);
 }
 
-function normalizeTaskStatus(status) {
-    const raw = String(status || '').trim().toLowerCase();
-    if (!raw) return 'pending';
-    if (raw === 'completed' || raw === 'complete') return 'done';
-    if (raw === 'in_progress' || raw === 'inprogress') return 'in-progress';
-    if (raw === 'todo' || raw === 'open') return 'pending';
-    return raw;
-}
-
-// Import TaskMaster detection functions
-async function detectTaskMasterFolder(projectPath) {
-    try {
-        const pipelinePath = path.join(projectPath, '.pipeline');
-        const legacyPath = path.join(projectPath, '.taskmaster');
-        let taskMasterPath = pipelinePath;
-
-        const hasPipeline = await fs.access(pipelinePath).then(() => true).catch(() => false);
-        if (!hasPipeline) {
-            const hasLegacy = await fs.access(legacyPath).then(() => true).catch(() => false);
-            if (hasLegacy) {
-                await fs.cp(legacyPath, pipelinePath, { recursive: true, force: false });
-                taskMasterPath = pipelinePath;
-            } else {
-                taskMasterPath = pipelinePath;
-            }
-        }
-
-        // Check if .pipeline directory exists
-        try {
-            const stats = await fs.stat(taskMasterPath);
-            if (!stats.isDirectory()) {
-                return {
-                    hasTaskmaster: false,
-                    reason: '.pipeline exists but is not a directory'
-                };
-            }
-        } catch (error) {
-            if (error.code === 'ENOENT') {
-                return {
-                    hasTaskmaster: false,
-                    reason: '.pipeline directory not found'
-                };
-            }
-            throw error;
-        }
-
-        // Check for key TaskMaster files
-        const keyFiles = [
-            'tasks/tasks.json',
-            'config.json'
-        ];
-
-        const fileStatus = {};
-        let hasEssentialFiles = true;
-
-        for (const file of keyFiles) {
-            const filePath = path.join(taskMasterPath, file);
-            try {
-                await fs.access(filePath);
-                fileStatus[file] = true;
-            } catch (error) {
-                fileStatus[file] = false;
-                if (file === 'tasks/tasks.json') {
-                    hasEssentialFiles = false;
-                }
-            }
-        }
-
-        // Parse tasks.json if it exists for metadata
-        let taskMetadata = null;
-        if (fileStatus['tasks/tasks.json']) {
-            try {
-                const tasksPath = path.join(taskMasterPath, 'tasks/tasks.json');
-                const tasksContent = await fs.readFile(tasksPath, 'utf8');
-                const tasksData = JSON.parse(tasksContent);
-
-                // Handle both tagged and legacy formats
-                let tasks = [];
-                if (tasksData.tasks) {
-                    // Legacy format
-                    tasks = tasksData.tasks;
-                } else {
-                    // Tagged format - get tasks from all tags
-                    Object.values(tasksData).forEach(tagData => {
-                        if (tagData.tasks) {
-                            tasks = tasks.concat(tagData.tasks);
-                        }
-                    });
-                }
-
-                // Calculate task statistics
-                const stats = tasks.reduce((acc, task) => {
-                    const taskStatus = normalizeTaskStatus(task.status);
-                    acc.total++;
-                    acc[taskStatus] = (acc[taskStatus] || 0) + 1;
-
-                    // Count subtasks
-                    if (task.subtasks) {
-                        task.subtasks.forEach(subtask => {
-                            const subtaskStatus = normalizeTaskStatus(subtask.status);
-                            acc.subtotalTasks++;
-                            acc.subtasks = acc.subtasks || {};
-                            acc.subtasks[subtaskStatus] = (acc.subtasks[subtaskStatus] || 0) + 1;
-                        });
-                    }
-
-                    return acc;
-                }, {
-                    total: 0,
-                    subtotalTasks: 0,
-                    pending: 0,
-                    'in-progress': 0,
-                    done: 0,
-                    review: 0,
-                    deferred: 0,
-                    cancelled: 0,
-                    subtasks: {}
-                });
-
-                taskMetadata = {
-                    taskCount: stats.total,
-                    subtaskCount: stats.subtotalTasks,
-                    completed: stats.done || 0,
-                    pending: stats.pending || 0,
-                    inProgress: stats['in-progress'] || 0,
-                    review: stats.review || 0,
-                    completionPercentage: stats.total > 0 ? Math.round((stats.done / stats.total) * 100) : 0,
-                    lastModified: (await fs.stat(tasksPath)).mtime.toISOString()
-                };
-            } catch (parseError) {
-                console.warn('Failed to parse tasks.json:', parseError.message);
-                taskMetadata = { error: 'Failed to parse tasks.json' };
-            }
-        }
-
-        return {
-            hasTaskmaster: true,
-            hasEssentialFiles,
-            files: fileStatus,
-            metadata: taskMetadata,
-            path: taskMasterPath
-        };
-
-    } catch (error) {
-        console.error('Error detecting TaskMaster folder:', error);
-        return {
-            hasTaskmaster: false,
-            reason: `Error checking directory: ${error.message}`
-        };
-    }
-}
-
 // Cache for extracted project directories
 const projectDirectoryCache = new Map();
 
@@ -249,45 +99,39 @@ function clearProjectDirectoryCache() {
 }
 
 // Load project configuration file
+// HydroClaw keeps its own project list in ~/.hydroclaw. The shared
+// ~/.claude/project-config.json also holds other apps' settings (Dr. Claw set
+// its workspace root there), so it is read once, only for studies that live
+// under ~/HydroClaw, and never written.
+const PROJECT_CONFIG_DIR = path.join(os.homedir(), '.hydroclaw');
+const PROJECT_CONFIG_PATH = path.join(PROJECT_CONFIG_DIR, 'project-config.json');
+
 async function loadProjectConfig() {
-  const configPath = path.join(os.homedir(), '.claude', 'project-config.json');
   try {
-    const configData = await fs.readFile(configPath, 'utf8');
-    return JSON.parse(configData);
-  } catch (error) {
-    // Return empty config if file doesn't exist
-    return {};
+    return JSON.parse(await fs.readFile(PROJECT_CONFIG_PATH, 'utf8'));
+  } catch {
+    // First run: keep the HydroClaw studies listed in the shared file.
+    const config = {};
+    try {
+      const shared = JSON.parse(await fs.readFile(path.join(os.homedir(), '.claude', 'project-config.json'), 'utf8'));
+      for (const [name, entry] of Object.entries(shared)) {
+        const p = entry?.path || entry?.originalPath;
+        if (name.startsWith('_') || !p) continue;
+        const rel = path.relative(CURRENT_DEFAULT_WORKSPACES_ROOT, path.resolve(p));
+        if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) config[name] = entry;
+      }
+    } catch { /* no shared file */ }
+    return config;
   }
 }
 
-async function migrateLegacyDefaultWorkspacesRoot(targetRoot = CURRENT_DEFAULT_WORKSPACES_ROOT) {
-  if (targetRoot !== CURRENT_DEFAULT_WORKSPACES_ROOT) {
-    return targetRoot;
-  }
-
-  const legacyExists = fsSync.existsSync(LEGACY_DEFAULT_WORKSPACES_ROOT);
-  const currentExists = fsSync.existsSync(CURRENT_DEFAULT_WORKSPACES_ROOT);
-
-  if (!legacyExists || currentExists) {
-    return targetRoot;
-  }
-
-  try {
-    await fs.rename(LEGACY_DEFAULT_WORKSPACES_ROOT, CURRENT_DEFAULT_WORKSPACES_ROOT);
-    return CURRENT_DEFAULT_WORKSPACES_ROOT;
-  } catch (error) {
-    console.warn('[projects] Failed to migrate legacy default workspace root, using legacy path:', error.message);
-    return LEGACY_DEFAULT_WORKSPACES_ROOT;
-  }
+async function resolveDefaultWorkspacesRoot(targetRoot = CURRENT_DEFAULT_WORKSPACES_ROOT) {
+  return targetRoot;
 }
 
 async function resolveConfiguredWorkspacesRoot(configRoot = null) {
   if (!configRoot) {
-    return migrateLegacyDefaultWorkspacesRoot();
-  }
-
-  if (configRoot === LEGACY_DEFAULT_WORKSPACES_ROOT) {
-    return migrateLegacyDefaultWorkspacesRoot();
+    return resolveDefaultWorkspacesRoot();
   }
 
   return configRoot;
@@ -318,14 +162,9 @@ async function getVisibleWorkspaceRoots(configRoot = null) {
 
   const usesDefaultWorkspaceRoot =
     !process.env.WORKSPACES_ROOT &&
-    (!configRoot ||
-      configRoot === LEGACY_DEFAULT_WORKSPACES_ROOT ||
-      configRoot === CURRENT_DEFAULT_WORKSPACES_ROOT ||
-      resolvedRoot === LEGACY_DEFAULT_WORKSPACES_ROOT ||
-      resolvedRoot === CURRENT_DEFAULT_WORKSPACES_ROOT);
+    (!configRoot || configRoot === CURRENT_DEFAULT_WORKSPACES_ROOT || resolvedRoot === CURRENT_DEFAULT_WORKSPACES_ROOT);
 
   if (usesDefaultWorkspaceRoot) {
-    candidateRoots.push(LEGACY_DEFAULT_WORKSPACES_ROOT);
     candidateRoots.push(CURRENT_DEFAULT_WORKSPACES_ROOT);
   }
 
@@ -338,37 +177,14 @@ async function isPathWithinWorkspaceRoots(candidatePath, normalizedRoots) {
 }
 
 function remapLegacyProjectPath(projectPath) {
-  if (!projectPath) return null;
-
-  const normalizedPath = path.resolve(projectPath);
-  if (
-    normalizedPath !== LEGACY_DEFAULT_WORKSPACES_ROOT &&
-    !normalizedPath.startsWith(LEGACY_DEFAULT_WORKSPACES_ROOT + path.sep)
-  ) {
-    return null;
-  }
-
-  return path.join(
-    CURRENT_DEFAULT_WORKSPACES_ROOT,
-    path.relative(LEGACY_DEFAULT_WORKSPACES_ROOT, normalizedPath)
-  );
+  // Historical project records remain attached to their original directory.
+  // The roots are discovered directly, so no automatic DB/path migration is needed.
+  return null;
 }
 
-function remapCurrentProjectPathToLegacy(projectPath) {
-  if (!projectPath) return null;
-
-  const normalizedPath = path.resolve(projectPath);
-  if (
-    normalizedPath !== CURRENT_DEFAULT_WORKSPACES_ROOT &&
-    !normalizedPath.startsWith(CURRENT_DEFAULT_WORKSPACES_ROOT + path.sep)
-  ) {
-    return null;
-  }
-
-  return path.join(
-    LEGACY_DEFAULT_WORKSPACES_ROOT,
-    path.relative(CURRENT_DEFAULT_WORKSPACES_ROOT, normalizedPath)
-  );
+// Projects have no previous location to look up sessions under.
+function remapCurrentProjectPathToLegacy() {
+  return null;
 }
 
 async function maybeMigrateLegacyProject(projectName, projectInfo, projectDb) {
@@ -481,19 +297,8 @@ async function migrateLegacyProjects(config, projectDb) {
 
 // Save project configuration file
 async function saveProjectConfig(config) {
-  const claudeDir = path.join(os.homedir(), '.claude');
-  const configPath = path.join(claudeDir, 'project-config.json');
-
-  // Ensure the .claude directory exists
-  try {
-    await fs.mkdir(claudeDir, { recursive: true });
-  } catch (error) {
-    if (error.code !== 'EEXIST') {
-      throw error;
-    }
-  }
-
-  await fs.writeFile(configPath, JSON.stringify(config, null, 2), 'utf8');
+  await fs.mkdir(PROJECT_CONFIG_DIR, { recursive: true });
+  await fs.writeFile(PROJECT_CONFIG_PATH, JSON.stringify(config, null, 2), 'utf8');
 }
 
 function encodeProjectPath(projectPath) {
@@ -530,6 +335,26 @@ async function generateDisplayName(projectName, actualProjectDir = null) {
 }
 
 // Extract the actual project directory from JSONL sessions (with caching)
+/** The first cwd (and its timestamp) recorded in a session file, reading as little as possible. */
+async function firstCwd(file) {
+  const stream = fsSync.createReadStream(file, { encoding: 'utf8' });
+  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) {
+      const m = line.includes('"cwd"') && line.match(/"cwd":("(?:[^"\\]|\\.)*")/);
+      if (!m) continue;
+      const ts = line.match(/"timestamp":"([^"]+)"/);
+      return { cwd: JSON.parse(m[1]), timestamp: ts ? new Date(ts[1]).getTime() || 0 : 0 };
+    }
+  } catch {
+    // unreadable file: no cwd
+  } finally {
+    rl.close();
+    stream.destroy();
+  }
+  return null;
+}
+
 async function extractProjectDirectory(projectName) {
   // Check cache first
   if (projectDirectoryCache.has(projectName)) {
@@ -563,35 +388,15 @@ async function extractProjectDirectory(projectName) {
       const decoded = projectName.replace(/-/g, '/');
       extractedPath = decoded === '/' ? os.homedir() : decoded;
     } else {
-      // Process all JSONL files to collect cwd values
+      // Each session states its working directory in its first lines, so read
+      // each file only until the first cwd (whole files can be gigabytes).
       for (const file of jsonlFiles) {
-        const jsonlFile = path.join(projectDir, file);
-        const fileStream = fsSync.createReadStream(jsonlFile);
-        const rl = readline.createInterface({
-          input: fileStream,
-          crlfDelay: Infinity
-        });
-
-        for await (const line of rl) {
-          if (line.trim()) {
-            try {
-              const entry = JSON.parse(line);
-
-              if (entry.cwd) {
-                // Count occurrences of each cwd
-                cwdCounts.set(entry.cwd, (cwdCounts.get(entry.cwd) || 0) + 1);
-
-                // Track the most recent cwd
-                const timestamp = new Date(entry.timestamp || 0).getTime();
-                if (timestamp > latestTimestamp) {
-                  latestTimestamp = timestamp;
-                  latestCwd = entry.cwd;
-                }
-              }
-            } catch (parseError) {
-              // Skip malformed lines
-            }
-          }
+        const found = await firstCwd(path.join(projectDir, file));
+        if (!found) continue;
+        cwdCounts.set(found.cwd, (cwdCounts.get(found.cwd) || 0) + 1);
+        if (found.timestamp > latestTimestamp) {
+          latestTimestamp = found.timestamp;
+          latestCwd = found.cwd;
         }
       }
 
@@ -695,7 +500,7 @@ async function getProjects(userId, progressCallback = null) {
 
       // LOGIC FOR VISIBILITY:
       // A. If it's already in DB and belongs to THIS user -> Visible
-      // B. If it's NOT in DB but is within the Dr. Claw workspace root -> Visible & Auto-claim
+      // B. If it's NOT in DB but is within a managed workspace root -> Visible & Auto-claim
       // C. If it's NOT in DB and OUTSIDE the root -> IGNORE (avoid cluttering with external Claude projects)
       // D. If it's in DB but belongs to someone else -> HIDDEN
 
@@ -705,15 +510,11 @@ async function getProjects(userId, progressCallback = null) {
         if (dbEntry.user_id === userId) {
           if (isManuallyAdded || await isPathWithinWorkspaceRoots(actualDir, visibleWorkspaceRoots)) {
             discoveredDirectories.push({ entry, actualProjectDir: actualDir, dbEntry });
-          } else {
-            console.log(`[projects] Skipping external claimed project: ${entry.name} at ${actualDir}`);
           }
         }
       } else {
         if (await isPathWithinWorkspaceRoots(actualDir, visibleWorkspaceRoots)) {
           discoveredDirectories.push({ entry, actualProjectDir: actualDir, dbEntry: null });
-        } else {
-          console.log(`[projects] Skipping external Claude project: ${entry.name} at ${actualDir}`);
         }
       }
       existingProjects.add(entry.name);
@@ -729,7 +530,6 @@ async function getProjects(userId, progressCallback = null) {
       if (!dbEntry || !dbEntry.user_id) {
         // Skip projects outside the workspace root unless the user explicitly added them.
         if (!isManuallyAdded && !await isPathWithinWorkspaceRoots(projectConfig.originalPath, visibleWorkspaceRoots)) {
-          console.log(`[projects] Skipping external Claude config project: ${projectName} at ${projectConfig.originalPath}`);
           continue;
         }
 
@@ -755,7 +555,6 @@ async function getProjects(userId, progressCallback = null) {
       if (isVisible) {
         // Also filter DB projects by workspace root unless the user explicitly added them.
         if (!isManuallyAdded && !await isPathWithinWorkspaceRoots(dbEntry.path, visibleWorkspaceRoots)) {
-          console.log(`[projects] Skipping external DB project: ${dbEntry.id} at ${dbEntry.path}`);
           continue;
         }
 
@@ -827,18 +626,7 @@ async function getProjects(userId, progressCallback = null) {
         try { project.cursorSessions = await getCursorSessions(actualProjectDir); } catch (e) {}
         try { project.codexSessions = await getCodexSessions(actualProjectDir, { indexRef: codexSessionsIndexRef }); } catch (e) {}
         try { project.geminiSessions = await getGeminiSessions(actualProjectDir, userId); } catch (e) {}
-
-        // TaskMaster detection
-        try {
-          const tm = await detectTaskMasterFolder(actualProjectDir);
-          project.taskmaster = {
-            hasTaskmaster: tm.hasTaskmaster,
-            hasEssentialFiles: tm.hasEssentialFiles,
-            metadata: tm.metadata,
-            status: tm.hasTaskmaster && tm.hasEssentialFiles ? 'configured' : 'not-configured'
-          };
-          project.pipeline = project.taskmaster;
-        } catch (e) {}
+        try { project.agentSessions = await listAgentSessions(actualProjectDir); } catch (e) {}
 
       projects.push(project);
     }
@@ -1230,6 +1018,10 @@ async function parseAgentTools(filePath) {
 // Get messages for a specific session with pagination support
 async function getSessionMessages(projectName, sessionId, limit = null, offset = 0, provider = 'claude', userId = null) {
   console.log(`[DEBUG] getSessionMessages - project: ${projectName}, session: ${sessionId}, provider: ${provider}`);
+  if (API_PROVIDERS.includes(provider)) {
+    const projectDir = await extractProjectDirectory(projectName);
+    return getAgentSessionMessages(projectDir, sessionId, limit, offset);
+  }
   if (provider === 'gemini') {
     const geminiSessionFile = path.join(os.homedir(), '.gemini', 'sessions', `${sessionId}.jsonl`);
     console.log(`[DEBUG] Reading Gemini session file: ${geminiSessionFile}`);
@@ -1421,7 +1213,7 @@ async function renameProject(projectName, newDisplayName, userId = null) {
   const config = await loadProjectConfig();
   const trimmedName = (newDisplayName || '').trim();
 
-  // 1. Update Dr. Claw Database (Source of Truth)
+  // 1. Update HydroClaw Database (Source of Truth)
   const existing = projectDb.getProjectById(projectName);
   if (existing) {
     // Basic security: if project exists but belongs to someone else, don't allow rename
@@ -1559,12 +1351,25 @@ async function deleteProject(projectName, force = false) {
     // Remove the project directory (includes all Claude sessions)
     await fs.rm(projectDir, { recursive: true, force: true });
 
-    // Delete the actual project folder from disk
-    if (projectPath) {
+    // Delete the study folder only when it sits inside a workspace root (never
+    // the root itself, HydroClaw's install folder, or a folder added from elsewhere).
+    const roots = await getVisibleWorkspaceRoots(config._workspacesRoot || null);
+    const normalized = projectPath ? await normalizeComparablePath(projectPath) : null;
+    const removable = normalized && !roots.includes(normalized) && !isHydroclawInstallPath(projectPath)
+      && await isPathWithinWorkspaceRoots(projectPath, roots);
+    // The folder is moved to <workspace>/.deleted, not erased, so a study
+    // deleted by mistake can be restored by moving it back.
+    let movedTo = null;
+    if (removable) {
       try {
-        await fs.rm(projectPath, { recursive: true, force: true });
+        const root = roots.find((r) => normalized.startsWith(r + path.sep)) || path.dirname(projectPath);
+        const trash = path.join(root, '.deleted');
+        await fs.mkdir(trash, { recursive: true });
+        movedTo = path.join(trash, `${path.basename(projectPath)}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+        await fs.rename(projectPath, movedTo);
       } catch (err) {
-        console.warn(`Failed to delete project folder ${projectPath}:`, err.message);
+        movedTo = null;
+        console.warn(`Failed to move project folder ${projectPath}:`, err.message);
       }
     }
 
@@ -1599,7 +1404,7 @@ async function deleteProject(projectName, force = false) {
     projectDb.deleteProject(projectName);
     projectDirectoryCache.delete(projectName);
 
-    return true;
+    return { movedTo, path: projectPath || null };
   } catch (error) {
     console.error(`Error deleting project ${projectName}:`, error);
     throw error;
@@ -1608,8 +1413,8 @@ async function deleteProject(projectName, force = false) {
 
 /**
  * Create .claude, .agents, .cursor and their skills subdirs in the project,
- * and symlink each Dr. Claw skill directory into those skills subdirs.
- * Also creates pipeline folders: Survey, Ideation, Experiment, Publication, Promotion.
+ * and symlink each HydroClaw skill directory into those skills subdirs.
+ * Also creates the study folders (DataAcquisition … Dissemination).
  * Failures are logged but do not throw (project add still succeeds).
  */
 async function collectSkillDirs(baseDir) {
@@ -1634,39 +1439,16 @@ async function collectSkillDirs(baseDir) {
 }
 
 /**
- * Load the set of core (platform-native) skill names from skill-tag-mapping.json.
- * Returns a Set of skill directory names that are considered "core pipeline" skills.
- */
-function getCoreSkillNames() {
-  try {
-    const mappingPath = path.join(VIBELAB_SKILLS_DIR, 'skill-tag-mapping.json');
-    const raw = fsSync.readFileSync(mappingPath, 'utf8');
-    const mapping = JSON.parse(raw);
-    const names = new Set(mapping.platformNativeSkills || []);
-    // hydro-pipeline-planner is always core but not in platformNativeSkills
-    names.add('hydro-pipeline-planner');
-    // bioinformatics-init-analysis resolves to dir name 'init-analysis' via collectSkillDirs
-    names.add('init-analysis');
-    return names;
-  } catch {
-    return new Set();
-  }
-}
-
-/**
- * Generate a compact skills-index.md for the .agents/skills/ directory.
- * Reads YAML frontmatter (name, description) from each SKILL.md and produces
- * a markdown table grouped by Core Pipeline Skills vs Library Skills.
+ * skills-index.md for .agents/skills/: one row per skill (name, path,
+ * description from its frontmatter), so Codex finds a skill without reading
+ * every SKILL.md.
  *
  * @param {Array<{name: string, absolutePath: string}>} skillDirs
  * @returns {string} Markdown content for skills-index.md
  */
 async function generateSkillsIndex(skillDirs) {
   const matter = (await import('gray-matter')).default;
-  const coreNames = getCoreSkillNames();
-
-  const coreSkills = [];
-  const librarySkills = [];
+  const entries = [];
 
   for (const { name, absolutePath } of skillDirs) {
     const skillMdPath = path.join(absolutePath, 'SKILL.md');
@@ -1688,40 +1470,48 @@ async function generateSkillsIndex(skillDirs) {
       continue;
     }
 
-    const entry = { dirName: name, skillName, description };
-    if (coreNames.has(name)) {
-      coreSkills.push(entry);
-    } else {
-      librarySkills.push(entry);
-    }
+    entries.push({ dirName: name, skillName, description });
   }
-
-  coreSkills.sort((a, b) => a.dirName.localeCompare(b.dirName));
-  librarySkills.sort((a, b) => a.dirName.localeCompare(b.dirName));
+  entries.sort((a, b) => a.dirName.localeCompare(b.dirName));
 
   const lines = [
-    '# Skills Index',
+    '# Skills index',
     '',
-    '> **Do NOT read all SKILL.md files at once.** Use this index to find the right skill, then read only that one.',
-    '',
-    '## Core Pipeline Skills',
+    '> Read only the skill the task needs. Computation goes through the hydroclaw MCP tools.',
     '',
     '| Skill | Path | Description |',
     '|-------|------|-------------|',
   ];
-  for (const s of coreSkills) {
+  for (const s of entries) {
     lines.push(`| ${s.skillName} | \`.agents/skills/${s.dirName}/SKILL.md\` | ${s.description} |`);
   }
-
-  lines.push('', '## Library Skills', '');
-  lines.push('| Skill | Path | Description |');
-  lines.push('|-------|------|-------------|');
-  for (const s of librarySkills) {
-    lines.push(`| ${s.skillName} | \`.agents/skills/library/${s.dirName}/SKILL.md\` | ${s.description} |`);
-  }
-
   lines.push('');
   return lines.join('\n');
+}
+
+// Removes links into HydroClaw's skills folder for skills that no longer
+// exist, the old library/ subfolder, and the copied JSON maps. A study's own
+// skills (real folders, or links elsewhere) are left alone.
+async function pruneSkillLinks(skillsSubdir, names) {
+  const entries = await fs.readdir(skillsSubdir, { withFileTypes: true }).catch(() => []);
+  for (const e of entries) {
+    const p = path.join(skillsSubdir, e.name);
+    if (['skill-tag-mapping.json', 'stage-skill-map.json'].includes(e.name)) {
+      await fs.unlink(p).catch(() => {});
+      continue;
+    }
+    if (e.name === 'library' && e.isDirectory()) {
+      await pruneSkillLinks(p, new Set());
+      if ((await fs.readdir(p).catch(() => ['?'])).length === 0) await fs.rmdir(p).catch(() => {});
+      continue;
+    }
+    let target;
+    try { target = normalizeLinkTarget(await fs.readlink(p)); } catch { continue; }
+    const rel = path.relative(path.resolve(SKILLS_DIR), target);
+    if (!rel.startsWith('..') && !path.isAbsolute(rel) && !names.has(e.name)) {
+      await fs.unlink(p).catch(() => fs.rmdir(p).catch(() => {}));
+    }
+  }
 }
 
 function normalizeLinkTarget(p) {
@@ -1833,18 +1623,18 @@ async function ensureProjectSkillLinks(projectPath) {
   }
 
   try {
-    await fs.access(VIBELAB_SKILLS_DIR);
+    await fs.access(SKILLS_DIR);
   } catch (err) {
     if (err.code === 'ENOENT') {
-      console.warn('[projects] Dr. Claw skills dir not found, skipping skill symlinks:', VIBELAB_SKILLS_DIR);
+      console.warn('[projects] HydroClaw skills dir not found, skipping skill symlinks:', SKILLS_DIR);
       return;
     }
-    console.error('[projects] Cannot access Dr. Claw skills dir:', err.message);
+    console.error('[projects] Cannot access HydroClaw skills dir:', err.message);
     return;
   }
 
   try {
-    const skillDirs = await collectSkillDirs(VIBELAB_SKILLS_DIR);
+    const skillDirs = await collectSkillDirs(SKILLS_DIR);
     if (skillDirs.length === 0) return;
 
     // Warn about name collisions
@@ -1857,64 +1647,32 @@ async function ensureProjectSkillLinks(projectPath) {
       }
     }
 
-    const coreNames = getCoreSkillNames();
+    const names = new Set(skillDirs.map((d) => d.name));
 
     for (const dir of PROJECT_SKILL_FOLDERS) {
       const skillsSubdir = path.join(projectPath, dir, 'skills');
-      const isAgents = dir === '.agents';
       try {
         await fs.mkdir(skillsSubdir, { recursive: true });
-        if (isAgents) {
-          await fs.mkdir(path.join(skillsSubdir, 'library'), { recursive: true });
-        }
       } catch (err) {
         console.error(`[projects] Failed to create ${dir}/skills:`, err.message);
         continue;
       }
 
+      await pruneSkillLinks(skillsSubdir, names);
       for (const { name, absolutePath } of skillDirs) {
-        // For .agents/: core skills at top level, library skills under library/
-        const linkPath = isAgents && !coreNames.has(name)
-          ? path.join(skillsSubdir, 'library', name)
-          : path.join(skillsSubdir, name);
         try {
-          // Clean up stale top-level symlink when migrating library skills into library/
-          if (isAgents && !coreNames.has(name)) {
-            try { await fs.unlink(path.join(skillsSubdir, name)); } catch (_) {}
-          }
-          await linkSkillDir(absolutePath, linkPath);
+          await linkSkillDir(absolutePath, path.join(skillsSubdir, name));
         } catch (err) {
-          console.error(`[projects] Failed to symlink ${name} in ${dir}/skills:`, err.message);
+          console.error(`[projects] Failed to link ${name} in ${dir}/skills:`, err.message);
         }
       }
 
-      // Write the skills index for .agents/ so Codex can discover skills lazily
-      if (isAgents) {
+      // The skills index for .agents/ lets Codex find a skill lazily.
+      if (dir === '.agents') {
         try {
-          const indexContent = await generateSkillsIndex(skillDirs);
-          await fs.writeFile(path.join(skillsSubdir, 'skills-index.md'), indexContent, 'utf8');
+          await fs.writeFile(path.join(skillsSubdir, 'skills-index.md'), await generateSkillsIndex(skillDirs), 'utf8');
         } catch (err) {
           console.error('[projects] Failed to write skills-index.md:', err.message);
-        }
-      }
-
-      // Symlink JSON config files from Dr. Claw root into each project skills folder
-      for (const jsonFile of ['skill-tag-mapping.json', 'stage-skill-map.json']) {
-        const srcJson = path.join(VIBELAB_SKILLS_DIR, jsonFile);
-        const destJson = path.join(skillsSubdir, jsonFile);
-        try {
-          await fs.access(srcJson);
-          try { await fs.unlink(destJson); } catch (_) {}
-          // File symlinks need admin rights on Windows; a copy is fine for these small configs.
-          if (process.platform === 'win32') {
-            await fs.copyFile(srcJson, destJson);
-          } else {
-            await fs.symlink(srcJson, destJson, 'file');
-          }
-        } catch (err) {
-          if (err.code !== 'ENOENT') {
-            console.error(`[projects] Failed to symlink ${jsonFile} in ${dir}/skills:`, err.message);
-          }
         }
       }
     }
@@ -2369,8 +2127,10 @@ async function getCodexSessions(projectPath, options = {}) {
       sessions.push(...(sessionsByProject.get(normalizedLegacyProjectPath) || []));
     }
 
-    // Return limited sessions for performance (0 = unlimited for deletion)
-    const dedupedSessions = Array.from(new Map(sessions.map((session) => [session.id, session])).values());
+    // Return limited sessions for performance (0 = unlimited for deletion).
+    // Threads that continue another conversation (utils/freshTurns.js) show inside it.
+    const linked = await linkedThreadIds();
+    const dedupedSessions = Array.from(new Map(sessions.filter((session) => !linked.has(session.id)).map((session) => [session.id, session])).values());
     return limit > 0 ? dedupedSessions.slice(0, limit) : dedupedSessions;
 
   } catch (error) {
@@ -2475,15 +2235,15 @@ async function getCodexSessionMessages(sessionId, limit = null, offset = 0) {
     const codexSessionsDir = path.join(os.homedir(), '.codex', 'sessions');
 
     // Find the session file by searching for the session ID
-    const findSessionFile = async (dir) => {
+    const findSessionFile = async (dir, id = sessionId) => {
       try {
         const entries = await fs.readdir(dir, { withFileTypes: true });
         for (const entry of entries) {
           const fullPath = path.join(dir, entry.name);
           if (entry.isDirectory()) {
-            const found = await findSessionFile(fullPath);
+            const found = await findSessionFile(fullPath, id);
             if (found) return found;
-          } else if (entry.name.includes(sessionId) && entry.name.endsWith('.jsonl')) {
+          } else if (entry.name.includes(id) && entry.name.endsWith('.jsonl')) {
             return fullPath;
           }
         }
@@ -2502,11 +2262,12 @@ async function getCodexSessionMessages(sessionId, limit = null, offset = 0) {
 
     const messages = [];
     let tokenUsage = null;
-    const fileStream = fsSync.createReadStream(sessionFilePath);
-    const rl = readline.createInterface({
-      input: fileStream,
-      crlfDelay: Infinity
-    });
+    // The conversation's own thread, then the threads that continued it.
+    const linkedFiles = await Promise.all((await linkedThreads(sessionId)).map((id) => findSessionFile(codexSessionsDir, id)));
+    const lines = [];
+    for (const file of [sessionFilePath, ...linkedFiles.filter(Boolean)]) {
+      lines.push(...(await fs.readFile(file, 'utf8')).split('\n'));
+    }
 
     // Helper to extract text from Codex content array
     const extractText = (content) => {
@@ -2525,7 +2286,7 @@ async function getCodexSessionMessages(sessionId, limit = null, offset = 0) {
         .join('\n');
     };
 
-    for await (const line of rl) {
+    for (const line of lines) {
       if (line.trim()) {
         try {
           const entry = JSON.parse(line);
@@ -2545,7 +2306,8 @@ async function getCodexSessionMessages(sessionId, limit = null, offset = 0) {
           if (entry.type === 'response_item' && entry.payload?.type === 'message') {
             const content = entry.payload.content;
             const role = entry.payload.role || 'assistant';
-            const textContent = extractText(content);
+            const extracted = extractText(content);
+            const textContent = role === 'user' && typeof extracted === 'string' ? extracted.replace(HANDOFF_RE, '') : extracted;
 
             // Skip system context messages (environment_context)
             if (textContent?.includes('<environment_context>')) {
@@ -2784,7 +2546,7 @@ async function renameSession(projectName, sessionId, newSummary, provider = 'cla
       };
       await fs.appendFile(geminiSessionFile, JSON.stringify(summaryEntry) + '\n');
 
-      // Also update Dr. Claw's own index (source of truth)
+      // Also update HydroClaw's own index (source of truth)
       const existing = sessionDb.getSessionById(sessionId);
       sessionDb.upsertSession(sessionId, projectName, provider, trimmedSummary, new Date().toISOString(), 0, {
         sessionMode: extractSessionModeFromMetadata(existing?.metadata),
@@ -2820,7 +2582,7 @@ async function renameSession(projectName, sessionId, newSummary, provider = 'cla
       await db.run("UPDATE meta SET value = ? WHERE key = 'title' OR key = 'sessionTitle'", [trimmedSummary]);
       await db.close();
 
-      // Update Dr. Claw's own index
+      // Update HydroClaw's own index
       const existing = sessionDb.getSessionById(sessionId);
       sessionDb.upsertSession(sessionId, projectName, provider, trimmedSummary, new Date().toISOString(), 0, {
         sessionMode: extractSessionModeFromMetadata(existing?.metadata),
@@ -2878,7 +2640,7 @@ async function renameSession(projectName, sessionId, newSummary, provider = 'cla
           };
           await fs.appendFile(jsonlFile, JSON.stringify(summaryEntry) + '\n');
 
-          // Update Dr. Claw's own index
+          // Update HydroClaw's own index
           const existing = sessionDb.getSessionById(sessionId);
           sessionDb.upsertSession(sessionId, projectName, provider, trimmedSummary, new Date().toISOString(), 0, {
             sessionMode: extractSessionModeFromMetadata(existing?.metadata),

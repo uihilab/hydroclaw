@@ -1,0 +1,363 @@
+{
+  "id": "glacier-melt-contribution",
+  "title": "Glacier meltwater contribution to streamflow",
+  "question": "How much of summer streamflow at this gage comes from glacier ice melt rather than rain and seasonal snowmelt, and is the basin's late-summer snow and ice cover shrinking?",
+  "workflows": [
+    "glacier-meltwater-contribution"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "lat",
+      "lon",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily discharge at the gage",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "basin",
+      "capability": "geo.basin.delineate",
+      "purpose": "Drainage basin upstream of the gage (NLDI) and its area; write GeoJSON",
+      "params": {
+        "site": "{scope.site}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation, mean temperature and reference ET at the gage (ERA5 via Open-Meteo)",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "dem",
+      "capability": "fetch.geo.dem",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "USGS 3DEP elevation over the basin",
+      "params": {
+        "geometry": "{steps.basin.output_file}",
+        "resolution": 30
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "hypso",
+      "capability": "geo.basin.hypsometry",
+      "dependsOn": [
+        "dem",
+        "basin"
+      ],
+      "purpose": "Basin elevation quantiles for the snow model's elevation bands",
+      "params": {
+        "path": "{steps.dem.output_file}",
+        "zones": "{steps.basin.output_file}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "lc_grid",
+      "capability": "fetch.geo.landcover",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "NLCD land cover over the basin (the Alaska product for Alaskan basins)",
+      "params": {
+        "geometry": "{steps.basin.output_file}",
+        "layer": "cover",
+        "year": 2021,
+        "resolution": 30
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "ice_cover",
+      "capability": "geo.landcover.summary",
+      "dependsOn": [
+        "lc_grid",
+        "basin"
+      ],
+      "purpose": "Glacierized fraction of the basin (NLCD perennial ice/snow)",
+      "params": {
+        "path": "{steps.lc_grid.output_file}",
+        "zones": "{steps.basin.output_file}",
+        "groups": {
+          "perennial_ice_snow": [
+            12
+          ]
+        }
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "modis",
+      "capability": "fetch.geo.stac",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "MODIS Terra and Aqua daily snow cover (MOD10A1/MYD10A1 v6.1, NDSI_Snow_Cover) over the basin from the Planetary Computer",
+      "params": {
+        "collection": "modis-10A1-061",
+        "geometry": "{steps.basin.output_file}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "assets": [
+          "NDSI_Snow_Cover"
+        ]
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "modis_filled",
+      "capability": "rs.gapfill.cloud",
+      "dependsOn": [
+        "modis"
+      ],
+      "purpose": "Cloud gaps filled by Terra-Aqua combination and an adjacent-day filter",
+      "params": {
+        "path": "{steps.modis.output_file}",
+        "max_gap_days": 2
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "sca_grid",
+      "capability": "rs.snow.cover_fraction",
+      "dependsOn": [
+        "modis_filled"
+      ],
+      "purpose": "Fractional snow cover from NDSI (Salomonson and Appel 2004)",
+      "params": {
+        "path": "{steps.modis_filled.output_file}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "sca",
+      "capability": "geo.zonal_stats",
+      "dependsOn": [
+        "sca_grid",
+        "basin"
+      ],
+      "purpose": "Basin-mean snow-covered fraction for each day; write CSV (date, sca)",
+      "params": {
+        "path": "{steps.sca_grid.output_file}",
+        "zones": "{steps.basin.output_file}",
+        "stats": [
+          "mean"
+        ]
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "sca_min",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "sca"
+      ],
+      "purpose": "Water-year minimum snow-covered fraction: the late-summer extent of perennial snow and ice",
+      "params": {
+        "file": "{steps.sca.output_file}",
+        "value_cols": "sca",
+        "target_freq": "annual",
+        "agg": "min",
+        "year_start_month": 10,
+        "min_coverage": 0.8
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "sca_trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "sca_min"
+      ],
+      "purpose": "Trend in late-summer snow and ice cover (Mann-Kendall, Sen slope)",
+      "params": {
+        "file": "{steps.sca_min.output_file}",
+        "value_col": "sca"
+      },
+      "claims": [
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "baseflow",
+      "capability": "baseflow.separation",
+      "dependsOn": [
+        "flow"
+      ],
+      "purpose": "Baseflow and quickflow (Eckhardt filter) and the baseflow index",
+      "params": {
+        "file": "{steps.flow.output_file}",
+        "method": "eckhardt"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "model",
+      "capability": "model.rainfall_runoff",
+      "dependsOn": [
+        "flow",
+        "climate",
+        "basin",
+        "hypso",
+        "sca"
+      ],
+      "purpose": "GR4J with CemaNeige snow over the elevation bands, calibrated (KGE) on October-June flow and the MODIS snow-covered fraction (Riboust et al. 2019), so it represents rain and seasonal snowmelt but no glacier ice melt; write CSV (date, sim_cfs, snowmelt_mm, rain_mm) and the calibration and validation scores",
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "observed": "{steps.flow.output_file}",
+        "site": "{steps.basin.output_file}",
+        "temperature": "{steps.climate.output_file}",
+        "elevation_bands": "{steps.hypso.output_file}",
+        "snow_cover": "{steps.sca.output_file}",
+        "model": "gr4j_cemaneige",
+        "objective": "kge",
+        "calibration_months": [
+          10,
+          11,
+          12,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "ice_melt",
+      "capability": "transform.difference",
+      "dependsOn": [
+        "flow",
+        "model",
+        "ice_cover"
+      ],
+      "purpose": "Glacier melt contribution: observed minus simulated flow in July-September, set to zero when negative or when the glacierized fraction is below 1%; write CSV (date, flow_cfs, sim_cfs, ice_cfs)",
+      "params": {
+        "file": "{steps.flow.output_file}",
+        "prediction": "{steps.model.output_file}",
+        "glacier_fraction": "{steps.ice_cover.output_file}",
+        "months": [
+          7,
+          8,
+          9
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "annual",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "ice_melt"
+      ],
+      "purpose": "Water-year totals of observed flow and glacier melt; the contribution fraction is their ratio",
+      "params": {
+        "file": "{steps.ice_melt.output_file}",
+        "value_cols": "flow_cfs,sim_cfs,ice_cfs",
+        "target_freq": "annual",
+        "agg": "sum",
+        "year_start_month": 10
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "ice_trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "annual"
+      ],
+      "purpose": "Trend in the annual glacier melt contribution (Mann-Kendall, Sen slope)",
+      "params": {
+        "file": "{steps.annual.output_file}",
+        "value_col": "ice_cfs"
+      },
+      "claims": [
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_components",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "ice_melt",
+        "baseflow"
+      ],
+      "purpose": "Observed flow, simulated rain and snowmelt flow, glacier melt and baseflow",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.ice_melt.output_file}",
+            "col": "flow_cfs",
+            "label": "Observed"
+          },
+          {
+            "file": "{steps.ice_melt.output_file}",
+            "col": "sim_cfs",
+            "label": "Rain and snowmelt (GR4J-CemaNeige)"
+          },
+          {
+            "file": "{steps.ice_melt.output_file}",
+            "col": "ice_cfs",
+            "label": "Glacier melt"
+          },
+          {
+            "file": "{steps.baseflow.output_file}",
+            "col": "baseflow_cfs",
+            "label": "Baseflow"
+          }
+        ],
+        "title": "Streamflow components",
+        "ylabel": "Discharge (cfs)",
+        "output_name": "flow_components"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_sca",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "sca_min"
+      ],
+      "purpose": "Late-summer snow and ice cover by water year",
+      "params": {
+        "files": "{steps.sca_min.output_file}",
+        "col": "sca",
+        "title": "Water-year minimum snow-covered fraction",
+        "ylabel": "Snow-covered fraction",
+        "output_name": "late_summer_snow_ice"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

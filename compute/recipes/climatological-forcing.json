@@ -1,0 +1,162 @@
+{
+  "id": "climatological-forcing",
+  "title": "Bias-corrected precipitation climatology",
+  "question": "Once CHIRPS and ERA5 precipitation are bias-corrected against PRISM, what are the monthly climatological normals and anomalies over the study region?",
+  "workflows": [
+    "clim-precip"
+  ],
+  "scope": {
+    "studyArea": [
+      "bbox"
+    ],
+    "needs": [
+      "bbox",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 30
+  },
+  "steps": [
+    {
+      "id": "reference",
+      "capability": "fetch.climate.gridded",
+      "purpose": "PRISM monthly precipitation over the region (the reference); write NetCDF",
+      "params": {
+        "product": "prism",
+        "variables": [
+          "ppt"
+        ],
+        "bbox": "{scope.bbox}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "chirps",
+      "capability": "fetch.climate.gridded",
+      "purpose": "CHIRPS precipitation over the region, as monthly totals; write NetCDF",
+      "params": {
+        "product": "chirps",
+        "variables": [
+          "precip"
+        ],
+        "bbox": "{scope.bbox}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "era5",
+      "capability": "fetch.climate.gridded",
+      "purpose": "ERA5 monthly total precipitation over the region; write NetCDF",
+      "params": {
+        "product": "era5-monthly",
+        "variables": [
+          "tp"
+        ],
+        "bbox": "{scope.bbox}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "adjust_chirps",
+      "capability": "downscale.bias_adjust",
+      "dependsOn": [
+        "chirps",
+        "reference"
+      ],
+      "purpose": "Quantile mapping of CHIRPS onto PRISM, month by month (multiplicative, on the PRISM grid)",
+      "params": {
+        "file": "{steps.chirps.output_file}",
+        "obs": "{steps.reference.output_file}",
+        "hist": "{steps.chirps.output_file}",
+        "kind": "multiplicative",
+        "group": "time.month",
+        "train_start": "{scope.period.start}",
+        "train_end": "{scope.period.end}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "adjust_era5",
+      "capability": "downscale.bias_adjust",
+      "dependsOn": [
+        "era5",
+        "reference"
+      ],
+      "purpose": "Quantile mapping of ERA5 onto PRISM, month by month (multiplicative, on the PRISM grid)",
+      "params": {
+        "file": "{steps.era5.output_file}",
+        "obs": "{steps.reference.output_file}",
+        "hist": "{steps.era5.output_file}",
+        "kind": "multiplicative",
+        "group": "time.month",
+        "train_start": "{scope.period.start}",
+        "train_end": "{scope.period.end}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "normals",
+      "capability": "transform.climatology",
+      "dependsOn": [
+        "reference"
+      ],
+      "purpose": "Monthly precipitation normals over the period (PRISM)",
+      "params": {
+        "file": "{steps.reference.output_file}",
+        "by": "month",
+        "stat": "mean",
+        "base_start": "{scope.period.start}",
+        "base_end": "{scope.period.end}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "anomaly_chirps",
+      "capability": "transform.anomaly",
+      "dependsOn": [
+        "adjust_chirps",
+        "normals"
+      ],
+      "purpose": "Monthly anomalies of bias-corrected CHIRPS from the normals; also write the region-mean anomaly series as CSV (date, anomaly_mm)",
+      "params": {
+        "file": "{steps.adjust_chirps.output_file}",
+        "climatology": "{steps.normals.output_file}",
+        "by": "month"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "anomaly_era5",
+      "capability": "transform.anomaly",
+      "dependsOn": [
+        "adjust_era5",
+        "normals"
+      ],
+      "purpose": "Monthly anomalies of bias-corrected ERA5 from the normals; also write the region-mean anomaly series as CSV (date, anomaly_mm)",
+      "params": {
+        "file": "{steps.adjust_era5.output_file}",
+        "climatology": "{steps.normals.output_file}",
+        "by": "month"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_normals",
+      "capability": "figure.map",
+      "dependsOn": [
+        "normals"
+      ],
+      "purpose": "Maps of the monthly precipitation normals",
+      "params": {
+        "file": "{steps.normals.output_file}"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

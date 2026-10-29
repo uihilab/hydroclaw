@@ -1,172 +1,49 @@
 ---
 name: hydro-drought-indices
-description: Compute standard meteorological and hydrological drought indices including SPI, SPEI, and PDSI.
-version: 1.0
-
-inputs:
-  - id: precip_data
-    label: Precipitation Data
-    type: file
-    required: true
-    formats: [NetCDF, CSV]
-    description: Monthly precipitation data
-  - id: pet_data
-    label: Potential Evapotranspiration Data
-    type: file
-    required: false
-    formats: [NetCDF, CSV]
-    description: Monthly PET data (required for SPEI and PDSI)
-
-outputs:
-  - id: drought_indices
-    label: Computed Drought Indices
-    path: Analysis/outputs/
-    format: NetCDF
-    description: Calculated SPI, SPEI, or PDSI values
-
-creates_directories:
-  - Analysis/outputs/
-
-requires:
-  skills: [hydro-et-estimation]
-  packages: [xarray, scipy, climate_indices, numpy, pandas]
-  credentials: []
-  system: []
-
-handoff_to: []
+description: Drought indices (SPI, SPEI, PDSI, EDDI) and drought events (onset, duration, severity) from monthly climate data; use for drought characterization.
 ---
 
-> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: drought.index.spi / drought.index.spei (hydro-spi-computation, hydro-r-spei); PDSI via py-climate-indices. Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+# Drought Indices and Events
 
-## Skill Contract
+## Tools
+- Indices: `drought.index.spi` (validated `hydro-spi-computation`, gamma MLE; `hydro-r-spei` with `index: spi`, gamma ub-PWM), `drought.index.spei` (validated `hydro-r-spei`, log-logistic), `drought.index.pdsi` and `drought.index.eddi` (climate-indices via `run_method`; catalog `py-climate-indices`). Other packages: xclim (`py-xclim`), SPEI (`r-spei-spi`, `r-spei-spei`).
+- Inputs: `fetch.climate.daily` (`hydro-open-meteo-fetch`) or a registered dataset → `transform.resample` (`hydro-resample`, `agg: sum`, `target_freq: monthly`). PET for SPEI and PDSI: `et.reference.temperature` or `et.reference` (see hydro-et-estimation). Gridded products: `transform.domain_mean` (`hydro-dataset-aggregate`).
+- Events: `drought.events` on the index or on streamflow.
+- Recipe `drought-characterization`: climate → monthly → SPI and SPEI → annual → `trend.monotonic` → figure. Sequence: `find_tools "drought"` → `plan_study` with `recipe_id: "drought-characterization"` or `goal {capability: "drought.index.spei"}` → `run_plan`.
 
-### What this skill does
-This skill calculates standard drought indices, including the Standardized Precipitation Index (SPI), Standardized Precipitation Evapotranspiration Index (SPEI), and Palmer Drought Severity Index (PDSI) for point or gridded data.
+## Choosing a method
+| Option (method id) | When to use | References |
+|---|---|---|
+| SPI, gamma by MLE (`spi.gamma_mle`) | Precipitation-only drought; WMO standard | McKee1993, Thom1958 |
+| SPI, gamma by ub-PWM (`spi.gamma_pwm`) | Consistency with SPEI from the same package | McKee1993, Begueria2014 |
+| SPI, Pearson III (`spi.pearson3`) | Arid climates where gamma fits poorly | Guttman1999, Stagge2015 |
+| SPEI, log-logistic (`spei.loglogistic`) | Warming matters; climatic water balance P − ET0 | VicenteSerrano2010, Begueria2014 |
+| SPEI, Pearson III (`spei.pearson3`) | Sensitivity to the distribution | VicenteSerrano2010, Stagge2015 |
+| PDSI (`pdsi.palmer`) | Comparison with US drought monitoring; soil water balance | — (see `describe_capability`) |
+| EDDI (`eddi.nonparametric`) | Flash drought; evaporative demand alone | Hobbins2016, McEvoy2016 |
+| Threshold level with pooling (`drought.threshold_level_pooled`, lfstat) | Streamflow or index deficits; dependent events merged | Fleig2006 |
+| PET: Hargreaves, Thornthwaite, FAO-56 Penman–Monteith | Temperature only (Hargreaves monthly or daily, Thornthwaite monthly); full weather data (FAO-56) | HargreavesSamani1985, Thornthwaite1948, Allen1998 |
 
-### What you need before running this skill
-1. Monthly precipitation data
-2. Monthly PET data (if computing SPEI or PDSI)
-3. Installed Python packages: xarray, scipy, climate_indices, numpy, pandas
+Timescales: 1–3 months for meteorological and soil-moisture drought, 6 for seasonal, 12–24 for hydrological drought and reservoirs. Classes (McKee1993): 0 to −0.99 mild, −1.0 to −1.49 moderate, −1.5 to −1.99 severe, ≤ −2.0 extreme.
 
-### What this skill produces
-- Computed drought indices, located in Analysis/outputs/ (NetCDF or CSV)
+No tool yet: self-calibrating PDSI (`pdsi.self_calibrated`) and run-theory events on an index (`drought.run_theory`). Follow step 4 of CLAUDE.md.
 
-### Directory structure created
-```
-Analysis/
-  outputs/
-```
+## Data and checks
+- Input: contiguous monthly precipitation in mm (`precip_mm`); SPEI and PDSI also need monthly ET0 in mm (`pet_mm`); PDSI needs available water capacity (`awc`).
+- Base period: at least 30 years (`min_length_30`), stated as `calibration_start` and `calibration_end`. Daily data must pass the monthly coverage rule (`min_coverage`) before summing.
+- Diagnostics added by the planner: `stationary` → `trend.monotonic`, `changepoint.single`; `complete` and `min_length_30` → `qaqc.completeness`.
+- Claim checks: `record_years`, `record_gt_30yr`, `all_scales_computed`. `hydro-spi-computation` clips values to ±3.09, as climate-indices does.
 
-### Passing output to the next skill
-Users can analyze the NetCDF files created in Analysis/outputs/.
+## Reporting
+- Index, timescales, distribution and fitting method, calibration period, PET method, and data source with period.
+- Event table: onset, end, duration (months), severity (cumulative deficit), intensity and minimum value, with the threshold (e.g. −1.0).
+- Figures: index time series with class thresholds (`figure.timeseries`); maps through `figure.map` for gridded indices.
+- Trend in annual or seasonal index values from `trend.monotonic`. Methods text comes from the run record.
 
-# Compute Drought Indices
-
-A focused skill designed to compute meteorological and hydrological drought indices (SPI, SPEI, PDSI).
-
-## When to use this skill
-
-**Use this skill when:**
-- Calculating the Standardized Precipitation Index (SPI) at various timescales (1, 3, 6, 12, 24 months).
-- Calculating the Standardized Precipitation Evapotranspiration Index (SPEI).
-- Calculating the Palmer Drought Severity Index (PDSI).
-
-## SPI: Standardized Precipitation Index
-
-Fits a Gamma distribution to precipitation data per calendar month and transforms it to a standard normal distribution.
-
-```python
-import numpy as np
-import pandas as pd
-import xarray as xr
-from scipy.stats import gamma, norm
-
-def compute_spi_1d(precip_series, scale=3):
-    """
-    Computes SPI for a 1D pandas Series of monthly precipitation.
-    Handles zero precipitation using a mixed distribution.
-    """
-    # Calculate rolling sum for the given timescale
-    roll_p = precip_series.rolling(window=scale).sum().dropna()
-    
-    spi_series = pd.Series(index=roll_p.index, dtype=float)
-    
-    # Fit per calendar month
-    for month in range(1, 13):
-        idx = roll_p.index.month == month
-        data = roll_p[idx].values
-        
-        # Handle zero-precipitation months
-        q = (data == 0).sum() / len(data)
-        non_zero_data = data[data > 0]
-        
-        if len(non_zero_data) > 0:
-            # Fit Gamma distribution via MLE
-            shape, loc, scale_param = gamma.fit(non_zero_data, floc=0)
-            
-            # CDF
-            cdf = gamma.cdf(data, shape, loc=loc, scale=scale_param)
-            
-            # Mixed CDF
-            h = q + (1 - q) * cdf
-            
-            # Transform to standard normal
-            spi = norm.ppf(h)
-            spi_series.loc[idx] = spi
-            
-    return spi_series
-```
-
-Classifications:
-- Extreme Dry: < -2.0
-- Severe Dry: -2.0 to -1.5
-- Moderate Dry: -1.5 to -1.0
-
-## SPEI: Standardized Precipitation Evapotranspiration Index
-
-Uses a climatic water balance (D = P - PET) and fits a log-logistic distribution.
-
-```python
-import scipy.stats as stats
-import pandas as pd
-
-def compute_spei_1d(precip, pet, scale=3):
-    """
-    Computes SPEI for 1D pandas Series given Precipitation and PET.
-    """
-    d = precip - pet
-    roll_d = d.rolling(window=scale).sum().dropna()
-    
-    spei_series = pd.Series(index=roll_d.index, dtype=float)
-    
-    for month in range(1, 13):
-        idx = roll_d.index.month == month
-        data = roll_d[idx].values
-        
-        if len(data) > 0:
-            # Fit log-logistic (Fisk) distribution
-            c, loc, scale_param = stats.fisk.fit(data)
-            cdf = stats.fisk.cdf(data, c, loc=loc, scale=scale_param)
-            
-            spei = stats.norm.ppf(cdf)
-            spei_series.loc[idx] = spei
-            
-    return spei_series
-```
-
-## PDSI: Palmer Drought Severity Index
-
-For PDSI, recommend utilizing the specialized `climate_indices` package.
-
-```python
-from climate_indices import indices
-
-# Example usage (pseudocode):
-# pdsi_values = indices.pdsi(precip_array, pet_array, awc_array, data_year_start, data_year_end)
-```
-
-## Agent Best Practices
-
-1. **Storage:** Output calculated indices as NetCDF or CSV saved to `Analysis/outputs/`.
-2. **Implementation:** Ensure both point (pandas Series) and gridded (xarray DataArray using `xr.apply_ufunc`) implementations are considered based on user needs.
-3. **Timescales:** Clearly specify timescales (e.g., SPI-3 for agricultural drought, SPI-12 for hydrological drought).
+## Pitfalls
+- The first k − 1 months of a k-month index are undefined; do not fill them.
+- MLE and PWM fits give different values for the same data; do not mix them within a comparison.
+- SPEI depends on the PET method. Temperature-only PET, Thornthwaite in particular, overstates drying under warming relative to FAO-56; name the method and test sensitivity when trends matter.
+- Months with many zeros in arid climates give a truncated distribution; SPI near the lower bound there is not comparable with humid sites.
+- The calibration period sets the zero; changing it shifts every value and the trend in event counts.
+- The original PDSI has a fixed, built-in timescale (roughly 9–12 months) and is not spatially comparable; prefer SPEI for cross-region work.

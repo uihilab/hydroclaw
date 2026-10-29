@@ -1,0 +1,115 @@
+{
+  "id": "post-fire-runoff",
+  "title": "Pre- and post-fire runoff response",
+  "question": "Did rainfall-runoff response at this gage change after the wildfire: event runoff coefficients and peak flows before against after the fire?",
+  "workflows": [
+    "wildfire-runoff-response"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "lat",
+      "lon",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 6
+  },
+  "steps": [
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "qaqc",
+      "capability": "qaqc.streamflow",
+      "dependsOn": [
+        "flow"
+      ],
+      "purpose": "Screen negative values, gaps and outliers; fill gaps up to 7 days",
+      "params": {
+        "file": "{steps.flow.output_file}",
+        "max_gap_days": 7
+      },
+      "claims": [
+        "no_negative_flow",
+        "gap_fraction_lt_05"
+      ],
+      "paperSection": "methods"
+    },
+    {
+      "id": "climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation at the gage",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "variables": "precipitation_sum"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "events",
+      "capability": "events.rainfall_runoff",
+      "dependsOn": [
+        "qaqc",
+        "climate",
+        "flow"
+      ],
+      "purpose": "Rainfall-runoff events with quickflow volume, peak and runoff coefficient; write CSV (date, rain_mm, quickflow_mm, peak_cfs, runoff_coefficient)",
+      "params": {
+        "file": "{steps.qaqc.output_file}",
+        "precipitation": "{steps.climate.output_file}",
+        "drainage_area_km2": "{steps.flow.site_info.drainage_area_km2}",
+        "pairing_window_days": 3
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "before_after",
+      "capability": "stats.two_sample",
+      "dependsOn": [
+        "events"
+      ],
+      "purpose": "Runoff coefficients and event peaks before against after the fire (ask the user for the fire date and pass it as split_date)",
+      "params": {
+        "file": "{steps.events.output_file}",
+        "test": "mann_whitney",
+        "alternative": "two-sided"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_events",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "events"
+      ],
+      "purpose": "Event runoff coefficients over time",
+      "params": {
+        "files": "{steps.events.output_file}",
+        "col": "runoff_coefficient",
+        "title": "Event runoff coefficients",
+        "ylabel": "Runoff coefficient (-)",
+        "output_name": "event_runoff_coefficients"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

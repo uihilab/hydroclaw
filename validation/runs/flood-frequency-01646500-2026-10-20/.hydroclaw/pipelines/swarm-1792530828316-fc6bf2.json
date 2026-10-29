@@ -1,0 +1,139 @@
+{
+  "swarmId": "swarm-1792530828316-fc6bf2",
+  "objective": "Flood frequency at a stream gage",
+  "projectPath": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20",
+  "planFile": ".hydroclaw/plan.json",
+  "status": "failed",
+  "startedAt": "2026-10-20T21:13:48.316Z",
+  "completedAt": "2026-10-20T21:13:49.543Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 10
+  },
+  "tasks": [
+    {
+      "id": "peaks",
+      "skill": "local-validation-peaks",
+      "capability": "fetch.streamflow.peaks",
+      "purpose": "Annual peak discharge for every water year on record",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "failed",
+      "params": {
+        "site": "01646500"
+      },
+      "claimChecks": [
+        "record_gt_10yr"
+      ],
+      "claims": null,
+      "startedAt": "2026-10-20T21:13:48.321Z",
+      "completedAt": "2026-10-20T21:13:49.542Z",
+      "error": "Skill 'local-validation-peaks' failed: exited with code 1. Failed to find real location of C:\\Python313\\python.exe\nTraceback (most recent call last):\r\n  File \"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\.hydroclaw\\skills\\local-validation-peaks\\run.py\", line 7, in <module>\r\n    source = Path(os.environ['SKILL_PARAM_SOURCE_FILE']).resolve()\r\n                  ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"<frozen os>\", line 717, in __getitem__\r\nKeyError: 'SKILL_PARAM_SOURCE_FILE'\r\n",
+      "provenanceFile": ".hydroclaw/runs/2026-10-20T21-13-48-519Z_local-validation-peaks.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "ffa",
+      "skill": "hydro-flood-frequency",
+      "capability": "frequency.flood.annual",
+      "purpose": "Design floods for 2-500 year return periods with 90% confidence limits",
+      "runtime": null,
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "skipped",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "confidence": 0.9
+      },
+      "claimChecks": [
+        "at_least_10_peaks",
+        "distribution_fit_pass",
+        "no_low_outliers"
+      ],
+      "claims": null,
+      "startedAt": null,
+      "completedAt": null,
+      "error": null,
+      "provenanceFile": null,
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "trend",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Stationarity check: monotonic trend and change point in annual peaks",
+      "runtime": null,
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "skipped",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "value_col": "flow_cfs"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": null,
+      "startedAt": null,
+      "completedAt": null,
+      "error": null,
+      "provenanceFile": null,
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "fig_curve",
+      "skill": "hydro-plot-frequency",
+      "capability": "figure.frequency",
+      "purpose": "Frequency curve: fitted distribution with confidence limits and Weibull-plotted peaks",
+      "runtime": null,
+      "dependsOn": [
+        "ffa"
+      ],
+      "status": "pending",
+      "params": {
+        "table_file": "{steps.ffa.output_file}",
+        "ams_file": "{steps.ffa.outputs.1}"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": null,
+      "completedAt": null,
+      "error": null,
+      "provenanceFile": null,
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "fig_peaks",
+      "skill": "hydro-plot-timeseries",
+      "capability": "figure.timeseries",
+      "purpose": "Annual peak discharge time series",
+      "runtime": null,
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "skipped",
+      "params": {
+        "files": "{steps.peaks.output_file}",
+        "col": "flow_cfs",
+        "title": "Annual peak discharge",
+        "ylabel": "Discharge (cfs)",
+        "output_name": "annual_peaks"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": null,
+      "completedAt": null,
+      "error": null,
+      "provenanceFile": null,
+      "cached": false,
+      "output": null
+    }
+  ]
+}

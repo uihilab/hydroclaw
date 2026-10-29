@@ -1,0 +1,48 @@
+{
+  "skill": "local-validation-peaks",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "328d2a225dcaa9bc3dd2151d1a0de841becfd2b61d037145002a54a7c228aea1",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.peaks"
+  ],
+  "method": "Local HydroClaw validation fixture; no network request",
+  "references": [
+    "repository validation/data/usgs_01646500_peaks.csv"
+  ],
+  "skillScope": "project",
+  "skillStatus": "induced",
+  "source": null,
+  "via": "hydro-swarm",
+  "startedAt": "2026-10-20T21:14:05.875Z",
+  "finishedAt": "2026-10-20T21:14:06.526Z",
+  "exitCode": 0,
+  "params": {
+    "site": "01646500"
+  },
+  "inputs": {},
+  "outputs": {
+    "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv": "c9eb8f412aa665d3e4a3c9a2f605e8584660ccc879eadf3bc870c412c9536caf"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+    "outputs": [
+      "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv"
+    ],
+    "site": "01646500",
+    "n_peaks": 95,
+    "record_years": 95,
+    "water_years": [
+      1931,
+      2025
+    ],
+    "source": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\source\\usgs_01646500_peaks.csv",
+    "claim_result": {
+      "at_least_10_peaks": true
+    }
+  }
+}

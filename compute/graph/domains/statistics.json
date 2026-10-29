@@ -1,0 +1,4539 @@
+{
+  "$comment": "Variable-generic statistical methods used across hydrology, climate and ocean science: extremes, distribution fitting, regional frequency analysis, spectral and wavelet analysis, multivariate modes, dependence and copulas, time-series models, uncertainty, hypothesis tests, geostatistics and probabilistic skill. Inputs are produced by glue or by other domains; this file has no datasets. Trend, change-point, autocorrelation, normality and goodness-of-fit diagnostics live in glue.json; stats.model_skill (NSE/KGE) lives in the hydrology domain.",
+  "domain": "statistics",
+  "label": "Statistics: extremes, frequency analysis, spectra, modes, dependence, uncertainty, geostatistics",
+  "families": {
+    "extremes": "Extreme-value analysis: block maxima, peaks over threshold, threshold choice, non-stationary and multivariate extremes",
+    "distribution": "Distribution fitting, model selection and sample L-moments",
+    "regional": "Regional frequency analysis by the index-flood method (Hosking and Wallis)",
+    "spectral": "Spectral and time-frequency analysis",
+    "multivariate": "Modes of variability (EOF, MCA, CCA) and clustering",
+    "dependence": "Correlation, lagged and causal dependence, copulas",
+    "timeseries": "Time-series models, smoothing and decomposition",
+    "uncertainty": "Bootstrap and Monte Carlo uncertainty",
+    "testing": "Hypothesis tests: two-sample, unit root, field significance, quantile regression",
+    "geostatistics": "Variograms, spatial interpolation and spatial autocorrelation",
+    "verification": "Probabilistic forecast verification"
+  },
+  "variables": {},
+  "assumptions": {
+    "threshold_stable": {
+      "label": "Excesses over the chosen threshold follow a generalized Pareto distribution (stable shape and modified scale above it)",
+      "tests": [
+        "extremes.threshold_selection"
+      ]
+    },
+    "weakly_stationary": {
+      "label": "Mean and autocovariance constant in time (after any differencing the method applies)",
+      "tests": [
+        "stats.unit_root",
+        "trend.monotonic"
+      ]
+    },
+    "spatially_dependent": {
+      "label": "Values are spatially autocorrelated, so neighbours carry information",
+      "tests": [
+        "spatial.autocorrelation"
+      ]
+    }
+  },
+  "capabilities": {
+    "extremes.block_maxima.return_levels": {
+      "label": "Return levels from block maxima (GEV or Gumbel)",
+      "family": "extremes",
+      "in": {
+        "file": "series<*,$s>[$v]:block_max"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:return_levels",
+        "fit": "model<static,$s>[$v]:distribution"
+      },
+      "params": {
+        "return_periods": {
+          "type": "number[]",
+          "default": [
+            2,
+            5,
+            10,
+            25,
+            50,
+            100
+          ]
+        },
+        "distribution": {
+          "type": "string",
+          "enum": [
+            "gev",
+            "gumbel"
+          ],
+          "default": "gev"
+        },
+        "ci_method": {
+          "type": "string",
+          "enum": [
+            "profile",
+            "bootstrap",
+            "normal",
+            "none"
+          ],
+          "default": "profile"
+        },
+        "alpha": {
+          "type": "number",
+          "default": 0.05
+        },
+        "n_boot": {
+          "type": "integer",
+          "default": 1000
+        }
+      },
+      "assumptions": [
+        "stationary",
+        "independent",
+        "min_length_20"
+      ]
+    },
+    "extremes.pot.return_levels": {
+      "label": "Return levels from peaks over threshold (generalized Pareto with Poisson occurrence)",
+      "family": "extremes",
+      "in": {
+        "file": "events<event,$s>[$v]:pot",
+        "record": {
+          "type": "series<*,$s>[$v]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:return_levels",
+        "fit": "model<static,$s>[$v]:distribution"
+      },
+      "params": {
+        "threshold": {
+          "type": "number",
+          "description": "Threshold used to select the exceedances"
+        },
+        "years": {
+          "type": "number",
+          "description": "Record length in years; taken from the record port when given"
+        },
+        "return_periods": {
+          "type": "number[]",
+          "default": [
+            2,
+            5,
+            10,
+            25,
+            50,
+            100
+          ]
+        },
+        "ci_method": {
+          "type": "string",
+          "enum": [
+            "profile",
+            "bootstrap",
+            "normal",
+            "none"
+          ],
+          "default": "profile"
+        },
+        "alpha": {
+          "type": "number",
+          "default": 0.05
+        }
+      },
+      "assumptions": [
+        "stationary",
+        "independent",
+        "threshold_stable"
+      ]
+    },
+    "extremes.threshold_selection": {
+      "label": "Threshold-selection diagnostics for peaks over threshold",
+      "family": "extremes",
+      "in": {
+        "file": "series<*,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:metrics",
+        "figure": "figure<static,$s>[]"
+      },
+      "params": {
+        "thresholds": {
+          "type": "number[]",
+          "description": "Candidate thresholds; default is a grid of quantiles"
+        },
+        "quantile_range": {
+          "type": "number[]",
+          "default": [
+            0.9,
+            0.995
+          ]
+        },
+        "run_length": {
+          "type": "string",
+          "default": "3D",
+          "description": "Declustering separation applied before fitting"
+        }
+      }
+    },
+    "extremes.nonstationary": {
+      "label": "Non-stationary GEV with parameters linked to time or a covariate",
+      "family": "extremes",
+      "in": {
+        "file": "series<*,$s>[$v]:block_max",
+        "covariate": {
+          "type": "series<*,*>[$w]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:return_levels",
+        "fit": "model<static,$s>[$v]:distribution"
+      },
+      "params": {
+        "location_fun": {
+          "type": "string",
+          "default": "~covariate",
+          "description": "R formula for the location parameter; time is the covariate when none is given"
+        },
+        "scale_fun": {
+          "type": "string",
+          "default": "~1"
+        },
+        "shape_fun": {
+          "type": "string",
+          "default": "~1"
+        },
+        "covariate_values": {
+          "type": "number[]",
+          "description": "Covariate values at which effective return levels are reported"
+        },
+        "return_periods": {
+          "type": "number[]",
+          "default": [
+            2,
+            10,
+            50,
+            100
+          ]
+        }
+      },
+      "assumptions": [
+        "independent",
+        "min_length_30"
+      ]
+    },
+    "extremes.multivariate": {
+      "label": "Joint extremes of two variables: tail dependence and joint exceedance probabilities",
+      "family": "extremes",
+      "in": {
+        "file": "series<*,$s>[$v,$w]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v,$w]:dependence",
+        "fit": "model<static,$s>[$v,$w]:dependence"
+      },
+      "params": {
+        "thresholds": {
+          "type": "number[]",
+          "description": "Marginal thresholds (as quantiles when below 1)",
+          "default": [
+            0.95,
+            0.95
+          ]
+        },
+        "joint_levels": {
+          "type": "number[][]",
+          "description": "Pairs of levels at which joint exceedance probabilities are reported"
+        }
+      },
+      "assumptions": [
+        "stationary",
+        "independent"
+      ]
+    },
+    "distribution.fit": {
+      "label": "Fit candidate distributions and select by information criterion",
+      "family": "distribution",
+      "in": {
+        "file": "$k<*,$s>[$v]"
+      },
+      "out": {
+        "fit": "model<static,$s>[$v]:distribution",
+        "file": "table<static,$s>[$v]:metrics",
+        "quantiles": "table<static,$s>[$v]:quantiles"
+      },
+      "params": {
+        "candidates": {
+          "type": "string[]",
+          "default": [
+            "norm",
+            "lognorm",
+            "gamma",
+            "pearson3",
+            "genextreme",
+            "gumbel_r",
+            "weibull_min"
+          ]
+        },
+        "criterion": {
+          "type": "string",
+          "enum": [
+            "aic",
+            "bic"
+          ],
+          "default": "aic"
+        },
+        "probabilities": {
+          "type": "number[]",
+          "default": [
+            0.01,
+            0.1,
+            0.5,
+            0.9,
+            0.99
+          ]
+        }
+      },
+      "assumptions": [
+        "independent",
+        "stationary",
+        "min_length_20"
+      ]
+    },
+    "distribution.lmoments": {
+      "label": "Sample L-moments and L-moment ratios",
+      "family": "distribution",
+      "in": {
+        "file": "$k<*,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:metrics"
+      },
+      "params": {
+        "nmom": {
+          "type": "integer",
+          "default": 4
+        },
+        "trim": {
+          "type": "integer[]",
+          "default": [
+            0,
+            0
+          ],
+          "description": "Lower and upper trimming for TL-moments"
+        }
+      },
+      "assumptions": [
+        "min_length_10"
+      ]
+    },
+    "frequency.regional.discordancy": {
+      "label": "Discordancy measure of each site within a region",
+      "family": "regional",
+      "in": {
+        "file": "series<*,stations>[$v]",
+        "groups": {
+          "type": "table<static,stations>[]:mask",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,stations>[$v]:metrics"
+      },
+      "params": {
+        "critical_D": {
+          "type": "number",
+          "default": 3,
+          "description": "Hosking and Wallis critical value for regions of 15 or more sites"
+        }
+      },
+      "assumptions": [
+        "min_length_10"
+      ]
+    },
+    "frequency.regional.heterogeneity": {
+      "label": "Regional heterogeneity test",
+      "family": "regional",
+      "in": {
+        "file": "series<*,stations>[$v]",
+        "groups": {
+          "type": "table<static,stations>[]:mask",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,region>[$v]:metrics"
+      },
+      "params": {
+        "nsim": {
+          "type": "integer",
+          "default": 500
+        },
+        "seed": {
+          "type": "integer"
+        }
+      },
+      "assumptions": [
+        "independent",
+        "min_length_10"
+      ]
+    },
+    "frequency.regional.distribution_selection": {
+      "label": "Goodness of fit of candidate regional distributions (Z statistic)",
+      "family": "regional",
+      "in": {
+        "file": "series<*,stations>[$v]",
+        "groups": {
+          "type": "table<static,stations>[]:mask",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,region>[$v]:metrics"
+      },
+      "params": {
+        "nsim": {
+          "type": "integer",
+          "default": 500
+        },
+        "candidates": {
+          "type": "string[]",
+          "default": [
+            "glo",
+            "gev",
+            "gno",
+            "pe3",
+            "gpa"
+          ]
+        }
+      },
+      "assumptions": [
+        "regional_homogeneity",
+        "independent"
+      ]
+    },
+    "frequency.regional.growth_curve": {
+      "label": "Regional growth curve and at-site quantiles by the index-flood method",
+      "family": "regional",
+      "in": {
+        "file": "series<*,stations>[$v]",
+        "groups": {
+          "type": "table<static,stations>[]:mask",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,stations>[$v]:return_levels",
+        "curve": "table<static,region>[$v]:regional",
+        "fit": "model<static,region>[$v]:distribution"
+      },
+      "params": {
+        "distribution": {
+          "type": "string",
+          "enum": [
+            "glo",
+            "gev",
+            "gno",
+            "pe3",
+            "gpa",
+            "kap",
+            "wak"
+          ],
+          "default": "gev"
+        },
+        "return_periods": {
+          "type": "number[]",
+          "default": [
+            2,
+            5,
+            10,
+            25,
+            50,
+            100
+          ]
+        },
+        "nsim": {
+          "type": "integer",
+          "default": 1000,
+          "description": "Simulations for the accuracy (error bounds) of regional quantiles"
+        }
+      },
+      "assumptions": [
+        "regional_homogeneity",
+        "independent",
+        "stationary"
+      ]
+    },
+    "spectral.periodogram": {
+      "label": "Power spectrum (periodogram, Welch, multitaper, Lomb-Scargle)",
+      "family": "spectral",
+      "in": {
+        "file": "series<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:spectrum"
+      },
+      "params": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "periodogram",
+            "welch",
+            "multitaper",
+            "lomb_scargle"
+          ],
+          "default": "welch"
+        },
+        "detrend": {
+          "type": "string",
+          "enum": [
+            "none",
+            "constant",
+            "linear"
+          ],
+          "default": "linear"
+        },
+        "segment_length": {
+          "type": "integer"
+        },
+        "time_bandwidth": {
+          "type": "number",
+          "default": 4
+        },
+        "alpha": {
+          "type": "number",
+          "default": 0.05
+        }
+      },
+      "assumptions": [
+        "weakly_stationary"
+      ]
+    },
+    "spectral.wavelet": {
+      "label": "Continuous wavelet power spectrum with significance",
+      "family": "spectral",
+      "in": {
+        "file": "series<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:spectrum",
+        "figure": "figure<static,$s>[]"
+      },
+      "params": {
+        "mother": {
+          "type": "string",
+          "enum": [
+            "morlet",
+            "paul",
+            "dog"
+          ],
+          "default": "morlet"
+        },
+        "dj": {
+          "type": "number",
+          "default": 0.0833
+        },
+        "s0": {
+          "type": "number"
+        },
+        "significance": {
+          "type": "number",
+          "default": 0.95
+        },
+        "background": {
+          "type": "string",
+          "enum": [
+            "red",
+            "white"
+          ],
+          "default": "red"
+        }
+      },
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ]
+    },
+    "spectral.coherence": {
+      "label": "Cross-spectrum and coherence of two series (wavelet or Fourier)",
+      "family": "spectral",
+      "in": {
+        "file": "series<$t,$s>[$v]",
+        "other": "series<$t,*>[$w]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v,$w]:spectrum",
+        "figure": "figure<static,$s>[]"
+      },
+      "params": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "wavelet_coherence",
+            "cross_wavelet",
+            "welch"
+          ],
+          "default": "wavelet_coherence"
+        },
+        "significance": {
+          "type": "number",
+          "default": 0.95
+        },
+        "n_surrogates": {
+          "type": "integer",
+          "default": 300
+        }
+      },
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ]
+    },
+    "multivariate.eof": {
+      "label": "Empirical orthogonal functions (EOF/PCA) with optional rotation",
+      "family": "multivariate",
+      "in": {
+        "path": "grid<$t,grid>[$v]"
+      },
+      "out": {
+        "eofs": "grid<static,grid>[$v]:eofs",
+        "pcs": "series<$t,region>[$v]:pcs",
+        "variance": "table<static,region>[$v]:metrics"
+      },
+      "params": {
+        "n_modes": {
+          "type": "integer",
+          "default": 10
+        },
+        "weights": {
+          "type": "string",
+          "enum": [
+            "none",
+            "sqrt_coslat"
+          ],
+          "default": "sqrt_coslat"
+        },
+        "standardize": {
+          "type": "boolean",
+          "default": false
+        },
+        "rotation": {
+          "type": "string",
+          "enum": [
+            "none",
+            "varimax",
+            "promax"
+          ],
+          "default": "none"
+        }
+      },
+      "assumptions": [
+        "min_length_30"
+      ]
+    },
+    "multivariate.mca": {
+      "label": "Maximum covariance analysis (SVD of the cross-covariance of two fields)",
+      "family": "multivariate",
+      "in": {
+        "path": "grid<$t,grid>[$v]",
+        "other": "grid<$t,grid>[$w]"
+      },
+      "out": {
+        "patterns": "grid<static,grid>[$v,$w]:eofs",
+        "expansion": "series<$t,region>[$v,$w]:pcs",
+        "variance": "table<static,region>[$v,$w]:metrics"
+      },
+      "params": {
+        "n_modes": {
+          "type": "integer",
+          "default": 5
+        },
+        "weights": {
+          "type": "string",
+          "default": "sqrt_coslat"
+        }
+      },
+      "assumptions": [
+        "min_length_30"
+      ]
+    },
+    "multivariate.cca": {
+      "label": "Canonical correlation analysis of two fields (with PCA pre-filtering)",
+      "family": "multivariate",
+      "in": {
+        "path": "grid<$t,grid>[$v]",
+        "other": "grid<$t,grid>[$w]"
+      },
+      "out": {
+        "patterns": "grid<static,grid>[$v,$w]:eofs",
+        "expansion": "series<$t,region>[$v,$w]:pcs",
+        "correlation": "table<static,region>[$v,$w]:correlation"
+      },
+      "params": {
+        "n_modes": {
+          "type": "integer",
+          "default": 3
+        },
+        "n_pca_modes": {
+          "type": "integer",
+          "default": 10
+        }
+      },
+      "assumptions": [
+        "min_length_30"
+      ]
+    },
+    "multivariate.clustering": {
+      "label": "Clustering of sites or cells (regionalization)",
+      "family": "multivariate",
+      "in": {
+        "file": "table<static,$s>[]"
+      },
+      "out": {
+        "file": "table<static,$s>[]:mask",
+        "metrics": "table<static,region>[]:metrics"
+      },
+      "params": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "kmeans",
+            "ward"
+          ],
+          "default": "ward"
+        },
+        "n_clusters": {
+          "type": "integer",
+          "description": "Chosen by silhouette width when omitted"
+        },
+        "features": {
+          "type": "string[]"
+        },
+        "standardize": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "dependence.correlation": {
+      "label": "Correlation of two series with significance adjusted for autocorrelation",
+      "family": "dependence",
+      "in": {
+        "file": "series<$t,$s>[$v]",
+        "other": "series<$t,*>[$w]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v,$w]:correlation"
+      },
+      "params": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "pearson",
+            "spearman",
+            "kendall"
+          ],
+          "default": "pearson"
+        },
+        "effective_n": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "assumptions": [
+        "min_length_10"
+      ]
+    },
+    "dependence.correlation_field": {
+      "label": "Correlation map between a gridded field and a series (index)",
+      "family": "dependence",
+      "in": {
+        "path": "grid<$t,grid>[$v]",
+        "other": "series<$t,*>[$w]"
+      },
+      "out": {
+        "path": "grid<static,grid>[$v,$w]:correlation"
+      },
+      "params": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "pearson",
+            "spearman"
+          ],
+          "default": "pearson"
+        },
+        "lag": {
+          "type": "integer",
+          "default": 0
+        }
+      },
+      "assumptions": [
+        "min_length_10"
+      ]
+    },
+    "dependence.lagged_correlation": {
+      "label": "Cross-correlation function over a range of lags",
+      "family": "dependence",
+      "in": {
+        "file": "series<$t,$s>[$v]",
+        "other": "series<$t,*>[$w]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v,$w]:correlation"
+      },
+      "params": {
+        "max_lag": {
+          "type": "integer",
+          "default": 12
+        },
+        "prewhiten": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "assumptions": [
+        "equally_spaced",
+        "weakly_stationary"
+      ]
+    },
+    "dependence.copula": {
+      "label": "Copula fit and selection with joint (AND/OR) return periods",
+      "family": "dependence",
+      "in": {
+        "file": "series<*,$s>[$v,$w]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v,$w]:return_levels",
+        "fit": "model<static,$s>[$v,$w]:dependence"
+      },
+      "params": {
+        "families": {
+          "type": "string[]",
+          "default": [
+            "gaussian",
+            "t",
+            "clayton",
+            "gumbel",
+            "frank",
+            "joe"
+          ]
+        },
+        "criterion": {
+          "type": "string",
+          "enum": [
+            "aic",
+            "bic"
+          ],
+          "default": "aic"
+        },
+        "return_periods": {
+          "type": "number[]",
+          "default": [
+            10,
+            50,
+            100
+          ]
+        },
+        "mu": {
+          "type": "number",
+          "default": 1,
+          "description": "Mean interarrival time of events in years"
+        }
+      },
+      "assumptions": [
+        "independent",
+        "stationary",
+        "min_length_20"
+      ]
+    },
+    "dependence.granger": {
+      "label": "Directional (causal) dependence between two series",
+      "family": "dependence",
+      "in": {
+        "file": "series<$t,$s>[$v]",
+        "other": "series<$t,*>[$w]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v,$w]:metrics"
+      },
+      "params": {
+        "max_lag": {
+          "type": "integer",
+          "default": 4
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "granger",
+            "ccm"
+          ],
+          "default": "granger"
+        }
+      },
+      "assumptions": [
+        "weakly_stationary",
+        "equally_spaced"
+      ]
+    },
+    "timeseries.arima": {
+      "label": "ARIMA/SARIMA fit and forecast",
+      "family": "timeseries",
+      "in": {
+        "file": "series<$t,$s>[$v]"
+      },
+      "out": {
+        "forecast": "series<$t,$s>[$v]:prediction",
+        "ensemble": "series<$t,$s>[$v]:ensemble",
+        "fit": "model<static,$s>[$v]:parameters"
+      },
+      "params": {
+        "order": {
+          "type": "integer[]",
+          "description": "(p, d, q); selected automatically when omitted"
+        },
+        "seasonal_order": {
+          "type": "integer[]",
+          "description": "(P, D, Q, s)"
+        },
+        "horizon": {
+          "type": "integer",
+          "default": 12
+        },
+        "holdout": {
+          "type": "integer",
+          "default": 0,
+          "description": "Final steps withheld for out-of-sample evaluation"
+        },
+        "n_paths": {
+          "type": "integer",
+          "default": 100
+        }
+      },
+      "assumptions": [
+        "equally_spaced",
+        "complete",
+        "weakly_stationary",
+        "normal_residuals"
+      ]
+    },
+    "timeseries.smoothing": {
+      "label": "Smoothing (LOESS, Savitzky-Golay)",
+      "family": "timeseries",
+      "in": {
+        "file": "series<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "series<$t,$s>[$v]:prediction"
+      },
+      "params": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "loess",
+            "savgol"
+          ],
+          "default": "loess"
+        },
+        "span": {
+          "type": "number",
+          "default": 0.3
+        },
+        "window": {
+          "type": "integer"
+        },
+        "polyorder": {
+          "type": "integer",
+          "default": 2
+        }
+      }
+    },
+    "timeseries.decomposition": {
+      "label": "Decomposition into trend, oscillatory and residual components (MSTL, SSA, EEMD)",
+      "family": "timeseries",
+      "in": {
+        "file": "series<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "series<$t,$s>[$v]:residual",
+        "trend": "series<$t,$s>[$v]:prediction"
+      },
+      "params": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "mstl",
+            "ssa",
+            "eemd"
+          ],
+          "default": "ssa"
+        },
+        "periods": {
+          "type": "integer[]"
+        },
+        "window": {
+          "type": "integer"
+        },
+        "groups": {
+          "type": "integer[][]"
+        }
+      },
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ]
+    },
+    "uncertainty.bootstrap": {
+      "label": "Bootstrap confidence intervals for a statistic (iid or block)",
+      "family": "uncertainty",
+      "in": {
+        "file": "series<*,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:interval",
+        "replicates": "table<static,$s>[$v]:ensemble"
+      },
+      "params": {
+        "statistic": {
+          "type": "string",
+          "default": "mean",
+          "description": "mean, median, std, quantile:<p>, sen_slope, or a capability id whose scalar output is resampled"
+        },
+        "scheme": {
+          "type": "string",
+          "enum": [
+            "iid",
+            "moving_block",
+            "stationary"
+          ],
+          "default": "iid"
+        },
+        "block_length": {
+          "type": "integer",
+          "description": "Chosen automatically (Politis-White) when omitted"
+        },
+        "n_boot": {
+          "type": "integer",
+          "default": 2000
+        },
+        "ci_method": {
+          "type": "string",
+          "enum": [
+            "percentile",
+            "bca",
+            "basic"
+          ],
+          "default": "percentile"
+        },
+        "alpha": {
+          "type": "number",
+          "default": 0.05
+        },
+        "seed": {
+          "type": "integer"
+        }
+      }
+    },
+    "uncertainty.monte_carlo": {
+      "label": "Monte Carlo sampling from a fitted model and propagation to summary intervals",
+      "family": "uncertainty",
+      "in": {
+        "file": "model<static,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:ensemble",
+        "summary": "table<static,$s>[$v]:interval"
+      },
+      "params": {
+        "n": {
+          "type": "integer",
+          "default": 10000
+        },
+        "sampler": {
+          "type": "string",
+          "enum": [
+            "random",
+            "latin_hypercube",
+            "sobol"
+          ],
+          "default": "latin_hypercube"
+        },
+        "size": {
+          "type": "integer",
+          "description": "Length of each synthetic sample"
+        },
+        "alpha": {
+          "type": "number",
+          "default": 0.05
+        },
+        "seed": {
+          "type": "integer"
+        }
+      }
+    },
+    "stats.field_significance": {
+      "label": "Field significance of many local tests (false discovery rate)",
+      "family": "testing",
+      "in": {
+        "file": "$k<static,$s>[$v]"
+      },
+      "out": {
+        "file": "$k<static,$s>[$v]:mask",
+        "summary": "table<static,region>[$v]:metrics"
+      },
+      "params": {
+        "alpha_global": {
+          "type": "number",
+          "default": 0.05
+        },
+        "p_col": {
+          "type": "string",
+          "default": "p_value"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "fdr_bh",
+            "wilks2016",
+            "livezey_chen"
+          ],
+          "default": "wilks2016"
+        }
+      }
+    },
+    "stats.two_sample": {
+      "label": "Two-sample tests of location, distribution and spread",
+      "family": "testing",
+      "in": {
+        "file": "series<*,$s>[$v]",
+        "other": {
+          "type": "series<*,*>[$v]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:metrics"
+      },
+      "params": {
+        "split_date": {
+          "type": "string",
+          "description": "Compare before and after this date when no second sample is given"
+        },
+        "test": {
+          "type": "string",
+          "enum": [
+            "mann_whitney",
+            "ks",
+            "welch_t",
+            "levene"
+          ],
+          "default": "mann_whitney"
+        },
+        "alternative": {
+          "type": "string",
+          "enum": [
+            "two-sided",
+            "less",
+            "greater"
+          ],
+          "default": "two-sided"
+        }
+      },
+      "assumptions": [
+        "independent",
+        "min_length_10"
+      ]
+    },
+    "stats.unit_root": {
+      "label": "Unit-root and stationarity tests",
+      "family": "testing",
+      "in": {
+        "file": "series<*,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:metrics"
+      },
+      "params": {
+        "regression": {
+          "type": "string",
+          "enum": [
+            "c",
+            "ct"
+          ],
+          "default": "c"
+        },
+        "max_lag": {
+          "type": "integer"
+        }
+      },
+      "assumptions": [
+        "equally_spaced",
+        "min_length_20"
+      ]
+    },
+    "stats.quantile_regression": {
+      "label": "Quantile regression (trends or covariate effects by quantile)",
+      "family": "testing",
+      "in": {
+        "file": "series<*,$s>[$v]",
+        "covariate": {
+          "type": "series<*,*>[$w]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:trend",
+        "fit": "model<static,$s>[$v]:parameters"
+      },
+      "params": {
+        "quantiles": {
+          "type": "number[]",
+          "default": [
+            0.1,
+            0.5,
+            0.9
+          ]
+        },
+        "ci_method": {
+          "type": "string",
+          "enum": [
+            "rank",
+            "bootstrap",
+            "kernel"
+          ],
+          "default": "rank"
+        }
+      },
+      "assumptions": [
+        "independent",
+        "min_length_20"
+      ]
+    },
+    "spatial.variogram": {
+      "label": "Empirical variogram and fitted variogram model",
+      "family": "geostatistics",
+      "in": {
+        "file": "$k<*,stations>[$v]",
+        "sites": {
+          "type": "geometry<static,stations>[]",
+          "optional": true
+        }
+      },
+      "out": {
+        "fit": "model<static,stations>[$v]:parameters",
+        "file": "table<static,stations>[$v]:metrics"
+      },
+      "params": {
+        "model": {
+          "type": "string",
+          "enum": [
+            "spherical",
+            "exponential",
+            "gaussian",
+            "matern"
+          ],
+          "default": "spherical"
+        },
+        "n_lags": {
+          "type": "integer",
+          "default": 15
+        },
+        "max_lag": {
+          "type": "number"
+        },
+        "estimator": {
+          "type": "string",
+          "enum": [
+            "matheron",
+            "cressie"
+          ],
+          "default": "matheron"
+        }
+      },
+      "assumptions": [
+        "spatially_dependent"
+      ]
+    },
+    "spatial.interpolation": {
+      "label": "Interpolate station values to a grid (kriging, IDW, Thiessen, splines)",
+      "family": "geostatistics",
+      "in": {
+        "file": "$k<$t,stations>[$v]",
+        "sites": {
+          "type": "geometry<static,stations>[]",
+          "optional": true
+        },
+        "variogram": {
+          "type": "model<static,stations>[$v]:parameters",
+          "optional": true
+        },
+        "drift": {
+          "type": "grid<static,grid>[$w]",
+          "optional": true
+        },
+        "target": {
+          "type": "grid<*,grid>[]",
+          "optional": true
+        }
+      },
+      "out": {
+        "path": "grid<$t,grid>[$v]",
+        "variance": "grid<$t,grid>[$v]:interval"
+      },
+      "params": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "ordinary_kriging",
+            "universal_kriging",
+            "idw",
+            "thiessen",
+            "thin_plate_spline"
+          ],
+          "default": "ordinary_kriging"
+        },
+        "resolution": {
+          "type": "number"
+        },
+        "bbox": {
+          "type": "number[]"
+        },
+        "power": {
+          "type": "number",
+          "default": 2
+        }
+      }
+    },
+    "spatial.autocorrelation": {
+      "label": "Global and local spatial autocorrelation (Moran's I)",
+      "family": "geostatistics",
+      "in": {
+        "file": "$k<static,stations>[$v]",
+        "sites": {
+          "type": "geometry<static,stations>[]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,region>[$v]:correlation",
+        "local": "table<static,stations>[$v]:metrics"
+      },
+      "params": {
+        "weights": {
+          "type": "string",
+          "enum": [
+            "knn",
+            "distance_band",
+            "inverse_distance"
+          ],
+          "default": "knn"
+        },
+        "k": {
+          "type": "integer",
+          "default": 8
+        },
+        "permutations": {
+          "type": "integer",
+          "default": 999
+        },
+        "value_col": {
+          "type": "string"
+        }
+      }
+    },
+    "stats.probabilistic_skill": {
+      "label": "Probabilistic forecast skill (CRPS, Brier score, reliability, rank histogram)",
+      "family": "verification",
+      "in": {
+        "file": "series<$t,$s>[$v]:ensemble",
+        "obs": "series<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:metrics"
+      },
+      "params": {
+        "event_threshold": {
+          "type": "number",
+          "description": "Threshold defining the binary event for Brier score and reliability"
+        },
+        "n_bins": {
+          "type": "integer",
+          "default": 10
+        },
+        "reference": {
+          "type": "string",
+          "enum": [
+            "climatology",
+            "persistence",
+            "none"
+          ],
+          "default": "climatology"
+        }
+      }
+    },
+    "stats.seasonality": {
+      "label": "Seasonal timing of events (monthly occurrence, mean date and concentration)",
+      "family": "statistics",
+      "in": {
+        "file": "$k<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "table<static,$s>[$v]:seasonality"
+      },
+      "params": {
+        "thresholds": {
+          "type": "array"
+        }
+      }
+    }
+  },
+  "methods": {
+    "gev.mle_profile": {
+      "capability": "extremes.block_maxima.return_levels",
+      "label": "GEV by maximum likelihood with profile-likelihood intervals",
+      "procedure": "Fit the GEV location, scale and shape by maximizing the likelihood of the block maxima; return levels are GEV quantiles at non-exceedance probability 1 - 1/T. Confidence limits for each return level come from the profile likelihood, re-parameterizing the model in terms of that return level and inverting the chi-squared(1) likelihood-ratio test.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "min_length_20",
+        "fitted_distribution"
+      ],
+      "references": [
+        "Jenkinson1955",
+        "Coles2001",
+        "GillelandKatz2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::fevd",
+          "call": "fit <- fevd(x, type='GEV', method='MLE'); ci.fevd(fit, type='return.level', return.period=T, method='proflik')"
+        },
+        {
+          "runtime": "r",
+          "package": "ismev",
+          "function": "ismev::gev.prof",
+          "call": "fit <- gev.fit(x); gev.prof(fit, m=T, xlow, xup)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Coles (2001) Port Pirie annual maximum sea levels (ismev::portpirie): published GEV MLE estimates and profile-likelihood limits for the 10- and 100-year levels",
+          "url": "https://cran.r-project.org/package=ismev"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "extRemes::ci.fevd(method='proflik') versus ismev::gev.prof"
+        }
+      ]
+    },
+    "gev.mle_bootstrap": {
+      "capability": "extremes.block_maxima.return_levels",
+      "label": "GEV by maximum likelihood with bootstrap intervals",
+      "procedure": "Fit the GEV by maximum likelihood; return levels are GEV quantiles at 1 - 1/T. Confidence limits are percentiles of the return levels refitted to n_boot resamples of the block maxima.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "min_length_20",
+        "fitted_distribution"
+      ],
+      "references": [
+        "Coles2001",
+        "Efron1979"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyextremes",
+          "function": "pyextremes.EVA.fit_model",
+          "call": "eva.fit_model(model='MLE', distribution='genextreme'); eva.get_return_value(return_period=T, alpha=0.95, n_samples=1000)"
+        },
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::ci.fevd",
+          "call": "ci.fevd(fevd(x, type='GEV'), type='return.level', return.period=T, method='boot', R=1000)"
+        },
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.genextreme.fit"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pyextremes versus extRemes on ismev::portpirie (point estimates; interval widths agree within Monte Carlo error)"
+        }
+      ]
+    },
+    "gev.lmoments": {
+      "capability": "extremes.block_maxima.return_levels",
+      "label": "GEV fitted by L-moments",
+      "procedure": "Compute sample L-moments from unbiased probability-weighted moments; solve the GEV shape from L-skewness by Hosking's approximation, then the scale and location; return levels are GEV quantiles at 1 - 1/T, with bootstrap confidence limits.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "fitted_distribution"
+      ],
+      "references": [
+        "Hosking1990",
+        "HoskingWallisWood1985"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "lmoments3",
+          "function": "lmoments3.distr.gev.lmom_fit"
+        },
+        {
+          "runtime": "r",
+          "package": "lmomco",
+          "function": "lmomco::pargev",
+          "call": "pargev(lmoms(x))"
+        },
+        {
+          "runtime": "r",
+          "package": "lmom",
+          "function": "lmom::pelgev",
+          "call": "pelgev(samlmu(x))"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "lmomco examples for pargev and lmom examples for pelgev",
+          "url": "https://cran.r-project.org/package=lmomco"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "lmoments3 versus lmom::pelgev versus lmomco::pargev"
+        }
+      ]
+    },
+    "gev.gmle": {
+      "capability": "extremes.block_maxima.return_levels",
+      "label": "GEV by generalized maximum likelihood (Martins and Stedinger)",
+      "procedure": "Maximize the GEV likelihood multiplied by a geophysical prior on the shape parameter (a beta distribution restricting the shape to about (-0.5, 0.5), centred near -0.1 in Hosking's sign convention), which stabilizes the shape in short records; return levels are GEV quantiles at 1 - 1/T.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "fitted_distribution"
+      ],
+      "references": [
+        "MartinsStedinger2000",
+        "GillelandKatz2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::fevd",
+          "call": "fevd(x, type='GEV', method='GMLE')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "extRemes GMLE versus MLE and L-moments on long records, where the prior's influence vanishes"
+        }
+      ]
+    },
+    "gev.bayesian": {
+      "capability": "extremes.block_maxima.return_levels",
+      "label": "GEV by Bayesian MCMC estimation",
+      "procedure": "Sample the GEV posterior by Markov chain Monte Carlo under weakly informative priors; return levels and their credible intervals are posterior quantiles of the GEV quantile at 1 - 1/T after discarding burn-in.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "fitted_distribution"
+      ],
+      "references": [
+        "Coles2001",
+        "GillelandKatz2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::fevd",
+          "call": "fevd(x, type='GEV', method='Bayesian', iter=9999)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "posterior medians versus MLE estimates on ismev::portpirie"
+        }
+      ]
+    },
+    "gumbel.mle": {
+      "capability": "extremes.block_maxima.return_levels",
+      "label": "Gumbel by maximum likelihood",
+      "procedure": "Fit the two-parameter Gumbel (GEV with zero shape) by maximum likelihood; return levels are Gumbel quantiles at 1 - 1/T; a likelihood-ratio test against the GEV indicates whether the zero-shape restriction is supported.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "fitted_distribution"
+      ],
+      "references": [
+        "Coles2001"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.gumbel_r.fit"
+        },
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::fevd",
+          "call": "fevd(x, type='Gumbel')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy gumbel_r.fit versus extRemes::fevd(type='Gumbel')"
+        }
+      ]
+    },
+    "gpd.mle": {
+      "capability": "extremes.pot.return_levels",
+      "label": "Generalized Pareto by maximum likelihood with Poisson exceedance rate",
+      "procedure": "Fit the generalized Pareto scale and shape to the declustered excesses over the threshold by maximum likelihood; estimate the annual exceedance rate as the number of clusters per year of record; the T-year level is the GPD quantile at exceedance probability 1/(rate·T) above the threshold, with profile-likelihood or delta-method limits.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "threshold_stable",
+        "fitted_distribution"
+      ],
+      "references": [
+        "DavisonSmith1990",
+        "Coles2001"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyextremes",
+          "function": "pyextremes.EVA.fit_model",
+          "call": "eva.get_extremes(method='POT', threshold=u, r='24h'); eva.fit_model(model='MLE', distribution='genpareto')"
+        },
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::fevd",
+          "call": "fevd(x, threshold=u, type='GP', time.units='365/year')"
+        },
+        {
+          "runtime": "r",
+          "package": "ismev",
+          "function": "ismev::gpd.fit"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Coles (2001) daily rainfall exceedances (ismev::rain, threshold 30 mm): published GPD estimates and return levels",
+          "url": "https://cran.r-project.org/package=ismev"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "pyextremes versus extRemes::fevd(type='GP')"
+        }
+      ]
+    },
+    "gpd.lmoments": {
+      "capability": "extremes.pot.return_levels",
+      "label": "Generalized Pareto by L-moments (probability-weighted moments)",
+      "procedure": "With the threshold as known location, estimate the GPD scale and shape from the first two sample L-moments of the excesses; return levels follow from the Poisson exceedance rate as for the likelihood fit.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "threshold_stable"
+      ],
+      "references": [
+        "HoskingWallis1987",
+        "Hosking1990"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "lmoments3",
+          "function": "lmoments3.distr.gpa.lmom_fit"
+        },
+        {
+          "runtime": "r",
+          "package": "lmomco",
+          "function": "lmomco::pargpa"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "lmoments3 versus lmomco::pargpa"
+        }
+      ]
+    },
+    "pp.mle": {
+      "capability": "extremes.pot.return_levels",
+      "label": "Point-process (Poisson-GEV) model of threshold exceedances",
+      "procedure": "Fit the non-homogeneous Poisson point process whose parameters are those of the annual-maximum GEV to all exceedances of the threshold, by maximum likelihood; return levels are GEV quantiles of the implied annual maximum.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "threshold_stable"
+      ],
+      "references": [
+        "Coles2001",
+        "Katz2002"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::fevd",
+          "call": "fevd(x, threshold=u, type='PP')"
+        },
+        {
+          "runtime": "r",
+          "package": "ismev",
+          "function": "ismev::pp.fit"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "extRemes PP versus ismev::pp.fit on ismev::rain"
+        }
+      ]
+    },
+    "threshold.mean_residual_life": {
+      "capability": "extremes.threshold_selection",
+      "label": "Mean residual life (mean excess) plot",
+      "procedure": "For each candidate threshold compute the mean of the excesses and its confidence band; the lowest threshold above which the mean excess is approximately linear in the threshold is consistent with a generalized Pareto tail.",
+      "references": [
+        "DavisonSmith1990",
+        "Coles2001"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyextremes",
+          "function": "pyextremes.plot_mean_residual_life"
+        },
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::mrlplot"
+        },
+        {
+          "runtime": "r",
+          "package": "ismev",
+          "function": "ismev::mrl.plot"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Coles (2001) mean residual life plot for ismev::rain (Fig. 4.1)",
+          "url": "https://cran.r-project.org/package=ismev"
+        }
+      ]
+    },
+    "threshold.parameter_stability": {
+      "capability": "extremes.threshold_selection",
+      "label": "Parameter stability plots",
+      "procedure": "Fit the generalized Pareto distribution over a range of thresholds; report the shape and the modified scale (scale minus shape times threshold) with confidence intervals; choose the lowest threshold above which both are constant within their uncertainty.",
+      "references": [
+        "Coles2001"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyextremes",
+          "function": "pyextremes.plot_parameter_stability"
+        },
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::threshrange.plot"
+        },
+        {
+          "runtime": "r",
+          "package": "ismev",
+          "function": "ismev::gpd.fitrange"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "extRemes::threshrange.plot versus ismev::gpd.fitrange on ismev::rain"
+        }
+      ]
+    },
+    "threshold.cross_validation": {
+      "capability": "extremes.threshold_selection",
+      "label": "Cross-validatory threshold selection (Northrop, Attalides and Jonathan)",
+      "procedure": "For each candidate threshold fit a Bayesian generalized Pareto model with a binomial exceedance probability; score its leave-one-out predictive performance on validation data above a common highest threshold; select the threshold with the best predictive score and report averaged inferences.",
+      "references": [
+        "Northrop2017"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "threshr",
+          "function": "threshr::ithresh"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "threshr vignette examples (gom significant wave heights)",
+          "url": "https://cran.r-project.org/package=threshr"
+        }
+      ]
+    },
+    "gev.nonstationary_mle": {
+      "capability": "extremes.nonstationary",
+      "label": "Non-stationary GEV by maximum likelihood with likelihood-ratio selection",
+      "procedure": "Fit GEV models whose location (and optionally log-scale) is a linear function of time or a covariate by maximum likelihood; compare each with the stationary model by a likelihood-ratio (deviance) test and by AIC; report effective return levels at the requested covariate values.",
+      "assumptions": [
+        "independent",
+        "fitted_distribution"
+      ],
+      "references": [
+        "Coles2001",
+        "Katz2002",
+        "GillelandKatz2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::fevd",
+          "call": "fit1 <- fevd(x, data=d, location.fun=~cov, type='GEV'); lr.test(fevd(x, data=d), fit1); return.level(fit1, return.period=T, qcov=make.qcov(fit1, vals=list(mu1=c0)))"
+        },
+        {
+          "runtime": "r",
+          "package": "ismev",
+          "function": "ismev::gev.fit",
+          "call": "gev.fit(x, ydat=cbind(cov), mul=1)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Coles (2001) Fremantle annual maximum sea levels with linear trend and SOI in the location (ismev::fremantle): published deviances and estimates",
+          "url": "https://cran.r-project.org/package=ismev"
+        },
+        {
+          "kind": "published",
+          "source": "Gilleland and Katz (2016) Port Jervis winter maximum temperatures with the AO index in the location (extRemes::PORTw)",
+          "url": "https://doi.org/10.18637/jss.v072.i08"
+        }
+      ]
+    },
+    "gev.nonstationary_bayesian": {
+      "capability": "extremes.nonstationary",
+      "label": "Non-stationary GEV by Bayesian MCMC (NEVA-style)",
+      "procedure": "Sample the posterior of a GEV whose location is linear in time or a covariate by Markov chain Monte Carlo; report posterior medians and credible intervals of effective return levels at the requested covariate values.",
+      "assumptions": [
+        "independent",
+        "fitted_distribution"
+      ],
+      "references": [
+        "Cheng2014",
+        "GillelandKatz2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::fevd",
+          "call": "fevd(x, data=d, location.fun=~cov, type='GEV', method='Bayesian')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "posterior medians versus gev.nonstationary_mle on extRemes::PORTw"
+        }
+      ]
+    },
+    "taildep.chi": {
+      "capability": "extremes.multivariate",
+      "label": "Tail-dependence coefficients chi and chi-bar",
+      "procedure": "Transform both margins to uniform by ranks; estimate chi(u) = P(V > u | U > u) and chi-bar(u) over high quantiles u with confidence bands; chi tending to a positive limit indicates asymptotic dependence and chi-bar tending to 1 otherwise; joint exceedance probabilities at high quantiles follow from chi.",
+      "assumptions": [
+        "stationary",
+        "independent"
+      ],
+      "references": [
+        "Coles1999"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "evd",
+          "function": "evd::chiplot"
+        },
+        {
+          "runtime": "r",
+          "package": "extRemes",
+          "function": "extRemes::taildep"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Coles (2001) wave height and surge example (ismev::wavesurge) chi and chi-bar plots",
+          "url": "https://cran.r-project.org/package=ismev"
+        }
+      ]
+    },
+    "bvevd.logistic": {
+      "capability": "extremes.multivariate",
+      "label": "Bivariate extreme-value distribution (logistic model) for componentwise maxima",
+      "procedure": "Fit GEV margins and the logistic dependence parameter jointly by maximum likelihood to paired block maxima; joint and conditional exceedance probabilities of level pairs follow from the fitted bivariate distribution function.",
+      "assumptions": [
+        "stationary",
+        "independent"
+      ],
+      "references": [
+        "Tawn1988",
+        "Coles2001"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "evd",
+          "function": "evd::fbvevd",
+          "call": "fbvevd(xy, model='log')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "evd examples for fbvevd (sealevel data)",
+          "url": "https://cran.r-project.org/package=evd"
+        }
+      ]
+    },
+    "conditional.heffernan_tawn": {
+      "capability": "extremes.multivariate",
+      "label": "Conditional extremes model (Heffernan and Tawn)",
+      "procedure": "Fit GPD tails to each margin and transform to Laplace (or Gumbel) scale; regress one variable on the other above a high dependence threshold with the semi-parametric conditional model; simulate from the fitted model to estimate joint exceedance probabilities.",
+      "assumptions": [
+        "stationary",
+        "independent",
+        "threshold_stable"
+      ],
+      "references": [
+        "HeffernanTawn2004"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "texmex",
+          "function": "texmex::mex"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "texmex examples on winter air-pollution data (Heffernan and Tawn 2004 application)",
+          "url": "https://cran.r-project.org/package=texmex"
+        }
+      ]
+    },
+    "dist.mle": {
+      "capability": "distribution.fit",
+      "label": "Maximum-likelihood fit of candidate distributions",
+      "procedure": "Fit each candidate distribution by maximum likelihood; report parameters, log-likelihood, AIC and BIC, and quantiles at the requested probabilities from the best-ranked candidate.",
+      "assumptions": [
+        "independent",
+        "stationary"
+      ],
+      "references": [
+        "Akaike1974",
+        "Schwarz1978"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.fit"
+        },
+        {
+          "runtime": "r",
+          "package": "fitdistrplus",
+          "function": "fitdistrplus::fitdist",
+          "call": "fitdist(x, 'gamma', method='mle')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy.stats.fit versus fitdistrplus::fitdist(method='mle')"
+        }
+      ]
+    },
+    "dist.moments": {
+      "capability": "distribution.fit",
+      "label": "Method-of-moments fit",
+      "procedure": "Equate the sample mean, variance (and skewness for three-parameter distributions) to the distribution's moments and solve for the parameters.",
+      "assumptions": [
+        "independent",
+        "stationary"
+      ],
+      "references": [],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.rv_continuous.fit",
+          "call": "scipy.stats.gamma.fit(x, method='MM')"
+        },
+        {
+          "runtime": "r",
+          "package": "fitdistrplus",
+          "function": "fitdistrplus::fitdist",
+          "call": "fitdist(x, 'gamma', method='mme')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy method='MM' versus fitdistrplus method='mme'"
+        }
+      ]
+    },
+    "dist.lmoments": {
+      "capability": "distribution.fit",
+      "label": "L-moment fit of candidate distributions",
+      "procedure": "Compute sample L-moments; obtain the parameters of each candidate (GEV, GLO, GNO, PE3, GPA, Gumbel, Wakeby, kappa) from Hosking's L-moment relations.",
+      "assumptions": [
+        "independent",
+        "stationary"
+      ],
+      "references": [
+        "Hosking1990"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "lmomco",
+          "function": "lmomco::lmom2par",
+          "call": "lmom2par(lmoms(x), type='pe3')"
+        },
+        {
+          "runtime": "python",
+          "package": "lmoments3",
+          "function": "lmoments3.distr.pe3.lmom_fit"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "lmomco::lmom2par versus lmoments3 for each shared distribution"
+        }
+      ]
+    },
+    "dist.select_ic": {
+      "capability": "distribution.fit",
+      "label": "Model selection by AIC and BIC",
+      "procedure": "Fit all candidates by maximum likelihood on the same sample; rank them by AIC (or BIC); report Akaike weights and goodness-of-fit statistics for each, and select the minimum-criterion model.",
+      "assumptions": [
+        "independent",
+        "stationary"
+      ],
+      "references": [
+        "Akaike1974",
+        "Schwarz1978"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "fitdistrplus",
+          "function": "fitdistrplus::gofstat",
+          "call": "gofstat(list(fit1, fit2, fit3))"
+        },
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.fit",
+          "call": "res = fit(dist, x); aic = 2*k + 2*res.nllf()"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "fitdistrplus::gofstat AIC versus AIC computed from scipy.stats.fit"
+        }
+      ]
+    },
+    "dist.lmoment_ratio_diagram": {
+      "capability": "distribution.fit",
+      "label": "L-moment ratio diagram selection",
+      "procedure": "Plot sample L-skewness against L-kurtosis with the theoretical curves of the candidate three-parameter distributions; select the distribution whose curve lies closest to the sample point (or the regional weighted mean).",
+      "references": [
+        "Hosking1990",
+        "HoskingWallis1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "lmomco",
+          "function": "lmomco::lmrdia",
+          "call": "plotlmrdia(lmrdia()); points(lmoms(x)$ratios[3], lmoms(x)$ratios[4])"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Hosking and Wallis (1997) L-moment ratio curves (Appendix polynomial approximations)"
+        }
+      ]
+    },
+    "lmoments.unbiased": {
+      "capability": "distribution.lmoments",
+      "label": "Sample L-moments from unbiased probability-weighted moments",
+      "procedure": "Sort the sample; compute unbiased probability-weighted moments b0..b(r-1); convert them to L-moments l1..lr and ratios t = l2/l1, t3 = l3/l2, t4 = l4/l2.",
+      "references": [
+        "Hosking1990"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "lmoments3",
+          "function": "lmoments3.lmom_ratios"
+        },
+        {
+          "runtime": "r",
+          "package": "lmom",
+          "function": "lmom::samlmu"
+        },
+        {
+          "runtime": "r",
+          "package": "lmomco",
+          "function": "lmomco::lmoms"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "lmoments3 versus lmom::samlmu versus lmomco::lmoms"
+        },
+        {
+          "kind": "published",
+          "source": "Hosking and Wallis (1997) Cascades annual precipitation sample L-moments (lmomRFA::Cascades)",
+          "url": "https://cran.r-project.org/package=lmomRFA"
+        }
+      ]
+    },
+    "lmoments.trimmed": {
+      "capability": "distribution.lmoments",
+      "label": "Trimmed L-moments (TL-moments)",
+      "procedure": "Compute L-moments of the conceptual sample with the smallest t1 and largest t2 order statistics trimmed, reducing the influence of outliers; report TL-moment ratios.",
+      "references": [
+        "ElamirSeheult2003"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "lmomco",
+          "function": "lmomco::TLmoms",
+          "call": "TLmoms(x, nmom=4, leftrim=0, rightrim=1)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "lmomco examples for TLmoms",
+          "url": "https://cran.r-project.org/package=lmomco"
+        }
+      ]
+    },
+    "rfa.discordancy": {
+      "capability": "frequency.regional.discordancy",
+      "label": "Hosking-Wallis discordancy measure D",
+      "procedure": "Compute each site's L-CV, L-skewness and L-kurtosis; D_i is the Mahalanobis distance of a site's ratios from the regional mean using the among-site covariance; sites with D above the critical value (3 for 15 or more sites) are flagged.",
+      "assumptions": [
+        "min_length_10"
+      ],
+      "references": [
+        "HoskingWallis1993",
+        "HoskingWallis1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "lmomRFA",
+          "function": "lmomRFA::regtst",
+          "call": "regtst(regsamlmu(xlist), nsim=0)$D"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Hosking and Wallis (1997) discordancy values for the Cascades annual precipitation region (lmomRFA::Cascades)",
+          "url": "https://cran.r-project.org/package=lmomRFA"
+        }
+      ]
+    },
+    "rfa.heterogeneity_h": {
+      "capability": "frequency.regional.heterogeneity",
+      "label": "Hosking-Wallis heterogeneity measures H1, H2, H3",
+      "procedure": "Compute the record-length-weighted dispersion of at-site L-CV (H1), L-CV and L-skewness (H2) and L-skewness and L-kurtosis (H3); simulate nsim homogeneous regions from a fitted four-parameter kappa distribution with the same record lengths; H is the standardized difference between observed and simulated dispersion (H < 1 acceptably homogeneous, 1-2 possibly heterogeneous, > 2 definitely heterogeneous).",
+      "assumptions": [
+        "independent"
+      ],
+      "references": [
+        "HoskingWallis1993",
+        "HoskingWallis1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "lmomRFA",
+          "function": "lmomRFA::regtst",
+          "call": "regtst(regsamlmu(xlist), nsim=500)$H"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Hosking and Wallis (1997) heterogeneity measures for the Cascades region (lmomRFA::Cascades)",
+          "url": "https://cran.r-project.org/package=lmomRFA"
+        }
+      ]
+    },
+    "rfa.heterogeneity_ad": {
+      "capability": "frequency.regional.heterogeneity",
+      "label": "k-sample Anderson-Darling homogeneity test",
+      "procedure": "Scale each site's sample by its mean (index value); apply the k-sample Anderson-Darling rank test that all sites share one distribution; reject homogeneity when the p-value is below alpha (preferred to H for highly skewed regions).",
+      "assumptions": [
+        "independent"
+      ],
+      "references": [
+        "ScholzStephens1987",
+        "Viglione2007"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.anderson_ksamp"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Scholz and Stephens (1987) worked example values reproduced in the scipy anderson_ksamp tests",
+          "url": "https://github.com/scipy/scipy/blob/main/scipy/stats/tests/test_morestats.py"
+        }
+      ]
+    },
+    "rfa.zdist": {
+      "capability": "frequency.regional.distribution_selection",
+      "label": "Hosking-Wallis goodness-of-fit measure Z",
+      "procedure": "Fit each candidate three-parameter distribution to the regional weighted-average L-moments; Z is the difference between the candidate's L-kurtosis and the regional average L-kurtosis, bias-corrected and standardized by simulation from a fitted kappa region; candidates with |Z| <= 1.64 are acceptable.",
+      "assumptions": [
+        "regional_homogeneity",
+        "independent"
+      ],
+      "references": [
+        "HoskingWallis1993",
+        "HoskingWallis1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "lmomRFA",
+          "function": "lmomRFA::regtst",
+          "call": "regtst(regsamlmu(xlist), nsim=500)$Z"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Hosking and Wallis (1997) Z statistics for the Cascades region (lmomRFA::Cascades)",
+          "url": "https://cran.r-project.org/package=lmomRFA"
+        }
+      ]
+    },
+    "rfa.index_flood": {
+      "capability": "frequency.regional.growth_curve",
+      "label": "Index-flood regional L-moment algorithm",
+      "procedure": "Scale each site's data by its mean (index flood); compute the record-length-weighted regional L-moment ratios; fit the chosen distribution to them to obtain the dimensionless growth curve; at-site quantiles are the growth curve times the site mean; error bounds come from simulating regions with the observed record lengths and heterogeneity.",
+      "assumptions": [
+        "regional_homogeneity",
+        "independent",
+        "stationary"
+      ],
+      "references": [
+        "HoskingWallis1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "lmomRFA",
+          "function": "lmomRFA::regfit",
+          "call": "rfit <- regfit(regsamlmu(xlist), 'gev'); regquant(1 - 1/T, rfit); sitequant(1 - 1/T, rfit); regsimq(...)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Hosking and Wallis (1997) regional growth curve and quantile accuracy for the Cascades region (lmomRFA::Cascades)",
+          "url": "https://cran.r-project.org/package=lmomRFA"
+        }
+      ]
+    },
+    "spectrum.periodogram": {
+      "capability": "spectral.periodogram",
+      "label": "Raw or smoothed periodogram",
+      "procedure": "Remove the mean or linear trend, apply a taper, compute the squared magnitude of the discrete Fourier transform scaled to a one-sided power spectral density; optionally smooth with a Daniell kernel; significance against a fitted AR(1) red-noise background using chi-squared degrees of freedom.",
+      "assumptions": [
+        "equally_spaced",
+        "complete",
+        "weakly_stationary"
+      ],
+      "references": [
+        "Virtanen2020"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.signal.periodogram"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::spec.pgram"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy.signal.periodogram versus R stats::spec.pgram(taper=0, detrend=TRUE) with matching scaling"
+        }
+      ]
+    },
+    "spectrum.welch": {
+      "capability": "spectral.periodogram",
+      "label": "Welch averaged periodogram",
+      "procedure": "Split the series into overlapping segments (50 % overlap), taper each with a Hann window, and average the segment periodograms to reduce variance; equivalent degrees of freedom give confidence limits.",
+      "assumptions": [
+        "equally_spaced",
+        "complete",
+        "weakly_stationary"
+      ],
+      "references": [
+        "Welch1967"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.signal.welch"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Parseval check: integrated Welch PSD equals the series variance; scipy test suite",
+          "url": "https://github.com/scipy/scipy/blob/main/scipy/signal/tests/test_spectral.py"
+        }
+      ]
+    },
+    "spectrum.multitaper": {
+      "capability": "spectral.periodogram",
+      "label": "Thomson multitaper spectrum",
+      "procedure": "Taper the series with K orthogonal discrete prolate spheroidal (Slepian) sequences for time-bandwidth NW; average the eigenspectra with adaptive weights; the F-test identifies line components; jackknife or chi-squared limits give confidence.",
+      "assumptions": [
+        "equally_spaced",
+        "complete",
+        "weakly_stationary"
+      ],
+      "references": [
+        "Thomson1982"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "multitaper",
+          "function": "multitaper.mtspec.MTSpec"
+        },
+        {
+          "runtime": "r",
+          "package": "multitaper",
+          "function": "multitaper::spec.mtm"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "Python multitaper (Prieto) versus R multitaper::spec.mtm with the same NW and K"
+        }
+      ]
+    },
+    "spectrum.lomb_scargle": {
+      "capability": "spectral.periodogram",
+      "label": "Lomb-Scargle periodogram for uneven sampling",
+      "procedure": "For each trial frequency fit a sinusoid by least squares to the unevenly sampled values (with a time offset that makes sine and cosine terms orthogonal); the normalized reduction in residual variance is the power; false-alarm probabilities give significance.",
+      "assumptions": [
+        "weakly_stationary"
+      ],
+      "references": [
+        "Lomb1976",
+        "Scargle1982"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "astropy",
+          "function": "astropy.timeseries.LombScargle"
+        },
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.signal.lombscargle"
+        },
+        {
+          "runtime": "r",
+          "package": "lomb",
+          "function": "lomb::lsp"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "astropy LombScargle versus lomb::lsp on the same uneven sample"
+        }
+      ]
+    },
+    "wavelet.torrence_compo": {
+      "capability": "spectral.wavelet",
+      "label": "Continuous wavelet transform with red-noise significance (Torrence and Compo)",
+      "procedure": "Pad the standardized series with zeros, compute the continuous wavelet transform with a Morlet mother wavelet over scales s0·2^(j·dj); test wavelet power against the spectrum of a fitted lag-1 autoregressive (red-noise) background with chi-squared(2) at 95 %; mark the cone of influence and report the time-averaged (global) wavelet spectrum.",
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ],
+      "references": [
+        "TorrenceCompo1998"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pycwt",
+          "function": "pycwt.cwt",
+          "call": "wave, scales, freqs, coi, fft, fftfreqs = pycwt.cwt(x, dt, dj, s0, J, pycwt.Morlet(6)); pycwt.significance(1.0, dt, scales, 0, alpha)"
+        },
+        {
+          "runtime": "r",
+          "package": "biwavelet",
+          "function": "biwavelet::wt"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Torrence and Compo (1998) Nino3 SST wavelet power spectrum (Fig. 1), reproduced by the pycwt tutorial",
+          "url": "https://pycwt.readthedocs.io/en/latest/tutorial.html"
+        }
+      ]
+    },
+    "wavelet.waveletcomp": {
+      "capability": "spectral.wavelet",
+      "label": "Morlet wavelet power with surrogate-series significance (WaveletComp)",
+      "procedure": "Compute Morlet wavelet power of the detrended series; assess significance against power of simulated surrogate series (white noise, AR or shuffled) and report ridges and average power by period.",
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ],
+      "references": [
+        "TorrenceCompo1998",
+        "RoschSchmidbauer2018"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "WaveletComp",
+          "function": "WaveletComp::analyze.wavelet"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "WaveletComp versus pycwt power on the Nino3 SST series"
+        }
+      ]
+    },
+    "wavelet.coherence": {
+      "capability": "spectral.coherence",
+      "label": "Wavelet coherence with Monte Carlo significance (Grinsted et al.)",
+      "procedure": "Compute both continuous wavelet transforms; wavelet coherence is the smoothed squared cross-wavelet magnitude normalized by the smoothed individual powers; relative phase arrows show lead or lag; significance comes from Monte Carlo pairs of AR(1) surrogates with the same lag-1 autocorrelations.",
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ],
+      "references": [
+        "Grinsted2004",
+        "TorrenceCompo1998"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pycwt",
+          "function": "pycwt.wct",
+          "call": "pycwt.wct(x, y, dt, dj=1/12, s0=-1, J=-1, sig=True, significance_level=0.95)"
+        },
+        {
+          "runtime": "r",
+          "package": "biwavelet",
+          "function": "biwavelet::wtc"
+        },
+        {
+          "runtime": "r",
+          "package": "WaveletComp",
+          "function": "WaveletComp::analyze.coherency"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Grinsted et al. (2004) Arctic Oscillation versus Baltic maximum sea-ice extent example data (original wavelet-coherence toolbox)",
+          "url": "https://github.com/grinsted/wavelet-coherence"
+        }
+      ]
+    },
+    "wavelet.cross": {
+      "capability": "spectral.coherence",
+      "label": "Cross-wavelet transform",
+      "procedure": "Multiply one wavelet transform by the complex conjugate of the other; cross-wavelet power shows common high power and its phase shows relative lead or lag; significance against the product of two red-noise backgrounds.",
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ],
+      "references": [
+        "Grinsted2004"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pycwt",
+          "function": "pycwt.xwt"
+        },
+        {
+          "runtime": "r",
+          "package": "biwavelet",
+          "function": "biwavelet::xwt"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pycwt.xwt versus biwavelet::xwt"
+        }
+      ]
+    },
+    "coherence.welch": {
+      "capability": "spectral.coherence",
+      "label": "Magnitude-squared coherence and phase (Welch)",
+      "procedure": "Estimate auto- and cross-spectra by Welch segment averaging; coherence is |Pxy|^2/(Pxx·Pyy) with phase from the cross-spectrum; the significance level of zero coherence follows from the number of segments.",
+      "assumptions": [
+        "equally_spaced",
+        "complete",
+        "weakly_stationary"
+      ],
+      "references": [
+        "Welch1967"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.signal.coherence"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::spec.pgram",
+          "call": "spec.pgram(ts.union(x, y), spans=c(5,5))$coh"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy.signal.coherence versus R spec.pgram coherency (smoothed periodogram) on the same pair"
+        }
+      ]
+    },
+    "eof.svd": {
+      "capability": "multivariate.eof",
+      "label": "EOF analysis by singular value decomposition",
+      "procedure": "Remove the time mean at each cell (input normally anomalies), weight by the square root of cos(latitude), and take the SVD of the time-by-space matrix; EOFs are spatial singular vectors, PCs the projections, and explained variance the normalized squared singular values; modes whose eigenvalue sampling errors (North et al. rule of thumb) overlap a neighbour are flagged as degenerate.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "North1982",
+        "Hannachi2007"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xeofs",
+          "function": "xeofs.single.EOF"
+        },
+        {
+          "runtime": "python",
+          "package": "eofs",
+          "function": "eofs.xarray.Eof",
+          "call": "solver = Eof(anom, weights=wgts); solver.eofs(neofs=n); solver.pcs(npcs=n); solver.northTest(neigs=n, vfscaled=True)"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::prcomp"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xeofs versus eofs on the same weighted anomalies (modes equal up to sign)"
+        }
+      ]
+    },
+    "eof.rotated": {
+      "capability": "multivariate.eof",
+      "label": "Rotated EOFs (varimax or promax)",
+      "procedure": "Compute the leading EOFs as in the unrotated analysis, scale loadings by the square roots of their eigenvalues, and rotate the retained subset with the varimax (orthogonal) or promax (oblique) criterion to obtain simpler, more localized patterns; report rotated variance fractions.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Kaiser1958",
+        "Richman1986"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xeofs",
+          "function": "xeofs.single.EOFRotator"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::varimax"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xeofs EOFRotator (varimax) versus R stats::varimax on the same scaled loadings"
+        }
+      ]
+    },
+    "mca.svd": {
+      "capability": "multivariate.mca",
+      "label": "Maximum covariance analysis by SVD of the cross-covariance matrix",
+      "procedure": "Weight both anomaly fields; form their temporal cross-covariance matrix and take its SVD; paired singular vectors are the coupled patterns, projections give expansion coefficients, and squared singular values give the squared covariance fraction of each mode.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Bretherton1992"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xeofs",
+          "function": "xeofs.cross.MCA"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xeofs MCA test suite",
+          "url": "https://github.com/xarray-contrib/xeofs/tree/main/tests"
+        }
+      ]
+    },
+    "cca.pca_prefiltered": {
+      "capability": "multivariate.cca",
+      "label": "Canonical correlation analysis with PCA pre-filtering",
+      "procedure": "Reduce each field to its leading principal components; find the pairs of linear combinations of the two PC sets with maximum correlation (canonical correlations) and map them back to spatial patterns.",
+      "assumptions": [
+        "min_length_30"
+      ],
+      "references": [
+        "Hotelling1936",
+        "Bretherton1992"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xeofs",
+          "function": "xeofs.cross.CCA"
+        },
+        {
+          "runtime": "python",
+          "package": "scikit-learn",
+          "function": "sklearn.cross_decomposition.CCA"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::cancor"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "canonical correlations from xeofs versus R stats::cancor on the same retained PCs"
+        }
+      ]
+    },
+    "cluster.kmeans": {
+      "capability": "multivariate.clustering",
+      "label": "k-means clustering",
+      "procedure": "Standardize the features; partition sites into k clusters by Lloyd's algorithm from many random starts, keeping the solution with the smallest within-cluster sum of squares; choose k by the mean silhouette width when not given.",
+      "references": [
+        "Lloyd1982",
+        "Rousseeuw1987"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scikit-learn",
+          "function": "sklearn.cluster.KMeans"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::kmeans"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scikit-learn KMeans versus R stats::kmeans(algorithm='Lloyd') with the same starts"
+        }
+      ]
+    },
+    "cluster.ward": {
+      "capability": "multivariate.clustering",
+      "label": "Hierarchical clustering by Ward's minimum-variance method",
+      "procedure": "Standardize the features; merge sites agglomeratively, each time joining the pair of clusters whose union least increases the total within-cluster sum of squares; cut the tree at k clusters (silhouette width when not given). Commonly used to form candidate regions for regional frequency analysis.",
+      "references": [
+        "Ward1963",
+        "HoskingWallis1997",
+        "Rousseeuw1987"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.cluster.hierarchy.linkage",
+          "call": "linkage(X, method='ward')"
+        },
+        {
+          "runtime": "python",
+          "package": "scikit-learn",
+          "function": "sklearn.cluster.AgglomerativeClustering"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::hclust",
+          "call": "hclust(dist(X), method='ward.D2')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy linkage(method='ward') versus R hclust(method='ward.D2') merge heights"
+        }
+      ]
+    },
+    "corr.pearson_neff": {
+      "capability": "dependence.correlation",
+      "label": "Pearson correlation with effective sample size",
+      "procedure": "Compute the Pearson correlation on common dates; reduce the sample size to an effective n from the lag-1 autocorrelations of both series, n_eff = n(1 - r1x·r1y)/(1 + r1x·r1y), and test r with a t statistic on n_eff - 2 degrees of freedom.",
+      "assumptions": [
+        "normal_residuals"
+      ],
+      "references": [
+        "Pearson1895",
+        "Bretherton1999"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.pearsonr"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::cor.test"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy pearsonr versus R cor.test (unadjusted p-values), then the same n_eff formula"
+        }
+      ]
+    },
+    "corr.spearman": {
+      "capability": "dependence.correlation",
+      "label": "Spearman rank correlation",
+      "procedure": "Rank both series on common dates and compute the Pearson correlation of the ranks; test with the t approximation, using the effective sample size when the series are autocorrelated.",
+      "references": [
+        "Spearman1904",
+        "Bretherton1999"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.spearmanr"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::cor.test",
+          "call": "cor.test(x, y, method='spearman')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy spearmanr versus R cor.test(method='spearman')"
+        }
+      ]
+    },
+    "corr.kendall": {
+      "capability": "dependence.correlation",
+      "label": "Kendall rank correlation (tau-b)",
+      "procedure": "Count concordant and discordant pairs on common dates; tau-b corrects for ties; the p-value uses the normal approximation of the statistic's variance (exact for small samples without ties).",
+      "references": [
+        "Kendall1938"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.kendalltau"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::cor.test",
+          "call": "cor.test(x, y, method='kendall')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy kendalltau versus R cor.test(method='kendall')"
+        }
+      ]
+    },
+    "corrfield.pearson": {
+      "capability": "dependence.correlation_field",
+      "label": "Pointwise Pearson correlation map with p-values",
+      "procedure": "Align the field and the series in time (shifting by the requested lag); compute the Pearson correlation and its two-sided p-value at every grid cell; p-values are carried for field-significance testing.",
+      "references": [
+        "Pearson1895"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.pearson_r",
+          "call": "pearson_r(field, index, dim='time'); pearson_r_p_value(field, index, dim='time')"
+        },
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.corr"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xskillscore pearson_r versus xarray.corr and scipy pearsonr at sample cells"
+        }
+      ]
+    },
+    "ccf.sample": {
+      "capability": "dependence.lagged_correlation",
+      "label": "Sample cross-correlation function",
+      "procedure": "Compute the correlation between x(t+k) and y(t) for lags -max_lag..max_lag with the standard biased estimator; approximate 95 % limits ±1.96/sqrt(n) apply to white-noise series.",
+      "references": [
+        "Box2008"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.tsa.stattools.ccf"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::ccf"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels ccf versus R stats::ccf (note opposite lag conventions)"
+        }
+      ]
+    },
+    "ccf.prewhitened": {
+      "capability": "dependence.lagged_correlation",
+      "label": "Cross-correlation after pre-whitening",
+      "procedure": "Fit an autoregressive model to the input series and filter both series with it (or each with its own model); the cross-correlation of the residuals is then tested against ±1.96/sqrt(n), avoiding spurious correlation from autocorrelation.",
+      "assumptions": [
+        "weakly_stationary"
+      ],
+      "references": [
+        "Haugh1976",
+        "Box2008"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "TSA",
+          "function": "TSA::prewhiten"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "TSA examples for prewhiten",
+          "url": "https://cran.r-project.org/package=TSA"
+        }
+      ]
+    },
+    "copula.parametric_ic": {
+      "capability": "dependence.copula",
+      "label": "Bivariate parametric copula fit and selection by AIC",
+      "procedure": "Transform both margins to pseudo-observations by ranks (or fitted marginal distributions); fit each candidate one-parameter or two-parameter copula family by maximum (pseudo-)likelihood; select by AIC or BIC and check fit with the Cramer-von Mises goodness-of-fit test on the empirical copula.",
+      "assumptions": [
+        "independent",
+        "stationary"
+      ],
+      "references": [
+        "GenestFavre2007",
+        "Nelsen2006"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "VineCopula",
+          "function": "VineCopula::BiCopSelect"
+        },
+        {
+          "runtime": "r",
+          "package": "copula",
+          "function": "copula::fitCopula",
+          "call": "fitCopula(gumbelCopula(), pobs(xy), method='mpl'); gofCopula(gumbelCopula(), xy)"
+        },
+        {
+          "runtime": "python",
+          "package": "pyvinecopulib",
+          "function": "pyvinecopulib.Bicop.from_data"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "VineCopula::BiCopSelect versus pyvinecopulib Bicop selection (same family set and criterion)"
+        }
+      ]
+    },
+    "copula.vine": {
+      "capability": "dependence.copula",
+      "label": "Regular vine copula (more than two variables)",
+      "procedure": "Build a regular vine by Dissmann's algorithm: select tree structures by maximum spanning trees of absolute Kendall's tau, and for each edge select and fit a bivariate pair-copula family by AIC, proceeding tree by tree on conditional pseudo-observations.",
+      "assumptions": [
+        "independent",
+        "stationary"
+      ],
+      "references": [
+        "Aas2009",
+        "Dissmann2013"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "VineCopula",
+          "function": "VineCopula::RVineStructureSelect"
+        },
+        {
+          "runtime": "python",
+          "package": "pyvinecopulib",
+          "function": "pyvinecopulib.Vinecop.from_data"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "VineCopula::RVineStructureSelect versus pyvinecopulib Vinecop on the same pseudo-observations"
+        }
+      ]
+    },
+    "copula.joint_return_period": {
+      "capability": "dependence.copula",
+      "label": "Joint AND/OR return periods from a fitted copula",
+      "procedure": "With marginal non-exceedance probabilities u and v of a level pair and the fitted copula C, the OR return period is mu/(1 - C(u, v)) and the AND return period is mu/(1 - u - v + C(u, v)), where mu is the mean interarrival time of the events.",
+      "assumptions": [
+        "independent",
+        "stationary",
+        "fitted_distribution"
+      ],
+      "references": [
+        "SalvadoriDeMichele2004",
+        "GenestFavre2007"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "copula",
+          "function": "copula::pCopula"
+        },
+        {
+          "runtime": "r",
+          "package": "VineCopula",
+          "function": "VineCopula::BiCopCDF"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Closed-form checks: independence copula gives AND = mu/((1-u)(1-v)); comonotone copula gives OR = AND = mu/(1 - min(u, v))"
+        }
+      ]
+    },
+    "granger.var_f": {
+      "capability": "dependence.granger",
+      "label": "Granger causality F-test",
+      "procedure": "Fit autoregressions of y on its own lags with and without lags 1..p of x on stationary (differenced if necessary) series; an F (or Wald) test of the added lags tests whether x Granger-causes y; repeat in the other direction.",
+      "assumptions": [
+        "weakly_stationary",
+        "equally_spaced"
+      ],
+      "references": [
+        "Granger1969"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.tsa.stattools.grangercausalitytests"
+        },
+        {
+          "runtime": "r",
+          "package": "lmtest",
+          "function": "lmtest::grangertest"
+        },
+        {
+          "runtime": "r",
+          "package": "vars",
+          "function": "vars::causality"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels grangercausalitytests (ssr F test) versus lmtest::grangertest"
+        }
+      ]
+    },
+    "ccm.sugihara": {
+      "capability": "dependence.granger",
+      "label": "Convergent cross mapping",
+      "procedure": "Embed the putative effect series in lagged coordinates (embedding dimension from simplex projection); predict the putative cause from nearest neighbours on that shadow manifold for increasing library sizes; cross-map skill that rises and converges with library size indicates causal forcing in nonlinear coupled systems.",
+      "assumptions": [
+        "equally_spaced"
+      ],
+      "references": [
+        "Sugihara2012"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pyEDM",
+          "function": "pyEDM.CCM"
+        },
+        {
+          "runtime": "r",
+          "package": "rEDM",
+          "function": "rEDM::CCM"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pyEDM.CCM versus rEDM::CCM (shared cppEDM core) on the sardine-anchovy-SST example data",
+          "url": "https://sugiharalab.github.io/EDM_Documentation/"
+        }
+      ]
+    },
+    "arima.ml": {
+      "capability": "timeseries.arima",
+      "label": "ARIMA by exact maximum likelihood (Box-Jenkins)",
+      "procedure": "Difference d times to remove non-stationarity; fit the ARMA(p, q) model by exact Gaussian maximum likelihood (state-space Kalman filter); check residuals for whiteness (Ljung-Box); forecast with prediction intervals and simulate n_paths future sample paths.",
+      "assumptions": [
+        "equally_spaced",
+        "complete",
+        "normal_residuals"
+      ],
+      "references": [
+        "Box2008",
+        "SeaboldPerktold2010"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.tsa.arima.model.ARIMA"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::arima"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels ARIMA versus R stats::arima(method='ML') on datasets::lh"
+        }
+      ]
+    },
+    "arima.auto": {
+      "capability": "timeseries.arima",
+      "label": "Automatic ARIMA order selection (Hyndman-Khandakar)",
+      "procedure": "Choose d (and seasonal D) by KPSS (and seasonal strength) tests; search over (p, q, P, Q) stepwise from a set of starting models, keeping the model with the lowest AICc; refit and forecast.",
+      "assumptions": [
+        "equally_spaced",
+        "complete",
+        "normal_residuals"
+      ],
+      "references": [
+        "HyndmanKhandakar2008"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "forecast",
+          "function": "forecast::auto.arima"
+        },
+        {
+          "runtime": "python",
+          "package": "pmdarima",
+          "function": "pmdarima.auto_arima"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pmdarima auto_arima (port of auto.arima) versus forecast::auto.arima on AirPassengers"
+        }
+      ]
+    },
+    "sarima.ml": {
+      "capability": "timeseries.arima",
+      "label": "Seasonal ARIMA by maximum likelihood",
+      "procedure": "Apply regular and seasonal differencing; fit the multiplicative seasonal ARMA (p, q)x(P, Q)s model by exact maximum likelihood; check residuals; forecast with intervals and simulated paths.",
+      "assumptions": [
+        "equally_spaced",
+        "complete",
+        "normal_residuals"
+      ],
+      "references": [
+        "Box2008"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.tsa.statespace.sarimax.SARIMAX"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::arima",
+          "call": "arima(x, order=c(0,1,1), seasonal=list(order=c(0,1,1), period=12))"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Box-Jenkins airline model (0,1,1)x(0,1,1)12 on log AirPassengers: published estimates (theta about -0.40, Theta about -0.56)",
+          "url": "https://doi.org/10.1002/9781118619193"
+        }
+      ]
+    },
+    "smooth.loess": {
+      "capability": "timeseries.smoothing",
+      "label": "LOESS (robust locally weighted regression)",
+      "procedure": "At each time fit a weighted local linear regression to the fraction span of nearest points with tricube weights; repeat with bisquare robustness weights from the residuals to down-weight outliers.",
+      "references": [
+        "Cleveland1979"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.nonparametric.smoothers_lowess.lowess"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::lowess"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels lowess versus R stats::lowess (same f and iter)"
+        }
+      ]
+    },
+    "smooth.savgol": {
+      "capability": "timeseries.smoothing",
+      "label": "Savitzky-Golay filter",
+      "procedure": "Fit a polynomial of order polyorder by least squares within a moving odd-length window and take its value at the window centre (a fixed convolution), preserving peak height and width better than a moving average.",
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ],
+      "references": [
+        "SavitzkyGolay1964"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.signal.savgol_filter"
+        },
+        {
+          "runtime": "r",
+          "package": "signal",
+          "function": "signal::sgolayfilt"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Savitzky and Golay (1964) convolution coefficient tables; scipy savgol_coeffs tests",
+          "url": "https://github.com/scipy/scipy/blob/main/scipy/signal/tests/test_savitzky_golay.py"
+        }
+      ]
+    },
+    "decomp.mstl": {
+      "capability": "timeseries.decomposition",
+      "label": "MSTL: decomposition with multiple seasonal periods",
+      "procedure": "Iteratively apply STL for each seasonal period in increasing order, each time removing the other seasonal components first; return the trend, each seasonal component and the remainder.",
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ],
+      "references": [
+        "Bandara2021",
+        "Cleveland1990stl"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.tsa.seasonal.MSTL"
+        },
+        {
+          "runtime": "r",
+          "package": "forecast",
+          "function": "forecast::mstl"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels MSTL versus forecast::mstl"
+        }
+      ]
+    },
+    "decomp.ssa": {
+      "capability": "timeseries.decomposition",
+      "label": "Singular spectrum analysis",
+      "procedure": "Embed the series in a trajectory (Hankel) matrix with window length L; take its SVD; group eigentriples (trend, oscillatory pairs, noise) and reconstruct each group by diagonal averaging.",
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ],
+      "references": [
+        "GolyandinaKorobeynikov2014"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "Rssa",
+          "function": "Rssa::ssa",
+          "call": "s <- ssa(x, L=L); reconstruct(s, groups=list(trend=1, cycle=2:3))"
+        },
+        {
+          "runtime": "python",
+          "package": "pyts",
+          "function": "pyts.decomposition.SingularSpectrumAnalysis"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "Rssa versus pyts reconstructions with identical window length and groups"
+        }
+      ]
+    },
+    "decomp.eemd": {
+      "capability": "timeseries.decomposition",
+      "label": "Ensemble empirical mode decomposition",
+      "procedure": "Add white noise of fixed amplitude to the series many times; decompose each realization into intrinsic mode functions by sifting; average the corresponding modes across the ensemble; the final residue is the trend.",
+      "assumptions": [
+        "equally_spaced",
+        "complete"
+      ],
+      "references": [
+        "WuHuang2009"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "EMD-signal",
+          "function": "PyEMD.EEMD"
+        },
+        {
+          "runtime": "r",
+          "package": "Rlibeemd",
+          "function": "Rlibeemd::eemd"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "PyEMD EEMD versus Rlibeemd::eemd (agreement in mode periods; stochastic)"
+        }
+      ]
+    },
+    "bootstrap.iid": {
+      "capability": "uncertainty.bootstrap",
+      "label": "Nonparametric iid bootstrap",
+      "procedure": "Resample the values with replacement n_boot times, recompute the statistic on each resample, and form percentile, basic or bias-corrected and accelerated (BCa) confidence intervals.",
+      "assumptions": [
+        "independent"
+      ],
+      "references": [
+        "Efron1979",
+        "DavisonHinkley1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.bootstrap"
+        },
+        {
+          "runtime": "r",
+          "package": "boot",
+          "function": "boot::boot",
+          "call": "b <- boot(x, function(d, i) stat(d[i]), R=2000); boot.ci(b, type='bca')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy.stats.bootstrap versus boot::boot.ci (BCa limits agree within Monte Carlo error)"
+        }
+      ]
+    },
+    "bootstrap.moving_block": {
+      "capability": "uncertainty.bootstrap",
+      "label": "Moving-block bootstrap for dependent series",
+      "procedure": "Resample overlapping blocks of block_length consecutive values with replacement and concatenate them to the original length, preserving short-range dependence; block length from the Politis-White automatic rule when not given; percentile intervals of the statistic.",
+      "references": [
+        "Kunsch1989",
+        "PolitisWhite2004"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "arch",
+          "function": "arch.bootstrap.MovingBlockBootstrap"
+        },
+        {
+          "runtime": "r",
+          "package": "boot",
+          "function": "boot::tsboot",
+          "call": "tsboot(x, stat, R=2000, l=block_length, sim='fixed')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "arch MovingBlockBootstrap versus boot::tsboot(sim='fixed')"
+        }
+      ]
+    },
+    "bootstrap.stationary": {
+      "capability": "uncertainty.bootstrap",
+      "label": "Stationary bootstrap (random block lengths)",
+      "procedure": "Resample blocks whose lengths are geometric with mean block_length and that wrap around the end of the series, so resamples remain stationary; percentile intervals of the statistic.",
+      "references": [
+        "PolitisRomano1994",
+        "PolitisWhite2004"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "arch",
+          "function": "arch.bootstrap.StationaryBootstrap"
+        },
+        {
+          "runtime": "r",
+          "package": "boot",
+          "function": "boot::tsboot",
+          "call": "tsboot(x, stat, R=2000, l=block_length, sim='geom')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "arch StationaryBootstrap versus boot::tsboot(sim='geom')"
+        }
+      ]
+    },
+    "mc.latin_hypercube": {
+      "capability": "uncertainty.monte_carlo",
+      "label": "Latin hypercube Monte Carlo propagation",
+      "procedure": "Stratify each uncertain parameter's probability range into n equal intervals and draw one value per interval, pairing strata randomly across parameters; map through the fitted model's quantile functions, evaluate the output for each draw, and summarize it by quantiles.",
+      "references": [
+        "McKay1979"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.qmc.LatinHypercube"
+        },
+        {
+          "runtime": "r",
+          "package": "lhs",
+          "function": "lhs::randomLHS"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Sample means and variances of known distributions converge to their analytical values"
+        }
+      ]
+    },
+    "mc.sobol": {
+      "capability": "uncertainty.monte_carlo",
+      "label": "Quasi-Monte Carlo propagation with scrambled Sobol sequences",
+      "procedure": "Draw n (a power of two) points of a scrambled Sobol low-discrepancy sequence in the unit hypercube; map them through the parameters' quantile functions; evaluate and summarize the output as for simple Monte Carlo, with faster convergence of means.",
+      "references": [
+        "Sobol1967"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.qmc.Sobol"
+        },
+        {
+          "runtime": "r",
+          "package": "randtoolbox",
+          "function": "randtoolbox::sobol"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Integration of test functions with known integrals (e.g. product of linear functions over the unit cube)"
+        }
+      ]
+    },
+    "fdr.benjamini_hochberg": {
+      "capability": "stats.field_significance",
+      "label": "Benjamini-Hochberg false discovery rate",
+      "procedure": "Sort the N local p-values; find the largest k with p(k) <= (k/N)·q; declare the k smallest locally significant, controlling the expected proportion of false discoveries at q.",
+      "references": [
+        "BenjaminiHochberg1995"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.stats.multitest.multipletests",
+          "call": "multipletests(p, alpha=q, method='fdr_bh')"
+        },
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.false_discovery_control"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::p.adjust",
+          "call": "p.adjust(p, method='BH')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels fdr_bh versus R p.adjust(method='BH')"
+        }
+      ]
+    },
+    "fdr.wilks2016": {
+      "capability": "stats.field_significance",
+      "label": "Field significance by FDR with alpha_FDR = 2·alpha_global (Wilks)",
+      "procedure": "Apply the Benjamini-Hochberg procedure with control level alpha_FDR = 2·alpha_global, which yields global (field) significance at about alpha_global for moderate to strong spatial correlation; the field is significant when at least one local test survives, and only surviving cells are stippled.",
+      "references": [
+        "Wilks2016",
+        "Wilks2006",
+        "BenjaminiHochberg1995"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.stats.multitest.multipletests",
+          "call": "multipletests(p, alpha=2*alpha_global, method='fdr_bh')"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::p.adjust",
+          "call": "p.adjust(p, method='BH') <= 2*alpha_global"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels versus R p.adjust at alpha_FDR = 2·alpha_global"
+        }
+      ]
+    },
+    "field.livezey_chen": {
+      "capability": "stats.field_significance",
+      "label": "Field significance by Monte Carlo counting (Livezey and Chen)",
+      "procedure": "Count locally significant cells; repeat the local tests many times against randomized predictors (e.g. random series or shuffled time blocks) that preserve the spatial correlation of the field; the field is significant when the observed count exceeds the (1 - alpha_global) quantile of the simulated counts.",
+      "references": [
+        "LivezeyChen1983"
+      ],
+      "implementations": [],
+      "validation": []
+    },
+    "twosample.mann_whitney": {
+      "capability": "stats.two_sample",
+      "label": "Mann-Whitney U (Wilcoxon rank-sum) test",
+      "procedure": "Rank the pooled samples; U counts the pairs in which a value of the first sample exceeds one of the second; the p-value is exact for small samples without ties, else from the tie-corrected normal approximation.",
+      "assumptions": [
+        "independent"
+      ],
+      "references": [
+        "MannWhitney1947"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.mannwhitneyu"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::wilcox.test"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy mannwhitneyu versus R wilcox.test (same exact/asymptotic choice)"
+        }
+      ]
+    },
+    "twosample.ks": {
+      "capability": "stats.two_sample",
+      "label": "Two-sample Kolmogorov-Smirnov test",
+      "procedure": "D is the maximum absolute difference between the two empirical distribution functions; the p-value is exact for small samples, else asymptotic.",
+      "assumptions": [
+        "independent"
+      ],
+      "references": [
+        "Smirnov1948"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.ks_2samp"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::ks.test"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy ks_2samp versus R ks.test"
+        }
+      ]
+    },
+    "twosample.welch_t": {
+      "capability": "stats.two_sample",
+      "label": "Welch's unequal-variance t-test",
+      "procedure": "t is the difference in sample means over the square root of the sum of the two variances divided by their sample sizes; degrees of freedom by the Welch-Satterthwaite approximation.",
+      "assumptions": [
+        "independent",
+        "normal_residuals"
+      ],
+      "references": [
+        "Welch1947"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.ttest_ind",
+          "call": "ttest_ind(a, b, equal_var=False)"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::t.test"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy ttest_ind(equal_var=False) versus R t.test (default Welch)"
+        }
+      ]
+    },
+    "twosample.levene": {
+      "capability": "stats.two_sample",
+      "label": "Levene test of equal variances (Brown-Forsythe median variant)",
+      "procedure": "Compute absolute deviations of each value from its group median; an ANOVA F test on these deviations tests equality of spread, robust to non-normality.",
+      "assumptions": [
+        "independent"
+      ],
+      "references": [
+        "BrownForsythe1974"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.levene",
+          "call": "levene(a, b, center='median')"
+        },
+        {
+          "runtime": "r",
+          "package": "car",
+          "function": "car::leveneTest"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy levene(center='median') versus car::leveneTest (default center=median)"
+        }
+      ]
+    },
+    "unitroot.adf": {
+      "capability": "stats.unit_root",
+      "label": "Augmented Dickey-Fuller test",
+      "procedure": "Regress the differenced series on its lagged level, a constant (and trend) and lagged differences chosen by AIC; the t statistic of the lagged level is compared with Dickey-Fuller (MacKinnon) critical values; rejection indicates no unit root.",
+      "assumptions": [
+        "equally_spaced"
+      ],
+      "references": [
+        "DickeyFuller1979"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.tsa.stattools.adfuller"
+        },
+        {
+          "runtime": "r",
+          "package": "tseries",
+          "function": "tseries::adf.test"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels adfuller versus tseries::adf.test with the same lag order"
+        }
+      ]
+    },
+    "unitroot.kpss": {
+      "capability": "stats.unit_root",
+      "label": "KPSS stationarity test",
+      "procedure": "Regress the series on a constant (and trend); the statistic is the scaled sum of squared partial sums of residuals with a Newey-West long-run variance; rejection indicates non-stationarity (null of level or trend stationarity).",
+      "assumptions": [
+        "equally_spaced"
+      ],
+      "references": [
+        "Kwiatkowski1992"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.tsa.stattools.kpss"
+        },
+        {
+          "runtime": "r",
+          "package": "tseries",
+          "function": "tseries::kpss.test"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels kpss versus tseries::kpss.test with the same bandwidth"
+        }
+      ]
+    },
+    "quantreg.koenker_bassett": {
+      "capability": "stats.quantile_regression",
+      "label": "Linear quantile regression (Koenker-Bassett)",
+      "procedure": "For each quantile tau minimize the sum of asymmetrically weighted absolute residuals (check loss) of value on time or covariate by linear programming; confidence intervals by rank-test inversion (or bootstrap for large samples); slopes per quantile are reported as quantile trends.",
+      "assumptions": [
+        "independent"
+      ],
+      "references": [
+        "KoenkerBassett1978",
+        "Koenker2005"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "quantreg",
+          "function": "quantreg::rq",
+          "call": "summary(rq(y ~ t, tau=c(0.1, 0.5, 0.9)), se='rank')"
+        },
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.regression.quantile_regression.QuantReg"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Koenker (2005) Engel food-expenditure example (quantreg::engel) coefficients",
+          "url": "https://cran.r-project.org/package=quantreg"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels QuantReg versus quantreg::rq point estimates on quantreg::engel"
+        }
+      ]
+    },
+    "variogram.matheron": {
+      "capability": "spatial.variogram",
+      "label": "Matheron empirical variogram with weighted least-squares model fit",
+      "procedure": "For distance-lag bins, the semivariance is half the mean squared difference of all pairs in the bin; fit the chosen model (spherical, exponential, Gaussian or Matern) nugget, sill and range by weighted least squares with weights N_h/h^2.",
+      "assumptions": [
+        "spatially_dependent"
+      ],
+      "references": [
+        "Matheron1963",
+        "Cressie1993",
+        "Pebesma2004"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "gstat",
+          "function": "gstat::fit.variogram",
+          "call": "fit.variogram(variogram(z ~ 1, pts), vgm('Sph'))"
+        },
+        {
+          "runtime": "python",
+          "package": "scikit-gstat",
+          "function": "skgstat.Variogram",
+          "call": "Variogram(coords, values, estimator='matheron', model='spherical')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "gstat meuse zinc variogram example (sp::meuse)",
+          "url": "https://cran.r-project.org/package=gstat"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "gstat versus scikit-gstat on meuse log-zinc"
+        }
+      ]
+    },
+    "variogram.cressie_hawkins": {
+      "capability": "spatial.variogram",
+      "label": "Cressie-Hawkins robust variogram estimator",
+      "procedure": "Replace the squared differences by the fourth power of the mean square-root absolute differences in each lag bin, with a bias correction, to reduce the influence of outliers; fit the model as for the Matheron estimator.",
+      "assumptions": [
+        "spatially_dependent"
+      ],
+      "references": [
+        "CressieHawkins1980",
+        "Malicke2022"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "gstat",
+          "function": "gstat::variogram",
+          "call": "variogram(z ~ 1, pts, cressie=TRUE)"
+        },
+        {
+          "runtime": "python",
+          "package": "scikit-gstat",
+          "function": "skgstat.Variogram",
+          "call": "Variogram(coords, values, estimator='cressie')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "gstat cressie=TRUE versus scikit-gstat estimator='cressie'"
+        }
+      ]
+    },
+    "kriging.ordinary": {
+      "capability": "spatial.interpolation",
+      "label": "Ordinary kriging",
+      "procedure": "Fit (or take) a variogram model; at each target cell solve the kriging system for weights of neighbouring stations that sum to one and minimize the estimation variance; return the prediction and kriging variance; validate by leave-one-out cross-validation.",
+      "assumptions": [
+        "spatially_dependent"
+      ],
+      "references": [
+        "Cressie1993",
+        "Pebesma2004"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pykrige",
+          "function": "pykrige.ok.OrdinaryKriging"
+        },
+        {
+          "runtime": "r",
+          "package": "gstat",
+          "function": "gstat::krige",
+          "call": "krige(z ~ 1, pts, newdata=grid, model=vgm_fit)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "gstat meuse ordinary kriging example",
+          "url": "https://cran.r-project.org/package=gstat"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "pykrige versus gstat::krige with the same fitted variogram"
+        }
+      ]
+    },
+    "kriging.universal": {
+      "capability": "spatial.interpolation",
+      "label": "Universal kriging / kriging with external drift",
+      "procedure": "Model the mean as a linear function of coordinates or of external drift grids (e.g. elevation); fit the variogram of the residuals; solve the kriging system with unbiasedness constraints for each drift term; return prediction and variance.",
+      "assumptions": [
+        "spatially_dependent"
+      ],
+      "references": [
+        "Cressie1993",
+        "Pebesma2004"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pykrige",
+          "function": "pykrige.uk.UniversalKriging"
+        },
+        {
+          "runtime": "r",
+          "package": "gstat",
+          "function": "gstat::krige",
+          "call": "krige(z ~ elevation, pts, newdata=grid, model=vgm_resid)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "pykrige UniversalKriging (specified drift) versus gstat::krige with the same drift"
+        }
+      ]
+    },
+    "idw.shepard": {
+      "capability": "spatial.interpolation",
+      "label": "Inverse distance weighting",
+      "procedure": "Estimate each target cell as the weighted mean of station values with weights proportional to distance^-power (power 2 by default), optionally limited to the nearest stations.",
+      "references": [
+        "Shepard1968"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "gstat",
+          "function": "gstat::idw",
+          "call": "idw(z ~ 1, pts, newdata=grid, idp=2)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Exact interpolation at stations and weighted-mean checks at equidistant points"
+        }
+      ]
+    },
+    "thiessen.voronoi": {
+      "capability": "spatial.interpolation",
+      "label": "Thiessen (Voronoi) polygons",
+      "procedure": "Assign each target cell the value of the nearest station (Voronoi tessellation); areal means are station values weighted by polygon area within the domain.",
+      "references": [
+        "Thiessen1911"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.spatial.Voronoi"
+        },
+        {
+          "runtime": "r",
+          "package": "sf",
+          "function": "sf::st_voronoi"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "scipy Voronoi versus sf::st_voronoi polygon areas"
+        }
+      ]
+    },
+    "tps.spline": {
+      "capability": "spatial.interpolation",
+      "label": "Thin-plate smoothing spline",
+      "procedure": "Fit the surface minimizing squared misfit at stations plus a roughness penalty (thin-plate bending energy), with the smoothing parameter by generalized cross-validation; optional covariates enter as linear terms.",
+      "references": [
+        "Wahba1990"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "fields",
+          "function": "fields::Tps"
+        },
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.interpolate.RBFInterpolator",
+          "call": "RBFInterpolator(xy, z, kernel='thin_plate_spline', smoothing=s)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "fields::Tps versus scipy RBFInterpolator at the same smoothing"
+        }
+      ]
+    },
+    "moran.global": {
+      "capability": "spatial.autocorrelation",
+      "label": "Global Moran's I",
+      "procedure": "Build row-standardized spatial weights (k nearest neighbours or distance band); I is the weighted cross-product of deviations from the mean over their variance; inference by conditional permutation (or the normal approximation).",
+      "references": [
+        "Moran1950"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "esda",
+          "function": "esda.Moran"
+        },
+        {
+          "runtime": "r",
+          "package": "spdep",
+          "function": "spdep::moran.test"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "esda Moran versus spdep::moran.test on the Columbus data (spData::columbus)"
+        }
+      ]
+    },
+    "moran.local": {
+      "capability": "spatial.autocorrelation",
+      "label": "Local Moran's I (LISA)",
+      "procedure": "For each site compute the product of its standardized deviation and the spatially lagged deviations of its neighbours; conditional permutation gives pseudo p-values; sites are classed as high-high, low-low, high-low or low-high clusters.",
+      "references": [
+        "Anselin1995"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "esda",
+          "function": "esda.Moran_Local"
+        },
+        {
+          "runtime": "r",
+          "package": "spdep",
+          "function": "spdep::localmoran"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "esda Moran_Local versus spdep::localmoran statistics (identical weights)"
+        }
+      ]
+    },
+    "crps.ensemble": {
+      "capability": "stats.probabilistic_skill",
+      "label": "Continuous ranked probability score of ensemble forecasts",
+      "procedure": "For each time, the CRPS is the integrated squared difference between the ensemble empirical distribution function and the step function at the observation (equivalently E|X - y| - 0.5·E|X - X'|); average over times and compare with a climatological reference as a skill score.",
+      "references": [
+        "Hersbach2000",
+        "GneitingRaftery2007"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "properscoring",
+          "function": "properscoring.crps_ensemble"
+        },
+        {
+          "runtime": "python",
+          "package": "scoringrules",
+          "function": "scoringrules.crps_ensemble"
+        },
+        {
+          "runtime": "r",
+          "package": "scoringRules",
+          "function": "scoringRules::crps_sample"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Closed-form CRPS of a normal predictive distribution (scoringRules::crps_norm) approached by large ensembles; properscoring tests",
+          "url": "https://github.com/properscoring/properscoring"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "properscoring versus scoringRules::crps_sample"
+        }
+      ]
+    },
+    "brier.decomposition": {
+      "capability": "stats.probabilistic_skill",
+      "label": "Brier score with reliability-resolution-uncertainty decomposition",
+      "procedure": "Convert the ensemble to event probabilities (fraction of members above event_threshold); the Brier score is the mean squared difference from the binary outcome; bin forecast probabilities to decompose it into reliability, resolution and uncertainty; the skill score is relative to climatology.",
+      "references": [
+        "Brier1950",
+        "Murphy1973"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "properscoring",
+          "function": "properscoring.brier_score"
+        },
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.brier_score"
+        },
+        {
+          "runtime": "r",
+          "package": "verification",
+          "function": "verification::brier"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "properscoring brier_score versus verification::brier (score and decomposition)"
+        }
+      ]
+    },
+    "reliability.diagram": {
+      "capability": "stats.probabilistic_skill",
+      "label": "Reliability diagram with consistency bars",
+      "procedure": "Bin forecast probabilities; plot the observed relative frequency of the event in each bin against the mean forecast probability, with bin counts and consistency bars from resampling a perfectly reliable forecast.",
+      "references": [
+        "BrockerSmith2007",
+        "Murphy1973"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.reliability"
+        },
+        {
+          "runtime": "r",
+          "package": "verification",
+          "function": "verification::reliability.plot"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xskillscore reliability versus verification::verify(frcst.type='prob') bin frequencies"
+        }
+      ]
+    },
+    "rank_histogram.talagrand": {
+      "capability": "stats.probabilistic_skill",
+      "label": "Rank (Talagrand) histogram",
+      "procedure": "For each time, find the rank of the observation within the sorted ensemble (ties broken at random); the histogram of ranks over times is flat for a statistically consistent ensemble, U-shaped when under-dispersive and dome-shaped when over-dispersive; a chi-squared test measures departure from flatness.",
+      "references": [
+        "Hamill2001"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xskillscore",
+          "function": "xskillscore.rank_histogram"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Flat expected histogram when observations are drawn from the same distribution as the members"
+        }
+      ]
+    },
+    "seasonality.circular": {
+      "capability": "stats.seasonality",
+      "label": "Monthly occurrence and circular seasonality statistics",
+      "procedure": "Count events by calendar month; express each event date as an angle on the annual circle and compute the mean date of occurrence and the concentration of occurrence (the mean resultant length, from 0 for events spread evenly through the year to 1 for events on a single date).",
+      "references": [
+        "Burn1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.DataFrame.groupby"
+        },
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.circmean"
+        }
+      ],
+      "validation": []
+    }
+  },
+  "datasets": {},
+  "references": {
+    "MartinsStedinger2000": {
+      "doi": "10.1029/1999WR900330",
+      "cite": "Martins, E. S., & Stedinger, J. R. (2000). Generalized maximum-likelihood generalized extreme-value quantile estimators for hydrologic data. Water Resources Research, 36(3), 737–744."
+    },
+    "Jenkinson1955": {
+      "doi": "10.1002/qj.49708134804",
+      "cite": "Jenkinson, A. F. (1955). The frequency distribution of the annual maximum (or minimum) values of meteorological elements. Quarterly Journal of the Royal Meteorological Society, 81(348), 158–171."
+    },
+    "HoskingWallisWood1985": {
+      "doi": "10.1080/00401706.1985.10488049",
+      "cite": "Hosking, J. R. M., Wallis, J. R., & Wood, E. F. (1985). Estimation of the generalized extreme-value distribution by the method of probability-weighted moments. Technometrics, 27(3), 251–261."
+    },
+    "GillelandKatz2016": {
+      "doi": "10.18637/jss.v072.i08",
+      "cite": "Gilleland, E., & Katz, R. W. (2016). extRemes 2.0: An extreme value analysis package in R. Journal of Statistical Software, 72(8), 1–39."
+    },
+    "DavisonSmith1990": {
+      "doi": "10.1111/j.2517-6161.1990.tb01796.x",
+      "cite": "Davison, A. C., & Smith, R. L. (1990). Models for exceedances over high thresholds. Journal of the Royal Statistical Society: Series B (Methodological), 52(3), 393–425."
+    },
+    "HoskingWallis1987": {
+      "doi": "10.1080/00401706.1987.10488243",
+      "cite": "Hosking, J. R. M., & Wallis, J. R. (1987). Parameter and quantile estimation for the generalized Pareto distribution. Technometrics, 29(3), 339–349."
+    },
+    "Katz2002": {
+      "doi": "10.1016/S0309-1708(02)00056-8",
+      "cite": "Katz, R. W., Parlange, M. B., & Naveau, P. (2002). Statistics of extremes in hydrology. Advances in Water Resources, 25(8–12), 1287–1304."
+    },
+    "Northrop2017": {
+      "doi": "10.1111/rssc.12159",
+      "cite": "Northrop, P. J., Attalides, N., & Jonathan, P. (2017). Cross-validatory extreme value threshold selection and uncertainty with application to ocean storm severity. Journal of the Royal Statistical Society: Series C (Applied Statistics), 66(1), 93–120."
+    },
+    "Cheng2014": {
+      "doi": "10.1007/s10584-014-1254-5",
+      "cite": "Cheng, L., AghaKouchak, A., Gilleland, E., & Katz, R. W. (2014). Non-stationary extreme value analysis in a changing climate. Climatic Change, 127(2), 353–369."
+    },
+    "Coles1999": {
+      "doi": "10.1023/A:1009963131610",
+      "cite": "Coles, S., Heffernan, J., & Tawn, J. (1999). Dependence measures for extreme value analyses. Extremes, 2(4), 339–365."
+    },
+    "Tawn1988": {
+      "doi": "10.1093/biomet/75.3.397",
+      "cite": "Tawn, J. A. (1988). Bivariate extreme value theory: Models and estimation. Biometrika, 75(3), 397–415."
+    },
+    "HeffernanTawn2004": {
+      "doi": "10.1111/j.1467-9868.2004.02050.x",
+      "cite": "Heffernan, J. E., & Tawn, J. A. (2004). A conditional approach for multivariate extreme values (with discussion). Journal of the Royal Statistical Society: Series B (Statistical Methodology), 66(3), 497–546."
+    },
+    "Akaike1974": {
+      "doi": "10.1109/TAC.1974.1100705",
+      "cite": "Akaike, H. (1974). A new look at the statistical model identification. IEEE Transactions on Automatic Control, 19(6), 716–723."
+    },
+    "Schwarz1978": {
+      "doi": "10.1214/aos/1176344136",
+      "cite": "Schwarz, G. (1978). Estimating the dimension of a model. The Annals of Statistics, 6(2), 461–464."
+    },
+    "ElamirSeheult2003": {
+      "doi": "10.1016/S0167-9473(02)00250-5",
+      "cite": "Elamir, E. A. H., & Seheult, A. H. (2003). Trimmed L-moments. Computational Statistics & Data Analysis, 43(3), 299–314."
+    },
+    "HoskingWallis1993": {
+      "doi": "10.1029/92WR01980",
+      "cite": "Hosking, J. R. M., & Wallis, J. R. (1993). Some statistics useful in regional frequency analysis. Water Resources Research, 29(2), 271–281."
+    },
+    "HoskingWallis1997": {
+      "doi": "10.1017/CBO9780511529443",
+      "cite": "Hosking, J. R. M., & Wallis, J. R. (1997). Regional frequency analysis: An approach based on L-moments. Cambridge University Press."
+    },
+    "ScholzStephens1987": {
+      "doi": "10.1080/01621459.1987.10478517",
+      "cite": "Scholz, F. W., & Stephens, M. A. (1987). K-sample Anderson–Darling tests. Journal of the American Statistical Association, 82(399), 918–924."
+    },
+    "Viglione2007": {
+      "doi": "10.1029/2006WR005095",
+      "cite": "Viglione, A., Laio, F., & Claps, P. (2007). A comparison of homogeneity tests for regional frequency analysis. Water Resources Research, 43(3), W03428."
+    },
+    "Welch1967": {
+      "doi": "10.1109/TAU.1967.1161901",
+      "cite": "Welch, P. D. (1967). The use of fast Fourier transform for the estimation of power spectra: A method based on time averaging over short, modified periodograms. IEEE Transactions on Audio and Electroacoustics, 15(2), 70–73."
+    },
+    "Thomson1982": {
+      "doi": "10.1109/PROC.1982.12433",
+      "cite": "Thomson, D. J. (1982). Spectrum estimation and harmonic analysis. Proceedings of the IEEE, 70(9), 1055–1096."
+    },
+    "Lomb1976": {
+      "doi": "10.1007/BF00648343",
+      "cite": "Lomb, N. R. (1976). Least-squares frequency analysis of unequally spaced data. Astrophysics and Space Science, 39(2), 447–462."
+    },
+    "Scargle1982": {
+      "doi": "10.1086/160554",
+      "cite": "Scargle, J. D. (1982). Studies in astronomical time series analysis. II. Statistical aspects of spectral analysis of unevenly spaced data. The Astrophysical Journal, 263, 835–853."
+    },
+    "TorrenceCompo1998": {
+      "doi": "10.1175/1520-0477(1998)079<0061:APGTWA>2.0.CO;2",
+      "cite": "Torrence, C., & Compo, G. P. (1998). A practical guide to wavelet analysis. Bulletin of the American Meteorological Society, 79(1), 61–78."
+    },
+    "Grinsted2004": {
+      "doi": "10.5194/npg-11-561-2004",
+      "cite": "Grinsted, A., Moore, J. C., & Jevrejeva, S. (2004). Application of the cross wavelet transform and wavelet coherence to geophysical time series. Nonlinear Processes in Geophysics, 11(5/6), 561–566."
+    },
+    "RoschSchmidbauer2018": {
+      "url": "https://cran.r-project.org/package=WaveletComp",
+      "cite": "Roesch, A., & Schmidbauer, H. (2018). WaveletComp: Computational wavelet analysis (R package). Comprehensive R Archive Network."
+    },
+    "North1982": {
+      "doi": "10.1175/1520-0493(1982)110<0699:SEITEO>2.0.CO;2",
+      "cite": "North, G. R., Bell, T. L., Cahalan, R. F., & Moeng, F. J. (1982). Sampling errors in the estimation of empirical orthogonal functions. Monthly Weather Review, 110(7), 699–706."
+    },
+    "Hannachi2007": {
+      "doi": "10.1002/joc.1499",
+      "cite": "Hannachi, A., Jolliffe, I. T., & Stephenson, D. B. (2007). Empirical orthogonal functions and related techniques in atmospheric science: A review. International Journal of Climatology, 27(9), 1119–1152."
+    },
+    "Kaiser1958": {
+      "doi": "10.1007/BF02289233",
+      "cite": "Kaiser, H. F. (1958). The varimax criterion for analytic rotation in factor analysis. Psychometrika, 23(3), 187–200."
+    },
+    "Richman1986": {
+      "doi": "10.1002/joc.3370060305",
+      "cite": "Richman, M. B. (1986). Rotation of principal components. Journal of Climatology, 6(3), 293–335."
+    },
+    "Bretherton1992": {
+      "doi": "10.1175/1520-0442(1992)005<0541:AIOMFF>2.0.CO;2",
+      "cite": "Bretherton, C. S., Smith, C., & Wallace, J. M. (1992). An intercomparison of methods for finding coupled patterns in climate data. Journal of Climate, 5(6), 541–560."
+    },
+    "Hotelling1936": {
+      "doi": "10.1093/biomet/28.3-4.321",
+      "cite": "Hotelling, H. (1936). Relations between two sets of variates. Biometrika, 28(3/4), 321–377."
+    },
+    "Lloyd1982": {
+      "doi": "10.1109/TIT.1982.1056489",
+      "cite": "Lloyd, S. P. (1982). Least squares quantization in PCM. IEEE Transactions on Information Theory, 28(2), 129–137."
+    },
+    "Ward1963": {
+      "doi": "10.1080/01621459.1963.10500845",
+      "cite": "Ward, J. H., Jr. (1963). Hierarchical grouping to optimize an objective function. Journal of the American Statistical Association, 58(301), 236–244."
+    },
+    "Rousseeuw1987": {
+      "doi": "10.1016/0377-0427(87)90125-7",
+      "cite": "Rousseeuw, P. J. (1987). Silhouettes: A graphical aid to the interpretation and validation of cluster analysis. Journal of Computational and Applied Mathematics, 20, 53–65."
+    },
+    "Pearson1895": {
+      "doi": "10.1098/rspl.1895.0041",
+      "cite": "Pearson, K. (1895). Note on regression and inheritance in the case of two parents. Proceedings of the Royal Society of London, 58, 240–242."
+    },
+    "Spearman1904": {
+      "doi": "10.2307/1412159",
+      "cite": "Spearman, C. (1904). The proof and measurement of association between two things. The American Journal of Psychology, 15(1), 72–101."
+    },
+    "Kendall1938": {
+      "doi": "10.1093/biomet/30.1-2.81",
+      "cite": "Kendall, M. G. (1938). A new measure of rank correlation. Biometrika, 30(1/2), 81–93."
+    },
+    "Bretherton1999": {
+      "doi": "10.1175/1520-0442(1999)012<1990:TENOSD>2.0.CO;2",
+      "cite": "Bretherton, C. S., Widmann, M., Dymnikov, V. P., Wallace, J. M., & Bladé, I. (1999). The effective number of spatial degrees of freedom of a time-varying field. Journal of Climate, 12(7), 1990–2009."
+    },
+    "Haugh1976": {
+      "doi": "10.1080/01621459.1976.10480353",
+      "cite": "Haugh, L. D. (1976). Checking the independence of two covariance-stationary time series: A univariate residual cross-correlation approach. Journal of the American Statistical Association, 71(354), 378–385."
+    },
+    "GenestFavre2007": {
+      "doi": "10.1061/(ASCE)1084-0699(2007)12:4(347)",
+      "cite": "Genest, C., & Favre, A.-C. (2007). Everything you always wanted to know about copula modeling but were afraid to ask. Journal of Hydrologic Engineering, 12(4), 347–368."
+    },
+    "SalvadoriDeMichele2004": {
+      "doi": "10.1029/2004WR003133",
+      "cite": "Salvadori, G., & De Michele, C. (2004). Frequency analysis via copulas: Theoretical aspects and applications to hydrological events. Water Resources Research, 40(12), W12511."
+    },
+    "Aas2009": {
+      "doi": "10.1016/j.insmatheco.2007.02.001",
+      "cite": "Aas, K., Czado, C., Frigessi, A., & Bakken, H. (2009). Pair-copula constructions of multiple dependence. Insurance: Mathematics and Economics, 44(2), 182–198."
+    },
+    "Dissmann2013": {
+      "doi": "10.1016/j.csda.2012.08.010",
+      "cite": "Dißmann, J., Brechmann, E. C., Czado, C., & Kurowicka, D. (2013). Selecting and estimating regular vine copulae and application to financial returns. Computational Statistics & Data Analysis, 59, 52–69."
+    },
+    "Nelsen2006": {
+      "doi": "10.1007/0-387-28678-0",
+      "cite": "Nelsen, R. B. (2006). An introduction to copulas (2nd ed.). Springer."
+    },
+    "Granger1969": {
+      "doi": "10.2307/1912791",
+      "cite": "Granger, C. W. J. (1969). Investigating causal relations by econometric models and cross-spectral methods. Econometrica, 37(3), 424–438."
+    },
+    "Sugihara2012": {
+      "doi": "10.1126/science.1227079",
+      "cite": "Sugihara, G., May, R., Ye, H., Hsieh, C., Deyle, E., Fogarty, M., & Munch, S. (2012). Detecting causality in complex ecosystems. Science, 338(6106), 496–500."
+    },
+    "Box2008": {
+      "doi": "10.1002/9781118619193",
+      "cite": "Box, G. E. P., Jenkins, G. M., & Reinsel, G. C. (2008). Time series analysis: Forecasting and control (4th ed.). Wiley."
+    },
+    "HyndmanKhandakar2008": {
+      "doi": "10.18637/jss.v027.i03",
+      "cite": "Hyndman, R. J., & Khandakar, Y. (2008). Automatic time series forecasting: The forecast package for R. Journal of Statistical Software, 27(3), 1–22."
+    },
+    "SeaboldPerktold2010": {
+      "doi": "10.25080/Majora-92bf1922-011",
+      "cite": "Seabold, S., & Perktold, J. (2010). Statsmodels: Econometric and statistical modeling with Python. In Proceedings of the 9th Python in Science Conference (pp. 92–96)."
+    },
+    "Cleveland1979": {
+      "doi": "10.1080/01621459.1979.10481038",
+      "cite": "Cleveland, W. S. (1979). Robust locally weighted regression and smoothing scatterplots. Journal of the American Statistical Association, 74(368), 829–836."
+    },
+    "SavitzkyGolay1964": {
+      "doi": "10.1021/ac60214a047",
+      "cite": "Savitzky, A., & Golay, M. J. E. (1964). Smoothing and differentiation of data by simplified least squares procedures. Analytical Chemistry, 36(8), 1627–1639."
+    },
+    "Bandara2021": {
+      "url": "https://arxiv.org/abs/2107.13462",
+      "cite": "Bandara, K., Hyndman, R. J., & Bergmeir, C. (2021). MSTL: A seasonal-trend decomposition algorithm for time series with multiple seasonal patterns. arXiv:2107.13462."
+    },
+    "GolyandinaKorobeynikov2014": {
+      "doi": "10.1016/j.csda.2013.04.009",
+      "cite": "Golyandina, N., & Korobeynikov, A. (2014). Basic singular spectrum analysis and forecasting with R. Computational Statistics & Data Analysis, 71, 934–954."
+    },
+    "WuHuang2009": {
+      "doi": "10.1142/S1793536909000047",
+      "cite": "Wu, Z., & Huang, N. E. (2009). Ensemble empirical mode decomposition: A noise-assisted data analysis method. Advances in Adaptive Data Analysis, 1(1), 1–41."
+    },
+    "Efron1979": {
+      "doi": "10.1214/aos/1176344552",
+      "cite": "Efron, B. (1979). Bootstrap methods: Another look at the jackknife. The Annals of Statistics, 7(1), 1–26."
+    },
+    "DavisonHinkley1997": {
+      "doi": "10.1017/CBO9780511802843",
+      "cite": "Davison, A. C., & Hinkley, D. V. (1997). Bootstrap methods and their application. Cambridge University Press."
+    },
+    "Kunsch1989": {
+      "doi": "10.1214/aos/1176347265",
+      "cite": "Künsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. The Annals of Statistics, 17(3), 1217–1241."
+    },
+    "PolitisRomano1994": {
+      "doi": "10.1080/01621459.1994.10476870",
+      "cite": "Politis, D. N., & Romano, J. P. (1994). The stationary bootstrap. Journal of the American Statistical Association, 89(428), 1303–1313."
+    },
+    "PolitisWhite2004": {
+      "doi": "10.1081/ETC-120028836",
+      "cite": "Politis, D. N., & White, H. (2004). Automatic block-length selection for the dependent bootstrap. Econometric Reviews, 23(1), 53–70."
+    },
+    "McKay1979": {
+      "doi": "10.1080/00401706.1979.10489755",
+      "cite": "McKay, M. D., Beckman, R. J., & Conover, W. J. (1979). A comparison of three methods for selecting values of input variables in the analysis of output from a computer code. Technometrics, 21(2), 239–245."
+    },
+    "Sobol1967": {
+      "doi": "10.1016/0041-5553(67)90144-9",
+      "cite": "Sobol', I. M. (1967). On the distribution of points in a cube and the approximate evaluation of integrals. USSR Computational Mathematics and Mathematical Physics, 7(4), 86–112."
+    },
+    "BenjaminiHochberg1995": {
+      "doi": "10.1111/j.2517-6161.1995.tb02031.x",
+      "cite": "Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. Journal of the Royal Statistical Society: Series B (Methodological), 57(1), 289–300."
+    },
+    "Wilks2006": {
+      "doi": "10.1175/JAM2404.1",
+      "cite": "Wilks, D. S. (2006). On \"field significance\" and the false discovery rate. Journal of Applied Meteorology and Climatology, 45(9), 1181–1189."
+    },
+    "Wilks2016": {
+      "doi": "10.1175/BAMS-D-15-00267.1",
+      "cite": "Wilks, D. S. (2016). \"The stippling shows statistically significant grid points\": How research results are routinely overstated and overinterpreted, and what to do about it. Bulletin of the American Meteorological Society, 97(12), 2263–2273."
+    },
+    "LivezeyChen1983": {
+      "doi": "10.1175/1520-0493(1983)111<0046:SFSAID>2.0.CO;2",
+      "cite": "Livezey, R. E., & Chen, W. Y. (1983). Statistical field significance and its determination by Monte Carlo techniques. Monthly Weather Review, 111(1), 46–59."
+    },
+    "MannWhitney1947": {
+      "doi": "10.1214/aoms/1177730491",
+      "cite": "Mann, H. B., & Whitney, D. R. (1947). On a test of whether one of two random variables is stochastically larger than the other. The Annals of Mathematical Statistics, 18(1), 50–60."
+    },
+    "Smirnov1948": {
+      "doi": "10.1214/aoms/1177730256",
+      "cite": "Smirnov, N. (1948). Table for estimating the goodness of fit of empirical distributions. The Annals of Mathematical Statistics, 19(2), 279–281."
+    },
+    "Welch1947": {
+      "doi": "10.1093/biomet/34.1-2.28",
+      "cite": "Welch, B. L. (1947). The generalization of 'Student's' problem when several different population variances are involved. Biometrika, 34(1/2), 28–35."
+    },
+    "BrownForsythe1974": {
+      "doi": "10.1080/01621459.1974.10482955",
+      "cite": "Brown, M. B., & Forsythe, A. B. (1974). Robust tests for the equality of variances. Journal of the American Statistical Association, 69(346), 364–367."
+    },
+    "DickeyFuller1979": {
+      "doi": "10.1080/01621459.1979.10482531",
+      "cite": "Dickey, D. A., & Fuller, W. A. (1979). Distribution of the estimators for autoregressive time series with a unit root. Journal of the American Statistical Association, 74(366), 427–431."
+    },
+    "Kwiatkowski1992": {
+      "doi": "10.1016/0304-4076(92)90104-Y",
+      "cite": "Kwiatkowski, D., Phillips, P. C. B., Schmidt, P., & Shin, Y. (1992). Testing the null hypothesis of stationarity against the alternative of a unit root. Journal of Econometrics, 54(1–3), 159–178."
+    },
+    "KoenkerBassett1978": {
+      "doi": "10.2307/1913643",
+      "cite": "Koenker, R., & Bassett, G. (1978). Regression quantiles. Econometrica, 46(1), 33–50."
+    },
+    "Koenker2005": {
+      "doi": "10.1017/CBO9780511754098",
+      "cite": "Koenker, R. (2005). Quantile regression. Cambridge University Press."
+    },
+    "Matheron1963": {
+      "doi": "10.2113/gsecongeo.58.8.1246",
+      "cite": "Matheron, G. (1963). Principles of geostatistics. Economic Geology, 58(8), 1246–1266."
+    },
+    "CressieHawkins1980": {
+      "doi": "10.1007/BF01035243",
+      "cite": "Cressie, N., & Hawkins, D. M. (1980). Robust estimation of the variogram: I. Journal of the International Association for Mathematical Geology, 12(2), 115–125."
+    },
+    "Cressie1993": {
+      "doi": "10.1002/9781119115151",
+      "cite": "Cressie, N. A. C. (1993). Statistics for spatial data (Rev. ed.). Wiley."
+    },
+    "Pebesma2004": {
+      "doi": "10.1016/j.cageo.2004.03.012",
+      "cite": "Pebesma, E. J. (2004). Multivariable geostatistics in S: The gstat package. Computers & Geosciences, 30(7), 683–691."
+    },
+    "Malicke2022": {
+      "doi": "10.5194/gmd-15-2505-2022",
+      "cite": "Mälicke, M. (2022). SciKit-GStat 1.0: A SciPy-flavored geostatistical variogram estimation toolbox written in Python. Geoscientific Model Development, 15(6), 2505–2532."
+    },
+    "Shepard1968": {
+      "doi": "10.1145/800186.810616",
+      "cite": "Shepard, D. (1968). A two-dimensional interpolation function for irregularly-spaced data. In Proceedings of the 1968 23rd ACM National Conference (pp. 517–524)."
+    },
+    "Thiessen1911": {
+      "doi": "10.1175/1520-0493(1911)39<1082b:PAFLA>2.0.CO;2",
+      "cite": "Thiessen, A. H. (1911). Precipitation averages for large areas. Monthly Weather Review, 39(7), 1082–1084."
+    },
+    "Wahba1990": {
+      "doi": "10.1137/1.9781611970128",
+      "cite": "Wahba, G. (1990). Spline models for observational data. Society for Industrial and Applied Mathematics."
+    },
+    "Moran1950": {
+      "doi": "10.1093/biomet/37.1-2.17",
+      "cite": "Moran, P. A. P. (1950). Notes on continuous stochastic phenomena. Biometrika, 37(1/2), 17–23."
+    },
+    "Anselin1995": {
+      "doi": "10.1111/j.1538-4632.1995.tb00338.x",
+      "cite": "Anselin, L. (1995). Local indicators of spatial association—LISA. Geographical Analysis, 27(2), 93–115."
+    },
+    "GneitingRaftery2007": {
+      "doi": "10.1198/016214506000001437",
+      "cite": "Gneiting, T., & Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and estimation. Journal of the American Statistical Association, 102(477), 359–378."
+    },
+    "Hersbach2000": {
+      "doi": "10.1175/1520-0434(2000)015<0559:DOTCRP>2.0.CO;2",
+      "cite": "Hersbach, H. (2000). Decomposition of the continuous ranked probability score for ensemble prediction systems. Weather and Forecasting, 15(5), 559–570."
+    },
+    "Brier1950": {
+      "doi": "10.1175/1520-0493(1950)078<0001:VOFEIT>2.0.CO;2",
+      "cite": "Brier, G. W. (1950). Verification of forecasts expressed in terms of probability. Monthly Weather Review, 78(1), 1–3."
+    },
+    "Murphy1973": {
+      "doi": "10.1175/1520-0450(1973)012<0595:ANVPOT>2.0.CO;2",
+      "cite": "Murphy, A. H. (1973). A new vector partition of the probability score. Journal of Applied Meteorology, 12(4), 595–600."
+    },
+    "BrockerSmith2007": {
+      "doi": "10.1175/WAF993.1",
+      "cite": "Bröcker, J., & Smith, L. A. (2007). Increasing the reliability of reliability diagrams. Weather and Forecasting, 22(3), 651–661."
+    },
+    "Hamill2001": {
+      "doi": "10.1175/1520-0493(2001)129<0550:IORHFV>2.0.CO;2",
+      "cite": "Hamill, T. M. (2001). Interpretation of rank histograms for verifying ensemble forecasts. Monthly Weather Review, 129(3), 550–560."
+    },
+    "Burn1997": {
+      "doi": "10.1016/S0022-1694(97)00068-1",
+      "url": "https://doi.org/10.1016/S0022-1694(97)00068-1",
+      "cite": "Burn, D. H. (1997). Catchment similarity for regional flood frequency analysis using seasonality measures. Journal of Hydrology, 202(1-4), 212-230."
+    }
+  }
+}

@@ -1,0 +1,630 @@
+{
+  "version": 1,
+  "recipe": {
+    "id": "flood-frequency",
+    "title": "Flood frequency at a stream gage",
+    "question": "What are the 2- to 500-year floods at this gage, with confidence limits, and is the annual peak series stationary?"
+  },
+  "title": "Flood frequency at a stream gage",
+  "createdAt": "2026-10-20T21:14:05.318Z",
+  "status": "ready",
+  "scope": {
+    "confirmed": true,
+    "name": "USGS gage 01646500",
+    "type": "gage",
+    "site": "01646500",
+    "lat": null,
+    "lon": null,
+    "bbox": null,
+    "areaKm2": null,
+    "period": {
+      "start": null,
+      "end": null
+    },
+    "variables": [
+      {
+        "id": "peak_discharge",
+        "label": "Annual peak discharge",
+        "units": "ft3/s"
+      }
+    ],
+    "datasets": [
+      {
+        "id": "usgs-01646500-peaks",
+        "role": "observation",
+        "source": "catalog",
+        "label": "Local HydroClaw validation fixture"
+      }
+    ],
+    "domains": [],
+    "strata": []
+  },
+  "missingScope": [],
+  "environment": {
+    "python": "Python 3.13.7",
+    "r": "Rscript (R) version 4.6.0 (2026-04-24)",
+    "node": "node v22.19.0",
+    "quarto": null
+  },
+  "steps": [
+    {
+      "id": "peaks",
+      "baseId": "peaks",
+      "each": null,
+      "capability": "fetch.streamflow.peaks",
+      "label": "Annual peak streamflow",
+      "purpose": "Annual peak discharge for every water year on record",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "site": "01646500"
+      },
+      "missingScope": [],
+      "claims": [
+        "record_gt_10yr"
+      ],
+      "paperSection": "data",
+      "chosen": {
+        "kind": "skill",
+        "key": "local-validation-peaks",
+        "skill": "local-validation-peaks",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Local HydroClaw validation fixture; no network request",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "repository validation/data/usgs_01646500_peaks.csv"
+        ],
+        "status": "induced",
+        "scope": "project",
+        "source": null,
+        "estimatedSeconds": 1,
+        "reasons": [
+          "not yet validated against a reference implementation",
+          "induced from a source; not yet validated"
+        ]
+      },
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-fetch-usgs",
+          "skill": "hydro-fetch-usgs",
+          "methodId": null,
+          "runtime": "python",
+          "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": true,
+          "established": false,
+          "validation": {
+            "against": "USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)",
+            "dataset": "USGS 01646500, 95 annual peaks",
+            "metric": "identical values",
+            "result": "pass",
+            "date": "2026-09-29"
+          },
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 5,
+          "reasons": [
+            "validated against USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "r-dataretrieval",
+          "skill": "hydro-run-r",
+          "methodId": "r-dataretrieval",
+          "runtime": "r",
+          "method": "USGS/WQP retrieval: daily values, peaks, groundwater levels, water-quality samples, site info.",
+          "function": "dataRetrieval::read_waterdata_daily, readNWISpeak, readWQPqw, read_waterdata_field_measurements",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": "https://doi-usgs.github.io/dataRetrieval/",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_daily, readNWISpeak, readWQPqw, read_waterdata_field_measurements [USGS_NWIS]",
+            "first run installs dataRetrieval into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "ffa",
+      "baseId": "ffa",
+      "each": null,
+      "capability": "frequency.flood.annual",
+      "label": "Flood frequency (annual maxima)",
+      "purpose": "Design floods for 2-500 year return periods with 90% confidence limits",
+      "optional": false,
+      "dependsOn": [
+        "peaks"
+      ],
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "confidence": 0.9
+      },
+      "missingScope": [],
+      "claims": [
+        "at_least_10_peaks",
+        "distribution_fit_pass",
+        "no_low_outliers"
+      ],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-flood-frequency",
+        "skill": "hydro-flood-frequency",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Log-Pearson Type III, method of moments on log10, Bulletin 17B confidence limits",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "independent LP3 implementation (scipy.stats.pearson3 on log10 moments)",
+          "dataset": "USGS 01646500, 95 annual peaks 1931-2025",
+          "metric": "quantiles T=2..500 yr",
+          "result": "pass",
+          "value": "identical to 0.1 cfs",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "IACWD1982",
+          "England2019",
+          "GrubbsBeck1972",
+          "AndersonDarling1954"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 4,
+        "reasons": [
+          "validated against independent LP3 implementation (scipy.stats.pearson3 on log10 moments) (identical to 0.1 cfs)"
+        ]
+      },
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-r-lmom-ffa",
+          "skill": "hydro-r-lmom-ffa",
+          "methodId": null,
+          "runtime": "r",
+          "method": "GEV (or GLO/GNO/PE3/LP3) by L-moments, lmomco; confidence limits by parametric simulation",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": true,
+          "established": false,
+          "validation": {
+            "against": "lmoments3 (Python port of Hosking's L-moment routines)",
+            "dataset": "USGS 01646500, 95 annual peaks 1931-2025",
+            "metric": "L-moments, GEV parameters, Q2/Q100",
+            "result": "pass",
+            "value": "identical (Q100 431,634 cfs)",
+            "date": "2026-09-29"
+          },
+          "references": [
+            "Hosking1990"
+          ],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 15,
+          "reasons": [
+            "validated against lmoments3 (Python port of Hosking's L-moment routines) (identical (Q100 431,634 cfs))"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "r-lmomco",
+          "skill": "hydro-run-r",
+          "methodId": "r-lmomco",
+          "runtime": "r",
+          "method": "L-moment fitting of GEV, GLO, GNO, PE3, Wakeby and others; quantiles and confidence limits.",
+          "function": "lmomco::lmoms, lmom2par, qlmomco",
+          "packages": [
+            "lmomco"
+          ],
+          "citation": "Hosking1990",
+          "snippet": null,
+          "docs": "https://cran.r-project.org/package=lmomco",
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Hosking1990"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: lmomco::lmoms, lmom2par, qlmomco [Hosking1990]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "py-lmoments3",
+          "skill": "hydro-run-python",
+          "methodId": "py-lmoments3",
+          "runtime": "python",
+          "method": "Python port of Hosking's L-moment routines (GEV, GLO, GNO, PE3, Gumbel, Wakeby).",
+          "function": "lmoments3.distr.gev.lmom_fit",
+          "packages": [
+            "lmoments3"
+          ],
+          "citation": "Hosking1990",
+          "snippet": null,
+          "docs": "https://github.com/OpenHydrology/lmoments3",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Hosking1990"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: lmoments3.distr.gev.lmom_fit [Hosking1990]",
+            "first run installs lmoments3 into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "trend",
+      "baseId": "trend",
+      "each": null,
+      "capability": "trend.monotonic",
+      "label": "Monotonic trend and change point",
+      "purpose": "Stationarity check: monotonic trend and change point in annual peaks",
+      "optional": false,
+      "dependsOn": [
+        "peaks"
+      ],
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "value_col": "flow_cfs"
+      },
+      "missingScope": [],
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-mann-kendall",
+        "skill": "hydro-mann-kendall",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Mann-Kendall (tie-corrected), Hamed-Rao modified MK, Sen slope, Pettitt change point",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "pymannkendall (original_test, hamed_rao_modification_test)",
+          "dataset": "USGS 01646500 annual peaks, n=95",
+          "metric": "S, var(S), Z, p, tau, Sen slope",
+          "result": "pass",
+          "value": "identical",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "Mann1945",
+          "Kendall1975",
+          "HamedRao1998",
+          "Sen1968",
+          "Pettitt1979"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 3,
+        "reasons": [
+          "validated against pymannkendall (original_test, hamed_rao_modification_test) (identical)"
+        ]
+      },
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "py-pymannkendall",
+          "skill": "hydro-run-python",
+          "methodId": "py-pymannkendall",
+          "runtime": "python",
+          "method": "13 Mann-Kendall variants incl. seasonal, regional, correlated-seasonal, pre-whitening and Sen slope.",
+          "function": "pymannkendall.original_test / hamed_rao_modification_test / seasonal_test / regional_test",
+          "packages": [
+            "pymannkendall"
+          ],
+          "citation": "HamedRao1998",
+          "snippet": null,
+          "docs": "https://github.com/mmhs013/pyMannKendall",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "HamedRao1998"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pymannkendall.original_test / hamed_rao_modification_test / seasonal_test / regional_test [HamedRao1998]",
+            "first run installs pymannkendall into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "r-trend",
+          "skill": "hydro-run-r",
+          "methodId": "r-trend",
+          "runtime": "r",
+          "method": "MK, seasonal MK, Sen slope, Pettitt, Buishand and SNHT homogeneity tests.",
+          "function": "trend::mk.test, smk.test, sens.slope, pettitt.test, snh.test",
+          "packages": [
+            "trend"
+          ],
+          "citation": "Pettitt1979",
+          "snippet": null,
+          "docs": "https://cran.r-project.org/package=trend",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Pettitt1979"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: trend::mk.test, smk.test, sens.slope, pettitt.test, snh.test [Pettitt1979]",
+            "first run installs trend into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "fig_curve",
+      "baseId": "fig_curve",
+      "each": null,
+      "capability": "figure.frequency",
+      "label": "Flood frequency curve figure",
+      "purpose": "Frequency curve: fitted distribution with confidence limits and Weibull-plotted peaks",
+      "optional": true,
+      "dependsOn": [
+        "ffa"
+      ],
+      "params": {
+        "table_file": "{steps.ffa.output_file}",
+        "ams_file": "{steps.ffa.outputs.1}"
+      },
+      "missingScope": [],
+      "claims": [],
+      "paperSection": "figures",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-plot-frequency",
+        "skill": "hydro-plot-frequency",
+        "methodId": null,
+        "runtime": "python",
+        "method": "matplotlib log-log frequency curve with confidence band and Weibull plotting positions",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "Hunter2007"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 4,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "fig_peaks",
+      "baseId": "fig_peaks",
+      "each": null,
+      "capability": "figure.timeseries",
+      "label": "Time-series figure",
+      "purpose": "Annual peak discharge time series",
+      "optional": false,
+      "dependsOn": [
+        "peaks"
+      ],
+      "params": {
+        "files": "{steps.peaks.output_file}",
+        "col": "flow_cfs",
+        "title": "Annual peak discharge",
+        "ylabel": "Discharge (cfs)",
+        "output_name": "annual_peaks"
+      },
+      "missingScope": [],
+      "claims": [],
+      "paperSection": "figures",
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-plot-timeseries",
+        "skill": "hydro-plot-timeseries",
+        "methodId": null,
+        "runtime": "python",
+        "method": "matplotlib time-series figure with HydroClaw house style",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "Hunter2007"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 4,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "alternatives": [],
+      "status": "ready"
+    }
+  ],
+  "recipeSteps": [
+    {
+      "id": "peaks",
+      "capability": "fetch.streamflow.peaks",
+      "purpose": "Annual peak discharge for every water year on record",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start?}",
+        "end": "{scope.period.end?}"
+      },
+      "claims": [
+        "record_gt_10yr"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "ffa",
+      "capability": "frequency.flood.annual",
+      "dependsOn": [
+        "peaks"
+      ],
+      "purpose": "Design floods for 2-500 year return periods with 90% confidence limits",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "confidence": 0.9
+      },
+      "claims": [
+        "at_least_10_peaks",
+        "distribution_fit_pass",
+        "no_low_outliers"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "peaks"
+      ],
+      "purpose": "Stationarity check: monotonic trend and change point in annual peaks",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "value_col": "flow_cfs"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_curve",
+      "capability": "figure.frequency",
+      "dependsOn": [
+        "ffa"
+      ],
+      "optional": true,
+      "purpose": "Frequency curve: fitted distribution with confidence limits and Weibull-plotted peaks",
+      "params": {
+        "table_file": "{steps.ffa.output_file}",
+        "ams_file": "{steps.ffa.outputs.1}"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_peaks",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "peaks"
+      ],
+      "purpose": "Annual peak discharge time series",
+      "params": {
+        "files": "{steps.peaks.output_file}",
+        "col": "flow_cfs",
+        "title": "Annual peak discharge",
+        "ylabel": "Discharge (cfs)",
+        "output_name": "annual_peaks"
+      },
+      "paperSection": "figures"
+    }
+  ],
+  "holes": [],
+  "estimatedSeconds": 16,
+  "warnings": []
+}

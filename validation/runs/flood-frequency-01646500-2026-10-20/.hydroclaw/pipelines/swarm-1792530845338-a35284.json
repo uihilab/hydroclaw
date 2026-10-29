@@ -1,0 +1,368 @@
+{
+  "swarmId": "swarm-1792530845338-a35284",
+  "objective": "Flood frequency at a stream gage",
+  "projectPath": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20",
+  "planFile": ".hydroclaw/plan.json",
+  "status": "complete",
+  "startedAt": "2026-10-20T21:14:05.339Z",
+  "completedAt": "2026-10-20T21:14:15.558Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 10
+  },
+  "tasks": [
+    {
+      "id": "peaks",
+      "skill": "local-validation-peaks",
+      "capability": "fetch.streamflow.peaks",
+      "purpose": "Annual peak discharge for every water year on record",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "params": {
+        "site": "01646500"
+      },
+      "claimChecks": [
+        "record_gt_10yr"
+      ],
+      "claims": {
+        "passed": [
+          "record_gt_10yr"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-10-20T21:14:05.402Z",
+      "completedAt": "2026-10-20T21:14:06.538Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-20T21-14-05-875Z_local-validation-peaks.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+        "outputs": [
+          "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv"
+        ],
+        "site": "01646500",
+        "n_peaks": 95,
+        "record_years": 95,
+        "water_years": [
+          1931,
+          2025
+        ],
+        "source": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\source\\usgs_01646500_peaks.csv",
+        "claim_result": {
+          "at_least_10_peaks": true
+        }
+      }
+    },
+    {
+      "id": "ffa",
+      "skill": "hydro-flood-frequency",
+      "capability": "frequency.flood.annual",
+      "purpose": "Design floods for 2-500 year return periods with 90% confidence limits",
+      "runtime": "python",
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "complete",
+      "params": {
+        "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+        "confidence": 0.9
+      },
+      "claimChecks": [
+        "at_least_10_peaks",
+        "distribution_fit_pass",
+        "no_low_outliers"
+      ],
+      "claims": {
+        "passed": [
+          "at_least_10_peaks",
+          "distribution_fit_pass",
+          "no_low_outliers"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-10-20T21:14:06.552Z",
+      "completedAt": "2026-10-20T21:14:12.766Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-20T21-14-07-494Z_hydro-flood-frequency.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "method": "LP3, method of moments on log10, Bulletin 17B confidence limits (not B17C EMA)",
+        "output_file": "Analysis\\outputs\\usgs_01646500_peaks_flood_frequency.csv",
+        "outputs": [
+          "Analysis\\outputs\\usgs_01646500_peaks_flood_frequency.csv",
+          "Analysis\\outputs\\usgs_01646500_peaks_ams.csv"
+        ],
+        "series_type": "annual_peaks",
+        "n_years": 95,
+        "water_years": [
+          1931,
+          2025
+        ],
+        "incomplete_years_dropped": [],
+        "zero_flow_years_excluded": [],
+        "lp3_params": {
+          "mean_log": 5.0651,
+          "std_log": 0.221,
+          "station_skew": 0.2267,
+          "skew_used": 0.2267,
+          "skew_source": "station"
+        },
+        "low_outliers_grubbs_beck": {
+          "threshold_cfs": 25253.2,
+          "water_years": []
+        },
+        "confidence_level": 0.9,
+        "confidence_pct": 90,
+        "return_periods": [
+          {
+            "return_period_yr": 2,
+            "exceedance_prob": 0.5,
+            "frequency_factor_K": -0.0378,
+            "flow_cfs": 113970.9,
+            "ci_low_cfs": 104495.4,
+            "ci_high_cfs": 124235.9
+          },
+          {
+            "return_period_yr": 5,
+            "exceedance_prob": 0.2,
+            "frequency_factor_K": 0.8287,
+            "flow_cfs": 177116.3,
+            "ci_low_cfs": 161159.4,
+            "ci_high_cfs": 197064.6
+          },
+          {
+            "return_period_yr": 10,
+            "exceedance_prob": 0.1,
+            "frequency_factor_K": 1.3034,
+            "flow_cfs": 225496,
+            "ci_low_cfs": 202286.3,
+            "ci_high_cfs": 256284
+          },
+          {
+            "return_period_yr": 25,
+            "exceedance_prob": 0.04,
+            "frequency_factor_K": 1.8262,
+            "flow_cfs": 294216.4,
+            "ci_low_cfs": 258658.7,
+            "ci_high_cfs": 343867.3
+          },
+          {
+            "return_period_yr": 50,
+            "exceedance_prob": 0.02,
+            "frequency_factor_K": 2.1732,
+            "flow_cfs": 351027.7,
+            "ci_low_cfs": 304001.9,
+            "ci_high_cfs": 418629.4
+          },
+          {
+            "return_period_yr": 100,
+            "exceedance_prob": 0.01,
+            "frequency_factor_K": 2.4916,
+            "flow_cfs": 412752.7,
+            "ci_low_cfs": 352297.1,
+            "ci_high_cfs": 501820.4
+          },
+          {
+            "return_period_yr": 200,
+            "exceedance_prob": 0.005,
+            "frequency_factor_K": 2.7881,
+            "flow_cfs": 479983.8,
+            "ci_low_cfs": 403974.3,
+            "ci_high_cfs": 594416.6
+          },
+          {
+            "return_period_yr": 500,
+            "exceedance_prob": 0.002,
+            "frequency_factor_K": 3.1543,
+            "flow_cfs": 578274.8,
+            "ci_low_cfs": 478115.7,
+            "ci_high_cfs": 732975.8
+          }
+        ],
+        "q100_cfs": 412752.7,
+        "goodness_of_fit": {
+          "anderson_darling_A2": 0.5839,
+          "bootstrap_pvalue": 0.0699,
+          "bootstrap_reps": 1000
+        },
+        "claim_result": {
+          "at_least_10_peaks": true,
+          "record_gt_30yr": true,
+          "distribution_fit_pass": true,
+          "no_low_outliers": true,
+          "n_years": 95
+        }
+      }
+    },
+    {
+      "id": "trend",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Stationarity check: monotonic trend and change point in annual peaks",
+      "runtime": "python",
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "complete",
+      "params": {
+        "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+        "value_col": "flow_cfs"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-10-20T21:14:06.553Z",
+      "completedAt": "2026-10-20T21:14:11.143Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-20T21-14-07-431Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "flow_cfs",
+        "n_records": 95,
+        "period": [
+          "1931-04-03",
+          "2025-05-16"
+        ],
+        "timestep": "annual",
+        "timestep_days": 370.5,
+        "record_years": 95.1,
+        "mann_kendall": {
+          "S": 23,
+          "var_S": 96722.33,
+          "Z": 0.0707,
+          "tau": 0.0052,
+          "p_value": 0.943605,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": 0.0918,
+          "p_value": 0.926832,
+          "variance_factor": 0.5934,
+          "significant_lags": 1,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": 11.842105,
+          "intercept": 117443.421053,
+          "slope_per_decade": 118.4211,
+          "units": "flow_cfs per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 40,
+          "date": "1971-02-24",
+          "K_statistic": 325,
+          "p_value": 0.962397,
+          "significant": false,
+          "mean_before": 130580.4878,
+          "mean_after": 134714.8148
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\outputs\\usgs_01646500_peaks_trend.json"
+      }
+    },
+    {
+      "id": "fig_curve",
+      "skill": "hydro-plot-frequency",
+      "capability": "figure.frequency",
+      "purpose": "Frequency curve: fitted distribution with confidence limits and Weibull-plotted peaks",
+      "runtime": "python",
+      "dependsOn": [
+        "ffa"
+      ],
+      "status": "complete",
+      "params": {
+        "table_file": "Analysis\\outputs\\usgs_01646500_peaks_flood_frequency.csv",
+        "ams_file": "Analysis\\outputs\\usgs_01646500_peaks_ams.csv"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-20T21:14:12.773Z",
+      "completedAt": "2026-10-20T21:14:15.552Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-20T21-14-13-549Z_hydro-plot-frequency.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Figures\\flood_frequency_curve.png",
+        "outputs": [
+          "Figures\\flood_frequency_curve.png",
+          "Figures\\flood_frequency_curve.pdf"
+        ],
+        "points": 95,
+        "claim_result": {
+          "plot_created": true
+        }
+      }
+    },
+    {
+      "id": "fig_peaks",
+      "skill": "hydro-plot-timeseries",
+      "capability": "figure.timeseries",
+      "purpose": "Annual peak discharge time series",
+      "runtime": "python",
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "complete",
+      "params": {
+        "files": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+        "col": "flow_cfs",
+        "title": "Annual peak discharge",
+        "ylabel": "Discharge (cfs)",
+        "output_name": "annual_peaks"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-20T21:14:06.553Z",
+      "completedAt": "2026-10-20T21:14:10.648Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-20T21-14-07-810Z_hydro-plot-timeseries.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Figures\\annual_peaks.png",
+        "outputs": [
+          "Figures\\annual_peaks.png",
+          "Figures\\annual_peaks.pdf"
+        ],
+        "series_plotted": 1,
+        "claim_result": {
+          "plot_created": true,
+          "series_plotted": 1
+        }
+      }
+    }
+  ]
+}

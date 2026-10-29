@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Dr. Claw CLI
+ * HydroClaw CLI
  *
- * Provides command-line utilities for managing Dr. Claw
+ * Provides command-line utilities for managing HydroClaw
  *
  * Commands:
  *   (no args)     - Start the server (default)
@@ -10,9 +10,6 @@
  *   status        - Show configuration and data locations
  *   help          - Show help information
  *   version       - Show version information
- *
- * Legacy alias:
- *   vibelab       - Still supported as a compatibility command alias
  */
 
 import fs from 'fs';
@@ -54,6 +51,7 @@ const c = {
 // Load package.json for version info
 const packageJsonPath = path.join(__dirname, '../package.json');
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+const packageName = packageJson.name || 'hydroclaw';
 
 // Load environment variables from .env file if it exists
 function loadEnvFile() {
@@ -87,7 +85,7 @@ function getInstallDir() {
 
 // Show status command
 function showStatus() {
-    console.log(`\n${c.bright('Dr. Claw - Status')}\n`);
+    console.log(`\n${c.bright('HydroClaw - Status')}\n`);
     console.log(c.dim('═'.repeat(60)));
 
     // Version info
@@ -113,7 +111,7 @@ function showStatus() {
 
     // Environment variables
     console.log(`\n${c.info('[INFO]')} Configuration:`);
-    console.log(`       PORT: ${c.bright(process.env.PORT || '3001')} ${c.dim(process.env.PORT ? '' : '(default)')}`);
+    console.log(`       PORT: ${c.bright(process.env.PORT || '3100')} ${c.dim(process.env.PORT ? '' : '(default)')}`);
     console.log(`       DATABASE_PATH: ${c.dim(process.env.DATABASE_PATH || '(using default location)')}`);
     console.log(`       CLAUDE_CLI_PATH: ${c.dim(process.env.CLAUDE_CLI_PATH || 'claude (default)')}`);
     console.log(`       CONTEXT_WINDOW: ${c.dim(process.env.CONTEXT_WINDOW || '160000 (default)')}`);
@@ -134,58 +132,53 @@ function showStatus() {
 
     console.log('\n' + c.dim('═'.repeat(60)));
     console.log(`\n${c.tip('[TIP]')} Hints:`);
-    console.log(`      ${c.dim('>')} Use ${c.bright('dr-claw --port 8080')} to run on a custom port`);
-    console.log(`      ${c.dim('>')} Use ${c.bright('dr-claw --database-path /path/to/db')} for custom database`);
-    console.log(`      ${c.dim('>')} Run ${c.bright('dr-claw help')} for all options`);
-    console.log(`      ${c.dim('>')} Legacy alias ${c.bright('vibelab')} is still supported during the transition`);
-    console.log(`      ${c.dim('>')} Access the UI at http://localhost:${process.env.PORT || '3001'}\n`);
+    console.log(`      ${c.dim('>')} Use ${c.bright(`${packageName} --port 8080`)} to run on a custom port`);
+    console.log(`      ${c.dim('>')} Use ${c.bright(`${packageName} --database-path /path/to/db`)} for custom database`);
+    console.log(`      ${c.dim('>')} Run ${c.bright(`${packageName} help`)} for all options`);
+    console.log(`      ${c.dim('>')} Access the UI at http://localhost:${process.env.PORT || '3100'}\n`);
 }
 
 // Show help
 function showHelp() {
     console.log(`
 ╔═══════════════════════════════════════════════════════════════╗
-║              Dr. Claw - Command Line Tool               ║
+║              HydroClaw - Command Line Tool               ║
 ╚═══════════════════════════════════════════════════════════════╝
 
 Usage:
-  dr-claw [command] [options]
-
-Legacy alias:
-  vibelab [command] [options]
+  ${packageName} [command] [options]
 
 Commands:
-  start          Start the Dr. Claw server (default)
+  start          Start the HydroClaw server (default)
   status         Show configuration and data locations
   update         Update to the latest version
   help           Show this help information
   version        Show version information
 
 Options:
-  -p, --port <port>           Set server port (default: 3001)
+  -p, --port <port>           Set server port (default: 3100)
   --database-path <path>      Set custom database location
   -h, --help                  Show this help information
   -v, --version               Show version information
 
 Examples:
-  $ dr-claw                        # Start with defaults
-  $ dr-claw --port 8080            # Start on port 8080
-  $ dr-claw -p 3000                # Short form for port
-  $ dr-claw start --port 4000      # Explicit start command
-  $ dr-claw status                 # Show configuration
-  $ vibelab status                 # Legacy alias still works
+  $ ${packageName}                        # Start with defaults
+  $ ${packageName} --port 8080            # Start on port 8080
+  $ ${packageName} -p 3000                # Short form for port
+  $ ${packageName} start --port 4000      # Explicit start command
+  $ ${packageName} status                 # Show configuration
 
 Environment Variables:
-  PORT                Set server port (default: 3001)
+  PORT                Set server port (default: 3100)
   DATABASE_PATH       Set custom database location
   CLAUDE_CLI_PATH     Set custom Claude CLI path
   CONTEXT_WINDOW      Set context window size (default: 160000)
 
 Documentation:
-  ${packageJson.homepage || 'https://github.com/OpenLAIR/dr-claw'}
+  ${packageJson.homepage || 'https://github.com/uihilab/hydroclaw'}
 
 Report Issues:
-  ${packageJson.bugs?.url || 'https://github.com/OpenLAIR/dr-claw/issues'}
+  ${packageJson.bugs?.url || 'https://github.com/uihilab/hydroclaw/issues'}
 `);
 }
 
@@ -209,12 +202,12 @@ function isNewerVersion(v1, v2) {
 async function checkForUpdates(silent = false) {
     try {
         const { execSync } = await import('child_process');
-        const latestVersion = execSync('npm show dr-claw version', { encoding: 'utf8' }).trim();
+        const latestVersion = execSync(`npm show ${packageName} version`, { encoding: 'utf8' }).trim();
         const currentVersion = packageJson.version;
 
         if (isNewerVersion(latestVersion, currentVersion)) {
             console.log(`\n${c.warn('[UPDATE]')} New version available: ${c.bright(latestVersion)} (current: ${currentVersion})`);
-            console.log(`         Run ${c.bright('dr-claw update')} to update\n`);
+            console.log(`         Run ${c.bright(`${packageName} update`)} to update\n`);
             return { hasUpdate: true, latestVersion, currentVersion };
         } else if (!silent) {
             console.log(`${c.ok('[OK]')} You are on the latest version (${currentVersion})`);
@@ -242,11 +235,11 @@ async function updatePackage() {
         }
 
         console.log(`${c.info('[INFO]')} Updating from ${currentVersion} to ${latestVersion}...`);
-        execSync('npm update -g dr-claw', { stdio: 'inherit' });
-        console.log(`${c.ok('[OK]')} Update complete! Restart dr-claw to use the new version.`);
+        execSync(`npm update -g ${packageName}`, { stdio: 'inherit' });
+        console.log(`${c.ok('[OK]')} Update complete! Restart ${packageName} to use the new version.`);
     } catch (e) {
         console.error(`${c.error('[ERROR]')} Update failed: ${e.message}`);
-        console.log(`${c.tip('[TIP]')} Try running manually: npm update -g dr-claw`);
+        console.log(`${c.tip('[TIP]')} Try running manually: npm update -g ${packageName}`);
     }
 }
 
@@ -322,7 +315,7 @@ async function main() {
             break;
         default:
             console.error(`\n❌ Unknown command: ${command}`);
-            console.log('   Run "dr-claw help" for usage information.\n');
+            console.log(`   Run "${packageName} help" for usage information.\n`);
             process.exit(1);
     }
 }

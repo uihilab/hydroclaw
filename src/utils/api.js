@@ -28,7 +28,8 @@ export const authenticatedFetch = (url, options = {}) => {
 export const api = {
   // Auth endpoints (no token required)
   auth: {
-    status: () => fetch('/api/auth/status'),
+    status: (options = {}) => fetch('/api/auth/status', options),
+    localSession: () => fetch('/api/auth/local-session', { method: 'POST' }),
     login: (username, password) => fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -46,20 +47,6 @@ export const api = {
   // Protected endpoints
   // config endpoint removed - no longer needed (frontend uses window.location)
   projects: () => authenticatedFetch('/api/projects'),
-  settings: {
-    autoResearchEmail: () => authenticatedFetch('/api/settings/auto-research-email'),
-    updateAutoResearchEmail: (senderEmail) =>
-      authenticatedFetch('/api/settings/auto-research-email', {
-        method: 'PUT',
-        body: JSON.stringify({ senderEmail }),
-      }),
-    autoResearchResendKey: () => authenticatedFetch('/api/settings/auto-research-resend-key'),
-    updateAutoResearchResendKey: (apiKey) =>
-      authenticatedFetch('/api/settings/auto-research-resend-key', {
-        method: 'PUT',
-        body: JSON.stringify({ apiKey }),
-      }),
-  },
   projectTokenUsageSummary: (projects) =>
     authenticatedFetch('/api/projects/token-usage-summary', {
       method: 'POST',
@@ -169,73 +156,6 @@ export const api = {
       headers: {}, // Let browser set Content-Type for FormData
     }),
 
-  // TaskMaster endpoints
-  taskmaster: {
-    detect: (projectName) =>
-      authenticatedFetch(`/api/taskmaster/detect/${encodeURIComponent(projectName)}`),
-
-    // Initialize TaskMaster in a project
-    init: (projectName) =>
-      authenticatedFetch(`/api/taskmaster/init/${projectName}`, {
-        method: 'POST',
-      }),
-
-    // Add a new task
-    addTask: (projectName, { prompt, title, description, priority, dependencies, stage, insertAfterId }) =>
-      authenticatedFetch(`/api/taskmaster/add-task/${projectName}`, {
-        method: 'POST',
-        body: JSON.stringify({ prompt, title, description, priority, dependencies, stage, insertAfterId }),
-      }),
-
-    // Parse PRD to generate tasks
-    parsePRD: (projectName, { fileName, numTasks, append }) =>
-      authenticatedFetch(`/api/taskmaster/parse-prd/${projectName}`, {
-        method: 'POST',
-        body: JSON.stringify({ fileName, numTasks, append }),
-      }),
-
-    // Get available PRD templates
-    getTemplates: () =>
-      authenticatedFetch('/api/taskmaster/prd-templates'),
-
-    // Apply a PRD template
-    applyTemplate: (projectName, { templateId, fileName, customizations }) =>
-      authenticatedFetch(`/api/taskmaster/apply-template/${projectName}`, {
-        method: 'POST',
-        body: JSON.stringify({ templateId, fileName, customizations }),
-      }),
-
-    // Update a task
-    updateTask: (projectName, taskId, updates) =>
-      authenticatedFetch(`/api/taskmaster/update-task/${projectName}/${taskId}`, {
-        method: 'PUT',
-        body: JSON.stringify(updates),
-      }),
-
-    // Delete a task
-    deleteTask: (projectName, taskId) =>
-      authenticatedFetch(`/api/taskmaster/delete-task/${projectName}/${taskId}`, {
-        method: 'DELETE',
-      }),
-  },
-
-  autoResearch: {
-    status: (projectName) =>
-      authenticatedFetch(`/api/auto-research/${encodeURIComponent(projectName)}/status`),
-    start: (projectName, { provider, model, permissionMode } = {}) =>
-      authenticatedFetch(`/api/auto-research/${encodeURIComponent(projectName)}/start`, {
-        method: 'POST',
-        body: JSON.stringify({
-          provider,
-          model,
-          permissionMode,
-        }),
-      }),
-    cancel: (projectName) =>
-      authenticatedFetch(`/api/auto-research/${encodeURIComponent(projectName)}/cancel`, {
-        method: 'POST',
-      }),
-  },
 
   // Workspace root
   getWorkspaceRoot: () => authenticatedFetch('/api/projects/workspace-root'),
@@ -323,24 +243,6 @@ export const api = {
       method: 'DELETE',
       body: JSON.stringify({ dirPath }),
     }),
-
-  // News dashboard endpoints
-  news: {
-    getSources: () => authenticatedFetch('/api/news/sources'),
-    getConfig: (source = 'arxiv') => authenticatedFetch(`/api/news/config/${source}`),
-    updateConfig: (source, config) =>
-      authenticatedFetch(`/api/news/config/${source}`, {
-        method: 'PUT',
-        body: JSON.stringify(config),
-      }),
-    search: (source = 'arxiv') =>
-      authenticatedFetch(`/api/news/search/${source}`, { method: 'POST' }),
-    getResults: (source = 'arxiv') => authenticatedFetch(`/api/news/results/${source}`),
-    /** Poll search progress logs for a source. */
-    getLogs: (source) => authenticatedFetch(`/api/news/logs/${source}`),
-    /** Trigger xhs login (returns JSON with success, nickname, logs). */
-    xhsLogin: () => authenticatedFetch('/api/news/xhs-login', { method: 'POST' }),
-  },
 
   // Generic GET method for any endpoint
   get: (endpoint) => authenticatedFetch(`/api${endpoint}`),

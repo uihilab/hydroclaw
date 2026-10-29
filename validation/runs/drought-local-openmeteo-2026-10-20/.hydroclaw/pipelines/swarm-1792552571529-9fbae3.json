@@ -1,0 +1,376 @@
+{
+  "swarmId": "swarm-1792552571529-9fbae3",
+  "objective": "Meteorological drought characterization",
+  "projectPath": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20",
+  "planFile": ".hydroclaw/plan.json",
+  "status": "running",
+  "startedAt": "2026-10-21T03:16:11.530Z",
+  "completedAt": null,
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 10
+  },
+  "tasks": [
+    {
+      "id": "climate",
+      "skill": "local-validation-climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation, temperature and reference ET at the study location",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "params": {
+        "lat": 38.95,
+        "lon": -77.13,
+        "start": "1991-01-01",
+        "end": "2024-12-31",
+        "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-21T03:16:11.545Z",
+      "completedAt": "2026-10-21T03:16:12.273Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-21T03-16-11-781Z_local-validation-climate.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "outputs": [
+          "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv"
+        ],
+        "lat": "38.95",
+        "lon": "-77.13",
+        "start": "1991-01-01",
+        "end": "2024-12-31",
+        "record_days": 12419,
+        "record_years": 34
+      }
+    },
+    {
+      "id": "monthly",
+      "skill": "hydro-resample",
+      "capability": "transform.resample",
+      "purpose": "Monthly precipitation and PET totals (months with < 90% of days are excluded)",
+      "runtime": "python",
+      "dependsOn": [
+        "climate"
+      ],
+      "status": "complete",
+      "params": {
+        "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "value_cols": "precip_mm,pet_mm",
+        "target_freq": "monthly",
+        "agg": "sum"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-21T03:16:12.274Z",
+      "completedAt": "2026-10-21T03:16:13.170Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-21T03-16-12-466Z_hydro-resample.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "input_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "output_file": "Data\\processed\\openmeteo_daily_monthly.csv",
+        "input_rows": 12419,
+        "output_rows": 408,
+        "target_freq": "monthly",
+        "aggregation": "sum",
+        "daily_source": true,
+        "min_coverage": 0.9,
+        "incomplete_periods_blanked": 0,
+        "value_cols": [
+          "precip_mm",
+          "pet_mm"
+        ],
+        "record_years": 34,
+        "claim_result": {
+          "record_gt_1yr": true,
+          "record_gt_10yr": true,
+          "record_gt_30yr": true
+        }
+      }
+    },
+    {
+      "id": "spi",
+      "skill": "hydro-spi-computation",
+      "capability": "drought.index.spi",
+      "purpose": "SPI at 1, 3, 6 and 12 months",
+      "runtime": "python",
+      "dependsOn": [
+        "monthly"
+      ],
+      "status": "complete",
+      "params": {
+        "precip_file": "Data\\processed\\openmeteo_daily_monthly.csv",
+        "scales": [
+          1,
+          3,
+          6,
+          12
+        ]
+      },
+      "claimChecks": [
+        "record_gt_30yr",
+        "all_scales_computed"
+      ],
+      "claims": {
+        "passed": [
+          "record_gt_30yr",
+          "all_scales_computed"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-10-21T03:16:13.213Z",
+      "completedAt": "2026-10-21T03:16:22.491Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-21T03-16-14-621Z_hydro-spi-computation.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "method": "SPI (McKee et al. 1993), per-calendar-month gamma fit (Thom 1958)",
+        "output_file": "Analysis\\outputs\\spi_timeseries.csv",
+        "record_months": 408,
+        "record_years": 34,
+        "scales_computed": [
+          1,
+          3,
+          6,
+          12
+        ],
+        "valid_values": {
+          "SPI_1": 408,
+          "SPI_3": 406,
+          "SPI_6": 403,
+          "SPI_12": 397
+        },
+        "latest": {
+          "SPI_1": {
+            "value": 0.145,
+            "class": "near normal"
+          },
+          "SPI_3": {
+            "value": -1.02,
+            "class": "moderately dry"
+          },
+          "SPI_6": {
+            "value": -0.093,
+            "class": "near normal"
+          },
+          "SPI_12": {
+            "value": 0.334,
+            "class": "near normal"
+          }
+        },
+        "claim_result": {
+          "record_years": 34,
+          "record_gt_30yr": true,
+          "all_scales_computed": true
+        }
+      }
+    },
+    {
+      "id": "spei",
+      "skill": "hydro-r-spei",
+      "capability": "drought.index.spei",
+      "purpose": "SPEI at 3 and 12 months (climatic water balance P - PET)",
+      "runtime": null,
+      "dependsOn": [
+        "monthly"
+      ],
+      "status": "running",
+      "params": {
+        "index": "spei",
+        "file": "Data\\processed\\openmeteo_daily_monthly.csv",
+        "precip_col": "precip_mm",
+        "pet_col": "pet_mm",
+        "scales": [
+          3,
+          12
+        ]
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-10-21T03:16:13.213Z",
+      "completedAt": null,
+      "error": null,
+      "provenanceFile": null,
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "annual",
+      "skill": "hydro-resample",
+      "capability": "transform.resample",
+      "purpose": "Water-year precipitation totals for trend analysis",
+      "runtime": "python",
+      "dependsOn": [
+        "climate"
+      ],
+      "status": "complete",
+      "params": {
+        "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "value_cols": "precip_mm",
+        "target_freq": "water_year",
+        "agg": "sum"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-10-21T03:16:12.276Z",
+      "completedAt": "2026-10-21T03:16:13.444Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-21T03-16-12-553Z_hydro-resample.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "input_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "output_file": "Data\\processed\\openmeteo_daily_water_year.csv",
+        "input_rows": 12419,
+        "output_rows": 33,
+        "target_freq": "water_year",
+        "aggregation": "sum",
+        "daily_source": true,
+        "min_coverage": 0.9,
+        "incomplete_periods_blanked": 2,
+        "value_cols": [
+          "precip_mm"
+        ],
+        "record_years": 33,
+        "claim_result": {
+          "record_gt_1yr": true,
+          "record_gt_10yr": true,
+          "record_gt_30yr": true
+        }
+      }
+    },
+    {
+      "id": "trend",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Trend in water-year precipitation (Mann-Kendall with autocorrelation correction, Sen slope)",
+      "runtime": "python",
+      "dependsOn": [
+        "annual"
+      ],
+      "status": "complete",
+      "params": {
+        "file": "Data\\processed\\openmeteo_daily_water_year.csv",
+        "value_col": "precip_mm"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-10-21T03:16:13.572Z",
+      "completedAt": "2026-10-21T03:16:22.407Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-10-21T03-16-14-910Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "precip_mm",
+        "n_records": 33,
+        "period": [
+          "1992-09-30",
+          "2024-09-30"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 33,
+        "mann_kendall": {
+          "S": 156,
+          "var_S": 4165.33,
+          "Z": 2.4016,
+          "tau": 0.2955,
+          "p_value": 0.016322,
+          "trend": "increasing",
+          "significant": true
+        },
+        "modified_mann_kendall": {
+          "Z": 2.4016,
+          "p_value": 0.016322,
+          "variance_factor": 1,
+          "significant_lags": 0,
+          "trend": "increasing",
+          "significant": true,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": 9.972692,
+          "intercept": 956.536923,
+          "slope_per_decade": 99.7269,
+          "units": "precip_mm per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 23,
+          "date": "2015-09-30",
+          "K_statistic": 164,
+          "p_value": 0.025596,
+          "significant": true,
+          "mean_before": 1055.5958,
+          "mean_after": 1405.8222
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": true,
+          "trend_direction": "increasing"
+        },
+        "output_file": "Analysis\\outputs\\openmeteo_daily_water_year_trend.json"
+      }
+    },
+    {
+      "id": "fig_spi",
+      "skill": "hydro-plot-timeseries",
+      "capability": "figure.timeseries",
+      "purpose": "SPI-12 time series with the moderate-drought threshold",
+      "runtime": null,
+      "dependsOn": [
+        "spi"
+      ],
+      "status": "running",
+      "params": {
+        "files": "Analysis\\outputs\\spi_timeseries.csv",
+        "col": "SPI_12",
+        "threshold": -1,
+        "threshold_label": "Moderate drought (SPI = -1)",
+        "title": "12-month Standardized Precipitation Index",
+        "ylabel": "SPI-12",
+        "style": "drought",
+        "output_name": "spi12_timeseries"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-10-21T03:16:22.495Z",
+      "completedAt": null,
+      "error": null,
+      "provenanceFile": null,
+      "cached": false,
+      "output": null
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "id": "rating-curve-shifts",
+  "title": "Stage-discharge rating and shifts",
+  "question": "What is the stage-discharge relation at this gage, and did it shift after large floods?",
+  "workflows": [
+    "rating-curve"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "measurements",
+      "capability": "fetch.streamflow.measurements",
+      "purpose": "USGS field measurements of gage height and discharge; write CSV (date, stage_ft, discharge_cfs)",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "fit",
+      "capability": "rating.curve.fit",
+      "dependsOn": [
+        "measurements"
+      ],
+      "purpose": "Power-law rating Q = a (h - h0)^b fitted to the measurements, with its interval; also plot the curve with the measurements",
+      "params": {
+        "file": "{steps.measurements.output_file}",
+        "segments": 1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "residuals",
+      "capability": "rating.curve.apply",
+      "dependsOn": [
+        "fit",
+        "measurements"
+      ],
+      "purpose": "Discharge predicted by the curve at each measured stage; write CSV (date, measured_cfs, rated_cfs, residual_pct)",
+      "params": {
+        "file": "{steps.measurements.output_file}",
+        "model": "{steps.fit.output_file}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "shifts",
+      "capability": "changepoint.multiple",
+      "dependsOn": [
+        "residuals"
+      ],
+      "purpose": "Shifts: change points in the measurement residuals (residual_pct) over time",
+      "params": {
+        "file": "{steps.residuals.output_file}",
+        "model": "mean",
+        "penalty": "BIC"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "peaks",
+      "capability": "fetch.streamflow.peaks",
+      "purpose": "Annual peaks, to relate the shifts to floods",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "fig_residuals",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "residuals"
+      ],
+      "purpose": "Measurement residuals from the rating over time",
+      "params": {
+        "files": "{steps.residuals.output_file}",
+        "col": "residual_pct",
+        "threshold": 0,
+        "title": "Departure of measurements from the rating",
+        "ylabel": "Residual (%)",
+        "output_name": "rating_residuals"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

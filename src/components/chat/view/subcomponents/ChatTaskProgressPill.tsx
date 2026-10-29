@@ -1,44 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, ListChecks, Play, Target } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useTaskMaster } from '../../../../contexts/TaskMasterContext';
-
-type TaskItem = {
-  id?: string | number;
-  title?: string;
-  status?: string;
-  stage?: string;
-  nextActionPrompt?: string;
-  whyNext?: string;
-  guidance?: {
-    nextActionPrompt?: string;
-    whyNext?: string;
-  } | null;
-};
+import { useStudyTasks } from '../../../../hooks/useStudyTasks';
+import type { Project } from '../../../../types/app';
 
 interface ChatTaskProgressPillProps {
+  project?: Project | null;
   onStartTask?: (prompt?: string) => void;
   onShowAllTasks?: (() => void) | null;
   className?: string;
 }
 
-type TaskMasterContextValue = {
-  tasks?: TaskItem[];
-  nextTask?: TaskItem | null;
-  isLoadingTasks?: boolean;
-};
-
 export default function ChatTaskProgressPill({
+  project,
   onStartTask,
   onShowAllTasks,
   className = '',
 }: ChatTaskProgressPillProps) {
   const { t } = useTranslation('chat');
-  const {
-    tasks = [],
-    nextTask,
-    isLoadingTasks,
-  } = useTaskMaster() as TaskMasterContextValue;
+  const { tasks, nextTask, isLoading } = useStudyTasks(project);
   const [expanded, setExpanded] = useState(false);
 
   const summary = useMemo(() => {
@@ -50,10 +30,8 @@ export default function ChatTaskProgressPill({
     return { total, done, inProgress, pending, progress };
   }, [tasks]);
 
-  const actionPrompt = nextTask?.nextActionPrompt || nextTask?.guidance?.nextActionPrompt || '';
-  const whyNext = nextTask?.whyNext || nextTask?.guidance?.whyNext || '';
+  const actionPrompt = nextTask?.nextActionPrompt || '';
   const hasTasks = summary.total > 0;
-  const isLoading = Boolean(isLoadingTasks);
 
   return (
     <div className={`relative w-full mt-2 mb-2 ${className}`}>
@@ -73,12 +51,6 @@ export default function ChatTaskProgressPill({
                 <span>{t('tasks.compact.inProgress')}: {summary.inProgress}</span>
                 <span>{t('tasks.compact.pending')}: {summary.pending}</span>
               </div>
-
-              {whyNext && (
-                <p className="line-clamp-2 text-xs text-muted-foreground">
-                  {whyNext}
-                </p>
-              )}
             </>
           ) : (
             <p className="text-xs text-muted-foreground">

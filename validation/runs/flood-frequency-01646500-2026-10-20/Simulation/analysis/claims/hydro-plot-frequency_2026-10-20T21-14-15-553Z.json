@@ -1,0 +1,15 @@
+{
+  "skillId": "hydro-plot-frequency",
+  "ranAt": "2026-10-20T21:14:15.553Z",
+  "claimResult": {
+    "plot_created": true
+  },
+  "swarmId": "swarm-1792530845338-a35284",
+  "taskId": "fig_curve",
+  "checks": {
+    "passed": [],
+    "failed": [],
+    "valid": null
+  },
+  "provenance": ".hydroclaw/runs/2026-10-20T21-14-13-549Z_hydro-plot-frequency.json"
+}

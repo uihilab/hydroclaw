@@ -5,6 +5,8 @@ import path from 'path';
 import os from 'os';
 import fetch from 'node-fetch';
 import { resolveCursorCliCommand } from '../utils/cursorCommand.js';
+import { resolveClaudeCli } from '../utils/claudeCli.js';
+import { agentCliHealth, antigravitySetUp, geminiBackend } from '../utils/agent-clis.js';
 
 const router = express.Router();
 
@@ -67,7 +69,7 @@ function buildCliInstallHint(agent) {
     case 'codex':
       return 'Codex CLI is not installed. Install it first, then retry login.';
     case 'gemini':
-      return 'Gemini CLI is not installed. Install it first, then retry login.';
+      return 'Install Antigravity CLI (agy), which replaced Gemini CLI for individual Google accounts in June 2026, and run it once to sign in.';
     default:
       return 'Required CLI is not installed. Install it first, then retry login.';
   }
@@ -164,6 +166,16 @@ router.get('/codex/status', async (req, res) => {
   }
 });
 
+// Installed and published versions of every agent CLI, and notices such as a
+// retired CLI (cached 12 h; ?refresh=1 checks again).
+router.get('/health', async (req, res) => {
+  try {
+    res.json(await agentCliHealth({ refresh: req.query.refresh === '1' }));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.get('/gemini/status', async (req, res) => {
   try {
     const result = await checkGeminiCredentials();
@@ -191,6 +203,18 @@ async function checkGeminiCredentials() {
         cliAvailable: false,
         cliCommand: 'gemini',
         installHint: buildCliInstallHint('gemini')
+      };
+    }
+
+    // Antigravity CLI replaced Gemini CLI; its session lives in the OS keyring.
+    if ((await geminiBackend()) === 'agy') {
+      const ready = antigravitySetUp();
+      return {
+        authenticated: ready,
+        email: ready ? 'Antigravity CLI (saved session)' : null,
+        error: ready ? null : 'Run agy once in a terminal to sign in',
+        cliAvailable: true,
+        cliCommand: 'agy'
       };
     }
 
@@ -311,6 +335,12 @@ async function checkGeminiCredentials() {
 }
 
 function checkClaudeCredentials() {
+  const cli = resolveClaudeCli();
+  // No CLI at all, or only the SDK-bundled one (which predates `auth status`):
+  // the credentials file is the source of truth.
+  if (!cli || cli.source === 'bundled') {
+    return checkClaudeCredentialsFile({ cliAvailable: !!cli });
+  }
   return new Promise((resolve) => {
     let processCompleted = false;
     let commandMissing = false;
@@ -328,7 +358,7 @@ function checkClaudeCredentials() {
 
     let childProcess;
     try {
-      childProcess = spawn('claude', ['auth', 'status', '--json'], {
+      childProcess = spawn(cli.bin, [...cli.args, 'auth', 'status', '--json'], {
         env: { ...process.env, CLAUDECODE: '' },
         shell: process.platform === 'win32'
       });

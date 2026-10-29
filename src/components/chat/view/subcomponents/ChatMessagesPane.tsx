@@ -191,7 +191,7 @@ export default function ChatMessagesPane({
                 </div>
               </div>
               <div className="w-full pl-0">
-                <Markdown className="prose prose-md max-w-none dark:prose-invert prose-gray text-[15.5px] leading-relaxed">
+                <Markdown className="prose prose-sm max-w-none dark:prose-invert hc-chat-md">
                   {intakeGreeting}
                 </Markdown>
               </div>
@@ -208,7 +208,7 @@ export default function ChatMessagesPane({
                 </div>
               </div>
               <div className="w-full pl-0">
-                <Markdown className="prose prose-md max-w-none dark:prose-invert prose-gray text-[15.5px] leading-relaxed">
+                <Markdown className="prose prose-sm max-w-none dark:prose-invert hc-chat-md">
                   {WORKSPACE_QA_GREETING}
                 </Markdown>
               </div>

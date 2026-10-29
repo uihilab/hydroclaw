@@ -1,160 +1,43 @@
 ---
 name: hydro-time-series-plots
-description: Generates time series visualizations such as hydrographs, flow duration curves, and drought timelines.
-version: 1.0
-
-inputs:
-  - id: time_series_data
-    label: Time Series Data
-    type: file
-    required: true
-    formats: [CSV, NetCDF]
-    description: Time series hydrology data (e.g., discharge, SPI/SPEI) to visualize.
-
-outputs:
-  - id: time_series_plot
-    label: Time Series Plot
-    path: Figures/
-    format: PNG
-    description: Visualization of the time series data (hydrograph, timeline, or FDC).
-
-creates_directories:
-  - Figures/
-
-requires:
-  skills: []
-  packages: [matplotlib, pandas, numpy]
-  credentials: []
-  system: []
-
-handoff_to: []
+description: Use when a study needs time-series figures (hydrographs, P–Q plots, SPI timelines, flow-duration and frequency curves); covers tools, options, and checks.
 ---
 
-> **Figure style.** Use HydroClaw's publication style (figures4papers conventions): `from hydro_style import apply_publication_style, finalize_figure, ROLE_COLORS, PALETTE, SEASON_COLORS, VAR_COLORS` in method scripts (run_method), or the `hydro-plot-timeseries` / `hydro-plot-frequency` skills. Reference dataset in `ROLE_COLORS['reference']`, evaluated in `ROLE_COLORS['evaluated']`; no top/right spines, frameless legends, 300 dpi PNG + PDF. Layout patterns: the `scientific-figure-making` skill.
+# Time-series figures
 
-> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: figure.timeseries (hydro-plot-timeseries), figure.frequency (hydro-plot-frequency). Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+## Tools
+- `figure.timeseries`: compute skill `hydro-plot-timeseries`. Params: `files` (a path, or a JSON array of `{file, col, label, color, axis}`; `axis: 2` puts a series on the right axis), `col`, `title`, `ylabel`, `y2label`, `date_col` (default `date`), `threshold`, `threshold_label`, `output_name`, `output_dir` (default `Figures`), `style` (`hydro` | `mono` | `drought`).
+- `figure.frequency`: compute skill `hydro-plot-frequency` (params `table_file`, `ams_file`, `title`, `label`); return-level curve with confidence band and Weibull plotting positions.
+- `figure.comparison` (method `figure.comparison.matplotlib`): scatter or 1:1 plot of two estimates with metrics.
+- Flow-duration curves: compute the table with `streamflow.fdc` (methods `fdc.period_of_record`, `fdc.median_annual`), then plot it.
+- Figures the skills do not cover (inverted precipitation axis, SPI bars, log-scale FDC): `run_method` with method `figure.timeseries.matplotlib` and `hydro_style` (`apply_publication_style`, `finalize_figure`, `ROLE_COLORS`, `VAR_COLORS`, `DROUGHT_CLASS_COLORS`).
+- Sequence: add a figure step that depends on the analysis step in `plan_study` → `run_plan`; or `hydro run_hydro_skill` with `hydro-plot-timeseries` for one figure.
 
-## Skill Contract
+## Choosing a figure
+| Figure | When to use | Tool | Reference |
+|---|---|---|---|
+| Hydrograph | Discharge over time, events, thresholds | `hydro-plot-timeseries` (`threshold`) | Hunter2007 |
+| Precipitation and flow | Event response; precipitation on an inverted right axis | `run_method` | Hunter2007 |
+| SPI or SPEI timeline | Drought periods; bars coloured by sign or class | `run_method` (`DROUGHT_CLASS_COLORS`) | McKee1993 |
+| Flow-duration curve | Flow regime, low-flow comparison; log y-axis | `streamflow.fdc` + `run_method` | VogelFennessey1994 |
+| Frequency curve | Flood or precipitation return levels | `hydro-plot-frequency` | Hunter2007 |
+| Product vs reference | Evaluation of a dataset against observations | `figure.comparison` | Hunter2007 |
 
-### What this skill does
-This skill generates specific time series visualizations for hydrology data, including hydrographs showing discharge over time, flow duration curves on logarithmic scales, and drought timelines using SPI or SPEI data.
+## Data and checks
+- One date column (ISO 8601) and one numeric column per series; set `col` when a file has several.
+- Units in every axis label; state the time step (daily mean, monthly total).
+- Aggregate long daily records (`transform.resample`) before plotting decades; use water years (`year_start_month: 10`) for U.S. streamflow.
+- Reference dataset in `ROLE_COLORS['reference']`, evaluated dataset in `ROLE_COLORS['evaluated']`.
+- SPI classes follow McKee1993: −1.0 moderate, −1.5 severe, −2.0 extreme drought.
 
-### What you need before running this skill
-1. Processed time series data loaded into a pandas DataFrame or similar structure.
-2. Required Python packages: matplotlib, pandas, numpy.
+## Reporting
+- Caption: variables and units, site or domain, period, datasets, aggregation, and what the threshold lines mean.
+- Quote numbers from the analysis run records, not read from the figure.
+- Figures are written as 300-dpi PNG and PDF to `Figures/`; name the figure's run record when citing it.
 
-### What this skill produces
-- Time series visualizations (e.g., hydrograph.png, drought_timeline.png, flow_duration_curve.png) saved in the Figures/ directory.
-
-### Directory structure created
-```
-Figures/
-```
-
-### Passing output to the next skill
-Outputs are final visualization files intended for user consumption rather than further processing.
-
-# Generate Time Series Plots
-
-A focused skill designed to generate time series visualizations for hydrology data.
-
-## When to use this skill
-
-**Use this skill when:**
-- Plotting hydrographs (discharge vs time).
-- Creating drought timelines (SPI/SPEI bar charts).
-- Generating double-axis plots (e.g., precipitation vs streamflow).
-- Constructing Flow Duration Curves (FDC).
-- Visualizing temporal anomaly heatmaps.
-
-## Hydrograph Plotting
-
-```python
-import matplotlib.pyplot as plt
-import os
-
-def plot_hydrograph(time_series, flood_threshold=None, title="Hydrograph", output_dir="Figures/"):
-    """Plots discharge vs time with optional flood threshold."""
-    os.makedirs(output_dir, exist_ok=True)
-    
-    fig, ax = plt.subplots(figsize=(12, 5))
-    ax.plot(time_series.index, time_series.values, color='blue', linewidth=1.5, label='Discharge')
-    
-    if flood_threshold:
-        ax.axhline(y=flood_threshold, color='red', linestyle='--', label='Flood Threshold')
-        
-    ax.set_ylabel('Discharge (cms)')
-    ax.set_title(title)
-    ax.grid(True, linestyle=':', alpha=0.6)
-    ax.legend()
-    
-    plt.tight_layout()
-    plt.savefig(os.path.join(output_dir, 'hydrograph.png'), dpi=300)
-    plt.close()
-```
-
-## Drought Timeline (SPI/SPEI)
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-import os
-
-def plot_drought_timeline(spi_series, title="SPI Timeline", output_dir="Figures/"):
-    """Plots SPI/SPEI bar chart with positive (blue) and negative (red) values."""
-    os.makedirs(output_dir, exist_ok=True)
-    
-    fig, ax = plt.subplots(figsize=(12, 4))
-    
-    # Mask positive and negative for coloring
-    pos = spi_series > 0
-    neg = spi_series <= 0
-    
-    ax.bar(spi_series.index[pos], spi_series.values[pos], color='blue', width=30, align='center')
-    ax.bar(spi_series.index[neg], spi_series.values[neg], color='red', width=30, align='center')
-    
-    ax.axhline(0, color='black', linewidth=1)
-    ax.axhline(-1.5, color='orange', linestyle='--', linewidth=1, label='Severe Drought')
-    ax.axhline(-2.0, color='darkred', linestyle='--', linewidth=1, label='Extreme Drought')
-    
-    ax.set_ylabel('SPI')
-    ax.set_title(title)
-    ax.legend()
-    
-    plt.tight_layout()
-    plt.savefig(os.path.join(output_dir, 'drought_timeline.png'), dpi=300)
-    plt.close()
-```
-
-## Flow Duration Curve
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-import os
-
-def plot_flow_duration_curve(discharge_series, output_dir="Figures/"):
-    """Plots Flow Duration Curve (exceedance probability on log scale)."""
-    os.makedirs(output_dir, exist_ok=True)
-    
-    sorted_flow = np.sort(discharge_series.dropna())[::-1]
-    exceedance_prob = np.arange(1, len(sorted_flow) + 1) / (len(sorted_flow) + 1) * 100
-    
-    fig, ax = plt.subplots(figsize=(8, 6))
-    ax.plot(exceedance_prob, sorted_flow, color='black', linewidth=2)
-    ax.set_yscale('log')
-    
-    ax.set_xlabel('Exceedance Probability (%)')
-    ax.set_ylabel('Discharge (cms) [Log Scale]')
-    ax.set_title('Flow Duration Curve')
-    ax.grid(True, which="both", ls="--")
-    
-    plt.savefig(os.path.join(output_dir, 'flow_duration_curve.png'), dpi=300)
-    plt.close()
-```
-
-## Agent Best Practices
-
-1. **Colors:** Use intuitive colors (blue for wet/discharge, red/orange for drought).
-2. **Double-Axis Plots:** For double-axis plots (precip and streamflow), invert the secondary y-axis for precipitation at the top of the chart.
-3. **Resolution:** Save all figures to `Figures/` at 300 DPI.
+## Pitfalls
+- Lines drawn across gaps imply data that do not exist; leave gaps as breaks and report missing fractions.
+- Log axes cannot show zero flow; note the number of zero days on an FDC instead of dropping them silently.
+- Dual axes invite false visual correlation; use them only for precipitation and flow, and label both axes.
+- Mixed units (ft³ s-1 from `hydro-fetch-usgs` and m³ s-1 elsewhere) on one axis are wrong; convert first.
+- Smoothing (rolling means) must be stated with its window in the caption.

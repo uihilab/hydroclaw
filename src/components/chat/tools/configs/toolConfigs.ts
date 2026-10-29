@@ -805,15 +805,6 @@ export function shouldHideToolResult(toolName: string, toolResult: any): boolean
 
   if (!config.result) return false;
 
-  const normalizedContent = String(toolResult?.content || '').toLowerCase();
-  const isLegacyTaskMasterInstallError =
-    Boolean(toolResult?.isError) &&
-    normalizedContent.includes('taskmaster') &&
-    (normalizedContent.includes('not installed') || normalizedContent.includes('not configured'));
-  if (isLegacyTaskMasterInstallError) {
-    return true;
-  }
-
   // Always hidden
   if (config.result.hidden) return true;
 

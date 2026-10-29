@@ -95,7 +95,8 @@ function checkSpec({ datasets, domains, strata }) {
  * `patch` = { studyArea?, period?, confirm?,
  *   datasets?: [{id, role, source: 'catalog'|'registered', registered?: <dataset id>, label?}],
  *   domains?:  [{id, name?, type: 'bbox'|'huc'|'gage'|'point'|'polygon', bbox?, huc?, site?, lat?, lon?, geometryFile?, parent?}],
- *   variables?: [{id, units?, label?}] (or plain strings), strata?: ['season', 'decade', ...] }.
+ *   variables?: [{id, units?, label?}] (or plain strings), strata?: ['season', 'decade', ...],
+ *   units?: 'si' | 'us' | null (null: by location, see layout.js studyUnits) }.
  * Returns { scope, resolved } where resolved describes any gage lookup.
  */
 export async function updateScope(projectPath, patch = {}) {
@@ -121,6 +122,8 @@ export async function updateScope(projectPath, patch = {}) {
     area.lat = resolved.lat;
     area.lon = resolved.lon;
     area.areaKm2 ??= resolved.areaKm2;
+    area.huc ??= resolved.huc;
+    area.state ??= resolved.state;
   }
   if (!area.type) area.type = area.bbox ? 'bbox' : area.lat != null ? 'point' : null;
 
@@ -130,6 +133,8 @@ export async function updateScope(projectPath, patch = {}) {
   const variables = mergeById((prev.variables || []).map(asVar), patch.variables?.map(asVar));
   const strata = patch.strata || prev.strata || [];
   checkSpec({ datasets, domains, strata });
+  if (patch.units !== undefined && ![null, 'si', 'us'].includes(patch.units)) throw new Error("units must be 'si', 'us' or null (by location)");
+  const units = patch.units !== undefined ? patch.units : prev.units ?? null;
 
   const scope = {
     ...prev,
@@ -139,6 +144,7 @@ export async function updateScope(projectPath, patch = {}) {
     domains,
     variables,
     strata,
+    units,
     updatedAt: new Date().toISOString(),
   };
   if (patch.confirm === true) { scope.confirmed = true; scope.confirmedAt = scope.updatedAt; }

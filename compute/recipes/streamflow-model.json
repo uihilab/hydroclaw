@@ -1,0 +1,175 @@
+{
+  "id": "streamflow-model",
+  "title": "LSTM and conceptual streamflow models",
+  "question": "How well does a data-driven (LSTM) rainfall-runoff model reproduce daily streamflow at this gage compared with the conceptual GR4J model?",
+  "workflows": [
+    "ml-streamflow-forecast"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "lat",
+      "lon",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "qaqc",
+      "capability": "qaqc.streamflow",
+      "dependsOn": [
+        "flow"
+      ],
+      "purpose": "Screen negative values, gaps and outliers; fill gaps up to 7 days",
+      "params": {
+        "file": "{steps.flow.output_file}",
+        "max_gap_days": 7
+      },
+      "claims": [
+        "no_negative_flow",
+        "gap_fraction_lt_05"
+      ],
+      "paperSection": "methods"
+    },
+    {
+      "id": "climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation, temperature and reference ET at the gage (ERA5-based)",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "lstm",
+      "capability": "model.rainfall_runoff",
+      "dependsOn": [
+        "qaqc",
+        "climate",
+        "flow"
+      ],
+      "purpose": "LSTM trained on the first 70% of the record and tested on the rest; write CSV (date, observed_cfs, simulated_cfs)",
+      "params": {
+        "model": "lstm",
+        "file": "{steps.climate.output_file}",
+        "observed": "{steps.qaqc.output_file}",
+        "drainage_area_km2": "{steps.flow.site_info.drainage_area_km2}",
+        "objective": "nse"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "gr4j",
+      "capability": "model.rainfall_runoff",
+      "dependsOn": [
+        "qaqc",
+        "climate",
+        "flow"
+      ],
+      "purpose": "GR4J benchmark calibrated and tested on the same periods; write CSV (date, observed_cfs, simulated_cfs)",
+      "params": {
+        "model": "gr4j",
+        "file": "{steps.climate.output_file}",
+        "observed": "{steps.qaqc.output_file}",
+        "drainage_area_km2": "{steps.flow.site_info.drainage_area_km2}",
+        "objective": "kge",
+        "warmup_years": 1
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "skill_lstm",
+      "capability": "stats.model_skill",
+      "dependsOn": [
+        "lstm",
+        "qaqc"
+      ],
+      "purpose": "KGE, NSE and PBIAS of the LSTM in the test period",
+      "params": {
+        "simulated": "{steps.lstm.output_file}",
+        "file": "{steps.qaqc.output_file}",
+        "metrics": [
+          "kge",
+          "nse",
+          "pbias"
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "skill_gr4j",
+      "capability": "stats.model_skill",
+      "dependsOn": [
+        "gr4j",
+        "qaqc"
+      ],
+      "purpose": "KGE, NSE and PBIAS of GR4J in the test period",
+      "params": {
+        "simulated": "{steps.gr4j.output_file}",
+        "file": "{steps.qaqc.output_file}",
+        "metrics": [
+          "kge",
+          "nse",
+          "pbias"
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_hydrograph",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "lstm",
+        "gr4j"
+      ],
+      "purpose": "Observed and simulated hydrographs",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.lstm.output_file}",
+            "col": "observed_cfs",
+            "label": "Observed"
+          },
+          {
+            "file": "{steps.lstm.output_file}",
+            "col": "simulated_cfs",
+            "label": "LSTM"
+          },
+          {
+            "file": "{steps.gr4j.output_file}",
+            "col": "simulated_cfs",
+            "label": "GR4J"
+          }
+        ],
+        "title": "Observed and simulated streamflow",
+        "ylabel": "Discharge (cfs)",
+        "output_name": "model_hydrographs"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

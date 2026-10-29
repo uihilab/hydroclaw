@@ -32,7 +32,7 @@ const CodeBlock = ({ node, inline, className, children, ...props }: CodeBlockPro
   if (shouldInline) {
     return (
       <code
-        className={`font-mono text-[0.9em] px-1.5 py-0.5 rounded-md bg-gray-100 text-gray-900 border border-gray-200 dark:bg-gray-800/60 dark:text-gray-100 dark:border-gray-700 whitespace-pre-wrap break-words ${
+        className={`font-mono text-[0.88em] px-1 py-px rounded-sm bg-muted text-foreground whitespace-pre-wrap break-words ${
           className || ''
         }`}
         {...props}
@@ -85,7 +85,7 @@ const CodeBlock = ({ node, inline, className, children, ...props }: CodeBlockPro
   return (
     <div className="relative group my-2">
       {language && language !== 'text' && (
-        <div className="absolute top-2 left-3 z-10 text-xs text-gray-400 font-medium uppercase">{language}</div>
+        <div className="absolute top-1.5 left-3 z-10 text-[10px] tracking-wide text-gray-400 font-medium uppercase">{language}</div>
       )}
 
       <button
@@ -130,9 +130,9 @@ const CodeBlock = ({ node, inline, className, children, ...props }: CodeBlockPro
         style={oneDark}
         customStyle={{
           margin: 0,
-          borderRadius: '0.5rem',
-          fontSize: '0.875rem',
-          padding: language && language !== 'text' ? '2rem 1rem 1rem 1rem' : '1rem',
+          fontSize: '0.78rem',
+          borderRadius: '0.25rem',
+          padding: language && language !== 'text' ? '1.75rem 0.75rem 0.75rem 0.75rem' : '0.75rem',
         }}
         codeTagProps={{
           style: {
@@ -166,27 +166,27 @@ function parseFilePath(text: string): { filePath: string; line?: string } {
 const markdownComponents = {
   code: CodeBlock,
   blockquote: ({ children }: { children?: React.ReactNode }) => (
-    <blockquote className="border-l-4 border-gray-300 dark:border-gray-600 pl-4 italic text-gray-600 dark:text-gray-400 my-2">
+    <blockquote className="border-l-2 border-border pl-3 text-muted-foreground my-2">
       {children}
     </blockquote>
   ),
   a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
-    <a href={href} className="text-blue-600 dark:text-blue-400 hover:underline" target="_blank" rel="noopener noreferrer">
+    <a href={href} className="text-primary hover:underline" target="_blank" rel="noopener noreferrer">
       {children}
     </a>
   ),
   p: ({ children }: { children?: React.ReactNode }) => <div className="mb-2 last:mb-0">{children}</div>,
   table: ({ children }: { children?: React.ReactNode }) => (
-    <div className="overflow-x-auto my-2">
-      <table className="min-w-full border-collapse border border-gray-200 dark:border-gray-700">{children}</table>
+    <div className="hc-chat-table overflow-x-auto my-2 rounded-sm border border-border">
+      <table className="min-w-full border-collapse">{children}</table>
     </div>
   ),
-  thead: ({ children }: { children?: React.ReactNode }) => <thead className="bg-gray-50 dark:bg-gray-800">{children}</thead>,
+  thead: ({ children }: { children?: React.ReactNode }) => <thead className="bg-muted/60">{children}</thead>,
   th: ({ children }: { children?: React.ReactNode }) => (
-    <th className="px-3 py-2 text-left text-sm font-semibold border border-gray-200 dark:border-gray-700">{children}</th>
+    <th className="px-2 py-1.5 text-left font-semibold border-b border-border whitespace-nowrap">{children}</th>
   ),
   td: ({ children }: { children?: React.ReactNode }) => (
-    <td className="px-3 py-2 align-top text-sm border border-gray-200 dark:border-gray-700">{children}</td>
+    <td className="px-2 py-1.5 align-top border-t border-border/60">{children}</td>
   ),
 };
 
@@ -212,7 +212,7 @@ export function Markdown({ children, className, onFileOpen }: MarkdownProps) {
           return (
             <button
               onClick={() => onFileOpen(filePath)}
-              className="font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline cursor-pointer transition-colors"
+              className="font-semibold text-primary hover:underline cursor-pointer"
               title={`Open ${filePath}`}
             >
               {strongChildren}
@@ -234,7 +234,7 @@ export function Markdown({ children, className, onFileOpen }: MarkdownProps) {
           return (
             <button
               onClick={() => onFileOpen(filePath)}
-              className="font-mono text-[0.9em] px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/50 hover:underline cursor-pointer transition-colors"
+              className="font-mono text-[0.88em] px-1 py-px rounded-sm bg-accent text-accent-foreground hover:underline cursor-pointer"
               title={`Open ${filePath}`}
             >
               {codeChildren}

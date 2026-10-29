@@ -78,3 +78,12 @@ out <- function(name) {
   dir.create(d, recursive = TRUE, showWarnings = FALSE)
   file.path(d, name)
 }
+
+# Display units of the study ("si" or "us"), as in _shared/units.py: compute
+# in SI, convert what tables and figures show with show_units().
+.UNITS <- list(length = c("m", "ft", 3.280839895), water_level = c("m", "ft", 3.280839895),
+               discharge = c("m3/s", "ft3/s", 35.31466672), depth = c("mm", "in", 1 / 25.4),
+               area = c("km2", "mi2", 0.386102159), velocity = c("m/s", "ft/s", 3.280839895))
+display_units <- function() if (tolower(Sys.getenv("SKILL_PARAM_DISPLAY_UNITS", "si")) == "us") "us" else "si"
+unit_of <- function(quantity) .UNITS[[quantity]][if (display_units() == "us") 2 else 1]
+show_units <- function(values, quantity) if (display_units() == "us") values * as.numeric(.UNITS[[quantity]][3]) else values

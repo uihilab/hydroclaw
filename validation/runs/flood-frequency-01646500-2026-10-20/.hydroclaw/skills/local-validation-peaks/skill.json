@@ -1,0 +1,15 @@
+{
+  "id": "local-validation-peaks",
+  "name": "Local USGS validation peaks",
+  "description": "Copies the repository's USGS 01646500 annual peak fixture into the study's Data/raw folder and reports its coverage.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": [],
+  "capabilities": ["fetch.streamflow.peaks"],
+  "method": "Local HydroClaw validation fixture; no network request",
+  "references": ["repository validation/data/usgs_01646500_peaks.csv"],
+  "params": { "required": ["source_file", "site"], "optional": ["output_dir"] },
+  "outputs": { "usgs_{site}_peaks.csv": "date, water_year, flow_cfs, qualifier" },
+  "estimatedSeconds": 1
+}

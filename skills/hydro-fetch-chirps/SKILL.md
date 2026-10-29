@@ -1,136 +1,39 @@
 ---
 name: hydro-fetch-chirps
-description: Fetch and optionally subset CHIRPS v2.0 precipitation data from UCSB FTP.
-version: 1.0
-
-inputs:
-  - id: year
-    label: Year
-    type: string
-    required: true
-    formats: [YYYY]
-    description: Year to download.
-  - id: month
-    label: Month
-    type: string
-    required: true
-    formats: [MM]
-    description: Month to download.
-  - id: bbox
-    label: Bounding Box
-    type: string
-    required: false
-    formats: [min_lon,max_lon,min_lat,max_lat]
-    description: Spatial bounding box to subset the data.
-
-outputs:
-  - id: chirps_data
-    label: CHIRPS GeoTIFF files
-    path: Data/raw/chirps/
-    format: GeoTIFF
-    description: Downloaded and potentially subsetted CHIRPS precipitation data.
-
-creates_directories:
-  - Data/raw/chirps/
-
-requires:
-  skills: []
-  packages: [xarray, urllib3, gdal]
-  credentials: []
-  system: []
-
-handoff_to: []
+description: Use when a study needs CHIRPS v2.0 precipitation (0.05°, 50°S–50°N, 1981 on); covers access, units, and what the product resolves well.
 ---
 
-> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: fetch.climate.daily; CHIRPS through the js-hydrolang-data method. Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+# CHIRPS v2.0 precipitation
 
-## Skill Contract
+## Tools
+- Capability `fetch.climate.gridded` with `product: "chirps"` (dataset `chirps`, method `fetch.gridded_subset`). No validated compute skill yet; the planner runs the method's package implementation and records it.
+- Alternative: `run_method` with catalog method `js-hydrolang-data` (Node, HydroLang `chirps` source; daily, pentadal and monthly products at `p05` or `p25`).
+- Sequence: `find_tools "CHIRPS precipitation"` → `plan_study` with goal `fetch.climate.gridded` or a downstream goal (e.g. `drought.index.spi`, `eval.product.continuous`) → `run_plan`.
+- Then `transform.domain_mean` or `transform.point_extract` (see `hydro-spatial`). Public HTTPS; no credentials.
 
-### What this skill does
-This skill downloads CHIRPS v2.0 precipitation data from the UCSB FTP server and can optionally subset the global data to a specific spatial bounding box.
+## Choosing a product
+| Option | When to use | Reference |
+|---|---|---|
+| CHIRPS daily, 0.05° | Tropics and subtropics, drought and seasonal totals, long record | Funk2015 |
+| CHIRPS monthly or pentadal | SPI/SPEI, trend and anomaly work; more reliable than daily values | Funk2015 |
+| PRISM, Daymet, gridMET | CONUS studies that need station-dense daily fields | Daly2008, Thornton2021, Abatzoglou2013 |
+| ERA5 | Outside 50°S–50°N, or other variables at the same time | Hersbach2020 |
 
-### What you need before running this skill
-1. xarray, urllib3, and gdal packages installed.
-2. Network access to ftp.chg.ucsb.edu.
+## Data and checks
+- Coverage: land only, 50°S–50°N, 1981 to present, 0.05°. Ocean cells are missing (fill value −9999); mask them before averaging.
+- Units: mm per time step (day, pentad, or month). Canonical `precipitation` is mm, summed when aggregating (`transform.resample` with `agg: "sum"`).
+- Records from 1981 give enough length for SPI on a 30-year base (`min_length_30`).
+- Run `qaqc.completeness` and `qaqc.range` (negative or implausible values) on extracted series.
+- To evaluate CHIRPS against gauges, use `eval.product.continuous` (methods `eval.error_stats`, `eval.kge`) and `eval.product.categorical` (`eval.contingency`); see `hydro-precip-evaluation`.
 
-### What this skill produces
-- CHIRPS GeoTIFF or NetCDF files in Data/raw/chirps/
+## Reporting
+- Product (daily, pentadal, or monthly), version 2.0, resolution, domain, period, and whether the final or preliminary release was used.
+- Domain-mean method and weights.
+- Methods text comes from the run record; cite Funk2015.
 
-### Directory structure created
-```
-Data/
-  raw/
-    chirps/
-      ...
-```
-
-### Passing output to the next skill
-Next skill should read the downloaded GeoTIFF or NetCDF files from Data/raw/chirps/ using xarray or gdal.
-
-# Fetch CHIRPS Data
-
-A focused skill designed to fetch CHIRPS v2.0 precipitation data from the UCSB server.
-
-## When to use this skill
-
-**Use this skill when:**
-- Downloading CHIRPS v2.0 precipitation data.
-- Accessing daily, monthly, or pentadal products from ftp.chg.ucsb.edu.
-- Subsetting downloaded global data spatially.
-
-**Key features:**
-- FTP access for UCSB servers.
-- Spatial subsetting using `gdal_translate` or `xarray`.
-
-## Quick Start: Fetching Data
-
-```python
-import os
-import urllib.request
-
-def fetch_chirps_monthly(year, month, output_dir="Data/raw/chirps/"):
-    """Fetches global monthly CHIRPS data for a given year and month."""
-    os.makedirs(output_dir, exist_ok=True)
-    
-    # Construct the FTP path (example for monthly data)
-    # Format: ftp://ftp.chg.ucsb.edu/pub/org/chg/products/CHIRPS-2.0/global_monthly/tifs/
-    # Filename format: chirps-v2.0.YYYY.MM.tif.gz
-    filename = f"chirps-v2.0.{year}.{month:02d}.tif.gz"
-    url = f"ftp://ftp.chg.ucsb.edu/pub/org/chg/products/CHIRPS-2.0/global_monthly/tifs/{filename}"
-    output_path = os.path.join(output_dir, filename)
-    
-    if os.path.exists(output_path):
-        print(f"File {filename} already exists. Skipping download.")
-        return output_path
-        
-    print(f"Downloading {filename}...")
-    urllib.request.urlretrieve(url, output_path)
-    return output_path
-
-# Example Usage
-# fetch_chirps_monthly(2023, 1)
-```
-
-## Advanced: Spatial Subsetting
-
-After downloading, you can subset the data to your specific region to save space and memory.
-
-```python
-import xarray as xr
-
-def subset_chirps_xarray(file_path, min_lon, max_lon, min_lat, max_lat):
-    """Subsets a CHIRPS dataset using xarray."""
-    ds = xr.open_dataset(file_path, engine="rasterio")
-    # Note: CHIRPS global typically spans -180 to 180 lon, -50 to 50 lat
-    subset = ds.sel(x=slice(min_lon, max_lon), y=slice(max_lat, min_lat)) 
-    
-    out_path = file_path.replace(".tif", "_subset.tif")
-    subset.rio.to_raster(out_path)
-    return out_path
-```
-
-## Agent Best Practices
-
-1. **Check for existing files:** Check if the file already exists before downloading to save bandwidth.
-2. **Parallelize:** Use parallel downloads (e.g., using `concurrent.futures`) for multi-year ranges.
-3. **Data format:** CHIRPS data is typically provided as gzipped GeoTIFFs or NetCDFs. Decompress if required by the workflow.
+## Pitfalls
+- CHIRPS blends station data. Gauges used in the blend are not independent for evaluation; say so, or use stations outside the blend.
+- Daily values are disaggregated from pentadal totals. Daily intensity, wet-day frequency, and extremes are weak; prefer pentadal or monthly analysis.
+- Performance degrades in complex terrain and where stations are sparse; report this as a limitation.
+- Preliminary data for recent months are revised later; fix the download date in the run record.
+- Do not compare CHIRPS daily totals with station days without aligning the day definition.

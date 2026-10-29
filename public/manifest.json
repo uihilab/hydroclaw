@@ -1,7 +1,7 @@
 {
-  "name": "Dr. Claw",
-  "short_name": "Dr. Claw",
-  "description": "Dr. Claw web application",
+  "name": "HydroClaw",
+  "short_name": "HydroClaw",
+  "description": "AI research workspace for hydrology and climate science",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#1e3048",

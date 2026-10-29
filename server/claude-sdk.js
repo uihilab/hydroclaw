@@ -104,7 +104,9 @@ function mapCliOptionsToSDK(options = {}) {
 
   // Map setting sources for CLAUDE.md loading
   // This loads CLAUDE.md from project, user (~/.config/claude/CLAUDE.md), and local directories
-  sdkOptions.settingSources = ['project', 'user', 'local'];
+  // Isolated sessions (experiments) see only the project's own settings.
+  sdkOptions.settingSources = options.isolated ? ['project'] : ['project', 'user', 'local'];
+  if (options.maxTurns) sdkOptions.maxTurns = options.maxTurns;
 
   // Map resume session
   if (sessionId) {
@@ -332,7 +334,7 @@ async function loadMcpConfig(cwd) {
     const { hydroclawMcpServerConfig } = await import('./mcp-registration.js');
     mcpServers = { ...mcpServers, ...hydroclawMcpServerConfig() };
 
-    // Dr. Claw no longer relies on TaskMaster MCP tooling in chat sessions.
+    // HydroClaw no longer relies on TaskMaster MCP tooling in chat sessions.
     // Filter out any TaskMaster-related MCP entries to prevent legacy "not installed" errors.
     const filteredMcpServers = Object.fromEntries(
       Object.entries(mcpServers).filter(([name, config]) => {
@@ -391,7 +393,10 @@ async function queryClaudeSDK(command, options = {}, ws) {
   try {
     // Ensure skills symlinks and CLAUDE.md template exist in the project directory
     const projectDir = options.cwd || options.projectPath;
-    if (projectDir) {
+    // scaffold: false runs Claude without HydroClaw's instructions, skills and
+    // tools (the control condition of the experiments).
+    const scaffold = options.scaffold !== false;
+    if (projectDir && scaffold) {
       try {
         await ensureProjectSkillLinks(projectDir);
         await writeProjectTemplates(projectDir);
@@ -403,8 +408,11 @@ async function queryClaudeSDK(command, options = {}, ws) {
     // Map CLI options to SDK format
     const sdkOptions = mapCliOptionsToSDK(options);
 
-    // Load MCP configuration
-    const mcpServers = await loadMcpConfig(options.cwd);
+    // Load MCP configuration. Isolated sessions get only HydroClaw's server
+    // (or none without the scaffold), never the user's other servers.
+    const mcpServers = options.isolated
+      ? (scaffold ? (await import('./mcp-registration.js')).hydroclawMcpServerConfig() : null)
+      : await loadMcpConfig(options.cwd);
     if (mcpServers) {
       sdkOptions.mcpServers = mcpServers;
     }
@@ -506,6 +514,7 @@ async function queryClaudeSDK(command, options = {}, ws) {
     // Process streaming messages
     // Track the latest assistant message's usage to get per-API-call context window usage
     let lastAssistantUsage = null;
+    let turnTokens = 0;
     console.log('Starting async generator loop for session:', capturedSessionId || 'NEW');
     for await (const message of queryInstance) {
       // Capture session ID from first message
@@ -537,6 +546,10 @@ async function queryClaudeSDK(command, options = {}, ws) {
       // Track usage from assistant messages (per-API-call, not cumulative)
       if (message.type === 'assistant' && message.message?.usage) {
         lastAssistantUsage = message.message.usage;
+        // Running total for the status bar: every API call's input (cached or not) and output.
+        const u = message.message.usage;
+        turnTokens += (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
+        ws.send({ type: 'claude-status', data: { message: 'Working...', can_interrupt: true, tokens: turnTokens }, sessionId: capturedSessionId || sessionId || null });
       }
 
       // Transform and send message to WebSocket

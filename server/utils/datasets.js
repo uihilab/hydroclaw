@@ -11,11 +11,16 @@
  * The manifest records the file list (count, total size) and checksums of a
  * small sample of files, so a run record can show which archive it read and
  * notice if the archive changed, without hashing hundreds of gigabytes.
+ *
+ * produces ({port: 'kind<time,space>[vars]'}) types the data for the method
+ * graph; with it, the planner uses the dataset as a source (cost 0) before
+ * any catalog dataset.
  */
 import { promises as fs } from 'fs';
 import crypto from 'crypto';
 import os from 'os';
 import path from 'path';
+import { loadGraph, parseType } from './graph.js';
 
 const FORMATS = { netcdf: ['.nc', '.nc4', '.netcdf'], zarr: ['.zarr'], parquet: ['.parquet', '.pq'], csv: ['.csv'], geotiff: ['.tif', '.tiff'] };
 const SAMPLE_FILES = 4;
@@ -104,6 +109,7 @@ export async function registerDataset(projectPath, d) {
   if (!files.length) throw new Error(`No files${d.pattern ? ` matching ${d.pattern}` : ''} under ${d.path}`);
   const format = d.format || detectFormat(d.path, files.map((f) => f.rel));
   if (!format) throw new Error('Could not detect the format; pass format (netcdf, zarr, parquet, csv, geotiff)');
+  const produces = checkProduces(d.produces, projectPath);
 
   const entry = {
     id: d.id,
@@ -111,6 +117,7 @@ export async function registerDataset(projectPath, d) {
     format,
     pattern: d.pattern || null,
     variables: d.variables || {},
+    produces,
     grid: d.grid || null,
     period: d.period || null,
     description: d.description || null,
@@ -131,6 +138,22 @@ export async function registerDataset(projectPath, d) {
   list.push(entry);
   await writeList(file, list);
   return entry;
+}
+
+/** Type signatures must parse and name variables the graph knows (canonical ids). */
+function checkProduces(produces, projectPath) {
+  if (produces == null) return null;
+  if (typeof produces !== 'object' || Array.isArray(produces) || !Object.keys(produces).length) {
+    throw new Error("produces must be {port: 'kind<time,space>[variables]'}, e.g. {flow: 'series<daily,point>[discharge]'}");
+  }
+  const graph = loadGraph({ projectPath });
+  for (const [port, sig] of Object.entries(produces)) {
+    const t = parseType(sig, graph.aliases);
+    if (!t) throw new Error(`produces.${port}: cannot parse '${sig}' (kind<time,space>[variables])`);
+    const unknown = t.vars.filter((v) => !v.startsWith('$') && v !== '*' && !graph.variables[v]);
+    if (unknown.length) throw new Error(`produces.${port}: unknown variable(s) ${unknown.join(', ')}; use the graph's canonical ids (describe_capability lists them)`);
+  }
+  return produces;
 }
 
 /** Datasets visible to a project: its own, then the user's (project wins on id clashes). */
@@ -155,5 +178,7 @@ export function describeDatasets(list) {
     id: d.id, scope: d.scope, format: d.format, files: d.manifest?.files,
     sizeGB: d.manifest ? Math.round((d.manifest.totalBytes / 1e9) * 100) / 100 : null,
     variables: Object.keys(d.variables || {}), period: d.period, grid: d.grid,
+    produces: d.produces || null,
+    ...(d.produces ? {} : { note: 'Not a plan source until produces is set' }),
   }));
 }

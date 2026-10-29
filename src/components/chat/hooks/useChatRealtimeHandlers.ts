@@ -94,15 +94,6 @@ const finalizeStreamingMessage = (setChatMessages: Dispatch<SetStateAction<ChatM
   });
 };
 
-const isLegacyTaskMasterInstallError = (value: unknown): boolean => {
-  const normalized = String(value || '').toLowerCase();
-  if (!normalized.includes('taskmaster')) {
-    return false;
-  }
-
-  return normalized.includes('not installed') || normalized.includes('not configured');
-};
-
 export function useChatRealtimeHandlers({
   latestMessage,
   provider,
@@ -321,6 +312,20 @@ export function useChatRealtimeHandlers({
     }
     lastProcessedMessageRef.current = latestMessage;
 
+    // Provider failures (usage limits, auth, a model server that drops the
+    // connection) are announced before any session filtering: a new session's
+    // history reload can otherwise replace the chat before the error lands.
+    {
+      const lm = latestMessage as any;
+      const failed = lm.data?.type === 'turn_failed' ? lm.data.error?.message
+        : lm.data?.type === 'error' && lm.type === 'codex-response' ? lm.data.message
+        : /-error$/.test(String(lm.type)) ? (lm.error || lm.data?.error || lm.message)
+        : null;
+      if (failed && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('hydroclaw:agent-error', { detail: { message: String(failed), sessionId: lm.sessionId || null } }));
+      }
+    }
+
     const messageData = latestMessage.data?.message || latestMessage.data;
     const structuredMessageData =
       messageData && typeof messageData === 'object' ? (messageData as Record<string, any>) : null;
@@ -329,7 +334,7 @@ export function useChatRealtimeHandlers({
         ? (latestMessage.data as Record<string, any>)
         : null;
 
-    const globalMessageTypes = ['projects_updated', 'taskmaster-project-updated', 'session-created', 'session-aborted'];
+    const globalMessageTypes = ['projects_updated', 'session-created', 'session-aborted'];
     const isGlobalMessage = globalMessageTypes.includes(String(latestMessage.type));
     const lifecycleMessageTypes = new Set([
       'claude-complete',
@@ -614,9 +619,6 @@ export function useChatRealtimeHandlers({
 
       case 'claude-error':
       case 'gemini-error': {
-        if (isLegacyTaskMasterInstallError(latestMessage.error)) {
-          break;
-        }
         const details = typeof latestMessage.details === 'string' ? latestMessage.details.trim() : '';
         const errorContent = details
           ? `Error: ${latestMessage.error}\n\n<details><summary>Technical details</summary>\n\n\`\`\`text\n${details.slice(0, 8000)}\n\`\`\`\n</details>`
@@ -668,7 +670,6 @@ export function useChatRealtimeHandlers({
         break;
 
       case 'cursor-error':
-        if (isLegacyTaskMasterInstallError(latestMessage.error)) break;
         setChatMessages((previous) => [
           ...previous,
           { type: 'error', content: `Cursor error: ${latestMessage.error || 'Unknown error'}`, timestamp: new Date() },
@@ -1056,7 +1057,6 @@ export function useChatRealtimeHandlers({
       }
 
       case 'codex-error':
-        if (isLegacyTaskMasterInstallError(latestMessage.error)) break;
         setIsLoading(false);
         setCanAbortSession(false);
         setChatMessages((previous) => [...previous, { type: 'error', content: latestMessage.error || 'An error occurred with Codex', timestamp: new Date() }]);

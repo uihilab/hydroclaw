@@ -1,0 +1,47 @@
+{
+  "skill": "local-validation-climate",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "ac363aaa0106a5afea0a5ad0d631352f7acf6a818311dac9c75fd43ccc9dcb4f",
+  "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.climate.daily"
+  ],
+  "method": "Local HydroClaw validation fixture; no network request",
+  "references": [
+    "repository validation/data/openmeteo_38.95_-77.13_daily_p_pet.csv"
+  ],
+  "skillScope": "project",
+  "skillStatus": "induced",
+  "source": null,
+  "via": "hydro-swarm",
+  "startedAt": "2026-10-21T03:16:11.781Z",
+  "finishedAt": "2026-10-21T03:16:12.249Z",
+  "exitCode": 0,
+  "params": {
+    "lat": 38.95,
+    "lon": -77.13,
+    "start": "1991-01-01",
+    "end": "2024-12-31",
+    "variables": "precipitation_sum,temperature_2m_mean,et0_fao_evapotranspiration"
+  },
+  "inputs": {},
+  "outputs": {
+    "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv": "d61e5890fff9c7e5851047997cae8f5a16da4cd7724c8c4d88771202784ff4fe"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+    "outputs": [
+      "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv"
+    ],
+    "lat": "38.95",
+    "lon": "-77.13",
+    "start": "1991-01-01",
+    "end": "2024-12-31",
+    "record_days": 12419,
+    "record_years": 34
+  }
+}

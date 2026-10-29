@@ -1,0 +1,145 @@
+{
+  "id": "precipitation-intercomparison",
+  "title": "Gridded precipitation against gauges",
+  "question": "How well do gridded daily precipitation products reproduce gauge observations in the study region: bias, RMSE, correlation and rain-day detection?",
+  "workflows": [
+    "precip-intercomp"
+  ],
+  "scope": {
+    "studyArea": [
+      "bbox"
+    ],
+    "needs": [
+      "bbox",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 5
+  },
+  "steps": [
+    {
+      "id": "gauges",
+      "capability": "fetch.climate.station",
+      "purpose": "Daily gauge precipitation (GHCN-Daily) in the region; write CSV (station, lat, lon, date, precip_mm)",
+      "params": {
+        "product": "ghcnd",
+        "stations": "{scope.stations?}",
+        "bbox": "{scope.bbox}",
+        "variables": [
+          "PRCP"
+        ],
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "grid",
+      "capability": "fetch.climate.gridded",
+      "forEach": {
+        "product": [
+          "chirps",
+          "gridmet",
+          "daymet"
+        ]
+      },
+      "purpose": "Daily precipitation of each gridded product over the region; write NetCDF",
+      "params": {
+        "product": "{each.product.id}",
+        "variables": [
+          "precipitation"
+        ],
+        "bbox": "{scope.bbox}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "at_gauges",
+      "capability": "transform.point_extract",
+      "forEach": {
+        "product": [
+          "chirps",
+          "gridmet",
+          "daymet"
+        ]
+      },
+      "dependsOn": [
+        "grid",
+        "gauges"
+      ],
+      "purpose": "Product values at the gauge locations (nearest cell); write CSV like the gauges file",
+      "params": {
+        "path": "{steps.grid.output_file}",
+        "points": "{steps.gauges.output_file}",
+        "method": "nearest"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "continuous",
+      "capability": "eval.product.continuous",
+      "forEach": {
+        "product": [
+          "chirps",
+          "gridmet",
+          "daymet"
+        ]
+      },
+      "dependsOn": [
+        "at_gauges",
+        "gauges"
+      ],
+      "purpose": "Bias, RMSE, correlation and KGE of each product at each gauge",
+      "params": {
+        "file": "{steps.at_gauges.output_file}",
+        "obs": "{steps.gauges.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "categorical",
+      "capability": "eval.product.categorical",
+      "forEach": {
+        "product": [
+          "chirps",
+          "gridmet",
+          "daymet"
+        ]
+      },
+      "dependsOn": [
+        "at_gauges",
+        "gauges"
+      ],
+      "purpose": "Rain-day detection (POD, FAR, CSI) at 1 mm/day",
+      "params": {
+        "file": "{steps.at_gauges.output_file}",
+        "obs": "{steps.gauges.output_file}",
+        "threshold": 1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_scatter",
+      "capability": "figure.comparison",
+      "forEach": {
+        "product": [
+          "chirps",
+          "gridmet",
+          "daymet"
+        ]
+      },
+      "dependsOn": [
+        "at_gauges",
+        "gauges"
+      ],
+      "purpose": "Product against gauge precipitation (1:1) with the metrics",
+      "params": {
+        "file": "{steps.at_gauges.output_file}",
+        "other": "{steps.gauges.output_file}"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

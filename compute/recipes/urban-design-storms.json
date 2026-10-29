@@ -1,0 +1,205 @@
+{
+  "id": "urban-design-storms",
+  "title": "Urban design storms and peak discharge",
+  "question": "What peak discharges do the 2- to 100-year 24-hour design storms produce at this outlet, given the basin's imperviousness and soils?",
+  "workflows": [
+    "urban-stormwater-design"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage",
+      "point"
+    ],
+    "needs": [
+      "lat",
+      "lon"
+    ]
+  },
+  "steps": [
+    {
+      "id": "basin",
+      "capability": "geo.basin.delineate",
+      "purpose": "Drainage basin upstream of the outlet (NLDI, from the gage or the outlet point) and its area; write GeoJSON",
+      "params": {
+        "site": "{scope.site?}",
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "attrs",
+      "capability": "fetch.basin.attributes",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "NHDPlus basin characteristics accumulated to the outlet catchment: hydrologic soil group shares, mean basin slope, main-channel length",
+      "params": {
+        "product": "nldi",
+        "sites": "{scope.site?}",
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "cover_grid",
+      "capability": "fetch.geo.landcover",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "NLCD land cover over the basin",
+      "params": {
+        "geometry": "{steps.basin.output_file}",
+        "layer": "cover",
+        "year": 2021,
+        "resolution": 30
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "imperv_grid",
+      "capability": "fetch.geo.landcover",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "NLCD percent developed imperviousness over the basin",
+      "params": {
+        "geometry": "{steps.basin.output_file}",
+        "layer": "impervious",
+        "year": 2021,
+        "resolution": 30
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "cover",
+      "capability": "geo.landcover.summary",
+      "dependsOn": [
+        "cover_grid",
+        "basin"
+      ],
+      "purpose": "Basin fractions of NLCD classes grouped into TR-55 cover types",
+      "params": {
+        "path": "{steps.cover_grid.output_file}",
+        "zones": "{steps.basin.output_file}",
+        "groups": {
+          "open_space": [
+            21
+          ],
+          "developed_low": [
+            22
+          ],
+          "developed_medium": [
+            23
+          ],
+          "developed_high": [
+            24
+          ],
+          "forest": [
+            41,
+            42,
+            43
+          ],
+          "shrub_grass": [
+            52,
+            71
+          ],
+          "pasture": [
+            81
+          ],
+          "cropland": [
+            82
+          ],
+          "wetland": [
+            90,
+            95
+          ],
+          "water": [
+            11
+          ],
+          "barren": [
+            31
+          ]
+        }
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "imperv",
+      "capability": "geo.zonal_stats",
+      "dependsOn": [
+        "imperv_grid",
+        "basin"
+      ],
+      "purpose": "Basin-mean percent imperviousness",
+      "params": {
+        "path": "{steps.imperv_grid.output_file}",
+        "zones": "{steps.basin.output_file}",
+        "stats": [
+          "mean"
+        ]
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "atlas14",
+      "capability": "fetch.ocean_http",
+      "purpose": "NOAA Atlas 14 partial-duration precipitation-frequency depths at the outlet (PFDS), 5 minutes to 60 days, 1- to 1000-year, with 90% bounds; write CSV (duration, return_period, depth_in, lower_in, upper_in). Outside Atlas 14 coverage the agent asks for the local IDF source",
+      "params": {
+        "url": "https://hdsc.nws.noaa.gov/cgi-bin/hdsc/new/fe_text_mean.csv",
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "data": "depth",
+        "units": "english",
+        "series": "pds"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "uh",
+      "capability": "hydrograph.unit",
+      "dependsOn": [
+        "basin",
+        "attrs",
+        "cover",
+        "imperv"
+      ],
+      "purpose": "Composite curve number from the cover fractions and soil groups (TR-55 Table 2-2, impervious area at CN 98), NRCS lag from main-channel length, slope and CN, and the NRCS dimensionless unit hydrograph for the basin; write CSV (time_h, q_cfs_per_in) and the CN, lag and time of concentration",
+      "params": {
+        "attributes": "{steps.attrs.output_file}",
+        "cover": "{steps.cover.output_file}",
+        "impervious": "{steps.imperv.output_file}",
+        "basin": "{steps.basin.output_file}",
+        "timestep_h": 0.1
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "design",
+      "capability": "hydrograph.unit",
+      "dependsOn": [
+        "atlas14",
+        "uh",
+        "imperv"
+      ],
+      "purpose": "For each return period: NRCS Type II 24-hour hyetograph scaled to the Atlas 14 24-hour depth, runoff by the composite CN, convolved with the unit hydrograph; for basins under 80 ha also the rational-method peak (C from imperviousness, intensity at the time of concentration) as a check. Write CSV (return_period, depth_in, runoff_in, peak_cfs, time_to_peak_h, rational_cfs) and plot the hyetographs and hydrographs",
+      "params": {
+        "depths": "{steps.atlas14.output_file}",
+        "unit_hydrograph": "{steps.uh.output_file}",
+        "impervious": "{steps.imperv.output_file}",
+        "storm": "scs_type_ii",
+        "duration_h": 24,
+        "return_periods": [
+          2,
+          5,
+          10,
+          25,
+          50,
+          100
+        ]
+      },
+      "paperSection": "results"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "skillId": "hydro-flood-frequency",
+  "ranAt": "2026-10-20T21:14:12.768Z",
+  "claimResult": {
+    "at_least_10_peaks": true,
+    "record_gt_30yr": true,
+    "distribution_fit_pass": true,
+    "no_low_outliers": true,
+    "n_years": 95
+  },
+  "swarmId": "swarm-1792530845338-a35284",
+  "taskId": "ffa",
+  "checks": {
+    "passed": [
+      "at_least_10_peaks",
+      "distribution_fit_pass",
+      "no_low_outliers"
+    ],
+    "failed": [],
+    "valid": true
+  },
+  "provenance": ".hydroclaw/runs/2026-10-20T21-14-07-494Z_hydro-flood-frequency.json"
+}

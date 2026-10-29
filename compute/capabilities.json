@@ -85,6 +85,16 @@
       "label": "Domain-mean series from a gridded dataset",
       "stage": "prepare",
       "produces": "timeseries.daily.multi"
+    },
+    "map.study_area": {
+      "label": "Study area map",
+      "stage": "figure",
+      "produces": "figure"
+    },
+    "figure.data_coverage": {
+      "label": "Data coverage overview",
+      "stage": "figure",
+      "produces": "figure"
     }
   }
 }

@@ -1,0 +1,146 @@
+{
+  "id": "modis-et-vegetation",
+  "title": "MODIS evapotranspiration and vegetation",
+  "question": "How do MODIS evapotranspiration and NDVI vary through the seasons over the study region, how closely are they related, and when is vegetation water-stressed?",
+  "workflows": [
+    "remote-sensing-et"
+  ],
+  "scope": {
+    "studyArea": [
+      "bbox"
+    ],
+    "needs": [
+      "bbox",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 5
+  },
+  "steps": [
+    {
+      "id": "area",
+      "capability": "scope.geometry",
+      "purpose": "Study region polygon from the scope",
+      "params": {
+        "bbox": "{scope.bbox}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "et",
+      "capability": "fetch.geo.earthdata",
+      "purpose": "MODIS MOD16A2GF 8-day evapotranspiration over the region (needs an Earthdata login); write NetCDF",
+      "params": {
+        "short_name": "MOD16A2GF",
+        "version": "061",
+        "bbox": "{scope.bbox}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "ndvi",
+      "capability": "fetch.geo.earthdata",
+      "purpose": "MODIS MOD13A2 16-day NDVI over the region; write NetCDF",
+      "params": {
+        "short_name": "MOD13A2",
+        "version": "061",
+        "bbox": "{scope.bbox}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "et_series",
+      "capability": "geo.zonal_stats",
+      "dependsOn": [
+        "et",
+        "area"
+      ],
+      "purpose": "Region-mean ET for each 8-day period (quality-masked); write CSV (date, et_mm)",
+      "params": {
+        "path": "{steps.et.output_file}",
+        "zones": "{steps.area.output_file}",
+        "stats": [
+          "mean"
+        ]
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "ndvi_series",
+      "capability": "geo.zonal_stats",
+      "dependsOn": [
+        "ndvi",
+        "area"
+      ],
+      "purpose": "Region-mean NDVI for each 16-day period (quality-masked); write CSV (date, ndvi)",
+      "params": {
+        "path": "{steps.ndvi.output_file}",
+        "zones": "{steps.area.output_file}",
+        "stats": [
+          "mean"
+        ]
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "coupling",
+      "capability": "dependence.lagged_correlation",
+      "dependsOn": [
+        "et_series",
+        "ndvi_series"
+      ],
+      "purpose": "Correlation of ET with NDVI at lags of 0 to 3 periods",
+      "params": {
+        "file": "{steps.et_series.output_file}",
+        "other": "{steps.ndvi_series.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "stress",
+      "capability": "transform.standardize",
+      "dependsOn": [
+        "ndvi_series"
+      ],
+      "purpose": "Vegetation stress index: NDVI standardized by calendar month (negative = below normal)",
+      "params": {
+        "file": "{steps.ndvi_series.output_file}",
+        "by": "month"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_series",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "et_series",
+        "ndvi_series"
+      ],
+      "purpose": "Region-mean ET and NDVI",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.et_series.output_file}",
+            "col": "et_mm",
+            "label": "ET (mm per 8 days)"
+          },
+          {
+            "file": "{steps.ndvi_series.output_file}",
+            "col": "ndvi",
+            "label": "NDVI",
+            "axis": 2
+          }
+        ],
+        "title": "MODIS evapotranspiration and NDVI",
+        "ylabel": "ET (mm per 8 days)",
+        "y2label": "NDVI",
+        "output_name": "et_ndvi"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

@@ -18,7 +18,43 @@ import { CODEX_MODELS } from '../shared/modelConstants.js';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { fileURLToPath } from 'url';
 import { recordUsage } from './utils/usage.js';
+import { freshStudyTurn, withHandoff, linkThread } from './utils/freshTurns.js';
+
+const version = (v) => String(v || '').match(/\d+/g)?.slice(0, 3).map(Number) || [0, 0, 0];
+const newer = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+const readVersion = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).version; } catch { return null; } };
+
+/**
+ * The installed Codex CLI binary when it is newer than the one bundled with
+ * @openai/codex-sdk (CODEX_PATH wins), else null to keep the bundled one.
+ */
+let installedCodex;
+function installedCodexBinary() {
+  if (installedCodex !== undefined) return installedCodex;
+  installedCodex = null;
+  if (process.env.CODEX_PATH && fs.existsSync(process.env.CODEX_PATH)) return (installedCodex = process.env.CODEX_PATH);
+  const bundled = version(readVersion(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '@openai', 'codex-sdk', 'package.json')));
+  const roots = [process.env.APPDATA && path.join(process.env.APPDATA, 'npm', 'node_modules'), '/usr/local/lib/node_modules', '/opt/homebrew/lib/node_modules', path.join(os.homedir(), '.npm-global', 'lib', 'node_modules')].filter(Boolean);
+  const list = (d) => { try { return fs.readdirSync(d); } catch { return []; } };
+  for (const root of roots) {
+    const pkg = path.join(root, '@openai', 'codex');
+    const v = readVersion(path.join(pkg, 'package.json'));
+    if (!v || !newer(version(v), bundled)) continue;
+    const scope = path.join(pkg, 'node_modules', '@openai');
+    for (const platformPkg of list(scope).filter((n) => n.startsWith('codex-'))) {
+      for (const triple of list(path.join(scope, platformPkg, 'vendor'))) {
+        const exe = path.join(scope, platformPkg, 'vendor', triple, 'bin', process.platform === 'win32' ? 'codex.exe' : 'codex');
+        if (fs.existsSync(exe)) {
+          console.log(`[openai-codex] Using the installed Codex CLI ${v} (newer than the SDK's)`);
+          return (installedCodex = exe);
+        }
+      }
+    }
+  }
+  return installedCodex;
+}
 
 // Track active sessions
 const activeCodexSessions = new Map();
@@ -73,6 +109,15 @@ const CODEX_CHATGPT_AUTH_ALLOWED_MODELS = new Set(CODEX_MODELS.OPTIONS.map(o => 
 
 function resolveCodexModel(requestedModel, hasApiKey) {
   if (hasApiKey) return requestedModel; // API-key auth may genuinely support more models
+  // This signed-in ChatGPT account has rejected gpt-6-astra in HydroClaw's
+  // Codex runtime, while gpt-5.6-terra completed the same integration audit.
+  // Keep the UI's requested model intact, but route this known account/runtime
+  // mismatch to the verified working model so a saved/default selection does
+  // not make every Codex turn fail before it can answer.
+  if (requestedModel === 'gpt-6-astra') {
+    console.warn(`[openai-codex] '${requestedModel}' is unavailable for this ChatGPT-account runtime; using 'gpt-5.6-terra'.`);
+    return 'gpt-5.6-terra';
+  }
   if (!requestedModel || CODEX_CHATGPT_AUTH_ALLOWED_MODELS.has(requestedModel)) return requestedModel || CODEX_MODELS.DEFAULT;
   console.warn(`[openai-codex] '${requestedModel}' is not a currently-known-working model under ChatGPT-account auth — using '${CODEX_MODELS.DEFAULT}' instead.`);
   return CODEX_MODELS.DEFAULT;
@@ -299,6 +344,7 @@ export async function queryCodex(command, options = {}, ws) {
     cwd,
     projectPath,
     model,
+    reasoningEffort,
     permissionMode = 'default',
     sessionMode
   } = options;
@@ -321,9 +367,15 @@ export async function queryCodex(command, options = {}, ws) {
     // `codex mcp add` registration fails on Windows (codex is a .cmd shim).
     const { hydroclawMcpServerConfig } = await import('./mcp-registration.js');
     const { type: _stdio, ...hydroclawServer } = hydroclawMcpServerConfig().hydroclaw;
+    // Non-interactive runs cannot answer approval prompts, so without this every
+    // HydroClaw tool call was rejected and the agent fell back to the shell.
+    // Only HydroClaw's own tools are pre-approved; shell commands keep the
+    // sandbox and approval policy below.
+    const codexPath = installedCodexBinary();
     codex = new Codex({
       ...(apiKey ? { apiKey } : {}),
-      config: { mcp_servers: { hydroclaw: hydroclawServer } },
+      ...(codexPath ? { codexPathOverride: codexPath } : {}),
+      config: { mcp_servers: { hydroclaw: { ...hydroclawServer, default_tools_approval_mode: 'approve' } } },
     });
 
     // Thread options with sandbox and approval settings
@@ -332,14 +384,30 @@ export async function queryCodex(command, options = {}, ws) {
       skipGitRepoCheck: true,
       sandboxMode,
       approvalPolicy,
-      model: resolveCodexModel(model, !!apiKey)
+      // HydroClaw's project MCP server is a stdio child that calls the local
+      // HydroClaw REST API, and study fetches may need public data sources.
+      // In Accept Edits mode the user has opted into automatic project work;
+      // allow that sandbox network access so its MCP tools can reach the app.
+      networkAccessEnabled: permissionMode === 'acceptEdits',
+      model: resolveCodexModel(model, !!apiKey),
+      ...(['minimal', 'low', 'medium', 'high', 'xhigh'].includes(reasoningEffort) ? { modelReasoningEffort: reasoningEffort } : {}),
     };
 
-    // Start or resume thread
-    if (sessionId) {
+    // Start or resume thread. In a study each request starts a new thread with a
+    // handoff (utils/freshTurns.js); the conversation keeps its id and the new
+    // thread is linked to it, so the chat still shows one thread.
+    const fresh = await freshStudyTurn(workingDirectory, sessionId);
+    if (sessionId && !fresh) {
       thread = codex.resumeThread(sessionId, threadOptions);
     } else {
       thread = codex.startThread(threadOptions);
+    }
+    let prompt = command;
+    if (fresh) {
+      const { getCodexSessionMessages } = await import('./projects.js');
+      const { messages = [] } = await getCodexSessionMessages(sessionId);
+      const last = [...messages].reverse().find((m) => m.type === 'assistant' && m.message?.content);
+      prompt = withHandoff(command, last?.message?.content || '');
     }
 
     // resumeThread() knows its id synchronously (it's whatever you passed in),
@@ -380,7 +448,7 @@ export async function queryCodex(command, options = {}, ws) {
     }
 
     // Execute with streaming
-    const streamedTurn = await thread.runStreamed(command, {
+    const streamedTurn = await thread.runStreamed(prompt, {
       signal: abortController.signal
     });
 
@@ -391,6 +459,10 @@ export async function queryCodex(command, options = {}, ws) {
       // A brand-new thread's real id only becomes known once this event
       // arrives — re-key the tracking Map to it and tell the client now,
       // instead of the fabricated placeholder from before.
+      if (event.type === 'thread.started' && fresh) {
+        await linkThread(sessionId, event.thread_id || thread.id);
+        continue;
+      }
       if (event.type === 'thread.started' && !currentSessionId) {
         currentSessionId = event.thread_id || thread.id || null;
         if (currentSessionId) {
@@ -486,7 +558,9 @@ export async function queryCodex(command, options = {}, ws) {
 
       // Extract and send token usage if available (normalized to match Claude format)
       if (event.type === 'turn.completed' && event.usage) {
-        recordUsage(workingDirectory, { provider: 'codex', input: event.usage.input_tokens, output: event.usage.output_tokens, cacheRead: event.usage.cached_input_tokens });
+        // Codex's input_tokens includes the cached ones; record them apart.
+        const cached = event.usage.cached_input_tokens || 0;
+        recordUsage(workingDirectory, { provider: 'codex', model: `${threadOptions.model}${threadOptions.modelReasoningEffort ? ` (${threadOptions.modelReasoningEffort})` : ''}`, input: Math.max(0, (event.usage.input_tokens || 0) - cached), output: event.usage.output_tokens, cacheRead: cached });
         const totalTokens = (event.usage.input_tokens || 0) + (event.usage.output_tokens || 0);
         sendMessage(ws, {
           type: 'token-budget',

@@ -1,4 +1,4 @@
-import { Settings, Sparkles, PanelLeftOpen, LayoutDashboard, Library, Blocks } from 'lucide-react';
+import { Settings, Sparkles, PanelLeftOpen, LayoutDashboard, Library, FlaskConical, Blocks } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import type { AppTab } from '../../../../types/app';
 
@@ -12,6 +12,7 @@ type SidebarCollapsedProps = {
   onOpenDashboard: () => void;
   onOpenSkills: () => void;
   onOpenNews: () => void;
+  onOpenBenchmark: () => void;
 };
 
 export default function SidebarCollapsed({
@@ -24,6 +25,7 @@ export default function SidebarCollapsed({
   onOpenDashboard,
   onOpenSkills,
   onOpenNews,
+  onOpenBenchmark,
 }: SidebarCollapsedProps) {
   const navButtonClass = (tab: AppTab) =>
     `w-8 h-8 rounded-lg flex items-center justify-center transition-colors group ${
@@ -60,6 +62,14 @@ export default function SidebarCollapsed({
         title={t('navigation.hydroLiterature', { defaultValue: 'Hydro Literature' })}
       >
         <Library className="w-4 h-4 group-hover:text-foreground transition-colors" />
+      </button>
+      <button
+        onClick={onOpenBenchmark}
+        className={navButtonClass('benchmark')}
+        aria-label={'Benchmark'}
+        title={'Benchmark'}
+      >
+        <FlaskConical className="w-4 h-4 group-hover:text-foreground transition-colors" />
       </button>
       <button
         onClick={onOpenSkills}

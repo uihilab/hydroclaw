@@ -1,0 +1,33 @@
+import { useEffect } from 'react';
+import { useMap } from 'react-leaflet';
+import L from 'leaflet';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import '@maplibre/maplibre-gl-leaflet';
+
+// OpenFreeMap vector basemap (no key) inside a react-leaflet map, as in
+// HydroBlox. 'positron' is the quiet light style; 'dark' follows the theme.
+const STYLES = {
+  positron: 'https://tiles.openfreemap.org/styles/positron',
+  bright: 'https://tiles.openfreemap.org/styles/bright',
+  liberty: 'https://tiles.openfreemap.org/styles/liberty',
+  dark: 'https://tiles.openfreemap.org/styles/dark',
+} as const;
+
+export type OpenFreeMapStyle = keyof typeof STYLES;
+
+const ATTRIBUTION = '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> '
+  + '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
+
+export default function OpenFreeMapLayer({ style }: { style?: OpenFreeMapStyle }) {
+  const map = useMap();
+  useEffect(() => {
+    const dark = document.documentElement.classList.contains('dark');
+    const layer = (L as unknown as { maplibreGL: (o: object) => L.Layer }).maplibreGL({
+      style: STYLES[style || (dark ? 'dark' : 'positron')],
+      attribution: ATTRIBUTION,
+    });
+    layer.addTo(map);
+    return () => { layer.remove(); };
+  }, [map, style]);
+  return null;
+}

@@ -54,6 +54,16 @@ async function licenseOf(root) {
     const text = await fs.readFile(path.join(root, name), 'utf8').catch(() => null);
     if (text) return text.split(/\r?\n/).find((l) => l.trim())?.trim().slice(0, 80) || 'present';
   }
+  // Packages: License or License-Expression field, else the license classifier, of the wheel/sdist metadata.
+  const entries = await fs.readdir(root).catch(() => []);
+  const metaDir = entries.find((n) => n.endsWith('.dist-info'));
+  const meta = await fs.readFile(metaDir ? path.join(root, metaDir, 'METADATA') : path.join(root, 'PKG-INFO'), 'utf8').catch(() => null);
+  if (meta) {
+    const field = meta.match(/^License(?:-Expression)?: *(.+)$/m)?.[1]?.trim();
+    if (field && field !== 'UNKNOWN') return field.slice(0, 80);
+    const cls = meta.match(/^Classifier: License :: (?:OSI Approved :: )?(.+)$/m)?.[1]?.trim();
+    if (cls) return cls.slice(0, 80);
+  }
   return null;
 }
 
@@ -85,8 +95,86 @@ async function copyCode(from, to) {
  *   url: git repository (cloned with the user's own git credentials);
  *   path: local folder (its code is snapshotted so later edits can't change results).
  */
+/**
+ * An established package as a source: a PyPI release (wheel, or sdist when no
+ * wheel exists) unpacked and pinned to its exact version, so its functions can
+ * be induced like those of a paper repository. id: <name>@<version>.
+ */
+async function registerPackage(spec) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*(==[A-Za-z0-9._+!-]+)?$/.test(spec)) throw new Error('package must look like name or name==version');
+  const py = await getPythonBin();
+  const tmp = path.join(SOURCES_DIR, `.pkg-${Date.now()}`);
+  await fs.mkdir(tmp, { recursive: true });
+  let dl = await run(py, ['-m', 'pip', 'download', spec, '--no-deps', '--only-binary', ':all:', '-d', tmp, '--quiet']);
+  if (!dl.ok) dl = await run(py, ['-m', 'pip', 'download', spec, '--no-deps', '--no-binary', ':all:', '-d', tmp, '--quiet']);
+  if (!dl.ok) { await fs.rm(tmp, { recursive: true, force: true }); throw new Error(`pip download ${spec} failed: ${dl.stderr.slice(-300)}`); }
+  const [file] = await fs.readdir(tmp);
+  const unpack = await run(py, ['-c', [
+    'import sys, zipfile, tarfile, pathlib',
+    'f, d = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])',
+    'zipfile.ZipFile(f).extractall(d) if f.suffix in (".whl", ".zip") else tarfile.open(f).extractall(d)',
+  ].join('\n'), path.join(tmp, file), path.join(tmp, 'src')]);
+  if (!unpack.ok) throw new Error(`Could not unpack ${file}: ${unpack.stderr.slice(-200)}`);
+  // sdists unpack into <name>-<version>/; wheels unpack at the root.
+  let srcRoot = path.join(tmp, 'src');
+  const inner = await fs.readdir(srcRoot);
+  if (inner.length === 1 && (await fs.stat(path.join(srcRoot, inner[0]))).isDirectory() && /-\d/.test(inner[0])) srcRoot = path.join(srcRoot, inner[0]);
+  const m = file.match(/^([A-Za-z0-9_.]+?)-(\d[^-]*?)(?:-|\.tar\.gz$|\.zip$)/);
+  const name = (m?.[1] || spec.split('==')[0]).toLowerCase().replace(/_/g, '-');
+  const version = m?.[2] || 'unknown';
+  const id = `${slug(name)}@${version}`;
+  const root = path.join(SOURCES_DIR, id);
+  if (await fs.stat(root).catch(() => null)) await fs.rm(tmp, { recursive: true, force: true });
+  else { await fs.rename(srcRoot, root); await fs.rm(tmp, { recursive: true, force: true }); }
+  return indexSource({ id, root, kind: 'package', origin: `pypi:${name}==${version}`, commit: version, package: name, version, doi: null });
+}
+
+/**
+ * A HydroApps listing as a source: its public download (notebook, workflow,
+ * container or project bundle), unpacked and pinned to the listing version.
+ * id: <slug>@<version>. Licence and DOI come from the listing.
+ */
+async function registerHydroApp(slugArg) {
+  const { getApp } = await import('./hydroapps.js');
+  const app = await getApp(String(slugArg));
+  if (!app || typeof app !== 'object' || !app.slug) throw new Error(`HydroApps has no listing '${slugArg}'`);
+  const latest = app.latest || {};
+  const url = latest.download || latest.externalUrl;
+  if (!latest.download) {
+    throw new Error(`HydroApps listing '${app.slug}' has no public download${latest.externalUrl ? ` (it links to ${latest.externalUrl}; register that repository with url)` : ''}. Register its code with url or path instead.`);
+  }
+  const id = `${slug(app.slug)}@${latest.version || 'latest'}`;
+  const root = path.join(SOURCES_DIR, id);
+  const meta = { id, root, kind: 'hydroapp', origin: app.url, commit: latest.version || null, doi: app.doi || null, listing: { slug: app.slug, type: latest.type, title: app.title, license: app.license, caseStudy: app.caseStudy || null } };
+  if (await fs.stat(root).catch(() => null)) return indexSource(meta);
+  const tmp = path.join(SOURCES_DIR, `.app-${Date.now()}`);
+  await fs.mkdir(tmp, { recursive: true });
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Download of ${app.slug} failed: HTTP ${res.status}`);
+  const name = (new URL(res.url || url).pathname.split('/').pop() || 'download').replace(/[^\w.-]/g, '_');
+  await fs.writeFile(path.join(tmp, name), Buffer.from(await res.arrayBuffer()));
+  const py = await getPythonBin();
+  const unpack = await run(py, ['-c', [
+    'import sys, zipfile, tarfile, pathlib, shutil',
+    'f, d = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])',
+    'd.mkdir(parents=True, exist_ok=True)',
+    'if zipfile.is_zipfile(f): zipfile.ZipFile(f).extractall(d)',
+    'elif tarfile.is_tarfile(f): tarfile.open(f).extractall(d)',
+    'else: shutil.copy(f, d / f.name)',
+  ].join('\n'), path.join(tmp, name), path.join(tmp, 'src')]);
+  if (!unpack.ok) throw new Error(`Could not unpack ${name}: ${unpack.stderr.slice(-200)}`);
+  let srcRoot = path.join(tmp, 'src');
+  const inner = await fs.readdir(srcRoot);
+  if (inner.length === 1 && (await fs.stat(path.join(srcRoot, inner[0]))).isDirectory()) srcRoot = path.join(srcRoot, inner[0]);
+  await fs.rename(srcRoot, root);
+  await fs.rm(tmp, { recursive: true, force: true });
+  return indexSource(meta);
+}
+
 export async function registerSource(src) {
-  if (!src?.url && !src?.path) throw new Error('Give url (git repository) or path (local folder)');
+  if (src?.package) { await fs.mkdir(SOURCES_DIR, { recursive: true }); return registerPackage(String(src.package)); }
+  if (src?.hydroapp) { await fs.mkdir(SOURCES_DIR, { recursive: true }); return registerHydroApp(src.hydroapp); }
+  if (!src?.url && !src?.path) throw new Error('Give url (git repository), path (local folder), package (PyPI name or name==version) or hydroapp (HydroApps listing slug)');
   await fs.mkdir(SOURCES_DIR, { recursive: true });
   let root, commit, kind, origin;
   if (src.url) {
@@ -129,7 +217,8 @@ async function indexSource(meta) {
   const idx = await run(py, [path.join(SHARED_DIR, 'index_source.py'), meta.root, path.join(meta.root, '.hydroclaw-index.json')]);
   if (!idx.ok) throw new Error(`Indexing failed: ${idx.stderr.slice(-400)}`);
   const index = await readJson(path.join(meta.root, '.hydroclaw-index.json'));
-  const full = { ...meta, license: await licenseOf(meta.root), indexedAt: new Date().toISOString(), counts: index.counts };
+  const { listing, ...rest } = meta;
+  const full = { ...rest, ...(listing ? { listing } : {}), license: listing?.license || await licenseOf(meta.root), indexedAt: new Date().toISOString(), counts: index.counts };
   await fs.writeFile(path.join(meta.root, '.hydroclaw-source.json'), JSON.stringify(full, null, 2));
   return full;
 }
@@ -258,7 +347,7 @@ def build_inputs():
         if src == 'param':
             args[name] = coerce(raw, how.get('type', 'string'))
         elif src in ('csv', 'csv_column'):
-            df = pd.read_csv(raw)
+            df = pd.read_parquet(raw) if raw.lower().endswith('.parquet') else pd.read_csv(raw)
             date_col = how.get('date_col', 'date')
             if date_col in df.columns:
                 df[date_col] = pd.to_datetime(df[date_col])
@@ -283,11 +372,22 @@ def build_inputs():
 
 
 def load_function():
-    sys.path.insert(0, str(SOURCE_ROOT))
-    sys.path.insert(0, str((SOURCE_ROOT / MODULE).parent))
-    spec = importlib.util.spec_from_file_location(Path(MODULE).stem, SOURCE_ROOT / MODULE)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    file = SOURCE_ROOT / MODULE
+    # Inside a package (__init__.py up the tree): import by dotted name so the
+    # package's relative imports work. Otherwise load the file directly.
+    parts, parent = [file.stem], file.parent
+    while (parent / '__init__.py').exists() and parent != SOURCE_ROOT.parent:
+        parts.insert(0, parent.name)
+        parent = parent.parent
+    if len(parts) > 1:
+        sys.path.insert(0, str(parent))
+        mod = importlib.import_module('.'.join(p for p in parts if p != '__init__'))
+    else:
+        sys.path.insert(0, str(SOURCE_ROOT))
+        sys.path.insert(0, str(file.parent))
+        spec = importlib.util.spec_from_file_location(file.stem, file)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
     obj = mod
     for part in FUNCTION.split('.'):
         obj = getattr(obj, part)
@@ -411,6 +511,74 @@ if __name__ == '__main__':
  *   output?: { name?, caption?, units? }, glue?: { pre?, post? },
  *   description?, method?, methodsText?, references?: [bib keys], packages?: [pip names], timeoutMs? }
  */
+/**
+ * Draft an input mapping from a Python signature so the agent only reviews it:
+ * arrays/Series → a column of a table file (param `file`, column chosen by
+ * `<arg>_col`), DataFrame → a table file, xarray → NetCDF, path-like names →
+ * a path, scalars → typed parameters with their defaults.
+ */
+export function draftInputs(sig) {
+  const inner = String(sig || '').replace(/\s*->.*$/, '').replace(/^\(|\)$/g, '');
+  const parts = [];
+  let depth = 0, cur = '';
+  for (const ch of inner) {
+    if ('([{'.includes(ch)) depth += 1;
+    if (')]}'.includes(ch)) depth -= 1;
+    if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; } else cur += ch;
+  }
+  if (cur.trim()) parts.push(cur);
+  const inputs = {};
+  for (const raw of parts.map((x) => x.trim()).filter(Boolean)) {
+    if (raw === '/' || raw === '*' || raw.startsWith('*')) continue;
+    const m = raw.match(/^([A-Za-z_]\w*)\s*(?::\s*([^=]+?))?\s*(?:=\s*(.+))?$/);
+    if (!m || m[1] === 'self') continue;
+    const [, name, annRaw = '', defRaw] = m;
+    const ann = annRaw.toLowerCase();
+    let how;
+    if (/ndarray|array|list\[float|sequence/.test(ann)) how = { from: 'csv_column', param: 'file', column_param: `${name}_col`, as: 'array' };
+    else if (/series/.test(ann)) how = { from: 'csv_column', param: 'file', column_param: `${name}_col` };
+    else if (/dataframe/.test(ann)) how = { from: 'csv', param: name };
+    else if (/dataset|dataarray|xr\./.test(ann)) how = { from: 'netcdf', param: name };
+    else if (/(path|file|dir)/.test(name.toLowerCase()) || /path/.test(ann)) how = { from: 'path', param: name };
+    else if (/int|float/.test(ann)) how = { from: 'param', param: name, type: 'number' };
+    else if (/bool/.test(ann)) how = { from: 'param', param: name, type: 'boolean' };
+    else how = { from: 'param', param: name, type: 'string' };
+    if (defRaw !== undefined) {
+      const d = defRaw.trim();
+      const value = d === 'None' ? null : d === 'True' ? true : d === 'False' ? false
+        : /^-?\d+(\.\d+)?(e-?\d+)?$/i.test(d) ? Number(d) : d.replace(/^['"]|['"]$/g, '');
+      if (value === null) how.optional = true; else how.default = value;
+      if (how.type === 'string' && !annRaw && typeof value === 'number') how.type = 'number';
+      if (how.type === 'string' && !annRaw && typeof value === 'boolean') how.type = 'boolean';
+    }
+    inputs[name] = how;
+  }
+  return inputs;
+}
+
+/** Imports, constants, functions and classes of a notebook as <root>/.hydroclaw-nb/<name>.py. */
+async function notebookModule(root, notebook) {
+  const rel = path.posix.join('.hydroclaw-nb', `${path.basename(notebook, '.ipynb').replace(/[^\w]/g, '_')}.py`);
+  const py = await getPythonBin();
+  const r = await run(py, ['-c', [
+    'import ast, json, sys, pathlib',
+    'nb = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8-sig"))',
+    'src = []',
+    'for c in nb.get("cells", []):',
+    '    if c.get("cell_type") != "code": continue',
+    '    s = c.get("source", ""); s = "".join(s) if isinstance(s, list) else s',
+    '    src += [l for l in s.splitlines() if not l.lstrip().startswith(("%", "!"))] + [""]',
+    'tree = ast.parse("\\n".join(src))',
+    'keep = (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)',
+    'const = lambda n: isinstance(n, ast.Assign) and all(isinstance(t, ast.Name) and t.id.isupper() for t in n.targets)',
+    'body = [n for n in tree.body if isinstance(n, keep) or const(n)]',
+    'out = pathlib.Path(sys.argv[2]); out.parent.mkdir(parents=True, exist_ok=True)',
+    'out.write_text("# Definitions from " + sys.argv[3] + " (generated by HydroClaw; analysis cells omitted).\\n" + ast.unparse(ast.Module(body=body, type_ignores=[])) + "\\n", encoding="utf-8")',
+  ].join('\n'), path.join(root, notebook), path.join(root, rel), notebook]);
+  if (!r.ok) throw new Error(`Could not extract definitions from ${notebook}: ${r.stderr.slice(-300)}`);
+  return rel;
+}
+
 export async function registerSkills(projectPath, sourceId, entries) {
   const { meta, index, root } = await loadSource(sourceId);
   if (!Array.isArray(entries) || !entries.length) throw new Error('skills must be a non-empty array');
@@ -423,17 +591,21 @@ export async function registerSkills(projectPath, sourceId, entries) {
     if (!mod) throw new Error(`${e.id}: module '${modulePath}' not in source ${sourceId}`);
     const fn = (mod.functions || []).find((f) => f.name === fnName);
     if (!fn) throw new Error(`${e.id}: function '${fnName}' not in ${modulePath}`);
-    if (!mod.module.endsWith('.py')) throw new Error(`${e.id}: only Python functions can be induced so far; run R/JS code with run_method`);
+    if (!/\.(py|ipynb)$/.test(mod.module)) throw new Error(`${e.id}: only Python functions can be induced so far; run R/JS code with run_method`);
+    // A notebook's imports and definitions become an importable module; its
+    // analysis cells are not run.
+    const adapterModule = mod.module.endsWith('.ipynb') ? await notebookModule(root, mod.module) : modulePath;
 
-    const inputs = e.inputs || {};
-    const required = Object.entries(inputs).filter(([, h]) => h.from !== 'constant' && !h.optional && !('default' in h)).map(([n, h]) => h.param || n);
+    const drafted = !e.inputs;
+    const inputs = e.inputs || draftInputs(fn.sig);
+    const required = Object.entries(inputs).filter(([, h]) => h.from !== 'constant' && !h.optional && !('default' in h)).flatMap(([n, h]) => [h.param || n, ...(h.column_param ? [h.column_param] : [])]);
     const optional = Object.entries(inputs).filter(([, h]) => h.from !== 'constant' && (h.optional || 'default' in h)).map(([n, h]) => h.param || n);
     const thirdParty = [...new Set([...(mod.third_party || []), 'pandas'])];
     const dir = path.join(projectSkillsDir(projectPath), e.id);
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, 'run.py'), ADAPTER({
       sourceId, sourceRoot: root, origin: meta.origin, commit: meta.commit,
-      module: modulePath, function: fnName, inputs, output: e.output || {}, glue: e.glue,
+      module: adapterModule, function: fnName, inputs, output: e.output || {}, glue: e.glue,
     }));
     const label = meta.kind === 'repo' ? meta.origin : path.basename(meta.origin);
     const manifest = {
@@ -444,7 +616,8 @@ export async function registerSkills(projectPath, sourceId, entries) {
       runtime: 'python',
       entrypoint: 'run.py',
       requiredRuntimePackages: thirdParty,
-      installPackages: e.packages || thirdParty.map((p) => PIP_NAME[p] || p),
+      // A package source installs its own pinned release, which brings its declared dependencies.
+      installPackages: e.packages || (meta.kind === 'package' ? [`${meta.package}==${meta.version}`] : thirdParty.map((p) => PIP_NAME[p] || p)),
       timeoutMs: e.timeoutMs || 3600000,
       params: { required: [...new Set(required)], optional: [...new Set([...optional, 'output_dir'])] },
       capabilities: Array.isArray(e.capability) ? e.capability : [e.capability].filter(Boolean),
@@ -452,13 +625,25 @@ export async function registerSkills(projectPath, sourceId, entries) {
       references: e.references || [],
       methodsText: e.methodsText || `${e.description || fnName} was computed with \`${fnName}\` from ${label} (commit ${String(meta.commit).slice(0, 12)})${(e.references || []).length ? ` [${e.references.map((r) => `@${r}`).join('; ')}]` : ''}.`,
       status: 'induced',
-      source: { type: meta.kind, repo: meta.kind === 'repo' ? meta.origin : null, path: meta.kind === 'local' ? meta.origin : null, sourceId, commit: meta.commit, module: modulePath, function: fnName, line: fn.line, license: meta.license, doi: meta.doi },
+      curation: null,
+      source: { type: meta.kind, repo: meta.kind === 'repo' ? meta.origin : null, path: meta.kind === 'local' ? meta.origin : null, listing: meta.kind === 'hydroapp' ? meta.origin : null, sourceId, commit: meta.commit, module: modulePath, function: fnName, line: fn.line, license: meta.license, doi: meta.doi },
       inducedAt: new Date().toISOString(),
       tags: ['induced'],
       domain: e.domain || 'hydrology',
     };
+    // Why this function implements its capability (curation.js): kept with the
+    // skill so the choice can be audited and reported.
+    if (manifest.capabilities[0]) {
+      const { curationRecord } = await import('./curation.js');
+      manifest.curation = await curationRecord({ projectPath, capability: manifest.capabilities[0], sourceId, module: modulePath, fnName }).catch(() => null);
+    }
     await fs.writeFile(path.join(dir, 'skill.json'), JSON.stringify(manifest, null, 2));
-    created.push({ id: e.id, capability: manifest.capabilities, function: `${modulePath}:${fnName}${fn.sig}`, params: manifest.params, status: 'induced' });
+    const cur = manifest.curation;
+    created.push({
+      id: e.id, capability: manifest.capabilities, function: `${modulePath}:${fnName}${fn.sig}`, params: manifest.params, status: 'induced',
+      ...(cur ? { curation: { score: cur.score, scores: cur.scores, ...(cur.warning ? { warning: cur.warning } : {}) } } : {}),
+      ...(drafted ? { inputsDrafted: inputs, note: 'Inputs drafted from the signature; re-register with inputs to change them.' } : {}),
+    });
   }
   return { source: sourceId, commit: meta.commit, created };
 }

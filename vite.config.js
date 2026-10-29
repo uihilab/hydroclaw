@@ -11,7 +11,7 @@ export default defineConfig(({ command, mode }) => {
   // When binding to all interfaces (0.0.0.0), proxy should connect to localhost.
   // Otherwise, proxy to the specific host the backend is bound to.
   const proxyHost = host === '0.0.0.0' ? 'localhost' : host
-  const port = env.PORT || 3001
+  const port = env.PORT || 3100
 
   return {
     plugins: [
@@ -32,7 +32,7 @@ export default defineConfig(({ command, mode }) => {
     },
     server: {
       host,
-      port: parseInt(env.VITE_PORT) || 5173,
+      port: parseInt(env.VITE_PORT) || 5200,
       proxy: {
         '/api': `http://${proxyHost}:${port}`,
         '/ws': {

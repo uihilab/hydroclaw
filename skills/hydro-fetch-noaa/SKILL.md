@@ -1,166 +1,41 @@
 ---
 name: hydro-fetch-noaa
-description: Fetch NOAA products including Drought Monitor and CDO station data.
-version: 1.0
-
-inputs:
-  - id: station_id
-    label: Station ID
-    type: string
-    required: false
-    formats: [GHCND ID]
-    description: Station ID for CDO data.
-  - id: start_date
-    label: Start Date
-    type: string
-    required: false
-    formats: [YYYY-MM-DD]
-    description: Start date for CDO data.
-  - id: end_date
-    label: End Date
-    type: string
-    required: false
-    formats: [YYYY-MM-DD]
-    description: End date for CDO data.
-  - id: date_str
-    label: Date String
-    type: string
-    required: false
-    formats: [YYYYMMDD]
-    description: Date string for Drought Monitor data.
-
-outputs:
-  - id: cdo_data
-    label: CDO Station Data
-    path: Data/raw/noaa/
-    format: CSV
-    description: Daily summaries from a specific station.
-  - id: drought_data
-    label: Drought Monitor Data
-    path: Data/raw/noaa/
-    format: GeoJSON
-    description: US Drought Monitor weekly GeoJSON.
-
-creates_directories:
-  - Data/raw/noaa/
-
-requires:
-  skills: []
-  packages: [requests, pandas, geopandas]
-  credentials: [NOAA CDO API token]
-  system: []
-
-handoff_to: []
+description: Use when a study needs NOAA station or climate-division records (GHCN-Daily, nClimDiv) or other station archives; covers access, flags, units, and gaps.
 ---
 
-> **Run this through HydroClaw's tools, not ad-hoc code.** Capabilities: fetch.climate.station (py-meteostat) or js-hydrolang-data. Use `plan_study` (or `find_tools` → `run_hydro_skill` / `run_method`) so the run uses a validated skill or an established package, installs into HydroClaw's private environments, and is recorded in `.hydroclaw/runs/`. The procedure below is method background: use it to choose options and interpret results.
+# NOAA station and climate-division data
 
-## Skill Contract
+## Tools
+- Capability `fetch.climate.station` (method `fetch.station_archive`) with `product`: `ghcnd`, `nclimdiv`, `agrimet`, or `meteostat`; params `stations` (omit to select by `bbox`), `bbox`, `start`, `end`, `variables`.
+- Catalog methods for `run_method`: `py-meteostat` (GHCN, ISD and national services, no key), `js-hydrolang-data` (HydroLang `noaa` source, the NCEI CDO API v2).
+- Sequence: `find_tools "GHCN daily station"` → `plan_study` with goal `fetch.climate.station` or a downstream goal → `run_plan`.
+- Climate-mode index tables (ONI, PDO, AMO) are `fetch.climate.index_table`, not this skill.
+- Credentials: GHCN-Daily through the NCEI Access Data Service (`ghcnd` dataset) needs no key. The CDO API v2 needs a token in `NOAA_CDO_TOKEN`; check with `hydro get_environment` (`noaa_cdo`). HydroClaw never asks for or enters tokens.
 
-### What this skill does
-This skill fetches daily weather station summaries from the NOAA CDO API and weekly US Drought Monitor spatial data, saving them as CSV and GeoJSON files respectively.
+## Choosing a source
+| Option | When to use | Reference |
+|---|---|---|
+| `ghcnd` | Daily P, Tmax, Tmin, snowfall, snow depth at stations; global | Menne2012 |
+| `nclimdiv` | Monthly divisional, state, or national P, T, and drought indices from 1895 | Vose2014 |
+| `agrimet` | Western U.S. agricultural stations with reference ET (ASCE method, Allen2005asce) | none verified for the dataset |
+| `meteostat` | Quick global station access without a key | none verified |
 
-### What you need before running this skill
-1. NOAA CDO API token for station data.
-2. requests, pandas, and geopandas packages installed.
+## Data and checks
+- GHCN-Daily raw files store PRCP in tenths of mm and TMAX/TMIN in tenths of degC; the Access Data Service can return metric units. Check the units in the output before analysis.
+- Drop values with a quality flag (QFLAG) set; keep the count of dropped values.
+- Station selection: require record completeness over the study period (`qaqc.completeness`), e.g. ≥ 90% of days per year and ≥ 30 years for climatology, SPI, or trends (`min_length_30`).
+- Run `qaqc.range` for spikes and flat lines; `changepoint.single` for station moves or instrument changes before trend work.
+- Fill only short gaps (`qaqc.gap_fill`, `max_gap` default 7 days) and report how many values were filled.
 
-### What this skill produces
-- CSV files for station data in Data/raw/noaa/
-- GeoJSON files for Drought Monitor data in Data/raw/noaa/
+## Reporting
+- Station ids, names, coordinates, elevation, period, completeness, and dropped or filled values.
+- Selection criteria for stations.
+- Methods text comes from the run record; cite Menne2012 (GHCN-Daily) or Vose2014 (nClimDiv).
 
-### Directory structure created
-```
-Data/
-  raw/
-    noaa/
-      ...
-```
+## Pitfalls
+- Daily totals end at the local observation time (often 7 a.m.), not midnight UTC. Align before comparing with gridded products.
+- Zero and missing are different. Missing days counted as zero bias totals and SPI low.
+- The CDO API v2 returns at most 1000 records per request; paging is required for long records.
+- nClimDiv values are area averages, not station values; do not mix them with station records in one sample.
 
-### Passing output to the next skill
-Next skill should read the CSV or GeoJSON files from Data/raw/noaa/.
-
-# Fetch NOAA Data
-
-A focused skill designed to fetch various NOAA products.
-
-## When to use this skill
-
-**Use this skill when:**
-- Downloading US Drought Monitor weekly GeoJSON from droughtmonitor.unl.edu.
-- Querying the NOAA Atlas 14 point query API for precipitation frequency estimates.
-- Fetching station data via the CDO (Climate Data Online) API.
-
-**Key features:**
-- Access to multiple NOAA/NWS APIs.
-- Outputs standardized formats (GeoJSON/CSV).
-
-## Credentials Required
-
-For the CDO API, a user must acquire an API token:
-1. Request a token from https://www.ncdc.noaa.gov/cdo-web/token.
-2. Provide it as a header in requests.
-
-## Quick Start: CDO API
-
-```python
-import os
-import requests
-import pandas as pd
-
-def fetch_cdo_station_data(station_id, start_date, end_date, token, output_dir="Data/raw/noaa/"):
-    """Fetches daily summaries from a specific station using the CDO API."""
-    os.makedirs(output_dir, exist_ok=True)
-    
-    url = "https://www.ncdc.noaa.gov/cdo-web/api/v2/data"
-    headers = {"token": token}
-    params = {
-        "datasetid": "GHCND",
-        "stationid": station_id,
-        "startdate": start_date,
-        "enddate": end_date,
-        "limit": 1000
-    }
-    
-    response = requests.get(url, headers=headers, params=params)
-    response.raise_for_status()
-    
-    data = response.json().get('results', [])
-    df = pd.DataFrame(data)
-    
-    output_path = os.path.join(output_dir, f"cdo_{station_id.replace(':', '_')}.csv")
-    df.to_csv(output_path, index=False)
-    
-    return output_path
-```
-
-## Quick Start: Drought Monitor GeoJSON
-
-```python
-import os
-import requests
-
-def fetch_drought_monitor(date_str, output_dir="Data/raw/noaa/"):
-    """
-    Fetches US Drought Monitor GeoJSON.
-    date_str format: YYYYMMDD
-    """
-    os.makedirs(output_dir, exist_ok=True)
-    
-    # Example URL for weekly shapefiles/geojson
-    url = f"https://droughtmonitor.unl.edu/data/json/usdm_{date_str}.json"
-    
-    response = requests.get(url)
-    response.raise_for_status()
-    
-    output_path = os.path.join(output_dir, f"usdm_{date_str}.geojson")
-    with open(output_path, 'w') as f:
-        f.write(response.text)
-        
-    return output_path
-```
-
-## Agent Best Practices
-
-1. **Use Backend Endpoints:** Use the `/api/hydro-data/fetch-drought-monitor` backend endpoint for Drought Monitor tasks if available in the ecosystem.
-2. **Handle Pagination:** For the CDO API, handle pagination correctly using the `offset` parameter if returning more than 1000 records.
-3. **Output Storage:** Save outputs as GeoJSON or CSV in `Data/raw/noaa/`.
+No tool yet: U.S. Drought Monitor maps and NOAA Atlas 14 point precipitation-frequency estimates (Atlas 14 appears only as a validation source for `precip.idf`). Follow step 4 of CLAUDE.md (`register_source` or `run_method`) and record the source; do not write a fetcher by hand.

@@ -1,0 +1,17 @@
+{
+  "title": "Flood frequency at USGS gage 01646500",
+  "description": "Reproducible local run using the repository's annual peak validation fixture.",
+  "recipe": "flood-frequency",
+  "workflowId": "flood-frequency",
+  "scopeConfirmed": true,
+  "scope": {
+    "studyArea": { "type": "gage", "site": "01646500", "name": "USGS gage 01646500" },
+    "period": {},
+    "variables": [{ "id": "peak_discharge", "label": "Annual peak discharge", "units": "ft3/s" }],
+    "datasets": [{ "id": "usgs-01646500-peaks", "role": "observation", "source": "catalog", "label": "Local HydroClaw validation fixture" }],
+    "domains": [],
+    "strata": [],
+    "confirmed": true,
+    "confirmedAt": "2026-10-20T00:00:00.000Z"
+  }
+}

@@ -268,70 +268,13 @@
     "title": "技能快捷方式",
     "useAll": "全部使用",
     "categories": {
-      "pipeline": "流程规划",
-      "deepResearch": "深度调研",
-      "ideation": "研究构思",
-      "experiment": "实验开发",
-      "paperWriting": "论文写作",
-      "paperReview": "论文审阅",
-      "grantWriting": "基金撰写",
-      "promotion": "成果推广"
+      "data": "数据",
+      "analysis": "分析",
+      "spatial": "空间与图表",
+      "writing": "写作与审阅"
     },
     "promptSingle": "请使用 {{skill}} 技能来帮助我完成这个任务。\n\n在此描述你的任务：",
     "promptMulti": "请使用以下技能完成这个任务：{{skills}}。\n\n在此描述你的任务："
-  },
-  "guidedStarter": {
-    "greeting": "Hi {{username}}",
-    "title": "接下来我们做什么？",
-    "description": "选择一个方向，快速填充提问内容。",
-    "refresh": "随机换一组",
-    "recommendedSkills": "该方向推荐 Skills",
-    "loadingSkills": "正在检测可用 Skills...",
-    "noAvailableSkills": "当前环境中暂无匹配的已安装 Skills。",
-    "noAvailableSkillsFallback": "未找到已安装匹配项，已回退显示该方向默认推荐 Skills。",
-    "useAllSkills": "使用全部 Skills",
-    "template": {
-      "intro": "请协助我完成“{{scenario}}”，并在需要时使用这些 Skills：{{skills}}。",
-      "background": "研究背景：",
-      "goal": "目标与预期产出：",
-      "inputs": "已有数据/代码/资源：",
-      "constraints": "约束条件（时间/算力/投稿等）：",
-      "output": "请先给出分步执行计划，并从第一个可落地任务开始。"
-    },
-    "scenarios": {
-      "startFullProject": {
-        "title": "启动项目",
-        "description": "从头搭建完整研究项目，明确流程，并把想法转成可执行计划。"
-      },
-      "paperReproduction": {
-        "title": "复现论文",
-        "description": "先读懂论文与关键实现细节，再制定可执行的复现计划。"
-      },
-      "literatureSurvey": {
-        "title": "文献调研",
-        "description": "收集近期代表工作，整理研究脉络并识别空白点。"
-      },
-      "researchIdea": {
-        "title": "打磨想法",
-        "description": "把模糊方向变成清晰假设、创新点和评估标准。"
-      },
-      "experimentPlan": {
-        "title": "制定实验",
-        "description": "在实现前设计基线、指标、消融实验与风险控制。"
-      },
-      "paperWriting": {
-        "title": "论文初稿",
-        "description": "梳理章节结构、论点表达，并贴合目标会议写作风格。"
-      },
-      "manuscriptReview": {
-        "title": "审阅稿件",
-        "description": "以审稿视角检查方法、证据、引用与写作质量。"
-      },
-      "presentationPromotion": {
-        "title": "汇报材料",
-        "description": "基于论文内容生成演示文稿、旁白脚本、音频与演示视频。"
-      }
-    }
   },
   "pipelineOnboarding": {
     "noBrief": {

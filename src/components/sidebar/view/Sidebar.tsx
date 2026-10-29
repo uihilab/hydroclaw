@@ -4,9 +4,6 @@ import { useDeviceSettings } from '../../../hooks/useDeviceSettings';
 import { useVersionCheck } from '../../../hooks/useVersionCheck';
 import { useUiPreferences } from '../../../hooks/useUiPreferences';
 import { useSidebarController } from '../hooks/useSidebarController';
-import { useTaskMaster } from '../../../contexts/TaskMasterContext';
-import { useTasksSettings } from '../../../contexts/TasksSettingsContext';
-import { useAuth } from '../../../contexts/AuthContext';
 import SidebarCollapsed from './subcomponents/SidebarCollapsed';
 import SidebarContent from './subcomponents/SidebarContent';
 import SidebarModals from './subcomponents/SidebarModals';
@@ -14,12 +11,7 @@ import ProjectCreationWizard from '../../ProjectCreationWizard';
 import type { Project } from '../../../types/app';
 import type { ProjectCreationOptions } from '../../../types/app';
 import type { SidebarProjectListProps } from './subcomponents/SidebarProjectList';
-import type { MCPServerStatus, SidebarProps } from '../types/types';
-
-type TaskMasterSidebarContext = {
-  setCurrentProject: (project: Project) => void;
-  mcpServerStatus: MCPServerStatus;
-};
+import type { SidebarProps } from '../types/types';
 
 function Sidebar({
   projects,
@@ -42,8 +34,10 @@ function Sidebar({
   onOpenDashboard,
   onOpenSkills,
   onOpenNews,
+  onOpenBenchmark,
   onImportedProjectCreated,
   newSessionMode,
+  modalsOnly = false,
 }: SidebarProps) {
   const { t } = useTranslation(['sidebar', 'common']);
   const { isPWA } = useDeviceSettings({ trackMobile: false });
@@ -53,9 +47,6 @@ function Sidebar({
   );
   const { preferences, setPreference } = useUiPreferences();
   const { sidebarVisible } = preferences;
-  const { setCurrentProject, mcpServerStatus } = useTaskMaster() as TaskMasterSidebarContext;
-  const { tasksEnabled } = useTasksSettings();
-  const { logout } = useAuth();
 
   const {
     isSidebarCollapsed,
@@ -114,7 +105,6 @@ function Sidebar({
     onSessionSelect,
     onSessionDelete,
     onProjectDelete,
-    setCurrentProject,
     setSidebarVisible: (visible) => setPreference('sidebarVisible', visible),
     sidebarVisible,
   });
@@ -129,6 +119,13 @@ function Sidebar({
   }, [isPWA]);
 
   const [showWizard, setShowWizard] = useState(false);
+
+  // The frame's "New study" asks for the wizard through this event.
+  useEffect(() => {
+    const open = () => setShowWizard(true);
+    window.addEventListener('hydroclaw:new-study', open);
+    return () => window.removeEventListener('hydroclaw:new-study', open);
+  }, []);
 
   const projectListProps: SidebarProjectListProps = {
     projects,
@@ -146,8 +143,6 @@ function Sidebar({
     editingSession,
     editingSessionName,
     deletingProjects,
-    tasksEnabled,
-    mcpServerStatus,
     getProjectSessions,
     isProjectStarred,
     onEditingNameChange: setEditingName,
@@ -224,7 +219,7 @@ function Sidebar({
         />
       )}
 
-      {isSidebarCollapsed ? (
+      {modalsOnly ? null : isSidebarCollapsed ? (
         <SidebarCollapsed
           onExpand={handleExpandSidebar}
           onShowSettings={onShowSettings}
@@ -235,6 +230,7 @@ function Sidebar({
           onOpenDashboard={onOpenDashboard}
           onOpenSkills={onOpenSkills}
           onOpenNews={onOpenNews}
+          onOpenBenchmark={onOpenBenchmark}
         />
       ) : (
         <>
@@ -254,6 +250,7 @@ function Sidebar({
             onOpenDashboard={onOpenDashboard}
             onOpenSkills={onOpenSkills}
             onOpenNews={onOpenNews}
+          onOpenBenchmark={onOpenBenchmark}
             onCreateProject={() => setShowWizard(true)}
             onCollapseSidebar={handleCollapseSidebar}
 
@@ -262,7 +259,6 @@ function Sidebar({
             latestVersion={latestVersion}
             onShowVersionModal={() => setShowVersionModal(true)}
             onShowSettings={onShowSettings}
-            onLogout={logout}
             projectListProps={projectListProps}
             t={t}
           />
