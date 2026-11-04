@@ -1,7 +1,7 @@
 {
   "swarmId": "swarm-1792530828316-fc6bf2",
   "objective": "Flood frequency at a stream gage",
-  "projectPath": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20",
+  "projectPath": "validation\\runs\\flood-frequency-01646500-2026-10-20",
   "planFile": ".hydroclaw/plan.json",
   "status": "failed",
   "startedAt": "2026-10-20T21:13:48.316Z",
@@ -28,7 +28,7 @@
       "claims": null,
       "startedAt": "2026-10-20T21:13:48.321Z",
       "completedAt": "2026-10-20T21:13:49.542Z",
-      "error": "Skill 'local-validation-peaks' failed: exited with code 1. Failed to find real location of C:\\Python313\\python.exe\nTraceback (most recent call last):\r\n  File \"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\.hydroclaw\\skills\\local-validation-peaks\\run.py\", line 7, in <module>\r\n    source = Path(os.environ['SKILL_PARAM_SOURCE_FILE']).resolve()\r\n                  ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"<frozen os>\", line 717, in __getitem__\r\nKeyError: 'SKILL_PARAM_SOURCE_FILE'\r\n",
+      "error": "Skill 'local-validation-peaks' failed: exited with code 1. Failed to find real location of C:\\Python313\\python.exe\nTraceback (most recent call last):\r\n  File \"validation\\runs\\flood-frequency-01646500-2026-10-20\\.hydroclaw\\skills\\local-validation-peaks\\run.py\", line 7, in <module>\r\n    source = Path(os.environ['SKILL_PARAM_SOURCE_FILE']).resolve()\r\n                  ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"<frozen os>\", line 717, in __getitem__\r\nKeyError: 'SKILL_PARAM_SOURCE_FILE'\r\n",
       "provenanceFile": ".hydroclaw/runs/2026-10-20T21-13-48-519Z_local-validation-peaks.json",
       "cached": false,
       "output": null

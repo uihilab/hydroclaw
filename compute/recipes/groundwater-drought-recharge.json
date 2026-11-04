@@ -1,0 +1,227 @@
+{
+  "id": "groundwater-drought-recharge",
+  "title": "Groundwater drought, recharge and hydrograph response",
+  "question": "How do groundwater levels at this well respond to precipitation, how much recharge do they imply, and how often and how severely does the well enter groundwater drought?",
+  "workflows": [
+    "aquifer-analysis"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage",
+      "point"
+    ],
+    "needs": [
+      "site",
+      "lat",
+      "lon",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "levels",
+      "capability": "fetch.groundwater.levels",
+      "purpose": "Daily depth to water at the well (field readings when the well has no recorder); write CSV (date, depth_to_water_ft)",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "interval": "daily",
+        "parameter_code": "72019"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation and reference ET at the well",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "variables": "precipitation_sum,et0_fao_evapotranspiration"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "stats",
+      "capability": "groundwater.level_statistics",
+      "dependsOn": [
+        "levels"
+      ],
+      "purpose": "Water-year statistics and the percentile of the latest reading among readings of the same month",
+      "params": {
+        "file": "{steps.levels.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "signatures",
+      "capability": "groundwater.signatures",
+      "dependsOn": [
+        "levels"
+      ],
+      "optional": true,
+      "purpose": "Hydrograph signatures (Heudorfer et al. 2019) of the head series",
+      "params": {
+        "file": "{steps.levels.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "monthly",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "levels"
+      ],
+      "purpose": "Monthly mean depth to water",
+      "params": {
+        "file": "{steps.levels.output_file}",
+        "value_cols": "depth_to_water_ft",
+        "target_freq": "monthly",
+        "agg": "mean"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "sgi",
+      "capability": "groundwater.sgi",
+      "dependsOn": [
+        "monthly"
+      ],
+      "purpose": "Standardized Groundwater Index of the monthly heads (negative is drier)",
+      "params": {
+        "file": "{steps.monthly.output_file}",
+        "value_col": "depth_to_water_ft",
+        "orientation": "depth"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "droughts",
+      "capability": "drought.events",
+      "dependsOn": [
+        "sgi"
+      ],
+      "purpose": "Groundwater drought events by run theory below SGI = -1: onset, duration, severity",
+      "params": {
+        "file": "{steps.sgi.output_file}",
+        "value_col": "sgi",
+        "threshold": -1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "annual",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "levels"
+      ],
+      "purpose": "Water-year mean depth to water for the trend test",
+      "params": {
+        "file": "{steps.levels.output_file}",
+        "value_cols": "depth_to_water_ft",
+        "target_freq": "water_year",
+        "agg": "mean"
+      }
+    },
+    {
+      "id": "trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "annual"
+      ],
+      "purpose": "Trend in water-year depth to water (Mann-Kendall with autocorrelation correction, Sen slope)",
+      "params": {
+        "file": "{steps.annual.output_file}",
+        "value_col": "depth_to_water_ft"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "precip_monthly",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "climate"
+      ],
+      "purpose": "Monthly precipitation totals",
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "precip_mm",
+        "target_freq": "monthly",
+        "agg": "sum"
+      }
+    },
+    {
+      "id": "response_lag",
+      "capability": "dependence.lagged_correlation",
+      "dependsOn": [
+        "precip_monthly",
+        "sgi"
+      ],
+      "purpose": "Cross-correlation of monthly precipitation and SGI at lags of 0 to 12 months (SGI after precipitation)",
+      "params": {
+        "file": "{steps.precip_monthly.output_file}",
+        "other": "{steps.sgi.output_file}",
+        "x_col": "precip_mm",
+        "y_col": "sgi",
+        "max_lag": 12
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "model",
+      "capability": "groundwater.hydrograph_model",
+      "dependsOn": [
+        "levels",
+        "climate"
+      ],
+      "optional": true,
+      "purpose": "Transfer-function noise model of the heads driven by precipitation and reference ET (Pastas, gamma response)",
+      "params": {
+        "file": "{steps.levels.output_file}",
+        "stresses": "{steps.climate.output_file}",
+        "response_function": "gamma"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "recharge",
+      "capability": "groundwater.recharge",
+      "dependsOn": [
+        "levels"
+      ],
+      "purpose": "Water-table-fluctuation recharge per water year (needs daily levels; set the specific yield of the aquifer, 0.1 by default)",
+      "params": {
+        "file": "{steps.levels.output_file}",
+        "specific_yield": 0.1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_sgi",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "sgi"
+      ],
+      "purpose": "SGI with the groundwater-drought threshold",
+      "params": {
+        "files": "{steps.sgi.output_file}",
+        "col": "sgi",
+        "threshold": -1,
+        "threshold_label": "Groundwater drought (SGI = -1)",
+        "ylabel": "SGI",
+        "style": "drought",
+        "output_name": "sgi_timeseries"
+      },
+      "paperSection": "results"
+    }
+  ]
+}

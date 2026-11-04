@@ -248,6 +248,10 @@ export default function ProviderSelectionEmptyState({
 
     setProvider(next);
     localStorage.setItem('selected-provider', next);
+    // Kept as this study's provider; Settings → Agent sets the default for the others.
+    if (projectName) {
+      authenticatedFetch('/api/agent/preferences', { method: 'PUT', body: JSON.stringify({ project: projectName, provider: next }) }).catch(() => {});
+    }
     setTimeout(() => textareaRef.current?.focus(), 100);
   };
 
@@ -375,6 +379,9 @@ export default function ProviderSelectionEmptyState({
                   );
                 })}
               </div>
+              <p className="mb-3 text-center text-[11px] text-muted-foreground">
+                This study keeps the provider you pick here. Settings → Agent sets the default for the others.
+              </p>
 
               <div className={`transition-all duration-200 ${provider ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1 pointer-events-none'}`}>
                 <div className="flex items-center justify-center gap-2 mb-2">

@@ -681,11 +681,8 @@ export function useChatComposerState({
       const toolsSettings = getToolsSettings();
       const resolvedProjectPath = selectedProject.fullPath || selectedProject.path || '';
 
-      console.log('[DEBUG] useChatComposerState - provider:', provider);
-      console.log('[DEBUG] useChatComposerState - effectiveSessionId:', effectiveSessionId);
 
       if (provider === 'cursor') {
-        console.log('[DEBUG] Sending cursor-command');
         sendMessage({
           type: 'cursor-command',
           command: messageContent,
@@ -702,7 +699,6 @@ export function useChatComposerState({
           },
         });
       } else if (provider === 'gemini') {
-        console.log('[DEBUG] Sending gemini-command');
         sendMessage({
           type: 'gemini-command',
           command: messageContent,
@@ -720,7 +716,6 @@ export function useChatComposerState({
           },
         });
       } else if (provider === 'codex') {
-        console.log('[DEBUG] Sending codex-command');
         sendMessage({
           type: 'codex-command',
           command: messageContent,
@@ -754,7 +749,6 @@ export function useChatComposerState({
           },
         });
       } else {
-        console.log('[DEBUG] Sending claude-command');
         sendMessage({
           type: 'claude-command',
           command: messageContent,

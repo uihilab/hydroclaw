@@ -1,7 +1,7 @@
 
 # FAQ — Troubleshooting
 
-Common installation and runtime problems with HydroClaw, in **Problem → Cause → Solution** format. See also the [README](../README.md) and [Configuration Reference](./configuration.md).
+Common installation and runtime problems with HydroClaw, in **Problem → Cause → Solution** format. See also the [home page](index.md) and [Configuration Reference](./configuration.md).
 
 ---
 

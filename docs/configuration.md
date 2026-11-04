@@ -54,4 +54,3 @@ Settings → Agents shows each agent CLI's installed and latest version, the com
 ## Troubleshooting
 
 - A variable has no effect: a variable with the same name set in the shell wins over `.env`.
-- Database errors: see [FAQ, SQLITE_CANTOPEN](./faq.md#8-database-permission-errors-sqlite_cantopen).

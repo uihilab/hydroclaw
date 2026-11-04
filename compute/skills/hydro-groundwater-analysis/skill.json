@@ -1,0 +1,139 @@
+{
+  "id": "hydro-groundwater-analysis",
+  "name": "Groundwater Analyses",
+  "description": "Analyses of groundwater-level series for one well or many: Heudorfer et al. hydrograph signatures, water-year statistics with the percentile of the latest reading, the Standardized Groundwater Index, water-table-fluctuation recharge with a master recession curve, barometric efficiency and response function, Theis and Cooper-Jacob aquifer-test fits, Glover-Balmer and Hunt stream depletion, and Mann-Kendall trends at many wells with false-discovery-rate control. Depth-to-water series are inverted to heads.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": [
+    "numpy",
+    "scipy",
+    "pandas",
+    "matplotlib",
+    "pastas"
+  ],
+  "singleton": false,
+  "timeoutMs": 900000,
+  "params": {
+    "required": [
+      "analysis"
+    ],
+    "optional": [
+      "file",
+      "value_col",
+      "date_col",
+      "orientation",
+      "units",
+      "year_start_month",
+      "specific_yield",
+      "min_rise",
+      "pressure",
+      "pressure_col",
+      "pressure_units",
+      "max_lag_hours",
+      "pumping_rate",
+      "distance",
+      "method",
+      "time_col",
+      "time_unit",
+      "transmissivity",
+      "storativity",
+      "days",
+      "streambed_conductance",
+      "aquifer",
+      "sites",
+      "min_years",
+      "alpha",
+      "output_dir"
+    ],
+    "defaults": {
+      "date_col": "date",
+      "year_start_month": "10",
+      "output_dir": "Analysis/outputs"
+    }
+  },
+  "inputs": {
+    "file": "CSV of levels: date,<value> for one well or site,date,<value> for many (aquifer_test: elapsed time and drawdown)",
+    "orientation": "head | depth; default depth when the value column name contains 'depth'",
+    "specific_yield": "wtf_recharge: specific yield (dimensionless)",
+    "pressure": "barometric: CSV of date and barometric pressure",
+    "pumping_rate": "aquifer_test, stream_depletion: m3/day",
+    "distance": "aquifer_test: observation to pumping well (m); stream_depletion: well to stream (m)",
+    "aquifer": "stream_depletion: parameters CSV written by aquifer_test",
+    "sites": "well_trends: wells CSV written by hydro-fetch-groundwater (adds coordinates and aquifer)",
+    "min_rise": "wtf_recharge: smallest daily rise counted as recharge, in the units of the series (default 0)"
+  },
+  "tags": [
+    "groundwater",
+    "signatures",
+    "SGI",
+    "recharge",
+    "barometric efficiency",
+    "pumping test",
+    "stream depletion",
+    "trend"
+  ],
+  "domain": "hydrology",
+  "intent": "analysis",
+  "capabilities": [
+    "groundwater.signatures",
+    "groundwater.level_statistics",
+    "groundwater.sgi",
+    "groundwater.recharge",
+    "groundwater.barometric_efficiency",
+    "groundwater.aquifer_test",
+    "groundwater.stream_depletion",
+    "groundwater.well_trends"
+  ],
+  "capabilityParams": {
+    "groundwater.signatures": {
+      "analysis": "signatures"
+    },
+    "groundwater.level_statistics": {
+      "analysis": "statistics"
+    },
+    "groundwater.sgi": {
+      "analysis": "sgi"
+    },
+    "groundwater.recharge": {
+      "analysis": "wtf_recharge"
+    },
+    "groundwater.barometric_efficiency": {
+      "analysis": "barometric"
+    },
+    "groundwater.aquifer_test": {
+      "analysis": "aquifer_test"
+    },
+    "groundwater.stream_depletion": {
+      "analysis": "stream_depletion"
+    },
+    "groundwater.well_trends": {
+      "analysis": "well_trends"
+    }
+  },
+  "method": "Heudorfer et al. (2019) signatures (pastas); Standardized Groundwater Index (Bloomfield and Marchant 2013); water-table fluctuation with a master recession curve (Heppner and Nimmo 2005); barometric efficiency and response function (Rasmussen and Crawford 1997); Theis (1935) and Cooper-Jacob (1946) aquifer tests; Glover-Balmer (1954) and Hunt (1999) stream depletion; Mann-Kendall, Sen slope and Benjamini-Hochberg control at many wells",
+  "references": [
+    "Heudorfer2019",
+    "BloomfieldMarchant2013",
+    "HeppnerNimmo2005",
+    "HealyCook2002",
+    "RasmussenCrawford1997",
+    "Theis1935",
+    "CooperJacob1946",
+    "GloverBalmer1954",
+    "Hunt1999",
+    "Mann1945",
+    "Sen1968",
+    "BenjaminiHochberg1995"
+  ],
+  "io": {
+    "in": {
+      "file": "timeseries.groundwater_level"
+    },
+    "out": {
+      "file": "table.groundwater"
+    }
+  },
+  "methodsText": "Groundwater levels were analysed by {result.method}.",
+  "estimatedSeconds": 15
+}

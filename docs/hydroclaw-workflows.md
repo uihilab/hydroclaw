@@ -17,7 +17,7 @@ To run the deterministic planning-and-execution smoke check, install the Playwri
 
 ### Skills and runtimes
 
-Compute skills live under HydroClaw's `compute/skills/` directory and may also be project-scoped. A skill declares its inputs, runtime, capabilities, method, references, and validation metadata in `skill.json`. Python and R dependencies are installed into HydroClaw's private runtime environments. See [CLAUDE.md](../CLAUDE.md) for repository-level implementation conventions and [compute/requirements.txt](../compute/requirements.txt) for Python runtime dependencies.
+Compute skills live under HydroClaw's `compute/skills/` directory and may also be project-scoped. A skill declares its inputs, runtime, capabilities, method, references, and validation metadata in `skill.json`. Python and R dependencies are installed into HydroClaw's private runtime environments. See [AGENTS.md](https://github.com/uihilab/hydroclaw/blob/main/AGENTS.md) for repository-level implementation conventions and [compute/requirements.txt](https://github.com/uihilab/hydroclaw/blob/main/compute/requirements.txt) for Python runtime dependencies.
 
 ### Agent endpoints
 

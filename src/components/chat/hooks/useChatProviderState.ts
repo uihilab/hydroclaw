@@ -6,9 +6,10 @@ import type { ProjectSession, SessionProvider } from '../../../types/app';
 
 interface UseChatProviderStateArgs {
   selectedSession: ProjectSession | null;
+  projectName?: string;
 }
 
-export function useChatProviderState({ selectedSession }: UseChatProviderStateArgs) {
+export function useChatProviderState({ selectedSession, projectName }: UseChatProviderStateArgs) {
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('default');
   const [pendingPermissionRequests, setPendingPermissionRequests] = useState<PendingPermissionRequest[]>([]);
   const [provider, setProvider] = useState<SessionProvider>(() => {
@@ -83,6 +84,29 @@ export function useChatProviderState({ selectedSession }: UseChatProviderStateAr
       setPermissionMode(defaultMode);
     }
   }, [selectedSession?.id, provider, getProviderPermissionModes, getProviderModeStorageKey]);
+
+  // A new conversation starts with the study's own provider, else the one
+  // preferred in Settings → Agent; a change there reaches open studies.
+  useEffect(() => {
+    if (selectedSession?.__provider) return undefined;
+    let cancelled = false;
+    const load = () => {
+      authenticatedFetch(`/api/agent/preferences?project=${encodeURIComponent(projectName || '')}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (cancelled || !d?.provider) return;
+          setProvider(d.provider as SessionProvider);
+          localStorage.setItem('selected-provider', d.provider);
+        })
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener('hydroclaw:agent-preferences', load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('hydroclaw:agent-preferences', load);
+    };
+  }, [projectName, selectedSession?.__provider]);
 
   useEffect(() => {
     if (!selectedSession?.__provider || selectedSession.__provider === provider) {

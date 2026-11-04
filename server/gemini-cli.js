@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { spawn, execFile } from 'child_process';
 import { agyCommand, geminiBackend } from './utils/agent-clis.js';
 import crossSpawn from 'cross-spawn';
 import { promises as fs } from 'fs';
@@ -63,6 +63,35 @@ const GEMINI_PLAN_MODE_TOOLS = [
 
 const GEMINI_INTERACTIVE_TOOLS = new Set(['ask_user', 'ask_user_question', 'AskUserQuestion']);
 const AGY_MODEL = /^[a-z0-9.-]+-(low|medium|high)$/;
+const AGY_GEMINI_FALLBACK = 'gemini-3.8-flash-medium';
+let agyModelList = null;
+
+/** Model slugs this agy offers (`agy models`), read once; [] when it cannot be read. */
+function agyModels() {
+  agyModelList ??= new Promise((resolve) => {
+    execFile(agyCommand(), ['models'], { timeout: 30000, windowsHide: true }, (err, out) => {
+      resolve(err ? [] : String(out).split(/\r?\n/).map((l) => l.split(/\s+/)[0]).filter((m) => AGY_MODEL.test(m)));
+    });
+  });
+  return agyModelList;
+}
+
+/**
+ * The model agy runs for the Gemini provider. agy offers other vendors' models
+ * too and, without --model, uses whatever was last chosen in it (often a Claude
+ * model billed to the user's credits), so a Gemini model is always passed: the
+ * chosen Gemini slug when agy has it, otherwise a Gemini model of the same tier (Pro ids → the
+ * largest Gemini, others → Flash), at medium effort.
+ */
+export async function resolveAgyModel(model) {
+  const id = String(model || '');
+  const list = await agyModels();
+  if (AGY_MODEL.test(id) && id.startsWith('gemini-') && (!list.length || list.includes(id))) return id;
+  const gemini = list.filter((m) => m.startsWith('gemini-'));
+  const tier = /pro|argon/i.test(id) ? gemini.filter((m) => !/flash/.test(m)) : gemini.filter((m) => /flash/.test(m));
+  const pool = tier.length ? tier : gemini;
+  return pool.find((m) => m.endsWith('-medium')) || pool[0] || AGY_GEMINI_FALLBACK;
+}
 
 // HydroClaw's own MCP tools (core/src/mcp_server.ts) are the scaffold a study
 // runs on, so they never wait for approval; nor does agy reading their
@@ -582,7 +611,7 @@ export async function spawnGemini(command, options = {}, ws) {
       promptText = effectivePrompt;
       args.push('--prompt', effectivePrompt);
 
-      if (model) {
+      if (model && !AGY_MODEL.test(model)) {
         args.push('--model', model);
       }
 
@@ -612,12 +641,12 @@ export async function spawnGemini(command, options = {}, ws) {
     // Antigravity CLI (agy) replaced Gemini CLI for individual Google accounts in
     // June 2026. Same session flow, its own flags: print mode, stream-json,
     // auto-approval (tool policy stays in HydroClaw's hook), and no turn limit.
-    // Gemini CLI model ids are not agy slugs: an agy slug (model plus effort,
-    // e.g. gemini-3.8-flash-low; `agy models`) is passed on, anything else
-    // leaves agy on its own default (/model).
+    // agy takes slugs (model plus effort, e.g. gemini-3.8-flash-low; `agy models`);
+    // resolveAgyModel keeps the run on a Gemini model whatever id was chosen.
+    const agyModel = backend === 'agy' ? await resolveAgyModel(model) : null;
     if (backend === 'agy') {
       args.length = 0;
-      if (AGY_MODEL.test(String(model || ''))) args.push('--model', model);
+      args.push('--model', agyModel);
       // In a study each request starts a new agy conversation with a handoff
       // (utils/freshTurns.js); HydroClaw's session id and transcript stay.
       const fresh = await freshStudyTurn(workingDir, sessionId);
@@ -1150,7 +1179,7 @@ export async function spawnGemini(command, options = {}, ws) {
                 }
                 if (response.stats) {
                   agyState.recorded = true;
-                  recordUsage(workingDir, { provider: 'gemini', model: backend === 'agy' ? (AGY_MODEL.test(String(model || '')) ? model : 'agy default') : model, input: response.stats.input_tokens, output: response.stats.output_tokens, cacheRead: response.stats.cache_read_input_tokens, cacheCreation: response.stats.cache_creation_input_tokens });
+                  recordUsage(workingDir, { provider: 'gemini', model: backend === 'agy' ? agyModel : model, input: response.stats.input_tokens, output: response.stats.output_tokens, cacheRead: response.stats.cache_read_input_tokens, cacheCreation: response.stats.cache_creation_input_tokens });
                   ws.send({
                     type: 'token-budget',
                     data: {
@@ -1218,7 +1247,7 @@ export async function spawnGemini(command, options = {}, ws) {
         messageBuffer = '';
       }
       // A turn cut short has no result event; its steps' running total is all there is.
-      if (!agyState.recorded && agyState.tokens) await recordUsage(workingDir, { provider: 'gemini', model: AGY_MODEL.test(String(model || '')) ? model : 'agy default', input: agyState.tokens, partial: true });
+      if (!agyState.recorded && agyState.tokens) await recordUsage(workingDir, { provider: 'gemini', model: agyModel || model, input: agyState.tokens, partial: true });
       const finalSessionId = capturedSessionId || sessionId || initialKey;
       const sessionData = activeGeminiSessions.get(finalSessionId);
       if (sessionData?.heartbeat) clearInterval(sessionData.heartbeat);

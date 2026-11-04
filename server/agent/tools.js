@@ -135,8 +135,12 @@ export async function callTool(name, args, projectPath) {
     const tools = await listTools();
     const tool = tools.find((t) => t.name === name);
     if (!tool) return { text: `Unknown tool "${name}". Use one of: ${tools.map((t) => t.name).join(', ')}`, isError: true };
+    // The agent works in this session's study only: project_path is always the session's,
+    // whatever the model wrote ("." would mean HydroClaw's own folder). Advanced tools go
+    // through `hydro` {tool, args}; tools without a project_path argument ignore it.
     const input = { ...(args || {}) };
-    if (tool.inputSchema?.properties?.project_path && !input.project_path) input.project_path = projectPath;
+    if (tool.inputSchema?.properties?.project_path) input.project_path = projectPath;
+    if (name === 'hydro' && input.args && typeof input.args === 'object') input.args = { ...input.args, project_path: projectPath };
     const client = await mcpClient();
     const res = await client.callTool({ name, arguments: input });
     const text = (res.content || []).map((c) => (c.type === 'text' ? c.text : `[${c.type}]`)).join('\n');

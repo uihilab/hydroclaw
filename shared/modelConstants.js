@@ -83,15 +83,15 @@ export const CODEX_MODELS = {
  */
 export const GEMINI_MODELS = {
   OPTIONS: [
-    { value: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview' },
-    { value: 'gemini-3.1-flash-lite-preview', label: 'Gemini 3.1 Flash Lite Preview' },
-    { value: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview' },
-    { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-    { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-    { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' }
+    { value: 'gemini-4-argon-high', label: 'Gemini 4 Argon (High)' },
+    { value: 'gemini-4-argon-medium', label: 'Gemini 4 Argon (Medium)' },
+    { value: 'gemini-4-argon-low', label: 'Gemini 4 Argon (Low)' },
+    { value: 'gemini-3.8-flash-high', label: 'Gemini 3.8 Flash (High)' },
+    { value: 'gemini-3.8-flash-medium', label: 'Gemini 3.8 Flash (Medium)' },
+    { value: 'gemini-3.8-flash-low', label: 'Gemini 3.8 Flash (Low)' }
   ],
 
-  DEFAULT: 'gemini-3-flash-preview'
+  DEFAULT: 'gemini-3.8-flash-medium'
 };
 
 export const OLLAMA_MODELS = {

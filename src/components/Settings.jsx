@@ -5,7 +5,6 @@ import { authenticatedFetch, api } from '../utils/api';
 import { writeCliAvailability } from '../utils/cliAvailability';
 import GitSettings from './GitSettings';
 import LoginModal from './LoginModal';
-import LanguageSelector from './LanguageSelector';
 import AccountContent from './settings/AccountContent';
 import MessagingContent from './settings/MessagingContent';
 import PermissionsContent from './settings/PermissionsContent';
@@ -18,7 +17,7 @@ const SECTIONS = [
   { id: 'agent', label: 'Agent', note: 'Which model plans and explains' },
   { id: 'studies', label: 'Studies', note: 'Folder, theme and language' },
   { id: 'environment', label: 'Environment', note: 'What this machine can run' },
-  { id: 'messaging', label: 'Messaging', note: 'Discord and Telegram' },
+  { id: 'messaging', label: 'Messaging', note: 'Discord, Telegram, Slack, WhatsApp' },
   { id: 'versions', label: 'Versions', note: 'Identity for study history' },
 ];
 // Older callers still pass the tab names of the original interface.
@@ -38,6 +37,9 @@ const PROVIDERS = [
   ] },
 ];
 const CLI_IDS = ['claude', 'codex', 'gemini'];
+// Providers a conversation can run on (and so can be the default).
+const CHAT_IDS = ['claude', 'codex', 'gemini', 'openai-compatible', 'ollama', 'lmstudio', 'groq', 'together', 'mistral', 'fireworks'];
+const nameOf = (id) => PROVIDERS.flatMap((g) => g.items).find((p) => p.id === id)?.name || id;
 
 const readJson = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
@@ -233,6 +235,19 @@ function AgentSection({ projects }) {
   const [view, setView] = useState('account');
   const [status, setStatus] = useState({});
   const [login, setLogin] = useState(null);
+  // The preferred provider and each study's own provider (server/utils/agent-prefs.js).
+  const [prefs, setPrefs] = useState(null);
+  const loadPrefs = useCallback(() => authenticatedFetch('/api/agent/preferences').then((r) => r.json()).then(setPrefs).catch(() => {}), []);
+  useEffect(() => { loadPrefs(); }, [loadPrefs]);
+  const savePrefs = async (body) => {
+    const res = await authenticatedFetch('/api/agent/preferences', { method: 'PUT', body: JSON.stringify(body) });
+    if (res.ok) await loadPrefs();
+    // Open studies pick up the change for their next conversation.
+    window.dispatchEvent(new CustomEvent('hydroclaw:agent-preferences'));
+  };
+  const defaultId = prefs?.provider;
+  const ownChoice = Object.entries(prefs?.projects || {});
+  const studyName = (name) => projects?.find((p) => p.name === name)?.displayName || name;
 
   const check = useCallback(async (id) => {
     try {
@@ -273,7 +288,9 @@ function AgentSection({ projects }) {
               return (
                 <button key={p.id} onClick={() => { setSelected(p.id); setView('account'); }}
                   className={`flex w-full items-baseline justify-between gap-2 border-l-2 py-1 pl-2.5 pr-1 text-left text-[13px] ${selected === p.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
-                  <span className={selected === p.id ? 'font-semibold' : ''}>{p.name}</span>
+                  <span className={selected === p.id ? 'font-semibold' : ''}>{p.name}
+                    {defaultId === p.id && <span className="hc-caps ml-1.5 text-[10px] font-semibold text-primary">default</span>}
+                  </span>
                   <span className={`truncate text-[11px] ${isReady(s) ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground/70'}`}>
                     {['openai-compatible', 'openai'].includes(p.id) && s?.label ? s.label : statusText(s)}
                   </span>
@@ -295,6 +312,33 @@ function AgentSection({ projects }) {
             </div>
           )}
         </div>
+        {(!cli || view === 'account') && CHAT_IDS.includes(selected) && prefs && (
+          <div className="mb-4 border border-border px-3 py-2.5 text-[12.5px]">
+            {defaultId === selected ? (
+              <p>
+                New conversations use {provider?.name}
+                {prefs.source === 'signed-in' ? ', the first signed-in assistant, until you choose a default.' : ' by default.'}
+                {' '}A study keeps the provider you last picked when starting a conversation in it.
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="min-w-0 flex-1">New conversations use {nameOf(defaultId)}{prefs.preferred ? '' : ', the first signed-in assistant'}, unless a study has its own provider.</p>
+                <Btn primary onClick={() => savePrefs({ preferred: selected })} disabled={!isReady(st)}
+                  title={isReady(st) ? undefined : 'Sign in or set it up first'}>Use {provider?.name} by default</Btn>
+              </div>
+            )}
+            {ownChoice.length > 0 && (
+              <ul className="mt-2 space-y-1 border-t border-border pt-2">
+                {ownChoice.map(([name, id]) => (
+                  <li key={name} className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate">{studyName(name)} uses {nameOf(id)}</span>
+                    <button className="hc-link shrink-0 text-[12px]" onClick={() => savePrefs({ project: name, provider: null })}>Use the default</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         {(!cli || view === 'account') && (
           <div className="hc-flat">
             <AccountContent agent={selected} authStatus={st ? { ...st, loading: false } : { loading: true }} onLogin={openLogin} />
@@ -363,10 +407,6 @@ function StudiesSection() {
         </div>
       </section>
 
-      <section>
-        <Heading>Language</Heading>
-        <div className="hc-flat"><LanguageSelector /></div>
-      </section>
     </div>
   );
 }

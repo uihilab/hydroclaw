@@ -1,0 +1,104 @@
+{
+  "id": "aquifer-water-levels",
+  "title": "Water-level change across the wells of an aquifer",
+  "question": "How have groundwater levels changed across the wells of this area, where are the declines significant after controlling for many tests, and how are they distributed over the principal aquifers?",
+  "workflows": [
+    "aquifer-analysis"
+  ],
+  "scope": {
+    "studyArea": [
+      "bbox"
+    ],
+    "needs": [
+      "bbox",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "levels",
+      "capability": "fetch.groundwater.levels.area",
+      "purpose": "Field readings of depth to water at every well in the box with 10 or more readings; write CSV (site, date, depth_to_water_ft) and the wells table",
+      "params": {
+        "bbox": "{scope.bbox}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "interval": "instant",
+        "parameter_code": "72019",
+        "min_measurements": 10
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "aquifers",
+      "capability": "fetch.hydrogeology",
+      "optional": true,
+      "purpose": "Principal aquifers of the United States clipped to the box",
+      "params": {
+        "layer": "principal_aquifers",
+        "bbox": "{scope.bbox}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "stats",
+      "capability": "groundwater.level_statistics",
+      "dependsOn": [
+        "levels"
+      ],
+      "purpose": "Water-year statistics per well and the percentile of each well's latest reading",
+      "params": {
+        "file": "{steps.levels.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "trends",
+      "capability": "groundwater.well_trends",
+      "dependsOn": [
+        "levels"
+      ],
+      "purpose": "Mann-Kendall trend and Sen slope of water-year mean depth to water per well (10 or more years), Benjamini-Hochberg false discovery rate across wells",
+      "params": {
+        "file": "{steps.levels.output_file}",
+        "sites": "{steps.levels.sites_file}",
+        "min_years": 10,
+        "alpha": 0.05
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "slope_map",
+      "capability": "spatial.interpolation",
+      "dependsOn": [
+        "trends"
+      ],
+      "optional": true,
+      "purpose": "Ordinary kriging of the Sen slopes to a grid over the box",
+      "params": {
+        "file": "{steps.trends.output_file}",
+        "value_col": "sen_slope_ft_per_year",
+        "method": "ordinary_kriging",
+        "bbox": "{scope.bbox}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_map",
+      "capability": "figure.map",
+      "dependsOn": [
+        "trends"
+      ],
+      "purpose": "Wells coloured by Sen slope, with the wells that pass the false-discovery-rate test marked",
+      "params": {
+        "points": "{steps.trends.output_file}",
+        "value_col": "sen_slope_ft_per_year",
+        "label": "Sen slope of depth to water (ft/yr)",
+        "output_name": "well_trends_map"
+      },
+      "paperSection": "results"
+    }
+  ]
+}

@@ -5,7 +5,7 @@
   "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
   "runtime": "python",
   "runtimeVersion": "Python 3.13.7",
-  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "interpreter": "compute\\.venv\\Scripts\\python.exe",
   "capabilities": [
     "trend.monotonic"
   ],

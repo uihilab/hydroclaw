@@ -216,6 +216,7 @@ export async function waitForPipeline(swarmId: string, projectPath: string, maxW
       const tasks = s.tasks || [];
       const brief = (t: any) => ({
         id: t.id, skill: t.skill, status: t.status, ...(t.cached ? { cached: true } : {}),
+        ...(t.node?.name ? { node: t.node.name, ...(t.node.jobId ? { job: t.node.jobId } : {}) } : {}),
         ...(t.error ? { error: String(t.error).slice(0, 400) } : {}),
         ...(t.claims?.failed?.length ? { failed_checks: t.claims.failed } : {}),
         provenance_file: t.provenanceFile,
@@ -264,10 +265,13 @@ export async function findTools(query: string, projectPath?: string) {
   return (found.data.results || []).slice(0, 5).map((c: any) => ({
     capability: c.id,
     label: c.label,
+    ...(c.options.length ? {} : { hole: true, next: 'No implementation yet: plan it anyway (it shows as a hole), then hydro retrieve_methods {capability} to induce one.' }),
     options: c.options.slice(0, 3).map((o: any) => ({
       key: o.methodId || o.skill, kind: o.kind, runtime: o.runtime, method: o.method,
       validated: o.validated, status: o.status, availability: o.availability,
-      ...(o.kind === 'package' ? { packages: o.packages, citation: o.citation, snippet: o.snippet } : { params: byId.get(o.skill)?.params }),
+      ...(o.kind === 'package'
+        ? { packages: o.packages, citation: o.citation, snippet: o.snippet }
+        : { params: byId.get(o.skill)?.params, call: { tool: 'run_hydro_skill', args: { skill_id: o.skill, params: { ...(o.fixedParams || {}) } } } }),
     })),
   }));
 }
@@ -294,9 +298,21 @@ export async function describeCapability(capability?: string, projectPath?: stri
   return r.ok ? r.data : { ok: false, error: r.data.error || `HTTP ${r.status}` };
 }
 
+// Results the agent reads are kept short: every request of a turn resends
+// them, and Antigravity saves a result over ~10 KB to a file the agent must
+// read with another request. The study page reads the full API responses.
+
+/** Recipes as "id: title", with the layer when not core; plan_study recipe_id shows a recipe's steps. */
 export async function listRecipes(projectPath?: string) {
   const q = projectPath ? `?projectPath=${encodeURIComponent(projectPath)}` : '';
-  return (await api('GET', `/recipes${q}`)).data.recipes || [];
+  const recipes = (await api('GET', `/recipes${q}`)).data.recipes || [];
+  return recipes.map((x: any) => `${x.id}: ${x.title}${x.layer && x.layer !== 'core' ? ` (${x.layer})` : ''}`);
+}
+
+/** The study's next step (get_study's nextAction), so a call that changed the study needs no get_study after it. */
+async function nextActionOf(projectPath: string, question?: string) {
+  const r = await api('GET', `/study?projectPath=${encodeURIComponent(projectPath)}${question ? `&question=${encodeURIComponent(question)}` : ''}`);
+  return r.ok ? r.data.nextAction : undefined;
 }
 
 export interface PlanStepInput {
@@ -309,9 +325,16 @@ export interface PlanStepInput {
   optional?: boolean | undefined;
 }
 
+type PlanGoal = { capability?: string | undefined; type?: string | undefined; variables?: string[] | undefined; space?: string | undefined; params?: Record<string, unknown> | undefined };
+
 export async function planStudy(args: {
   projectPath: string;
-  goal?: { capability?: string | undefined; type?: string | undefined; variables?: string[] | undefined; space?: string | undefined; params?: Record<string, unknown> | undefined } | undefined;
+  goal?: PlanGoal | undefined;
+  goals?: PlanGoal[] | undefined;
+  prefer?: string[] | undefined;
+  avoid?: string[] | undefined;
+  explore?: boolean | undefined;
+  edits?: { add?: PlanStepInput[]; remove?: string[]; replace?: Record<string, Record<string, unknown>> } | undefined;
   recipeId?: string | undefined;
   steps?: PlanStepInput[] | undefined;
   overrides?: Record<string, string> | undefined;
@@ -320,37 +343,97 @@ export async function planStudy(args: {
   question?: string | undefined;
 }) {
   const r = await api('POST', '/plan', {
-    projectPath: args.projectPath, goal: args.goal, recipeId: args.recipeId, steps: args.steps,
-    overrides: args.overrides, skip: args.skip, title: args.title, question: args.question,
+    projectPath: args.projectPath, goal: args.goal, goals: args.goals, prefer: args.prefer, avoid: args.avoid, explore: args.explore, edits: args.edits,
+    recipeId: args.recipeId, steps: args.steps,
+    overrides: args.overrides, skip: args.skip, title: args.title, question: args.question, compact: true,
   });
   if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}` };
   const plan = r.data.plan;
+  const briefs = r.data.scriptBriefs || undefined;
+  const some = <T,>(xs?: T[]) => (xs?.length ? xs : undefined);
+  // Steps waiting on a script are listed in the briefs.
+  const notReady = plan.steps.filter((s: any) => s.status !== 'ready' && !(briefs && s.status === 'needs_script')).slice(0, 12)
+    .map((s: any) => ({ id: s.id, status: s.status, why: s.skipReason || s.missingScope?.join(', ') || s.dataAvailability?.detail }));
   return {
     ok: true,
-    question: plan.question,
+    // The question's text, the waves and the longest chain are in the summary.
+    question: plan.question?.id,
     status: plan.status,
-    missingScope: plan.missingScope,
-    waitingOn: plan.waitingOn || [],
+    missingScope: some(plan.missingScope),
+    waitingOn: some(plan.waitingOn),
     summary: r.data.summary,
-    holes: plan.holes || [],
+    holes: some(plan.holes),
     budget: r.data.budget,
-    notReady: plan.steps.filter((s: any) => s.status !== 'ready').slice(0, 12).map((s: any) => ({ id: s.id, status: s.status, why: s.skipReason || s.missingScope?.join(', ') || s.dataAvailability?.detail })),
+    notReady: some(notReady),
     // What each missing script receives and must write; write them all from this.
-    scriptBriefs: r.data.scriptBriefs || undefined,
+    scriptBriefs: briefs,
     planFile: r.data.planFile,
+    nextAction: await nextActionOf(args.projectPath, plan.question?.id),
   };
 }
 
-export async function runPlan(projectPath: string, maxWallTimeMin = 60, fresh = false, question?: string) {
-  const r = await api('POST', '/run', { projectPath, maxWallTimeMin, fresh, question });
+export async function runPlan(projectPath: string, maxWallTimeMin?: number, fresh = false, question?: string,
+  place: { node?: string; placement?: Record<string, string>; nodeOptions?: Record<string, unknown> } = {}) {
+  // via: the Study page shows the run as started by the agent.
+  const r = await api('POST', '/run', { projectPath, maxWallTimeMin, fresh, question, ...place, via: 'agent' });
   if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}`, summary: r.data.summary };
-  return waitForPipeline(r.data.swarmId, projectPath, maxWallTimeMin);
+  const remote = !!(place.node || Object.keys(place.placement || {}).length);
+  return waitForPipeline(r.data.swarmId, projectPath, maxWallTimeMin || (remote ? 1440 : 60));
+}
+
+/** Stations, gages and wells in an area, with their record lengths (default: the study's area). */
+export async function findSites(o: { projectPath?: string; types?: string[]; bbox?: number[]; point?: number[]; radiusKm?: number; minYears?: number; limit?: number }) {
+  const q = new URLSearchParams();
+  if (o.projectPath) q.set('projectPath', o.projectPath);
+  if (o.types?.length) q.set('types', o.types.join(','));
+  if (o.bbox?.length) q.set('bbox', o.bbox.join(','));
+  if (o.point?.length) q.set('point', o.point.join(','));
+  if (o.radiusKm) q.set('radius_km', String(o.radiusKm));
+  if (o.minYears) q.set('min_years', String(o.minYears));
+  if (o.limit) q.set('limit', String(o.limit));
+  const r = await api('GET', `/sites?${q}`);
+  return r.ok ? { ok: true, ...r.data } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
+}
+
+/** Data that can serve the study: per variable, datasets with whether they cover its area and period. */
+export async function findData(o: { projectPath?: string; variables?: string[]; query?: string; question?: string; includeUncovered?: boolean; limit?: number }) {
+  const r = await api('POST', '/data/find', o);
+  if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}` };
+  // One line per dataset: what decides whether a plan can use it.
+  const line = (d: any) => [
+    `${d.id}: ${d.label}${d.provider ? ` (${d.provider})` : ''}`,
+    [d.coverage?.resolution, d.coverage?.time].filter(Boolean).join(', ') || null,
+    d.coversArea === false ? 'outside the study area' : null,
+    d.coversPeriod === 'full' ? 'covers the period' : d.coversPeriod === 'partial' ? 'covers part of the period' : d.coversPeriod === 'none' ? 'outside the period' : null,
+    d.note || null,
+    d.modelOutput ? 'model output' : null,
+    d.fetchable ? `fetch: ${d.fetch}` : 'no fetch skill yet',
+    d.auth && d.auth !== 'none' ? `credentials ${d.credentials}` : null,
+  ].filter(Boolean).join('; ');
+  const own = (d: any) => `${d.id}: ${d.label} (registered, ${d.path})`;
+  return {
+    ok: true, place: r.data.place, period: r.data.period,
+    results: (r.data.results || []).map((x: any) => ({
+      ...(x.query ? { query: x.query } : { variable: x.variable }),
+      ...(x.error ? { error: x.error } : {}),
+      ...(x.registered?.length ? { registered: x.registered.map(own) } : {}),
+      ...(x.datasets ? { datasets: x.datasets.map(line) } : {}),
+      ...(x.leftOut ? { leftOut: x.leftOut } : {}),
+    })),
+    next: r.data.next,
+  };
+}
+
+/** Compute nodes (Settings → Compute) that plan steps can run on. */
+export async function listComputeNodes() {
+  const r = await api('GET', '/compute-nodes');
+  return r.ok ? { ok: true, ...r.data } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
 }
 
 // ── Scope, decisions, method scripts, study ─────────────────────────────────
 export async function setScope(projectPath: string, patch: Record<string, unknown>) {
-  const r = await api('PUT', '/scope', { projectPath, ...patch });
-  return r.ok ? { ok: true, ...r.data } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
+  const r = await api('PUT', '/scope', { projectPath, ...patch, compact: true });
+  return r.ok ? { ok: true, ...r.data, nextAction: await nextActionOf(projectPath) } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
 }
 
 /** Write one manuscript section (data, methods, results, or the author's sections when asked); it then waits for the user's approval. */

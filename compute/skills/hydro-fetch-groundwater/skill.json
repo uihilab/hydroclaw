@@ -1,0 +1,98 @@
+{
+  "id": "hydro-fetch-groundwater",
+  "name": "Groundwater Levels and Wells Fetch",
+  "description": "Fetches groundwater levels and wells without authentication: USGS daily values of continuously recorded wells and field readings of all wells (Water Data OGC API), California DWR periodic measurements and stations (CNRA open data), for one well or for every well in a bounding box, and CSR GRACE/GRACE-FO mascons subset to a box. Writes date,<value> CSVs for one well, site,date,<value> CSVs for an area, and a table of the wells with depth and aquifer.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": [],
+  "singleton": false,
+  "timeoutMs": 1800000,
+  "params": {
+    "required": [],
+    "optional": [
+      "mode",
+      "source",
+      "site",
+      "bbox",
+      "start",
+      "end",
+      "interval",
+      "parameter_code",
+      "min_measurements",
+      "max_sites",
+      "aquifer",
+      "product",
+      "output_dir"
+    ],
+    "defaults": {
+      "mode": "levels",
+      "source": "usgs",
+      "parameter_code": "72019",
+      "min_measurements": "10",
+      "max_sites": "200",
+      "output_dir": "Data/raw"
+    }
+  },
+  "inputs": {
+    "mode": "levels (one well) | area (wells in bbox) | sites (wells only) | grid (GRACE mascons)",
+    "source": "usgs | ca_dwr",
+    "site": "USGS site number (USGS- prefix optional) or DWR site code",
+    "bbox": "west,south,east,north in decimal degrees",
+    "interval": "daily (continuous recorders) | instant (field readings); default daily for one well, instant for an area",
+    "parameter_code": "72019 depth to water below land surface (ft); 62610 or 62611 groundwater elevation (ft)",
+    "aquifer": "USGS national aquifer code to keep, e.g. N100HGHPLN"
+  },
+  "outputs": {
+    "{source}_{site}_gwl.csv": "date, depth_to_water_ft or gw_elevation_ft",
+    "{source}_gwl_area.csv": "site, date, depth_to_water_ft or gw_elevation_ft",
+    "{source}_gw_sites.csv": "site, name, lat, lon, altitude_ft, well_depth_ft, aquifer codes, n_readings, first, last",
+    "csr_mascon_{bbox}.nc": "lwe_thickness (cm), monthly"
+  },
+  "tags": [
+    "groundwater",
+    "wells",
+    "USGS",
+    "California DWR",
+    "GRACE",
+    "data-acquisition"
+  ],
+  "domain": "hydrology",
+  "intent": "data-acquisition",
+  "capabilities": [
+    "fetch.groundwater.levels",
+    "fetch.groundwater.levels.area",
+    "fetch.groundwater.sites",
+    "fetch.groundwater.grid"
+  ],
+  "capabilityParams": {
+    "fetch.groundwater.levels": {
+      "mode": "levels"
+    },
+    "fetch.groundwater.levels.area": {
+      "mode": "area"
+    },
+    "fetch.groundwater.sites": {
+      "mode": "sites"
+    },
+    "fetch.groundwater.grid": {
+      "mode": "grid"
+    }
+  },
+  "method": "USGS Water Data OGC API v1 (monitoring locations, daily values, field measurements); CNRA CKAN datastore (DWR periodic groundwater levels); CSR RL06.3 mascons",
+  "references": [
+    "USGS_NWIS",
+    "CADWR_GWL",
+    "Save2016"
+  ],
+  "io": {
+    "out": {
+      "levels": "timeseries.groundwater_level",
+      "area": "timeseries.stations.groundwater_level",
+      "sites": "table.stations.wells",
+      "grid": "grid.monthly.terrestrial_water_storage"
+    }
+  },
+  "methodsText": "Groundwater levels ({result.value_col}, {result.interval} values, {result.start} to {result.end}) were retrieved from {result.source} through its open data service [@USGS_NWIS; @CADWR_GWL].",
+  "estimatedSeconds": 20
+}

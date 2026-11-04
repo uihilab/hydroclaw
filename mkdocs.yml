@@ -1,0 +1,68 @@
+# Documentation site, built by .github/workflows/docs.yml and published to GitHub Pages.
+# Preview: pip install -r docs/requirements.txt, then mkdocs serve.
+site_name: HydroClaw
+site_description: Water research, computed and recorded.
+site_url: https://uihilab.github.io/hydroclaw/
+repo_url: https://github.com/uihilab/hydroclaw
+repo_name: uihilab/hydroclaw
+edit_uri: edit/main/docs/
+docs_dir: docs
+copyright: HydroClaw is free software under the GNU AGPL-3.0, with portions under the GPL-3.0.
+
+exclude_docs: |
+  hydroclaw-readiness-audit.md
+
+theme:
+  name: material
+  logo: images/hydroclaw-logo.svg
+  favicon: images/hydroclaw-logo.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue grey
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - User guide:
+      - guide/index.md
+      - Getting started: guide/getting-started.md
+      - Studies: guide/studies.md
+      - Method graph: guide/method-graph.md
+      - Adding capabilities: guide/adding-capabilities.md
+      - Data: guide/data.md
+      - Agents: guide/agents.md
+      - Messaging: guide/messaging.md
+      - Tips: guide/tips.md
+  - Example study: example-study.md
+  - Reference:
+      - Workflows, skills and endpoints: hydroclaw-workflows.md
+      - Configuration: configuration.md
+      - Troubleshooting: faq.md
+  - Credits: credits.md

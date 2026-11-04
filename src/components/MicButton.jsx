@@ -30,7 +30,8 @@ export function MicButton({ onTranscript, className = '' }) {
     committedIndexRef.current = 0;
 
     const recognition = new SpeechRecognition();
-    recognition.lang = navigator.language?.startsWith('zh') ? 'zh-CN' : 'en-US';
+    // Dictation follows the browser's language.
+    recognition.lang = navigator.language || 'en-US';
     recognition.continuous = true;
     recognition.interimResults = true;
 

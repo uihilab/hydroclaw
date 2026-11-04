@@ -5,7 +5,7 @@
   "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
   "runtime": "python",
   "runtimeVersion": "Python 3.13.7",
-  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "interpreter": "compute\\.venv\\Scripts\\python.exe",
   "capabilities": [
     "fetch.climate.daily"
   ],
@@ -29,13 +29,13 @@
   },
   "inputs": {},
   "outputs": {
-    "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv": "d61e5890fff9c7e5851047997cae8f5a16da4cd7724c8c4d88771202784ff4fe"
+    "validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv": "d61e5890fff9c7e5851047997cae8f5a16da4cd7724c8c4d88771202784ff4fe"
   },
   "result": {
     "type": "complete",
-    "output_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+    "output_file": "validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
     "outputs": [
-      "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv"
+      "validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv"
     ],
     "lat": "38.95",
     "lon": "-77.13",

@@ -24,10 +24,11 @@ import { fileURLToPath } from 'url';
 import { spawn } from 'child_process';
 import os from 'os';
 import { capabilityIndex } from './capabilities.js';
-import { loadGraph, planGoal } from './graph.js';
+import { loadGraph, planGoal, inputVariables, parseType, formatType } from './graph.js';
 import { getInfra } from './infra.js';
 import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs } from './skillRunner.js';
 import { listDatasets } from './datasets.js';
+import { coverageFor, uncovered } from './coverage.js';
 import { listSources, SOURCES_DIR } from './induction.js';
 import { resolveQuestion, narrowScope, bindQuestionRefs, planFileOf, readQuestions, placeQuestions, addQuestion, DEFAULT_QUESTION } from './questions.js';
 import { stepFolder, takesOutputDir, writeQuestionFolder, studyUnits } from './layout.js';
@@ -187,6 +188,9 @@ function bindScope(value, scope) {
   return { value: bind(value), missing: [...missing] };
 }
 
+// Sources a plan may route around when probes find them empty, before it stops and says so.
+const MAX_REROUTES = 4;
+
 // ── Data availability ────────────────────────────────────────────────────────
 // A fetch skill that supports check_only reports coverage without downloading.
 async function probeAvailability(skillId, params, projectPath) {
@@ -315,37 +319,262 @@ function capabilityCost(entry) {
   return o.availability === 'ready' ? 3 : 4;
 }
 
+// Other scales of the same place, in the order a method is tried at them.
+const SCALE_FALLBACK = { point: ['basin', 'profile', 'stations'], basin: ['region', 'grid'], region: ['grid', 'stations'] };
+const SCALE_LABEL = { basin: "the drainage basin of the study point", profile: 'ocean profiles near the study point', stations: "the study's sites", region: 'the study region', grid: 'the grid of the study region' };
 const SPACE_BY_AREA = { gage: 'point', point: 'point', station: 'point', basin: 'basin', bbox: 'region', region: 'region', stations: 'stations', grid: 'grid' };
 
 /**
  * Compose steps for a goal ({capability} or {type}, optional variables, space,
- * params) by hyperpath search over the method graph (server/utils/graph.js).
+ * params), or for several goals as one graph, by hyperpath search over the
+ * method graph (server/utils/graph.js). prefer/avoid steer the search to or
+ * away from datasets and capabilities; explore adds a look at each fetched
+ * series and a figure of each result.
  */
-export async function stepsForGoal(projectPath, goal, question = null) {
+export async function stepsForGoal(projectPath, goal, question = null, { goals, prefer = [], avoid = [], explore = true } = {}) {
   const scope = narrowScope(await readScope(projectPath), question);
   const graph = loadGraph({ projectPath });
   const { index } = await capabilityIndex({ projectPath });
   const infra = await getInfra();
   const registered = (await listDatasets(projectPath)).filter((d) => d.produces).map((d) => ({ id: d.id, path: d.path, produces: d.produces }));
-  const result = planGoal({
+  const variables = goal?.variables?.length ? goal.variables : scope.variables.map((v) => v.id);
+  const space = goal?.space || SPACE_BY_AREA[scope.type] || undefined;
+  const plan = (s, away) => planGoal({
     graph,
-    capability: goal.capability,
-    type: goal.type,
-    variables: goal.variables || scope.variables.map((v) => v.id),
-    space: goal.space || SPACE_BY_AREA[scope.type] || undefined,
-    params: goal.params || {},
+    capability: goal?.capability,
+    type: goal?.type,
+    variables,
+    space: s,
+    params: goal?.params || {},
+    goals,
+    prefer,
+    avoid: away,
+    explore: explore !== false,
     costOf: (id) => capabilityCost(index[id]),
     registered,
     infra: { credentials: { earthdata: !!infra.credentials?.nasa_earthdata, cds: !!infra.credentials?.copernicus_cds } },
-    diagnostics: goal.diagnostics !== false,
+    diagnostics: goal?.diagnostics !== false,
   });
+  const compose = (away) => {
+    let r = plan(space, away);
+    // A method may work at another scale of the same place: a basin method at a gauge works on
+    // its drainage basin, an ocean-profile method at a point on the profiles near it, a region's
+    // data may exist only on a grid. Try those in turn, and say which was used.
+    if (space && !goal?.space && !goals?.some((g) => g.space)) {
+      for (const alt of SCALE_FALLBACK[space] || []) {
+        if (r.steps.length && !r.unresolved.length) break;
+        const other = plan(alt, away);
+        if (other.steps.length && other.unresolved.length < (r.steps.length ? r.unresolved.length : Infinity)) {
+          const what = (r.steps.length ? r.unresolved : []).join(', ') || 'the goal';
+          r = { ...other, space: alt, note: `No path at ${space} scale for ${what}; planned on ${SCALE_LABEL[alt]} instead (set goal.space to choose).` };
+        }
+      }
+    }
+    return r;
+  };
+  // Data that cannot serve the study (outside its area, no record in its period) is left out unless preferred.
+  const gaps = new Map(uncovered(Object.values(graph.datasets), scope, graph.aliases).filter((g) => !prefer.includes(g.id)).map((g) => [g.id, g.note]));
+  // A fetch capability planned on its own reads its datasets: left out when all of them are.
+  for (const c of Object.values(graph.capabilities)) {
+    const served = Object.values(graph.datasets).filter((d) => d.fetch === c.id);
+    if (served.length && !prefer.includes(c.id) && served.every((d) => gaps.has(d.id))) gaps.set(c.id, gaps.get(served[0].id));
+  }
+  const dataOf = (r) => [...new Set(r.steps.map((s) => s.dataset || (s.capability?.startsWith('fetch.') ? s.capability : null)).filter(Boolean))];
+  const worse = (a, b) => !a.steps.length ? b.steps.length > 0 : a.unresolved.length > b.unresolved.length;
+  let result = compose([...avoid, ...gaps.keys()]);
+  const dataNotes = [];
+  let leftOut = [];
+  if (gaps.size) {
+    const all = compose(avoid);
+    if (worse(result, all)) {
+      // Only data that may not cover the study reaches the goal: plan with it, and say so.
+      result = all;
+      const risky = dataOf(all).filter((id) => gaps.has(id));
+      dataNotes.push(`No dataset that covers the study's area and period reaches ${risky.length ? 'every goal' : 'the goal'}; the plan uses ${risky.map((id) => `${id} (${gaps.get(id)})`).join('; ')}. Check it with find_data, or add data you have (register_dataset).`);
+    } else {
+      leftOut = dataOf(all).filter((id) => gaps.has(id)).map((id) => ({ id, note: gaps.get(id) }));
+      if (leftOut.length) dataNotes.push(`Left out data that cannot serve this study: ${leftOut.map((d) => `${d.id}, ${d.note}`).join('; ')}.`);
+    }
+  }
+  for (const id of dataOf(result)) {
+    const c = coverageFor(graph.datasets[id] || {}, scope, graph.aliases);
+    if (c.period === 'partial') dataNotes.push(`${id}: ${c.note}.`);
+  }
+  result = { ...result, dataNotes, leftOut };
   if (!result.steps.length) {
-    const generic = goal.capability && !(goal.variables || []).length && !scope.variables.length;
-    throw new Error(generic
-      ? `${goal.capability} works on any variable: give goal.variables (e.g. ['discharge']) or set scope variables`
-      : `No path in the method graph reaches ${goal.capability || goal.type}; find_tools or induce the missing capability`);
+    // Say, for each goal, what it lacks.
+    throw new Error((goals?.length ? goals : [goal]).map((g) => {
+      const id = g.capability || g.type;
+      const need = g.capability ? inputVariables(graph, g.capability) : [];
+      const have = g.variables?.length ? g.variables : variables;
+      if (need.length && !have.length) return `${id} works on any variable: give goal.variables (e.g. ['discharge']) or set scope variables`;
+      if (need.length > have.length) return `${id} takes ${need.length} variables, one per input (${Object.keys(graph.capabilities[id].in || {}).join(', ')}): give goal.variables with ${need.length} ids, e.g. ['discharge', 'precipitation']`;
+      return `No path in the method graph reaches ${id}: try other sources (prefer, avoid), add the data (register_dataset), or propose the missing capability (hydro propose_capability)`;
+    }).join('; '));
   }
   return result;
+}
+
+// ── Data discovery ───────────────────────────────────────────────────────────
+// Logins this machine can be checked for (get_environment); others are the provider's.
+const CREDENTIAL = { earthdata: 'nasa_earthdata', cds: 'copernicus_cds' };
+const AREA_RANK = { true: 0, null: 1, false: 2 };
+const PERIOD_RANK = { full: 0, null: 1, partial: 2, none: 3 };
+
+/** Variable ids a name stands for: the id, an alias, or ids and labels that contain it. */
+function variableIds(graph, name) {
+  const n = String(name).toLowerCase().trim();
+  const vars = Object.values(graph.variables);
+  const exact = vars.filter((v) => v.id.toLowerCase() === n || (v.aliases || []).some((a) => a.toLowerCase() === n));
+  if (exact.length) return exact.map((v) => v.id);
+  return vars.filter((v) => v.id.toLowerCase().includes(n) || String(v.label || '').toLowerCase().includes(n)).map((v) => v.id);
+}
+
+/**
+ * Which data can serve the study: for each variable (default the scope's),
+ * the catalog and registered datasets that hold it, whether each covers the
+ * study's area and period, the credentials it needs, and whether a fetch
+ * skill implements it; best first. query instead searches labels and providers.
+ */
+export async function findData(projectPath, { variables, query, question, includeUncovered = false, limit = 8 } = {}) {
+  const scope = projectPath ? narrowScope(await readScope(projectPath), question) : { variables: [], period: {} };
+  const graph = loadGraph({ projectPath });
+  const { index, infra } = await capabilityIndex({ projectPath });
+  const registered = projectPath ? (await listDatasets(projectPath)).filter((d) => d.produces) : [];
+  const names = variables?.length ? variables : query ? [] : scope.variables.map((v) => v.id);
+  if (!names.length && !query) throw new Error('Give variables (e.g. ["discharge", "precipitation"]) or a query, or set the study variables with set_scope');
+  const A = graph.aliases;
+  const typesOf = (d) => Object.values(d.produces || {}).map((s) => parseType(s, A)).filter(Boolean);
+  const row = (d, vars) => {
+    const c = coverageFor(d, scope, A);
+    const auth = d.access?.auth || 'none';
+    const key = CREDENTIAL[auth];
+    const modelled = typesOf(d).some((t) => t.role === 'simulated' || t.role === 'prediction');
+    return {
+      id: d.id, label: d.label, provider: d.provider,
+      types: typesOf(d).filter((t) => !vars || t.vars.some((v) => vars.includes(v))).map(formatType),
+      coverage: d.coverage || null, coversArea: c.area, coversPeriod: c.period, ...(c.note ? { note: c.note } : {}),
+      auth, credentials: auth === 'none' ? 'not needed' : key ? (infra.credentials?.[key] ? 'set' : 'missing') : 'see the provider',
+      fetch: d.fetch, fetchable: !!index[d.fetch]?.options?.length, ...(modelled ? { modelOutput: true } : {}),
+    };
+  };
+  // Observations before model output; then coverage, credentials, and a fetch skill to get it.
+  const rank = (r) => (r.modelOutput ? 100 : 0) + AREA_RANK[r.coversArea] * 10 + PERIOD_RANK[r.coversPeriod] * 3 + (r.credentials === 'missing' ? 2 : 0) + (r.fetchable ? 0 : 1);
+  const pick = (rows) => {
+    const usable = rows.filter((r) => includeUncovered || (r.coversArea !== false && r.coversPeriod !== 'none'));
+    return { datasets: usable.sort((a, b) => rank(a) - rank(b)).slice(0, limit), leftOut: rows.length - usable.length };
+  };
+  const ownRows = (vars) => registered.filter((d) => typesOf(d).some((t) => !vars || t.vars.some((v) => vars.includes(v))))
+    .map((d) => ({ id: d.id, label: d.label || d.id, registered: true, path: d.path, types: typesOf(d).map(formatType), coversArea: true, coversPeriod: null }));
+
+  const results = names.map((name) => {
+    const ids = variableIds(graph, name);
+    if (!ids.length) return { variable: name, error: `No variable '${name}' in the method graph; try another name, or a query` };
+    const catalog = Object.values(graph.datasets).filter((d) => typesOf(d).some((t) => t.vars.some((v) => ids.includes(v)))).map((d) => row(d, ids));
+    const { datasets, leftOut } = pick(catalog);
+    return { variable: name, matches: ids, registered: ownRows(ids), datasets, ...(leftOut ? { leftOut } : {}) };
+  });
+  if (query) {
+    const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = (d) => { const text = `${d.id} ${d.label} ${d.provider} ${d.coverage?.space || ''}`.toLowerCase(); return words.every((w) => text.includes(w)); };
+    const { datasets, leftOut } = pick(Object.values(graph.datasets).filter(hit).map((d) => row(d, null)));
+    results.push({ query, datasets, ...(leftOut ? { leftOut } : {}) });
+  }
+  const stations = results.some((r) => r.datasets?.some((d) => d.types.some((t) => /<[^,]+,(point|stations)>/.test(t))));
+  return {
+    place: scope.type ? { type: scope.type, lat: scope.lat, lon: scope.lon, bbox: scope.bbox || null } : null,
+    period: scope.period?.start || scope.period?.end ? scope.period : null,
+    results,
+    next: [
+      ...(stations ? ['Station data: find_sites lists the gauges, wells or stations near the study with their record lengths.'] : []),
+      'Use a dataset in a plan with plan_study prefer: [id]; data outside the study area or period is left out of plans automatically.',
+      'Data you already have: register_dataset. Community datasets and models: find_apps.',
+      ...(results.some((r) => r.datasets && !r.datasets.length && !r.registered?.length) ? ['Nothing in the catalog covers a variable here: propose a dataset with propose_capability (datasets), or register your own.'] : []),
+    ],
+  };
+}
+
+// ── Edits to a composed plan ─────────────────────────────────────────────────
+// The model can change the graph a goal or recipe composed: add steps (any
+// capability, also one the method graph lacks, which then shows as a hole),
+// remove steps, or replace a step's capability, method, params or inputs.
+// Edges follow the {steps.<id>.<field>} references in params, plus dependsOn.
+const stepRefs = (v) => [...JSON.stringify(v ?? null).matchAll(/\{steps\.([A-Za-z0-9_-]+)(?:\[\*\])?\./g)].map((m) => m[1]);
+
+export function applyEdits(steps, edits, notes = []) {
+  if (!edits) return steps;
+  let out = steps.map((s) => ({ ...s }));
+  for (const [id, patch] of Object.entries(edits.replace || {})) {
+    const s = out.find((x) => x.id === id);
+    if (!s) { notes.push(`edits.replace: there is no step '${id}' (steps: ${out.map((x) => x.id).join(', ')})`); continue; }
+    // params merge into the step's own; a null removes one.
+    const params = { ...(s.params || {}), ...(patch.params || {}) };
+    for (const [k, v] of Object.entries(patch.params || {})) if (v === null) delete params[k];
+    if (patch.capability && patch.capability !== s.capability) delete s.routes;
+    Object.assign(s, patch, { params, dependsOn: [...new Set([...(patch.dependsOn || s.dependsOn || []), ...stepRefs(patch.params)])], edited: true });
+  }
+  const known = new Set(out.map((s) => s.id));
+  const gone = new Set();
+  for (const id of edits.remove || []) {
+    if (known.has(id)) gone.add(id);
+    else notes.push(`edits.remove: there is no step '${id}'`);
+  }
+  // A step that reads a removed step goes too, unless an added step takes that id over.
+  const taken = new Set((edits.add || []).map((s) => s?.id));
+  for (let grew = gone.size > 0; grew;) {
+    grew = false;
+    for (const s of out) {
+      if (gone.has(s.id)) continue;
+      const reads = [...new Set([...(s.dependsOn || []), ...stepRefs(s.params)])].filter((d) => gone.has(d) && !taken.has(d));
+      if (reads.length) {
+        gone.add(s.id);
+        grew = true;
+        notes.push(`edits.remove: '${s.id}' was removed too, as it reads ${reads.join(', ')}`);
+      }
+    }
+  }
+  out = out.filter((s) => !gone.has(s.id));
+  for (const st of edits.add || []) {
+    if (!st?.id || !st?.capability) { notes.push('edits.add: each step needs an id and a capability'); continue; }
+    if (out.some((s) => s.id === st.id)) { notes.push(`edits.add: '${st.id}' exists; change it with edits.replace`); continue; }
+    out.push({ params: {}, ...st, dependsOn: [...new Set([...(st.dependsOn || []), ...stepRefs(st.params)])], added: true });
+  }
+  const ids = new Set(out.map((s) => s.id));
+  for (const s of out) {
+    const missing = [...new Set([...(s.dependsOn || []), ...stepRefs(s.params)])].filter((d) => !ids.has(d));
+    if (missing.length) notes.push(`${s.id} reads ${missing.join(', ')}, which is not a step of this plan`);
+  }
+  return out;
+}
+
+/**
+ * When each step can run: steps whose inputs are in run together (a wave),
+ * and the longest chain of steps (the critical path) sets the run time.
+ */
+export function scheduleOf(steps) {
+  const by = new Map(steps.map((s) => [s.id, s]));
+  const secs = (s) => s.chosen?.estimatedSeconds || 10;
+  const wave = new Map();
+  const finish = new Map();
+  const via = new Map();
+  const visit = (id, seen = new Set()) => {
+    if (finish.has(id) || seen.has(id)) return;
+    seen.add(id);
+    const deps = (by.get(id).dependsOn || []).filter((d) => by.has(d));
+    deps.forEach((d) => visit(d, seen));
+    const prev = deps.reduce((best, d) => (best == null || (finish.get(d) ?? 0) > (finish.get(best) ?? 0) ? d : best), null);
+    wave.set(id, deps.length ? Math.max(...deps.map((d) => wave.get(d) ?? 0)) + 1 : 0);
+    finish.set(id, (prev ? finish.get(prev) ?? 0 : 0) + secs(by.get(id)));
+    via.set(id, prev);
+  };
+  steps.forEach((s) => visit(s.id));
+  const waves = [];
+  for (const s of steps) (waves[wave.get(s.id)] ??= []).push(s.id);
+  let end = null;
+  for (const s of steps) if (end == null || finish.get(s.id) > finish.get(end)) end = s.id;
+  const critical = [];
+  for (let id = end; id; id = via.get(id)) critical.unshift(id);
+  return { waves: waves.filter(Boolean), critical, wallSeconds: end ? finish.get(end) : 0, serialSeconds: steps.reduce((t, s) => t + secs(s), 0) };
 }
 
 // ── Plan building ─────────────────────────────────────────────────────────────
@@ -395,6 +624,12 @@ async function studyScripts(projectPath) {
  * @param {string} args.projectPath
  * @param {string} [args.recipeId]  recipe id, or pass `steps` for an ad-hoc plan
  * @param {Array}  [args.steps]     [{id, capability, params, dependsOn, purpose, claims, optional}]
+ * @param {object} [args.goal]      {capability | type, variables?, space?, params?}: composed over the method graph
+ * @param {Array}  [args.goals]     several goals, composed into one graph that shares data and transforms
+ * @param {string[]} [args.prefer]  dataset or capability ids the composition routes through when they can serve
+ * @param {string[]} [args.avoid]   dataset or capability ids it never uses
+ * @param {boolean} [args.explore=true] add a look at each fetched series and a figure of each goal's result
+ * @param {object} [args.edits]     {add: [steps], remove: [ids], replace: {id: {capability?, method?, params?, dependsOn?}}} on the composed or recipe steps
  * @param {object} [args.overrides] { stepId: skillId | methodId | {method, script, packages?} }
  *   A package method (compute/methods/catalog.json) needs the agent's script
  *   to become runnable; without one the step is 'needs_script'.
@@ -402,21 +637,23 @@ async function studyScripts(projectPath) {
  * @param {boolean} [args.checkData=true]
  * @param {string}  [args.question]  question id (q1, q2…); the active one when omitted
  */
-export async function buildPlan({ projectPath, recipeId, steps, goal, overrides = {}, skip = [], checkData = true, title, question }) {
+export async function buildPlan({ projectPath, recipeId, steps, goal, goals, prefer, avoid, explore, edits, overrides = {}, skip = [], checkData = true, title, question, rerouted = [] }) {
   const recipe = recipeId ? await loadRecipe(recipeId, projectPath) : null;
   if (recipeId && !recipe) throw new Error(`Unknown recipe '${recipeId}'`);
+  const goalName = goals?.length ? goals.map((g) => g.capability || g.type).join(' + ') : goal ? goal.capability || goal.type : null;
   // A study without questions gets q1 from the first plan.
   const q = projectPath
-    ? await resolveQuestion(projectPath, question, { create: true, text: recipe?.question || title || (goal ? `Plan for ${goal.capability || goal.type}` : null) })
+    ? await resolveQuestion(projectPath, question, { create: true, text: recipe?.question || title || (goalName ? `Plan for ${goalName}` : null) })
     : null;
-  const composed = !recipe && !steps?.length && goal ? await stepsForGoal(projectPath, goal, q) : null;
+  const composed = !recipe && !steps?.length && (goal || goals?.length) ? await stepsForGoal(projectPath, goal, q, { goals, prefer, avoid, explore }) : null;
+  const editNotes = [];
   const places = projectPath ? await placeQuestions(projectPath) : [];
   // With several questions about places, a recipe's comparison steps get a question of their own.
   if (projectPath && recipe?.synthesis && places.length > 1 && !(await readQuestions(projectPath)).questions.some((x) => x.kind === 'synthesis')) {
     await addQuestion(projectPath, { text: recipe.synthesis.question, kind: 'synthesis', active: false });
   }
   const synthesis = q?.kind === 'synthesis';
-  const own = synthesis ? recipe?.synthesis?.steps || steps || [] : recipe?.steps || steps || composed?.steps || [];
+  const own = applyEdits(synthesis ? recipe?.synthesis?.steps || steps || [] : recipe?.steps || steps || composed?.steps || [], edits, editNotes);
   // The study-level steps (map, data overview) go to the synthesis question, or to the only question.
   const studyLevel = projectPath && (synthesis || (places.length <= 1 && !(await readQuestions(projectPath)).questions.some((x) => x.kind === 'synthesis')));
   const recipeSteps = [...own, ...(studyLevel ? standardSteps(own, synthesis, recipe?.steps || []) : [])].filter((s) => !skip.includes(s.id));
@@ -426,7 +663,12 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, overrides 
   const expanded = expandFanOut(recipeSteps, scope);
   const { index, infra } = await capabilityIndex({ projectPath });
   const missingScope = new Set();
-  const warnings = [];
+  const warnings = [...editNotes];
+  if (composed?.note) warnings.push(composed.note);
+  if (composed?.dataNotes) warnings.push(...composed.dataNotes);
+  for (const r of rerouted) warnings.push(`${r.id} has no data for this study${r.detail ? ` (${r.detail})` : ''}; planned with other sources.`);
+  if (rerouted.length > 1) warnings.push('Several sources had no data here: check the study site itself (find_sites lists the gauges and stations near it, with their records).');
+  if (composed?.unresolved?.length) warnings.push(`No path in the method graph reaches ${composed.unresolved.join(', ')}; the other goals are planned.`);
   const planSteps = [];
   const written = projectPath && q ? await studyScripts(projectPath) : new Map();
   // With a recipe, steps passed alongside it still carry their scripts and
@@ -507,6 +749,13 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, overrides 
       waitingOn: linked.waiting,
       claims: step.claims || [],
       paperSection: step.paperSection || null,
+      // Other producers the method graph weighed for this step's data, a look at the data, a step the model added.
+      routes: step.routes || [],
+      explore: !!step.explore,
+      diagnostic: !!step.diagnostic,
+      added: !!step.added,
+      // A capability no layer of the method graph (nor any skill) knows: the model proposed it.
+      notInGraph: !cap,
       chosen: chosen ? option(chosen) : null,
       scriptFrom: reused && reused.from !== q?.id ? reused.from : null,
       // A script borrowed from another step (same capability and method) is a copy, not this step's own.
@@ -539,6 +788,8 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, overrides 
       : s.status === 'no_runnable_option' ? 'its runtime is not installed'
       : 'depends on a step that was left out';
     warnings.push(`Optional step '${id}' left out: ${s.skipReason}`);
+    // Left out only for want of a script: the briefs still describe it, so the agent can include it.
+    if (s.status === 'needs_script') s.wantsScript = true;
     s.status = 'skipped';
   }
 
@@ -548,21 +799,40 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, overrides 
       s.dataAvailability = await probeAvailability(s.chosen.skill, s.params, projectPath);
       if (s.dataAvailability?.status === 'unavailable') s.status = 'data_unavailable';
     }
+    // A composed plan routes around data the probe found missing, source by source (a few
+    // rounds at most); a recipe keeps its sources.
+    const gone = composed && rerouted.length < MAX_REROUTES
+      ? active.filter((s) => s.status === 'data_unavailable' && s.params?.dataset && !rerouted.some((r) => r.id === s.params.dataset))
+        .map((s) => ({ id: s.params.dataset, detail: s.dataAvailability.detail }))
+      : [];
+    if (gone.length) {
+      try {
+        return await buildPlan({ projectPath, goal, goals, prefer, avoid: [...(avoid || []), ...gone.map((g) => g.id)], explore, edits, overrides, skip, checkData, title, question: q?.id || question, rerouted: [...rerouted, ...gone] });
+      } catch {
+        warnings.push('No other catalog source reaches the goal for this study: choose another site (find_sites), see what covers it (find_data), or register data you have (register_dataset).');
+      }
+    }
   }
 
   const holes = [];
   for (const s of planSteps.filter((x) => x.status === 'no_tool' && !x.optional)) {
     if (holes.some((h) => h.capability === s.capability)) continue;
-    holes.push({ capability: s.capability, step: s.baseId, purpose: s.purpose, candidates: await sourceCandidates(s.capability, s.purpose) });
+    holes.push({ capability: s.capability, step: s.baseId, purpose: s.purpose, notInGraph: s.notInGraph, candidates: await sourceCandidates(s.capability, s.purpose) });
   }
   const blocked = active.filter((s) => !['ready'].includes(s.status));
   const status = missingScope.size ? 'needs_scope' : blocked.length ? 'blocked' : 'ready';
+  const schedule = scheduleOf(active);
   const plan = {
     version: 1,
     question: q ? { id: q.id, text: q.text, kind: q.kind || 'question' } : null,
     recipe: recipe ? { id: recipe.id, title: recipe.title, question: recipe.question } : null,
-    title: title || recipe?.title || (goal ? `Plan for ${goal.capability || goal.type}` : 'Custom analysis'),
-    goal: composed ? { ...goal, graphCost: composed.cost, graphHoles: composed.holes } : null,
+    title: title || recipe?.title || (goalName ? `Plan for ${goalName}` : 'Custom analysis'),
+    goal: composed ? {
+      ...(goal || {}), ...(goals?.length ? { goals } : {}), ...(prefer?.length ? { prefer } : {}), ...(avoid?.length ? { avoid } : {}),
+      graphCost: composed.cost, graphHoles: composed.holes, unresolved: composed.unresolved,
+      ...(composed.leftOut?.length ? { leftOut: composed.leftOut } : {}), ...(rerouted.length ? { rerouted } : {}),
+    } : null,
+    edits: edits || null,
     createdAt: new Date().toISOString(),
     status,
     scope,
@@ -575,7 +845,9 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, overrides 
     steps: planSteps,
     recipeSteps,
     holes,
-    estimatedSeconds: active.reduce((t, s) => t + (s.chosen?.estimatedSeconds || 10), 0),
+    // Steps run as soon as their inputs are in, so the run takes about as long as its longest chain.
+    schedule,
+    estimatedSeconds: schedule.wallSeconds,
     warnings,
   };
   plan.scriptBriefs = scriptBriefs(plan, recipe);
@@ -599,7 +871,7 @@ const HELPERS = {
  * so a model writes the scripts in one pass instead of exploring the study.
  */
 function scriptBriefs(plan, recipe) {
-  const todo = plan.steps.filter((s) => s.status === 'needs_script' || (s.status === 'needs_upstream' && s.chosen?.kind === 'package' && !s.params?.script));
+  const todo = plan.steps.filter((s) => s.status === 'needs_script' || s.wantsScript || (s.status === 'needs_upstream' && s.chosen?.kind === 'package' && !s.params?.script));
   if (!todo.length) return null;
   const known = Object.fromEntries([...(recipe?.steps || []), ...(recipe?.synthesis?.steps || []), ...plan.steps].map((s) => [s.baseId || s.id, s]));
   const what = (id) => {
@@ -622,15 +894,19 @@ function scriptBriefs(plan, recipe) {
     return JSON.stringify(v).slice(0, 160);
   };
   const runtimes = [...new Set(todo.map((s) => s.chosen?.runtime).filter(Boolean))];
+  const drawsFigures = todo.some((s) => /^(figure|map)\./.test(s.capability || '') || /\b(figure|plot|map)\b/i.test(s.purpose || ''));
+  // The briefs reach the agent with the plan summary, whose table gives each
+  // step's purpose; a brief adds what the script receives and must write.
   const lines = [
-    `Scripts needed for ${plan.question?.id || 'this plan'}: ${todo.length}. Pass them in one plan_study call: {question, recipe_id, overrides: {<step>: {method: <method id>, script: <code>}}}. A script written for a step is reused by the study's other questions, so it must read its places and files from inputs(), never hard-code them.`,
+    `Scripts needed for ${plan.question?.id || 'this plan'}: ${todo.length}${todo.some((s) => s.wantsScript) ? ` (${todo.filter((s) => s.wantsScript).length} optional: assumption checks and looks at the data that run once given a script; write them too unless the user says otherwise)` : ''}. Each step's purpose is in the plan summary. Pass them in one plan_study call: {question, recipe_id, overrides: {<step>: {method: <method id>, script: <code>}}}. A script written for a step is reused by the study's other questions, so it must read its places and files from inputs(), never hard-code them.`,
     ...runtimes.map((r) => `${r} helpers: ${HELPERS[r] || HELPERS.python}`),
-    'Figures: no title in the image, short panel labels (the place), every numeric axis labelled with units, no overlapping or clipped text, no data cut off (the step fails otherwise); compute in SI and show values with show()/label() (Python) or show_units()/unit_of() (R).',
+    ...(drawsFigures ? ['Figures: no title in the image, short panel labels (the place), every numeric axis labelled with units, no overlapping or clipped text, no data cut off (the step fails otherwise); compute in SI and show values with show()/label() (Python) or show_units()/unit_of() (R).'] : []),
   ];
   for (const s of todo) {
     const inputs = s.params?.inputs || {};
-    lines.push('', `[${s.id}] ${s.chosen?.methodId} (${s.chosen?.runtime}${s.chosen?.function ? `, ${s.chosen.function}` : ''})`);
-    lines.push(`  does: ${s.purpose || s.label}`);
+    const writes = (s.purpose || '').match(/write (CSV|NetCDF|GeoJSON|JSON)[^;]*$/i);
+    lines.push('', `[${s.id}]${s.wantsScript ? ' (optional)' : ''} ${s.chosen?.methodId} (${s.chosen?.runtime}${s.chosen?.function ? `, ${s.chosen.function}` : ''})`);
+    if (writes) lines.push(`  ${writes[0]}`);
     const ins = Object.entries(inputs).map(([k, v]) => `${k} = ${show(v)}`);
     lines.push(`  inputs(): ${ins.join('; ') || 'none'}`);
     if (s.chosen?.snippet) lines.push(`  call: ${s.chosen.snippet}`);
@@ -678,28 +954,37 @@ export function toPipelineTasks(plan) {
     .filter((s) => s.status === 'ready')
     .map((s) => ({
       id: s.id, skill: s.chosen.skill, params: s.params, dependsOn: s.dependsOn,
-      claimChecks: s.claims, capability: s.capability, purpose: s.purpose,
+      claimChecks: s.claims, capability: s.capability, purpose: s.purpose, estimatedSeconds: s.chosen?.estimatedSeconds || 10,
+      ...(s.node ? { node: s.node, nodeOptions: s.nodeOptions || {} } : {}),
     }));
 }
 
-/** Compact text table of a plan, for agents to show the user as-is. */
-export function planSummary(plan) {
+/**
+ * Compact text table of a plan, for agents to show the user as-is. compact (the
+ * agent's plan_study result): the table keeps each step's tool and leaves the
+ * reasons and alternatives to the study page, and the steps that need scripts
+ * are named once, in the script briefs.
+ */
+export function planSummary(plan, { compact = false } = {}) {
   const lines = [`Plan${plan.question ? ` for ${plan.question.id} (${plan.question.text})` : ''}: ${plan.title} — status: ${plan.status}`];
   if (plan.waitingOn?.length) lines.push(`Uses the results of ${plan.waitingOn.join(', ')}, which are not in yet: run ${plan.waitingOn.length > 1 ? 'those questions' : 'that question'} first, then rebuild this plan.`);
   const reusedFrom = [...new Set(plan.steps.filter((s) => s.scriptFrom).map((s) => s.scriptFrom))];
   if (reusedFrom.length) lines.push(`Scripts already written for ${reusedFrom.join(', ')} are reused: ${plan.steps.filter((s) => s.scriptFrom).length} steps need no new script.`);
   const scripted = plan.steps.filter((s) => s.status === 'needs_script');
-  if (scripted.length) {
+  if (scripted.length && !(compact && plan.scriptBriefs)) {
     lines.push(`Steps using an established package need a short script (see the method's snippet): ${scripted.map((s) => `${s.id} → ${s.chosen.methodId}`).join(', ')}. Pass it via plan_study overrides {step: {method, script}}.`);
   }
   if (plan.missingScope.length) lines.push(`Needs from the user: ${plan.missingScope.join(', ')}`);
   if (plan.holes?.length) {
     lines.push('', 'Missing capabilities (induce a skill from a source, or use run_method):');
     for (const h of plan.holes) {
-      lines.push(`- ${h.capability} (step ${h.step})${h.candidates.length ? `: candidates ${h.candidates.map((c) => `${c.source} ${c.function}`).join('; ')}` : ': no candidate in registered sources'}`);
+      lines.push(`- ${h.capability} (step ${h.step})${h.notInGraph ? ': not in the method graph; add it with hydro propose_capability, then fill it with retrieve_methods'
+        : h.candidates.length ? `: candidates ${h.candidates.map((c) => `${c.source} ${c.function}`).join('; ')}` : ': no candidate in registered sources'}`);
     }
   }
-  lines.push('', '| # | Step | Tool (runtime) | Method | Why | Alternatives |', '|---|---|---|---|---|---|');
+  lines.push('', ...(compact
+    ? ['Why each tool was chosen and its alternatives: the study page, or find_tools <capability>.', '| # | Step | Tool (runtime) |', '|---|---|---|']
+    : ['| # | Step | Tool (runtime) | Method | Why | Alternatives |', '|---|---|---|---|---|---|']));
   const groups = [];
   for (const s of plan.steps) {
     const g = groups.find((x) => x.baseId === (s.baseId || s.id));
@@ -718,14 +1003,25 @@ export function planSummary(plan) {
     const why = c ? c.reasons.join('; ') : s.skipReason || (s.status === 'no_tool' ? 'no tool implements this yet' : 'no runnable option');
     const alts = s.alternatives.map((a) => `${a.key} (${a.runtime}${a.kind === 'package' ? ' package' : ''}, ${a.availability})`).join('; ') || '—';
     const flag = s.status === 'ready' ? '' : ` **[${s.status}]**`;
-    lines.push(`| ${i + 1} | ${s.purpose || s.label}${flag} | ${tool} | ${c?.method || '—'} | ${why} | ${alts} |`);
+    if (compact) lines.push(`| ${i + 1} | \`${s.baseId || s.id}\` ${s.purpose || s.label}${flag} | ${c ? tool : why} |`);
+    else lines.push(`| ${i + 1} | \`${s.baseId || s.id}\` ${s.purpose || s.label}${flag} | ${tool} | ${c?.method || '—'} | ${why} | ${alts} |`);
   });
   const data = plan.steps.filter((s) => s.dataAvailability);
   if (data.length) {
     lines.push('', 'Data availability:');
     data.forEach((s) => lines.push(`- ${s.label}: ${s.dataAvailability.status}${s.dataAvailability.detail ? ` — ${s.dataAvailability.detail}` : ''}`));
   }
+  const routes = plan.steps.filter((s) => s.routes?.length && s.status !== 'skipped');
+  if (routes.length) {
+    lines.push('', 'Other routes the method graph weighed (switch with prefer / avoid, or with edits):');
+    routes.forEach((s) => lines.push(`- ${s.baseId || s.id}: ${s.routes.map((r) => r.id).join(', ')}`));
+  }
   if (plan.warnings.length) lines.push('', ...plan.warnings.map((w) => `Note: ${w}`));
-  lines.push('', `Estimated run time: ~${Math.max(1, Math.round(plan.estimatedSeconds / 60))} min. Environment: ${[plan.environment.python, plan.environment.r, plan.environment.node].filter(Boolean).join(', ')}.`);
+  const min = (sec) => Math.max(1, Math.round(sec / 60));
+  const env = `Environment: ${[plan.environment.python, plan.environment.r, plan.environment.node].filter(Boolean).join(', ')}.`;
+  const sch = plan.schedule;
+  lines.push('', sch?.waves?.length
+    ? `Runs in ${sch.waves.length} wave${sch.waves.length === 1 ? '' : 's'} (the steps of a wave run at once): ~${min(sch.wallSeconds)} min, against ~${min(sch.serialSeconds)} min one step at a time. Longest chain: ${sch.critical.join(' → ')}. ${env}`
+    : `Estimated run time: ~${min(plan.estimatedSeconds)} min. ${env}`);
   return lines.join('\n');
 }

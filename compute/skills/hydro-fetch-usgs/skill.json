@@ -9,15 +9,16 @@
   "singleton": false,
   "timeoutMs": 300000,
   "params": {
-    "required": [
-      "site"
-    ],
+    "required": [],
     "optional": [
+      "bbox",
       "check_only",
       "end",
+      "min_years",
       "output_dir",
       "parameter_code",
       "product",
+      "site",
       "start"
     ],
     "defaults": {
@@ -28,14 +29,17 @@
   },
   "inputs": {
     "site": "USGS site number, e.g. 01646500 (USGS- prefix optional)",
-    "product": "daily | peaks | both",
+    "product": "daily | peaks | both | sites (stream gages in bbox)",
     "start": "YYYY-MM-DD (daily only; default: start of record)",
     "end": "YYYY-MM-DD (daily only; default: end of record)",
-    "parameter_code": "USGS parameter code (default 00060, discharge in ft3/s)"
+    "parameter_code": "USGS parameter code (default 00060, discharge in ft3/s)",
+    "bbox": "sites: west,south,east,north in decimal degrees",
+    "min_years": "sites: keep gages with at least this many years of daily values"
   },
   "outputs": {
     "usgs_{site}_daily.csv": "date, flow_cfs, qualifier, approval_status (daily means, sorted, one row per day)",
-    "usgs_{site}_peaks.csv": "date, water_year, flow_cfs, qualifier (one annual peak per water year)"
+    "usgs_{site}_peaks.csv": "date, water_year, flow_cfs, qualifier (one annual peak per water year)",
+    "usgs_stream_gages.csv": "site, name, lat, lon, drainage_area_km2, daily_start, daily_end, daily_years, state (longest record first)"
   },
   "tags": [
     "USGS",
@@ -50,7 +54,8 @@
   "capabilities": [
     "fetch.streamflow.daily",
     "fetch.streamflow.peaks",
-    "fetch.site.metadata"
+    "fetch.site.metadata",
+    "fetch.streamflow.sites"
   ],
   "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
   "references": [
@@ -82,6 +87,9 @@
     "fetch.site.metadata": {
       "product": "daily",
       "check_only": true
+    },
+    "fetch.streamflow.sites": {
+      "product": "sites"
     }
   }
 }

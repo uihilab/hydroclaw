@@ -1,9 +1,32 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import jwt from 'jsonwebtoken';
 import { userDb } from '../database/db.js';
 import { IS_PLATFORM } from '../constants/config.js';
 
-// Get JWT secret from environment or use default (for development)
-const JWT_SECRET = process.env.JWT_SECRET || 'claude-ui-dev-secret-change-in-production';
+// The key that signs session tokens. A fixed default in the source would let
+// anyone who reads it sign tokens for any HydroClaw reachable on their network,
+// so each install generates its own and keeps it in ~/.hydroclaw/jwt-secret.
+// A browser holding a token signed with another key takes a new local session.
+function installSecret() {
+  const file = path.join(os.homedir(), '.hydroclaw', 'jwt-secret');
+  try {
+    const saved = fs.readFileSync(file, 'utf8').trim();
+    if (saved.length >= 32) return saved;
+  } catch { /* first start */ }
+  const secret = crypto.randomBytes(32).toString('hex');
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, secret, { mode: 0o600 });
+  } catch (error) {
+    console.warn('[auth] Could not save the session key; sessions end when the server restarts:', error.message);
+  }
+  return secret;
+}
+
+const JWT_SECRET = process.env.JWT_SECRET || installSecret();
 
 // Optional API key middleware
 const validateApiKey = (req, res, next) => {

@@ -98,6 +98,14 @@ function clearProjectDirectoryCache() {
   projectDirectoryCache.clear();
 }
 
+// The ~/.claude/projects folders of the studies the last getProjects listed.
+// Every Claude Code session on this computer writes its transcript there, so
+// the watcher rescans only for folders that belong to a study.
+let studyFolders = null;
+function isStudyFolder(name) {
+  return !studyFolders || studyFolders.has(name);
+}
+
 // Load project configuration file
 // HydroClaw keeps its own project list in ~/.hydroclaw. The shared
 // ~/.claude/project-config.json also holds other apps' settings (an earlier
@@ -569,6 +577,7 @@ async function getProjects(userId, progressCallback = null) {
     }
 
     totalProjects = discoveredDirectories.length;
+    studyFolders = new Set(discoveredDirectories.map((d) => d.entry.name));
 
     for (const { entry, actualProjectDir, dbEntry } of discoveredDirectories) {
         processedProjects++;
@@ -1017,14 +1026,12 @@ async function parseAgentTools(filePath) {
 
 // Get messages for a specific session with pagination support
 async function getSessionMessages(projectName, sessionId, limit = null, offset = 0, provider = 'claude', userId = null) {
-  console.log(`[DEBUG] getSessionMessages - project: ${projectName}, session: ${sessionId}, provider: ${provider}`);
   if (API_PROVIDERS.includes(provider)) {
     const projectDir = await extractProjectDirectory(projectName);
     return getAgentSessionMessages(projectDir, sessionId, limit, offset);
   }
   if (provider === 'gemini') {
     const geminiSessionFile = path.join(os.homedir(), '.gemini', 'sessions', `${sessionId}.jsonl`);
-    console.log(`[DEBUG] Reading Gemini session file: ${geminiSessionFile}`);
     try {
       await fs.access(geminiSessionFile);
       const messages = [];
@@ -1090,7 +1097,6 @@ async function getSessionMessages(projectName, sessionId, limit = null, offset =
         }
       }
 
-      console.log(`[DEBUG] Found ${messages.length} valid messages in Gemini session file`);
       const total = messages.length;
       if (limit === null) return messages;
 
@@ -2004,9 +2010,6 @@ async function getGeminiSessions(projectPath, optionsOrUserId = null) {
       } catch (err) {}
     }
 
-    if (sessions.length > 0) {
-      console.log(`[Gemini] Found ${sessions.length} sessions for project ${projectPath}`);
-    }
     const sortedSessions = sessions.sort((a, b) => new Date(b.lastActivity) - new Date(a.lastActivity));
     return limit > 0 ? sortedSessions.slice(0, limit) : sortedSessions;
   } catch (error) {
@@ -2674,6 +2677,7 @@ export {
   saveProjectConfig,
   extractProjectDirectory,
   clearProjectDirectoryCache,
+  isStudyFolder,
   getCodexSessions,
   getGeminiSessions,
   getCodexSessionMessages,

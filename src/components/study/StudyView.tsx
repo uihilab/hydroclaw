@@ -4,12 +4,13 @@ import OpenFreeMapLayer from '../maps/OpenFreeMapLayer';
 import 'leaflet/dist/leaflet.css';
 import {
   MapPin, Database, FlaskConical, BarChart3, BookOpen, CheckCircle2, AlertTriangle, Loader2, Circle, XCircle,
-  Play, RefreshCw, MessageSquare, ChevronDown, ChevronRight, FileText, ShieldCheck, ArrowRight, Calendar, Ruler, Plus,
+  Play, RefreshCw, MessageSquare, ChevronDown, ChevronRight, FileText, ShieldCheck, ArrowRight, Calendar, Ruler, Plus, X,
 } from 'lucide-react';
 import type { Project } from '../../types/app';
 import { authenticatedFetch } from '../../utils/api';
 import { queueWorkspaceQaDraft } from '../../utils/workspaceQa';
-import LayeredGraph, { GraphLegend, type GraphNode } from '../graph/LayeredGraph';
+import LayeredGraph, { GraphLegend, STATE_BG, type GraphNode, type GraphNodeState, type StateTone } from '../graph/LayeredGraph';
+import { neighbourhood, NEIGHBOURHOOD_COLUMNS, type CapabilityDetail, type Citation } from '../graph/neighbourhood';
 import ManuscriptWorkspace from './ManuscriptWorkspace';
 
 // The study, end to end: Scope → Data → Analysis → Results → Manuscript.
@@ -25,6 +26,7 @@ type StageId = 'scope' | 'data' | 'analysis' | 'results' | 'manuscript';
 type Option = {
   kind: 'skill' | 'package'; key: string; runtime: string; method: string; availability: string;
   validated: boolean; established?: boolean; reasons: string[]; citation?: string | null; status?: string;
+  references?: string[]; docs?: string | null;
 };
 type PlanStep = {
   id: string; baseId?: string; each?: Record<string, string> | null; capability: string; label: string; purpose: string | null;
@@ -41,7 +43,10 @@ type RunTask = {
   id: string; skill: string; capability: string | null; purpose: string | null; runtime: string | null; status: string;
   error?: string | null; claims?: { passed: string[]; failed: string[]; valid: boolean | null } | null;
   outputFile: string | null; provenanceFile: string | null; keyResults: KeyResult[];
+  cached?: boolean; startedAt?: string | null; completedAt?: string | null;
 };
+/** What the next run does with a step: reuse its cached result, run it, or run it only if an upstream output changes. */
+type NextRun = Record<string, 'reuse' | 'run' | 'maybe'>;
 type Scope = {
   studyArea?: { type?: string; name?: string; site?: string; sites?: string[]; lat?: number; lon?: number; areaKm2?: number;
     bbox?: { west: number; south: number; east: number; north: number } };
@@ -63,8 +68,10 @@ type Study = {
   activeQuestion: string | null;
   selectedQuestion: string | null;
   scope: Scope | null;
-  plan: { title: string; status: string; goal?: { capability?: string; variables?: string[] } | null; missingScope: string[]; waitingOn?: string[]; warnings: string[]; steps: PlanStep[]; holes?: Hole[]; recipe?: { id: string; title: string } | null; estimatedSeconds: number } | null;
-  latestRun: { swarmId: string; status: string; startedAt: string; completedAt?: string; tasks: RunTask[] } | null;
+  plan: { title: string; status: string; goal?: { capability?: string; variables?: string[] } | null; missingScope: string[]; waitingOn?: string[]; warnings: string[]; steps: PlanStep[]; holes?: Hole[]; recipe?: { id: string; title: string } | null; estimatedSeconds: number;
+    schedule?: { waves: string[][]; critical: string[]; wallSeconds: number; serialSeconds: number } } | null;
+  latestRun: { swarmId: string; status: string; startedAt: string; completedAt?: string; startedBy?: 'agent' | 'page' | null; tasks: RunTask[] } | null;
+  nextRun?: NextRun | null;
   stages: Record<StageId, { status: string }>;
   nextAction: { stage: StageId; text: string; prompt: string | null; question?: string };
   checks: { step: string; check: string; passed: boolean }[];
@@ -96,23 +103,108 @@ const RUNTIME_NAME: Record<string, string> = { python: 'Python', r: 'R', node: '
 const isFetch = (cap?: string | null) => !!cap?.startsWith('fetch.');
 const isFigure = (cap?: string | null) => !!cap?.startsWith('figure.');
 
-/** The plan as a graph: data → method steps → figures, with assumption checks dashed. */
-function PlanGraph({ steps }: { steps: PlanStep[] }) {
+type Schedule = NonNullable<NonNullable<Study['plan']>['schedule']>;
+
+type Run = NonNullable<Study['latestRun']>;
+
+// A step's state: during a run, where it is in the run; between runs, what the
+// next run will do with it (a step that failed always runs again).
+const LIVE: Record<string, GraphNodeState> = {
+  running: { label: 'Running', tone: 'running' }, failed: { label: 'Failed', tone: 'bad' },
+  skipped: { label: 'Skipped: upstream failed', tone: 'muted' }, pending: { label: 'Waiting', tone: 'muted' },
+};
+const NEXT: Record<string, { state: GraphNodeState; why: string }> = {
+  reuse: { state: { label: 'Reuses its result', tone: 'reused' }, why: 'The next run reuses its result: same tool, script, parameters and input files.' },
+  run: { state: { label: 'Reruns', tone: 'warn' }, why: 'The next run runs it: its tool, script, parameters or inputs changed, or it has no earlier result.' },
+  maybe: { state: { label: 'May rerun', tone: 'warn' }, why: 'The next run runs it only if a step it depends on, which runs, produces a different output.' },
+};
+function stepState(step: PlanStep, task: RunTask | undefined, live: boolean, next?: NextRun | null): { state?: GraphNodeState; why?: string } {
+  if (live) {
+    if (!task) return {};
+    if (task.status === 'complete') return { state: task.cached ? { label: 'Reused', tone: 'reused' } : { label: 'Done', tone: 'good' } };
+    return { state: LIVE[task.status] };
+  }
+  if (task?.status === 'failed') return { state: { label: 'Failed · reruns', tone: 'bad' }, why: `The last run failed here${task.error ? `: ${task.error.slice(0, 160)}` : ''}.` };
+  const n = next?.[step.id];
+  if (n) return NEXT[n];
+  if (task?.status === 'complete') return { state: task.cached ? { label: 'Reused', tone: 'reused' } : { label: 'Done', tone: 'good' } };
+  if (task?.status === 'skipped') return { state: { label: 'Skipped · reruns', tone: 'warn' } };
+  return {};
+}
+
+const at = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+const WHO: Record<string, string> = { agent: 'started by the agent from the chat', page: 'started from this page' };
+const TONE_ORDER: StateTone[] = ['running', 'bad', 'good', 'reused', 'warn', 'muted'];
+
+/** The plan as a graph in waves (a column's steps run at once), with assumption checks and looks at the data dashed. */
+function PlanGraph({ steps, schedule, selected, onSelect, run, nextRun }: {
+  steps: PlanStep[]; schedule?: Schedule; selected?: string | null; onSelect?: (id: string) => void; run?: Run | null; nextRun?: NextRun | null;
+}) {
+  const critical = new Set(schedule?.critical || []);
+  const live = run?.status === 'running';
+  const taskOf = new Map((run?.tasks || []).map((t) => [t.id, t]));
+  const states = new Map(steps.map((s) => [s.id, stepState(s, taskOf.get(s.id), live, nextRun)]));
   const nodes: GraphNode[] = steps.map((s) => {
     const dataset = typeof s.params?.dataset === 'string' ? s.params.dataset : null;
     const check = s.optional && s.id.startsWith('check_');
     const kind: GraphNode['kind'] = isFetch(s.capability) || dataset ? 'data'
       : !s.chosen ? 'hole' : check ? 'check' : isFigure(s.capability) ? 'output' : 'method';
     const how = s.chosen ? `${s.chosen.method || s.chosen.key} (${s.chosen.runtime})` : 'no implementation yet';
-    return { id: s.id, label: dataset || s.label, sub: kind === 'data' ? s.capability : how, kind,
+    const { state, why } = states.get(s.id) || {};
+    return { id: s.id, label: dataset || s.label, sub: kind === 'data' ? s.capability : how, kind, state,
       tag: kind === 'output' ? 'Figure' : kind === 'hole' ? 'No implementation' : undefined,
-      title: [s.label, s.capability, how, s.purpose].filter(Boolean).join('\n') };
+      title: [s.label, s.capability, how, s.purpose, critical.has(s.id) ? 'On the longest chain: it sets the run time.' : null,
+        state ? `${state.label}${why ? `. ${why}` : ''}` : null].filter(Boolean).join('\n') };
   });
   const edges = steps.flatMap((s) => (s.dependsOn || []).map((d) => ({ from: d, to: s.id, dashed: s.optional })));
+  // Per wave: how many of its steps are in each state.
+  const waves = schedule?.waves.length ? schedule.waves : [steps.map((s) => s.id)];
+  const tally = (ids: string[]) => {
+    const counts = new Map<string, { tone: StateTone; n: number }>();
+    for (const id of ids) {
+      const st = states.get(id)?.state;
+      if (!st) continue;
+      const c = counts.get(st.label) || { tone: st.tone, n: 0 };
+      c.n += 1;
+      counts.set(st.label, c);
+    }
+    return [...counts.entries()].sort((a, b) => TONE_ORDER.indexOf(a[1].tone) - TONE_ORDER.indexOf(b[1].tone));
+  };
+  const anyState = [...states.values()].some((x) => x.state);
   return (
     <div className="space-y-2">
-      <LayeredGraph nodes={nodes} edges={edges} maxHeight={420} />
+      <LayeredGraph nodes={nodes} edges={edges} maxHeight={anyState ? 480 : 420} selected={selected} onNodeClick={onSelect}
+        columnLabels={schedule && schedule.waves.length > 1 ? Object.fromEntries(schedule.waves.map((_, i) => [i, `Wave ${i + 1}`])) : undefined} />
       <GraphLegend kinds={['data', 'method', 'check', 'output', 'hole']} labels={{ output: 'Figure' }} />
+      {anyState && (
+        <div className="space-y-1.5 rounded-md border border-border/60 p-3">
+          <p className="text-xs text-foreground">
+            {live ? `Running since ${at(run?.startedAt)}` : run ? `Last run ${at(run.startedAt)}–${at(run.completedAt)}: ${run.status}` : 'Not run yet'}
+            {run?.startedBy ? `, ${WHO[run.startedBy]}` : ''}.{!live && nextRun ? ' The steps show what the next run does with each.' : ''}
+          </p>
+          <ul className="space-y-1">
+            {waves.map((ids, i) => {
+              const counts = tally(ids);
+              return counts.length ? (
+                <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                  <span className="w-14 shrink-0 font-medium text-foreground">{waves.length > 1 ? `Wave ${i + 1}` : 'Steps'}</span>
+                  {counts.map(([label, c]) => (
+                    <span key={label} className="flex items-center gap-1.5 text-muted-foreground">
+                      <span className={`h-2 w-2 rounded-full ${STATE_BG[c.tone]} ${c.tone === 'running' ? 'animate-pulse' : ''}`} />{c.n} {label.toLowerCase()}
+                    </span>
+                  ))}
+                </li>
+              ) : null;
+            })}
+          </ul>
+        </div>
+      )}
+      {schedule?.waves.length ? (
+        <p className="text-xs text-muted-foreground">
+          The steps of a wave run at once, each as soon as its inputs are in: about {Math.max(1, Math.round(schedule.wallSeconds / 60))} min,
+          against {Math.max(1, Math.round(schedule.serialSeconds / 60))} min one step at a time. The longest chain sets it: {schedule.critical.join(' → ')}.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -319,6 +411,186 @@ const StepCard: React.FC<StepCardProps> = ({ step, task, instances, busy, onUse,
   );
 };
 
+// ── Step provenance (a box of the plan graph, clicked) ──────────────────────
+// Where a step comes from, read from the method graph: the typed inputs it
+// needs together (one hyperedge) and the steps that supply them, the dataset
+// with its provider and citation, the methods the graph holds for the
+// capability with their references and validation cases, the assumption
+// checks and whether this plan runs them, and the capability's wider
+// neighbourhood. After a run, the step's output and run record.
+type DatasetDetail = {
+  id: string; label: string; provider: string | null; produces: Record<string, string>;
+  coverage: { space?: string; time?: string; resolution?: string } | null;
+  access: { protocol?: string; url?: string } | null; license: string | null; citations: Citation[];
+};
+const graphCache = new Map<string, Promise<unknown>>();
+const graphGet = <T,>(query: string): Promise<T | null> => {
+  if (!graphCache.has(query)) {
+    graphCache.set(query, authenticatedFetch(`/api/hydro-plan/graph?${query}`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  }
+  return graphCache.get(query) as Promise<T | null>;
+};
+
+const Cites: React.FC<{ items: Citation[] }> = ({ items }) => items.length ? (
+  <ul className="space-y-0.5 text-xs text-muted-foreground">
+    {items.map((r) => <li key={r.id}>{r.url ? <a href={r.url} target="_blank" rel="noreferrer" className="hc-link">{r.cite || r.id}</a> : r.cite || r.id}</li>)}
+  </ul>
+) : null;
+
+const StepChip: React.FC<{ step: PlanStep; onSelect: (id: string) => void }> = ({ step, onSelect }) => (
+  <button onClick={() => onSelect(step.id)} title={step.capability}
+    className="rounded-md border border-border px-1.5 py-0.5 text-[11.5px] text-foreground hover:bg-muted">{step.label}</button>
+);
+
+const ProvSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <section className="space-y-1.5">
+    <h5 className="hc-caps text-[11px] font-semibold text-muted-foreground">{title}</h5>
+    {children}
+  </section>
+);
+
+const StepProvenance: React.FC<{
+  step: PlanStep; steps: PlanStep[]; task?: RunTask; projectPath: string; onSelect: (id: string) => void; onClose: () => void;
+}> = ({ step, steps, task, projectPath, onSelect, onClose }) => {
+  const dataset = typeof step.params?.dataset === 'string' ? step.params.dataset : null;
+  const [cap, setCap] = useState<CapabilityDetail | null | undefined>(undefined);
+  const [ds, setDs] = useState<DatasetDetail | null>(null);
+  useEffect(() => {
+    let live = true;
+    const scope = `projectPath=${encodeURIComponent(projectPath)}`;
+    setCap(undefined);
+    setDs(null);
+    graphGet<CapabilityDetail>(`capability=${encodeURIComponent(step.capability)}&${scope}`).then((d) => { if (live) setCap(d); });
+    if (dataset) graphGet<DatasetDetail>(`dataset=${encodeURIComponent(dataset)}&${scope}`).then((d) => { if (live) setDs(d); });
+    return () => { live = false; };
+  }, [step.capability, dataset, projectPath]);
+
+  const from = (step.dependsOn || []).map((id) => steps.find((s) => s.id === id)).filter((s): s is PlanStep => !!s);
+  const to = steps.filter((s) => s.dependsOn?.includes(step.id));
+  const label = (id: string) => cap?.labels?.[id] || id;
+  const near = useMemo(() => (cap ? neighbourhood(cap, (id) => cap.labels?.[id] || id) : null), [cap]);
+  const stepOfCapability = (id: string) => steps.find((s) => s.capability === id)?.id;
+  const c = step.chosen;
+  const ports = (p: Record<string, string>) => Object.entries(p).map(([k, v]) => (
+    <li key={k} className="text-xs"><span className="text-muted-foreground">{k}: </span><code className="break-all text-foreground">{v}</code></li>
+  ));
+
+  return (
+    <div className="mt-3 space-y-5 rounded-lg border border-border bg-background p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="text-sm font-semibold text-foreground">{step.purpose || step.label}</h4>
+          <p className="font-mono text-[11px] text-muted-foreground">{step.id} · {step.capability}{cap ? ` · ${cap.label}` : ''}</p>
+        </div>
+        <button onClick={onClose} aria-label="Close" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-4 w-4" /></button>
+      </div>
+      {cap === undefined ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
+
+      <ProvSection title="Connections in this plan">
+        <p className="text-xs text-muted-foreground">The step runs once all of its inputs are in: in the method graph it is one hyperedge, from these typed inputs together to its outputs.</p>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-md border border-border/60 p-3">
+            <div className="mb-1 text-xs font-medium text-foreground">Inputs</div>
+            {cap && Object.keys(cap.in).length ? <ul className="space-y-0.5">{ports(cap.in)}</ul> : <p className="text-xs text-muted-foreground">None: a data source.</p>}
+            {from.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5"><span className="text-[11px] text-muted-foreground">from</span>{from.map((s) => <StepChip key={s.id} step={s} onSelect={onSelect} />)}</div>}
+          </div>
+          <div className="rounded-md border border-border/60 p-3">
+            <div className="mb-1 text-xs font-medium text-foreground">Outputs</div>
+            {cap && <ul className="space-y-0.5">{ports(cap.out)}</ul>}
+            {to.length > 0 ? <div className="mt-2 flex flex-wrap items-center gap-1.5"><span className="text-[11px] text-muted-foreground">used by</span>{to.map((s) => <StepChip key={s.id} step={s} onSelect={onSelect} />)}</div>
+              : <p className="mt-2 text-xs text-muted-foreground">No later step uses it: a result of the plan.</p>}
+          </div>
+        </div>
+      </ProvSection>
+
+      {ds && (
+        <ProvSection title="Data">
+          <p className="text-sm text-foreground">{ds.label}{ds.provider ? <span className="text-muted-foreground"> · {ds.provider}</span> : null}</p>
+          <p className="text-xs text-muted-foreground">
+            {[ds.coverage?.space, ds.coverage?.time, ds.coverage?.resolution].filter(Boolean).join(' · ')}
+            {ds.license ? ` · ${ds.license}` : ''}
+          </p>
+          {ds.access?.url && <p className="break-all text-xs">{/^https?:/.test(ds.access.url) ? <a href={ds.access.url} target="_blank" rel="noreferrer" className="hc-link">{ds.access.url}</a> : <code>{ds.access.url}</code>}</p>}
+          <Cites items={ds.citations} />
+        </ProvSection>
+      )}
+
+      <ProvSection title="Tool chosen for this step">
+        {c ? (
+          <>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <RuntimeChip runtime={c.runtime} />
+              <span className="font-mono text-xs text-foreground">{c.key}</span>
+              {c.validated && <Badge tone="good"><ShieldCheck className="h-3 w-3" />Validated</Badge>}
+              {c.established && <Badge tone="info">Established package</Badge>}
+            </div>
+            <p className="text-sm text-muted-foreground">{c.method}</p>
+            <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">{c.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+            {c.docs && <p className="text-xs">{/^https?:/.test(c.docs) ? <a href={c.docs} target="_blank" rel="noreferrer" className="hc-link">Documentation</a> : <>Documentation: <code>{c.docs}</code></>}</p>}
+          </>
+        ) : <p className="text-xs text-muted-foreground">{step.skipReason || 'No tool implements this step yet.'}</p>}
+      </ProvSection>
+
+      {cap && cap.methods.length > 0 && (
+        <ProvSection title={`Methods the graph holds for ${cap.label}`}>
+          <div className="space-y-2">
+            {cap.methods.map((m) => (
+              <div key={m.id} className="rounded-md border border-border/60 p-3">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-sm font-medium text-foreground">{m.label}</span>
+                  <span className="font-mono text-[11px] text-muted-foreground">{m.id}</span>
+                  {c?.references?.some((r) => m.references.includes(r)) && <Badge tone="good">Same references as the chosen tool</Badge>}
+                </div>
+                {m.procedure && <p className="mt-1 text-xs text-muted-foreground">{m.procedure}</p>}
+                {m.implementations.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1">{m.implementations.map((i) => <code key={i} className="rounded bg-muted px-1.5 py-0.5 text-[11px]">{i}</code>)}</div>}
+                {m.validation.map((v) => <p key={v} className="mt-1 text-xs text-muted-foreground">Checked against {v}</p>)}
+                <div className="mt-1"><Cites items={m.citations || []} /></div>
+              </div>
+            ))}
+          </div>
+        </ProvSection>
+      )}
+
+      {cap && cap.assumptions.length > 0 && (
+        <ProvSection title="Assumptions and their checks">
+          <ul className="space-y-1 text-xs">
+            {cap.assumptions.map((a) => {
+              const inPlan = a.tests.map((t) => steps.find((s) => s.capability === t)).filter((s): s is PlanStep => !!s);
+              return (
+                <li key={a.id} className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-foreground">{a.label || a.id.replace(/_/g, ' ')}</span>
+                  {inPlan.length ? <><span className="text-muted-foreground">checked here by</span>{inPlan.map((s) => <StepChip key={s.id} step={s} onSelect={onSelect} />)}</>
+                    : <span className="text-amber-700 dark:text-amber-300">not checked in this plan{a.tests.length ? ` (tests: ${a.tests.map(label).join(', ')})` : ''}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </ProvSection>
+      )}
+
+      {near && (
+        <ProvSection title="In the method graph">
+          <p className="text-xs text-muted-foreground">One step each way from {cap?.label}: what else can supply its inputs and what else can use its output. Boxes that are steps of this plan open their own provenance.</p>
+          <LayeredGraph nodes={near.nodes} edges={near.edges} columnLabels={NEIGHBOURHOOD_COLUMNS} maxHeight={360}
+            onNodeClick={(id) => { const s = stepOfCapability(id); if (s) onSelect(s); }} />
+          <GraphLegend kinds={['data', 'transform', 'method', 'check', 'output', 'hole']} />
+        </ProvSection>
+      )}
+
+      {task && (
+        <ProvSection title="Last run">
+          <p className="flex items-center gap-1.5 text-xs text-foreground"><StatusGlyph status={task.status} className="h-3.5 w-3.5" />{task.status}{task.runtime ? ` · ${RUNTIME_NAME[task.runtime] || task.runtime}` : ''}</p>
+          {task.outputFile && <p className="break-all text-xs text-muted-foreground">Output: <code>{task.outputFile}</code></p>}
+          {task.provenanceFile && <p className="break-all text-xs text-muted-foreground">Run record (W3C PROV): <code>{task.provenanceFile}</code></p>}
+          {task.claims && (task.claims.passed.length > 0 || task.claims.failed.length > 0) && (
+            <p className="text-xs text-muted-foreground">Checks met: {task.claims.passed.join(', ') || 'none'}{task.claims.failed.length ? `; not met: ${task.claims.failed.join(', ')}` : ''}</p>
+          )}
+        </ProvSection>
+      )}
+    </div>
+  );
+};
+
 
 // ── Main view ────────────────────────────────────────────────────────────────
 export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateToChat?: () => void }> = ({ selectedProject, onNavigateToChat }) => {
@@ -343,7 +615,7 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
 
   const load = useCallback(async () => {
     if (!projectPath) return null;
-    const r = await authenticatedFetch(`/api/hydro-plan/study?projectPath=${encodeURIComponent(projectPath)}${qid ? `&question=${encodeURIComponent(qid)}` : ''}`);
+    const r = await authenticatedFetch(`/api/hydro-plan/study?projectPath=${encodeURIComponent(projectPath)}${qid ? `&question=${encodeURIComponent(qid)}` : ''}&predict=1`);
     if (!r.ok) return null;
     const s: Study = await r.json();
     setStudy(s);
@@ -446,6 +718,8 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
   const token = typeof window !== 'undefined' ? localStorage.getItem('auth-token') || '' : '';
   const fileUrl = (p: string) => `/api/projects/${encodeURIComponent(project?.name || '')}/files/content?path=${encodeURIComponent(p)}&token=${encodeURIComponent(token)}`;
   const taskFor = useMemo<Record<string, RunTask>>(() => Object.fromEntries((study?.latestRun?.tasks || []).map((t) => [t.id, t])), [study?.latestRun]);
+  // The plan box whose provenance is open.
+  const [planPick, setPlanPick] = useState<string | null>(null);
   const overridesFromPlan = useMemo(() => Object.fromEntries((study?.plan?.steps || []).filter((s) => s.chosen).map((s) => [s.id, s.chosen!.key])), [study?.plan]);
 
   if (!project) return <div className="p-8 text-sm text-muted-foreground">Select a project.</div>;
@@ -566,38 +840,33 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
   const ScopePane = (
     <div className="grid grid-cols-1 gap-5 cq-lg:grid-cols-5">
       <div className="cq-lg:col-span-3"><div className="h-[22rem] overflow-hidden border border-border">
-        <MapContainer center={[d.lat ?? 37, d.lon ?? -95]} zoom={d.lat != null ? 8 : 4} className="h-full w-full" scrollWheelZoom={false}>
+        <MapContainer center={[d.lat ?? 37, d.lon ?? -95]} zoom={d.lat != null ? 8 : 4} className="h-full w-full" scrollWheelZoom doubleClickZoom={false}>
           <OpenFreeMapLayer />
           <FitTo area={study?.scope?.studyArea} />
           {d.type === 'bbox'
             ? <RegionDraw onBox={(bbox) => setArea({ bbox, lat: undefined, lon: undefined })} />
-            : <MapClick onPick={(lat, lon) => { if (d.type === 'point' || !d.type) setArea({ type: 'point', lat, lon }); }} />}
+            : <MapClick onPick={(lat, lon) => { if (d.type !== 'bbox') setArea({ type: 'point', lat, lon, site: undefined, name: undefined, areaKm2: undefined }); }} />}
           {d.lat != null && d.lon != null && <CircleMarker center={[d.lat, d.lon]} radius={8} pathOptions={{ color: '#0369a1', fillColor: '#0284c7', fillOpacity: 0.6, weight: 2 }} />}
           {d.bbox && <Rectangle bounds={[[d.bbox.south, d.bbox.west], [d.bbox.north, d.bbox.east]]} pathOptions={{ color: '#0369a1', weight: 2, fillOpacity: 0.08 }} />}
         </MapContainer></div>
         <p className="mt-1.5 text-[12px] text-muted-foreground">
-          {d.type === 'bbox' ? 'Click one corner of the region on the map, then the opposite corner (Esc cancels). Its edges fill in on the right, where they can also be typed.'
-            : area?.type === 'gage' && area.site
-            ? `The dot is USGS gage ${area.site}; its location and drainage area come from the USGS monitoring-location record.`
-              : area?.lat != null ? 'The dot is the study point entered on the right or clicked on the map.'
-                : 'Choose a gage, a point or a region on the right; it is drawn here and used to pick data.'}
+          {d.type === 'bbox' ? 'Zoom with the wheel or the + and − buttons, then click one corner of the region and the opposite corner (Esc cancels). Its edges fill in on the right, where they can also be typed.'
+            : area?.lat != null ? 'The dot is the study point entered on the right or clicked on the map. Zoom with the wheel or the + and − buttons.'
+              : 'Choose a point or a region on the right, zooming with the wheel or the + and − buttons; it is drawn here and used to pick data.'}
         </p>
       </div>
       <div className="flex flex-col gap-4 cq-lg:col-span-2">
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 text-sm">
-          {[['gage', 'USGS gage'], ['point', 'Point'], ['bbox', 'Region']].map(([k, label]) => (
-            <button key={k} onClick={() => setArea({ type: k })} className={`rounded-md px-2 py-1.5 ${d.type === k ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
-          ))}
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm">
+          {[['point', 'Point'], ['bbox', 'Region']].map(([k, label]) => {
+            // A study scoped to a gauge earlier shows as its point.
+            const on = k === 'point' ? d.type === 'point' || d.type === 'gage' : d.type === k;
+            return <button key={k} onClick={() => setArea({ type: k })} className={`rounded-md px-2 py-1.5 ${on ? 'bg-background font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>;
+          })}
         </div>
-        {d.type === 'gage' && (
-          <label className="space-y-1 text-sm"><span className="text-muted-foreground">USGS site number</span>
-            <input className={field} placeholder="e.g. 01646500" value={d.site || ''} onChange={(e) => setArea({ site: e.target.value.trim(), lat: undefined, lon: undefined, name: undefined, areaKm2: undefined })} />
-          </label>
-        )}
-        {d.type === 'point' && (
+        {(d.type === 'point' || d.type === 'gage') && (
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <label className="space-y-1"><span className="text-muted-foreground">Latitude</span><input className={field} type="number" value={d.lat ?? ''} onChange={(e) => setArea({ lat: e.target.value === '' ? undefined : Number(e.target.value) })} /></label>
-            <label className="space-y-1"><span className="text-muted-foreground">Longitude</span><input className={field} type="number" value={d.lon ?? ''} onChange={(e) => setArea({ lon: e.target.value === '' ? undefined : Number(e.target.value) })} /></label>
+            <label className="space-y-1"><span className="text-muted-foreground">Latitude</span><input className={field} type="number" value={d.lat ?? ''} onChange={(e) => setArea({ type: 'point', site: undefined, lat: e.target.value === '' ? undefined : Number(e.target.value) })} /></label>
+            <label className="space-y-1"><span className="text-muted-foreground">Longitude</span><input className={field} type="number" value={d.lon ?? ''} onChange={(e) => setArea({ type: 'point', site: undefined, lon: e.target.value === '' ? undefined : Number(e.target.value) })} /></label>
             <p className="col-span-2 text-xs text-muted-foreground">Or click the map.</p>
           </div>
         )}
@@ -764,8 +1033,14 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
       {HolesPanel}
       {steps.length > 1 && (
         <Panel title="How this plan connects">
-          <p className="mb-2 text-xs text-muted-foreground">Each box is a step HydroClaw runs: data on the left, methods from the method graph in the middle, figures and checks on the right. Hover a box for the method and package chosen.</p>
-          <PlanGraph steps={steps} />
+          <p className="mb-2 text-xs text-muted-foreground">Each box is a step HydroClaw runs, placed in the first wave its inputs allow: data first, then looks at the data, transforms, methods, assumption checks and figures. Click a box for where it comes from: its data, method, references, checks and connections.</p>
+          <PlanGraph steps={steps} schedule={study?.plan?.schedule} selected={planPick} onSelect={(id) => setPlanPick(id === planPick ? null : id)}
+            run={study?.latestRun} nextRun={study?.nextRun} />
+          {(() => {
+            const picked = steps.find((s) => s.id === planPick);
+            return picked ? <StepProvenance step={picked} steps={steps} task={taskFor[picked.id]} projectPath={projectPath}
+              onSelect={setPlanPick} onClose={() => setPlanPick(null)} /> : null;
+          })()}
         </Panel>
       )}
       <Panel title={study?.plan ? `${many && selected ? `${selected.toUpperCase()} · ` : ''}${study.plan.title}` : 'Analysis plan'} action={PlanControls}>
@@ -950,7 +1225,7 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
                   {study.usage.total >= 0.9 * study.usage.budget.total && (
                     // At the limit the agent is not started; raising the budget is the user's call.
                     <button type="button" disabled={!!busy} className="ml-2 underline hover:text-foreground disabled:opacity-50"
-                      onClick={() => act('budget', post('/api/hydro-plan/budget', { projectPath, total: study.usage.budget.total + 100000 }, 'PUT'))}>
+                      onClick={() => act('budget', post('/api/hydro-plan/budget', { projectPath, total: (study.usage?.budget?.total ?? 0) + 100000 }, 'PUT'))}>
                       Raise budget by 100K
                     </button>
                   )}

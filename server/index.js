@@ -30,7 +30,6 @@ const c = {
     dim: (text) => `${colors.dim}${text}${colors.reset}`,
 };
 
-console.log('PORT from env:', process.env.PORT);
 
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -43,14 +42,14 @@ import pty from 'node-pty';
 import fetch from 'node-fetch';
 import mime from 'mime-types';
 
-import { getProjects, getSessions, getSessionMessages, renameProject, renameSession, deleteSession, deleteProject, addProjectManually, extractProjectDirectory, clearProjectDirectoryCache } from './projects.js';
+import { getProjects, getSessions, getSessionMessages, renameProject, renameSession, deleteSession, deleteProject, addProjectManually, extractProjectDirectory, clearProjectDirectoryCache, isStudyFolder } from './projects.js';
 import { getProjectTokenUsageSummary } from './project-token-usage.js';
 import { requestBlocked } from './utils/usage.js';
 import { queryClaudeSDK, abortClaudeSDKSession, isClaudeSDKSessionActive, getActiveClaudeSDKSessions, resolveToolApproval } from './claude-sdk.js';
 import { spawnCursor, abortCursorSession, isCursorSessionActive, getActiveCursorSessions } from './cursor-cli.js';
 import { queryCodex, abortCodexSession, isCodexSessionActive, getActiveCodexSessions } from './openai-codex.js';
 import { spawnGemini, abortGeminiSession, isGeminiSessionActive, getActiveGeminiSessions } from './gemini-cli.js';
-import { runAgent, abortAgentSession } from './agent/loop.js';
+import { runAgent, abortAgentSession, isAgentSessionActive, activeAgentSessions } from './agent/loop.js';
 import { API_PROVIDERS } from './agent/endpoints.js';
 import agentEndpointRoutes from './routes/agent-endpoints.js';
 import experimentRoutes from './routes/experiments.js';
@@ -68,7 +67,8 @@ import codexRoutes from './routes/codex.js';
 import skillsRoutes from './routes/skills.js';
 import docsRoutes from './routes/docs.js';
 import bridgeRoutes from './routes/bridge.js';
-import { startBridge } from './bridge/index.js';
+import { startBridge, setAppBroadcast } from './bridge/index.js';
+import { verifyWebhook as verifyWhatsApp, receiveWebhook as receiveWhatsApp } from './bridge/whatsapp.js';
 import computeRoutes from './routes/compute.js';
 import hydroDataRoutes from './routes/hydro-data.js';
 import hydroFetchRoutes from './routes/hydro-fetch.js';
@@ -113,9 +113,15 @@ let hasPendingProjectsUpdate = false;
 let lastWatcherEvent = null;
 let lastProjectsUpdateSignature = '';
 
-function shouldProcessProjectsWatcherEvent(eventType, filePath, provider) {
+function shouldProcessProjectsWatcherEvent(eventType, filePath, provider, rootPath) {
     if (eventType === 'addDir' || eventType === 'unlinkDir') {
         return true;
+    }
+
+    // A transcript written by a Claude Code session outside the studies (this
+    // computer's other projects) changes nothing HydroClaw lists.
+    if (provider === 'claude' && !isStudyFolder(path.relative(rootPath, filePath).split(path.sep)[0])) {
+        return false;
     }
 
     const normalized = String(filePath || '').toLowerCase();
@@ -170,7 +176,7 @@ async function setupProjectsWatcher() {
     projectsWatchers = [];
 
     const debouncedUpdate = (eventType, filePath, provider, rootPath) => {
-        if (!shouldProcessProjectsWatcherEvent(eventType, filePath, provider)) {
+        if (!shouldProcessProjectsWatcherEvent(eventType, filePath, provider, rootPath)) {
             return;
         }
 
@@ -368,6 +374,11 @@ const wss = new WebSocketServer({
 app.locals.wss = wss;
 
 app.use(cors());
+// WhatsApp's webhook is called by Meta, without a HydroClaw sign-in; each call
+// is checked against Meta's signature over the raw body, so it comes before
+// the JSON parser. It answers 404 while WhatsApp is off in Settings → Messaging.
+app.get('/api/bridge/whatsapp/webhook', verifyWhatsApp);
+app.post('/api/bridge/whatsapp/webhook', express.raw({ type: '*/*', limit: '2mb' }), receiveWhatsApp);
 app.use(express.json({
   limit: '50mb',
   type: (req) => {
@@ -1188,10 +1199,8 @@ function handleChatConnection(ws, request) {
     ws.on('message', async (message) => {
         try {
             const data = JSON.parse(message);
-            console.log(`[DEBUG] Received WebSocket message: ${data.type}`);
             
             if (data.type === 'claude-command') {
-                console.log('[DEBUG] User message:', data.command || '[Continue/Resume]');
                 console.log('📁 Project:', data.options?.projectPath || 'Unknown');
                 console.log('🔄 Session:', data.options?.sessionId ? 'Resume' : 'New');
 
@@ -1199,28 +1208,24 @@ function handleChatConnection(ws, request) {
                 // Use Claude Agents SDK
                 await queryClaudeSDK(data.command, data.options, writer);
             } else if (data.type === 'cursor-command') {
-                console.log('[DEBUG] Cursor message:', data.command || '[Continue/Resume]');
                 console.log('📁 Project:', data.options?.cwd || 'Unknown');
                 console.log('🔄 Session:', data.options?.sessionId ? 'Resume' : 'New');
                 console.log('🤖 Model:', data.options?.model || 'default');
                 if (await refusedOverBudget(data, writer, 'cursor-error')) return;
                 await spawnCursor(data.command, data.options, writer);
             } else if (data.type === 'codex-command') {
-                console.log('[DEBUG] Codex message:', data.command || '[Continue/Resume]');
                 console.log('📁 Project:', data.options?.projectPath || data.options?.cwd || 'Unknown');
                 console.log('🔄 Session:', data.options?.sessionId ? 'Resume' : 'New');
                 console.log('🤖 Model:', data.options?.model || 'default');
                 if (await refusedOverBudget(data, writer, 'codex-error')) return;
                 await queryCodex(data.command, data.options, writer);
             } else if (data.type === 'gemini-command') {
-                console.log('[DEBUG] Gemini message:', data.command || '[Continue/Resume]');
                 console.log('📁 Project:', data.options?.projectPath || data.options?.cwd || 'Unknown');
                 console.log('🔄 Session:', data.options?.sessionId ? 'Resume' : 'New');
                 console.log('🤖 Model:', data.options?.model || 'default');
                 if (await refusedOverBudget(data, writer, 'gemini-error')) return;
                 await spawnGemini(data.command, data.options, writer);
-            } else if (API_PROVIDERS.includes(data.provider)) {
-                console.log(`[DEBUG] ${data.provider} message:`, data.command || data.prompt || data.message || '[Continue/Resume]');
+            } else if (data.type === 'agent-command' && API_PROVIDERS.includes(data.provider)) {
                 if (await refusedOverBudget(data, writer, 'claude-error')) return;
                 // HydroClaw runs the agent loop itself: these models have no agent CLI.
                 await runAgent(data.command || data.prompt || data.message || '', {
@@ -1234,14 +1239,12 @@ function handleChatConnection(ws, request) {
                 }, writer);
             } else if (data.type === 'cursor-resume') {
                 // Backward compatibility: treat as cursor-command with resume and no prompt
-                console.log('[DEBUG] Cursor resume session (compat):', data.sessionId);
                 await spawnCursor('', {
                     sessionId: data.sessionId,
                     resume: true,
                     cwd: data.options?.cwd
                 }, writer);
             } else if (data.type === 'abort-session') {
-                console.log('[DEBUG] Abort session request:', data.sessionId);
                 const provider = data.provider || 'claude';
                 let success;
 
@@ -1277,7 +1280,6 @@ function handleChatConnection(ws, request) {
                     });
                 }
             } else if (data.type === 'cursor-abort') {
-                console.log('[DEBUG] Abort Cursor session:', data.sessionId);
                 const success = abortCursorSession(data.sessionId);
                 writer.send({
                     type: 'session-aborted',
@@ -1297,6 +1299,8 @@ function handleChatConnection(ws, request) {
                     isActive = isCodexSessionActive(sessionId);
                 } else if (provider === 'gemini') {
                     isActive = isGeminiSessionActive(sessionId);
+                } else if (API_PROVIDERS.includes(provider)) {
+                    isActive = isAgentSessionActive(sessionId);
                 } else {
                     // Use Claude Agents SDK
                     isActive = isClaudeSDKSessionActive(sessionId);
@@ -1314,7 +1318,8 @@ function handleChatConnection(ws, request) {
                     claude: getActiveClaudeSDKSessions(),
                     cursor: getActiveCursorSessions(),
                     codex: getActiveCodexSessions(),
-                    gemini: getActiveGeminiSessions()
+                    gemini: getActiveGeminiSessions(),
+                    agent: activeAgentSessions()
                 };
 
                 writer.send({
@@ -2743,6 +2748,11 @@ async function startServer() {
             }
 
             // Messaging bridge: reconnect the apps enabled in Settings → Messaging.
+            // Its turns are announced to the open windows, which show the same conversation.
+            setAppBroadcast((message) => {
+                const data = JSON.stringify(message);
+                connectedClients.forEach((client) => { if (client.readyState === WebSocket.OPEN) client.send(data); });
+            });
             startBridge().catch((error) => console.warn(`${c.warn('[WARN]')} Messaging bridge:`, error.message));
 
             // Agent CLIs: report updates and retired CLIs once at start (Settings → Agents shows the same).

@@ -130,6 +130,7 @@ function ChatInterface({
     cyclePermissionMode,
   } = useChatProviderState({
     selectedSession,
+    projectName: selectedProject?.name,
   });
 
   const {

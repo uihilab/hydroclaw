@@ -19,6 +19,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs, fingerprintFile } from '../utils/skillRunner.js';
 import { snapshotDataset, recordDatasetVersion } from '../utils/layout.js';
+import { runOnNode, ensureLocal } from '../utils/remoteRun.js';
 
 const RUNNERS = new Set(['hydro-run-python', 'hydro-run-r', 'hydro-run-node']);
 
@@ -168,6 +169,8 @@ async function runSkillTask(task, projectPath, params, run = null) {
   const manifest = await loadSkillManifest(task.skill, projectPath);
   if (!manifest) throw new Error(`Skill '${task.skill}' not found`);
   if (projectPath) await rekeyCache(projectPath).catch(() => {});
+  // Inputs that a step on a compute node left there come back first, unless this step runs on that node.
+  if (projectPath) await ensureLocal(projectPath, params, { exceptNode: task.node || null });
   // A fetch into a dataset folder (Data/<dataset>) keeps that dataset's versions.
   const datasetDir = String(task.capability || '').startsWith('fetch.') && /^Data\//.test(norm(params?.output_dir || '')) ? params.output_dir : null;
   const key = projectPath && !task.noCache ? await cacheKey(manifest, params || {}, projectPath).catch(() => null) : null;
@@ -184,6 +187,28 @@ async function runSkillTask(task, projectPath, params, run = null) {
   }
   task.cacheKey = key;
   const snapshot = datasetDir ? await snapshotDataset(projectPath, datasetDir).catch(() => null) : null;
+
+  if (task.node && projectPath) {
+    const startedAt = new Date().toISOString();
+    const remote = await runOnNode({ nodeId: task.node, manifest, payload: params || {}, projectPath, stepId: task.id, options: task.nodeOptions || {} });
+    const result = remote.result;
+    const ok = !!result && result.type !== 'error';
+    task.nodeRun = remote.node;
+    task.runtime = manifest.runtime;
+    task.provenanceFile = await writeProvenance({
+      projectPath, manifest, payload: params || {}, bin: `${remote.node.name}:${manifest.runtime}`, runtimeVersion: null, startedAt,
+      exitCode: ok ? 0 : 1, result, via: 'hydro-swarm (compute node)',
+      run: { ...(run || {}), node: remote.node, pushed: remote.pushed, pulled: remote.pulled.length, remoteOnly: remote.remoteOnly },
+    });
+    if (!ok) {
+      throw new Error(`Skill '${task.skill}' failed on ${remote.node.name}: ${result?.message || 'no result line'}`
+        + `${remote.node.staging ? ` (its partial outputs are in ${remote.node.staging}; the study folder was not changed)` : ''}. ${remote.stdout.slice(-1200)}`);
+    }
+    const out = { ...result, computed_on: remote.node.name, ...(remote.remoteOnly.length ? { remote_files: remote.remoteOnly } : {}) };
+    if (task.cacheKey) await writeCache(projectPath, task.cacheKey, out, task.provenanceFile).catch(() => {});
+    if (datasetDir) await recordDatasetVersion(projectPath, datasetDir, { result: out, provenanceFile: task.provenanceFile, snapshot }).catch(() => {});
+    return out;
+  }
 
   const prep = await prepareSkill(manifest, params);
   if (!prep.ok) throw new Error(`Skill '${task.skill}': ${prep.error}${prep.hint ? ` (${prep.hint})` : ''}`);
@@ -246,6 +271,35 @@ export function isSwarmLive(swarmId) {
   return _swarms.get(swarmId)?.status === 'running';
 }
 
+/**
+ * What the next run of a plan would do with each step, decided as the runner
+ * decides it: 'reuse' when the cache holds a result for the same skill,
+ * entrypoint, parameters and input files; 'run' when it does not (a changed
+ * script, parameters or input, or no earlier success); 'maybe' when a step it
+ * depends on runs, so its inputs are known only then. References to upstream
+ * results are bound with their last results. tasks: toPipelineTasks(plan).
+ */
+export async function predictRuns(projectPath, tasks, lastResults = {}) {
+  await rekeyCache(projectPath).catch(() => {});
+  const ids = new Set(tasks.map((t) => t.id));
+  const next = {};
+  const todo = [...tasks];
+  while (todo.length) {
+    const i = todo.findIndex((t) => (t.dependsOn || []).every((d) => !ids.has(d) || d in next));
+    const [t] = todo.splice(Math.max(0, i), 1);
+    if ((t.dependsOn || []).some((d) => next[d] === 'run' || next[d] === 'maybe')) { next[t.id] = 'maybe'; continue; }
+    try {
+      const manifest = await loadSkillManifest(t.skill, projectPath);
+      const bound = bindStepRefs(t.params || {}, lastResults);
+      if (!manifest || bound.unresolved.length) { next[t.id] = 'run'; continue; }
+      next[t.id] = (await readCache(projectPath, await cacheKey(manifest, bound.value, projectPath)))?.result ? 'reuse' : 'run';
+    } catch {
+      next[t.id] = 'run';
+    }
+  }
+  return next;
+}
+
 // ── Session persistence ──────────────────────────────────────────────────────
 // Each pipeline is saved to <project>/.hydroclaw/pipelines/<swarmId>.json as
 // it runs, so the Study view and /sessions survive a server restart and show
@@ -254,9 +308,10 @@ function sessionSummary(s) {
   return {
     swarmId: s.swarmId, objective: s.objective, projectPath: s.projectPath, planFile: s.planFile || null,
     questionId: s.questionId || null, status: s.status, startedAt: s.startedAt, completedAt: s.completedAt, budget: s.budget,
+    startedBy: s.startedBy || null,
     tasks: [...s.tasks.values()].map((t) => ({
       id: t.id, skill: t.skill, capability: t.capability || null, purpose: t.purpose || null,
-      runtime: t.runtime || null, dependsOn: t.dependsOn || [], status: t.status,
+      runtime: t.runtime || null, dependsOn: t.dependsOn || [], status: t.status, node: t.nodeRun || (t.node ? { id: t.node } : null),
       params: t.resolvedParams || t.params || {}, claimChecks: t.claimChecks || [], claims: t.claims,
       startedAt: t.startedAt || null, completedAt: t.completedAt || null, error: t.error || null,
       provenanceFile: t.provenanceFile || null, cached: !!t.cached, output: t.output,
@@ -331,6 +386,19 @@ async function executeSwarm(swarmId) {
   const failed = new Set();
   const running = new Map(); // taskId → Promise
 
+  // Ready steps start longest-chain-first: the step with the most work still
+  // waiting on it goes first, which shortens the run when workers are scarce.
+  const children = new Map();
+  for (const [, t] of swarm.tasks) for (const d of t.dependsOn || []) children.set(d, [...(children.get(d) || []), t.id]);
+  const rank = new Map();
+  const rankOf = (id) => {
+    if (rank.has(id)) return rank.get(id);
+    rank.set(id, 0);
+    const r = (swarm.tasks.get(id)?.estimatedSeconds || 10) + Math.max(0, ...(children.get(id) || []).map(rankOf));
+    rank.set(id, r);
+    return r;
+  };
+
   function isReady(task) {
     if (task.status !== 'pending') return false;
     return (task.dependsOn || []).every(dep => completed.has(dep));
@@ -403,13 +471,11 @@ async function executeSwarm(swarmId) {
     );
     if (allDone) break;
 
-    // Dispatch ready tasks up to maxWorkers
-    for (const [, task] of swarm.tasks) {
+    // Dispatch ready tasks up to maxWorkers, longest chain first
+    const ready = [...swarm.tasks.values()].filter((t) => isReady(t) && !running.has(t.id)).sort((a, b) => rankOf(b.id) - rankOf(a.id));
+    for (const task of ready) {
       if (running.size >= maxWorkers) break;
-      if (isReady(task) && !running.has(task.id)) {
-        const p = dispatchTask(task).finally(() => running.delete(task.id));
-        running.set(task.id, p);
-      }
+      running.set(task.id, dispatchTask(task).finally(() => running.delete(task.id)));
     }
 
     if (running.size === 0) {
@@ -449,7 +515,8 @@ async function executeSwarm(swarmId) {
  * Validate and start a pipeline. Used by POST /launch and by the planner's
  * run endpoint. Returns { swarmId, taskCount } or throws with a user-facing message.
  */
-export async function launchSwarm({ objective, projectPath, budget, tasks, planFile, questionId }) {
+/** startedBy: 'agent' (run_plan from a chat) or 'page' (the Study page), shown with the run's progress. */
+export async function launchSwarm({ objective, projectPath, budget, tasks, planFile, questionId, startedBy }) {
   if (!tasks || !Array.isArray(tasks) || tasks.length === 0) {
     throw Object.assign(new Error('tasks array is required and must not be empty'), { status: 400 });
   }
@@ -466,7 +533,7 @@ export async function launchSwarm({ objective, projectPath, budget, tasks, planF
   const swarm = {
     swarmId, objective: objective || 'Unnamed swarm', projectPath: projectPath || '',
     budget: budget || { maxWorkers: 10, maxWallTimeMin: 60 },
-    tasks: taskMap, status: 'running', planFile: planFile || null, questionId: questionId || null,
+    tasks: taskMap, status: 'running', planFile: planFile || null, questionId: questionId || null, startedBy: startedBy || null,
     startedAt: new Date().toISOString(), completedAt: null,
     sseClients: new Set(), results: {}
   };

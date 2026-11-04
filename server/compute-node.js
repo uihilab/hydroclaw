@@ -292,6 +292,12 @@ export const ComputeNode = {
     const config = await resolveNode(nodeId);
 
     const projectName = getProjectName(cwd);
+    // With a key: tar over ssh into the study's own folder on the node, keeping newer files on
+    // either side (server/utils/remoteRun.js). A password still needs rsync and a prompt.
+    if (config.keyPath) {
+      const { syncStudy } = await import('./utils/remoteRun.js');
+      return syncStudy({ nodeId: config.id, cwd, direction, files });
+    }
     const remoteBase = config.workDir.endsWith('/') ? config.workDir : config.workDir + '/';
     const remotePath = `${remoteBase}${projectName}/`;
 

@@ -8,6 +8,7 @@
  *
  * GET  /api/hydro-plan/infra?refresh=1         Runtimes, document tools, credentials present
  * GET  /api/hydro-plan/capabilities?query=...  Ranked tool options per capability
+ * GET  /api/hydro-plan/graph?capability=|dataset=   One capability or dataset of the method graph, with citations
  * GET  /api/hydro-plan/recipes                 Known analysis recipes
  * GET  /api/hydro-plan/questions?projectPath=  The study's questions;  POST to add one, PUT /questions/:id to change one
  * POST /api/hydro-plan/plan                    Build + save a question's plan  { projectPath, question?, recipeId | steps | goal, overrides?, skip? }
@@ -34,11 +35,14 @@ import { getInfra } from '../utils/infra.js';
 import { retrieveMethods } from '../utils/curation.js';
 import { searchApps, getApp, getInputContract } from '../utils/hydroapps.js';
 import { capabilityIndex, findTools } from '../utils/capabilities.js';
-import { listRecipes, buildPlan, readPlan, writePlan, planSummary, toPipelineTasks, recipeForWorkflow } from '../utils/planner.js';
+import { listRecipes, buildPlan, readPlan, writePlan, planSummary, toPipelineTasks, recipeForWorkflow, findData } from '../utils/planner.js';
 import { readQuestions, addQuestion, updateQuestion, planFileOf, DEFAULT_QUESTION } from '../utils/questions.js';
 import { buildProv, lineage } from '../utils/prov.js';
-import { loadGraph, describeCapability, listGraphDatasets, connectivity, graphStats, lintGraph, graphIndex } from '../utils/graph.js';
+import { loadGraph, describeCapability, describeDataset, listGraphDatasets, connectivity, graphStats, lintGraph, graphIndex } from '../utils/graph.js';
 import { launchSwarm } from './hydro-swarm.js';
+import { loadAllNodes } from '../compute-node.js';
+import { describeNodes } from '../utils/remoteRun.js';
+import { findSites } from '../utils/sites.js';
 import { readBrief, updateScope } from '../utils/scope.js';
 import { readStudy, readTasks, recordDecision } from '../utils/study.js';
 import { setStage, usageSummary, setBudget, checkBudget } from '../utils/usage.js';
@@ -75,6 +79,10 @@ router.get('/graph', async (req, res) => {
   if (req.query.capability) {
     const d = describeCapability(graph, req.query.capability);
     return d ? res.json(d) : res.status(404).json({ error: `Unknown capability '${req.query.capability}'` });
+  }
+  if (req.query.dataset) {
+    const d = describeDataset(graph, req.query.dataset);
+    return d ? res.json(d) : res.status(404).json({ error: `Unknown dataset '${req.query.dataset}'` });
   }
   if (req.query.datasets) return res.json({ datasets: listGraphDatasets(graph, { detail: req.query.datasets === 'detail' }) });
   if (req.query.index) return res.json({ totals: graphStats(graph).totals, domains: graphIndex(graph) });
@@ -179,14 +187,15 @@ router.put('/questions/:id', async (req, res) => {
 });
 
 router.post('/plan', async (req, res) => {
-  const { projectPath, recipeId, steps, goal, overrides, skip, checkData, title, question } = req.body || {};
+  const { projectPath, recipeId, steps, goal, goals, prefer, avoid, explore, edits, overrides, skip, checkData, title, question, compact } = req.body || {};
   const bad = await checkProjectPath(projectPath);
   if (bad) return res.status(400).json({ error: bad });
   try {
     await setStage(projectPath, 'analysis', question);
-    const plan = await buildPlan({ projectPath, recipeId, steps, goal, overrides, skip, checkData: checkData !== false, title, question });
+    const plan = await buildPlan({ projectPath, recipeId, steps, goal, goals, prefer, avoid, explore, edits, overrides, skip, checkData: checkData !== false, title, question });
     await setStage(projectPath, 'analysis', plan.question?.id);
-    res.json({ plan, summary: planSummary(plan), scriptBriefs: plan.scriptBriefs || null, planFile: planFileOf(plan.question?.id || DEFAULT_QUESTION), budget: await checkBudget(projectPath, plan.holes?.length ? 'induction' : 'analysis') });
+    // compact: the agent's copy of the summary (planSummary).
+    res.json({ plan, summary: planSummary(plan, { compact: !!compact }), scriptBriefs: plan.scriptBriefs || null, planFile: planFileOf(plan.question?.id || DEFAULT_QUESTION), budget: await checkBudget(projectPath, plan.holes?.length ? 'induction' : 'analysis') });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -200,8 +209,30 @@ router.get('/plan', async (req, res) => {
   res.json({ plan, summary: planSummary(plan) });
 });
 
+// Compute nodes a plan step can be placed on (no credentials).
+router.get('/compute-nodes', async (req, res) => {
+  try {
+    res.json({ nodes: await describeNodes(await loadAllNodes()) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * Placement: node (every step), placement {stepId | capability | '*': nodeId | 'local'} and
+ * nodeOptions {stepId | '*': {partition, time, gpus, cpus, mem, account, pullLimitMb}} for Slurm.
+ */
+function placeTasks(tasks, { node, placement = {}, nodeOptions = {} }) {
+  return tasks.map((t) => {
+    const where = placement[t.id] ?? placement[t.capability] ?? placement['*'] ?? node ?? t.node ?? null;
+    if (!where || where === 'local') return { ...t, node: undefined, nodeOptions: undefined };
+    return { ...t, node: where, nodeOptions: { ...(t.nodeOptions || {}), ...(nodeOptions['*'] || {}), ...(nodeOptions[t.id] || {}) } };
+  });
+}
+
 router.post('/run', async (req, res) => {
-  const { projectPath, maxWallTimeMin, fresh, question } = req.body || {};
+  // via: 'agent' from the MCP client (run_plan); the Study page sends none.
+  const { projectPath, maxWallTimeMin, fresh, question, node, placement, nodeOptions, via } = req.body || {};
   const bad = await checkProjectPath(projectPath);
   if (bad) return res.status(400).json({ error: bad });
   const plan = await readPlan(projectPath, question);
@@ -210,15 +241,19 @@ router.post('/run', async (req, res) => {
     return res.status(409).json({ error: `Plan is '${plan.status}', not ready to run`, summary: planSummary(plan) });
   }
   try {
+    const tasks = placeTasks(toPipelineTasks(plan), { node, placement: placement || {}, nodeOptions: nodeOptions || {} });
+    const remote = tasks.some((t) => t.node);
     const run = await launchSwarm({
       objective: plan.title,
       projectPath,
-      budget: { maxWorkers: 4, maxWallTimeMin: maxWallTimeMin || 60 },
-      tasks: toPipelineTasks(plan).map((t) => (fresh ? { ...t, noCache: true } : t)),
+      // Steps on a node may wait in a Slurm queue: allow a day unless the caller sets a limit.
+      budget: { maxWorkers: 4, maxWallTimeMin: maxWallTimeMin || (remote ? 1440 : 60) },
+      tasks: tasks.map((t) => (fresh ? { ...t, noCache: true } : t)),
       planFile: planFileOf(plan.question?.id || DEFAULT_QUESTION),
       questionId: plan.question?.id || DEFAULT_QUESTION,
+      startedBy: via === 'agent' ? 'agent' : 'page',
     });
-    plan.runs = [...(plan.runs || []), { swarmId: run.swarmId, startedAt: new Date().toISOString() }];
+    plan.runs =[...(plan.runs || []), { swarmId: run.swarmId, startedAt: new Date().toISOString() }];
     await writePlan(projectPath, plan);
     res.json(run);
   } catch (err) {
@@ -244,7 +279,7 @@ router.get('/scope', async (req, res) => {
 
 // A study started from a workflow with a ready-made analysis (a recipe) gets
 // its plan as soon as the scope is confirmed; there is nothing to choose.
-async function planFromWorkflow(projectPath) {
+async function planFromWorkflow(projectPath, { compact = false } = {}) {
   const brief = await readBrief(projectPath);
   // The workflow's current recipe wins over the one stored when the study started.
   const recipeId = (await recipeForWorkflow(brief.workflowId, projectPath)) || brief.recipe;
@@ -252,21 +287,21 @@ async function planFromWorkflow(projectPath) {
   try {
     await setStage(projectPath, 'analysis');
     const plan = await buildPlan({ projectPath, recipeId });
-    return { status: plan.status, title: plan.title, summary: planSummary(plan) };
+    return { status: plan.status, title: plan.title, summary: planSummary(plan, { compact }), ...(compact && plan.scriptBriefs ? { scriptBriefs: plan.scriptBriefs } : {}) };
   } catch (err) {
     return { error: err.message };
   }
 }
 
 router.put('/scope', async (req, res) => {
-  const { projectPath, studyArea, period, variables, confirm } = req.body || {};
+  const { projectPath, studyArea, period, variables, confirm, compact } = req.body || {};
   const bad = await checkProjectPath(projectPath);
   if (bad) return res.status(400).json({ error: bad });
   try {
     await setStage(projectPath, 'scope');
     const { datasets, domains, strata, units } = req.body;
     const out = await updateScope(projectPath, { studyArea, period, variables, confirm, datasets, domains, strata, units });
-    if (confirm === true) out.plan = await planFromWorkflow(projectPath);
+    if (confirm === true) out.plan = await planFromWorkflow(projectPath, { compact: !!compact });
     res.json(out);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -284,7 +319,7 @@ router.post('/decision', async (req, res) => {
 router.get('/study', async (req, res) => {
   const bad = await checkProjectPath(req.query.projectPath);
   if (bad) return res.status(400).json({ error: bad });
-  res.json(await readStudy(req.query.projectPath, { question: req.query.question || undefined }));
+  res.json(await readStudy(req.query.projectPath, { question: req.query.question || undefined, predict: req.query.predict === '1' }));
 });
 
 // The study task list derived from the plan (.pipeline/tasks/tasks.json);
@@ -359,6 +394,33 @@ router.get('/retrieve', async (req, res) => {
 });
 
 // HydroApps catalog: search, or one listing with the settings a container run may change.
+// Stations, gages and wells in an area (default: the study's area). Query: projectPath, types,
+// bbox (west,south,east,north), point (lon,lat), radius_km, min_years, limit; lists are comma-separated.
+router.get('/sites', async (req, res) => {
+  const list = (v) => (v ? String(v).split(',').map((x) => x.trim()).filter(Boolean) : undefined);
+  try {
+    res.json(await findSites({
+      projectPath: req.query.projectPath || undefined, types: list(req.query.types),
+      bbox: list(req.query.bbox)?.map(Number), point: list(req.query.point)?.map(Number),
+      radius_km: req.query.radius_km ? Number(req.query.radius_km) : undefined,
+      min_years: req.query.min_years ? Number(req.query.min_years) : 0, limit: req.query.limit ? Number(req.query.limit) : 10,
+    }));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Data that can serve the study: per variable, datasets with whether they cover its area and period.
+router.post('/data/find', async (req, res) => {
+  try {
+    const { projectPath, variables, query, question, includeUncovered, limit } = req.body || {};
+    if (projectPath) { const bad = await checkProjectPath(projectPath); if (bad) return res.status(400).json({ error: bad }); }
+    res.json(await findData(projectPath || null, { variables, query, question, includeUncovered: !!includeUncovered, limit: limit ? Number(limit) : undefined }));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 router.get('/apps', async (req, res) => {
   const found = await searchApps(String(req.query.query || ''), { type: req.query.type || undefined, limit: Math.min(Number(req.query.limit) || 8, 25) });
   if (found === null) return res.status(502).json({ error: 'HydroApps did not answer' });

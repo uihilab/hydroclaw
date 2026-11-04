@@ -6,8 +6,10 @@ USGS daily mean discharge and annual peaks from the USGS Water Data OGC API
 NWIS waterservices endpoints.
 
 Env params:
-  SKILL_PARAM_SITE            USGS site number (required), e.g. 01646500
-  SKILL_PARAM_PRODUCT         daily | peaks | both (default daily)
+  SKILL_PARAM_SITE            USGS site number (required except for sites), e.g. 01646500
+  SKILL_PARAM_PRODUCT         daily | peaks | both | sites (default daily)
+  SKILL_PARAM_BBOX            sites: west,south,east,north (decimal degrees)
+  SKILL_PARAM_MIN_YEARS       sites: keep gages with at least this many years of daily values (default 0)
   SKILL_PARAM_START           YYYY-MM-DD, daily only (default: start of record)
   SKILL_PARAM_END             YYYY-MM-DD, daily only (default: end of record)
   SKILL_PARAM_PARAMETER_CODE  default 00060 (discharge, ft3/s)
@@ -189,6 +191,49 @@ def fetch_peaks(site_id, pcode, out_dir, site, start='', end=''):
     }
 
 
+def find_gages(raw_bbox, pcode, min_years, out_dir):
+    """Stream gages in a box with their drainage area and the span of their daily record, longest first."""
+    try:
+        vals = json.loads(raw_bbox) if raw_bbox.startswith('[') else [float(x) for x in raw_bbox.split(',')]
+        w, s, e, n = (float(x) for x in vals)
+    except (ValueError, TypeError):
+        fail(f"bbox must be west,south,east,north; got '{raw_bbox}'")
+    if not (w < e and s < n):
+        fail(f"bbox must have west < east and south < north; got '{raw_bbox}'")
+    box = f"{w},{s},{e},{n}"
+    url = f"{API}/monitoring-locations/items?" + urllib.parse.urlencode(
+        {'site_type_code': 'ST', 'bbox': box, 'f': 'json', 'limit': PAGE_LIMIT})
+    gages = {}
+    while url:
+        page = get_json(url)
+        for f in page.get('features', []):
+            p = f.get('properties', {})
+            lon, lat = ((f.get('geometry') or {}).get('coordinates') or [None, None])[:2]
+            area = p.get('contributing_drainage_area') or p.get('drainage_area')
+            gages[f['id']] = {'site': f['id'].removeprefix('USGS-'), 'name': p.get('monitoring_location_name'), 'lat': lat, 'lon': lon,
+                              'drainage_area_km2': round(area * 2.589988110336, 1) if area else None, 'state': p.get('state_name')}
+        url = next((l['href'] for l in page.get('links', []) if l.get('rel') == 'next'), None)
+    for it in fetch_items('time-series-metadata', {'parameter_code': pcode, 'statistic_id': '00003', 'bbox': box}):
+        g = gages.get(it.get('monitoring_location_id'))
+        if g and it.get('computation_period_identifier') == 'Daily':
+            g['daily_start'], g['daily_end'] = (it.get('begin') or '')[:10], (it.get('end') or '')[:10]
+            if g['daily_start'] and g['daily_end']:
+                g['daily_years'] = round((date.fromisoformat(g['daily_end']) - date.fromisoformat(g['daily_start'])).days / 365.25, 1)
+    rows = sorted((g for g in gages.values() if g.get('daily_years', 0) >= min_years), key=lambda g: -g.get('daily_years', 0))
+    if not rows:
+        fail(f"No USGS stream gage in {box} has {min_years} or more years of daily values for parameter {pcode} ({len(gages)} gages in the box)")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / 'usgs_stream_gages.csv'
+    cols = ['site', 'name', 'lat', 'lon', 'drainage_area_km2', 'daily_start', 'daily_end', 'daily_years', 'state']
+    with open(out, 'w', newline='') as fh:
+        wr = csv.writer(fh)
+        wr.writerow(cols)
+        wr.writerows([g.get(c) for c in cols] for g in rows)
+    return {"type": "complete", "output_file": str(out), "bbox": box, "parameter_code": pcode, "n_gages": len(rows),
+            "n_in_box": len(gages), "gages": rows[:15],
+            "note": "Sorted by length of the daily record; pass one site to set_scope."}
+
+
 def main():
     emit({"type": "start", "message": "USGS fetch starting"})
     site = os.environ.get('SKILL_PARAM_SITE', '').strip().upper().removeprefix('USGS-')
@@ -198,6 +243,10 @@ def main():
     pcode = os.environ.get('SKILL_PARAM_PARAMETER_CODE', '00060').strip()
     out_dir = Path(os.environ.get('SKILL_PARAM_OUTPUT_DIR', 'Data/raw'))
 
+    if product == 'sites':
+        emit(find_gages(os.environ.get('SKILL_PARAM_BBOX', '').strip(), pcode,
+                        float(os.environ.get('SKILL_PARAM_MIN_YEARS', '0') or 0), out_dir))
+        return
     if not site.isdigit():
         fail(f"site must be a USGS site number (digits), got '{site}'")
     if product not in ('daily', 'peaks', 'both'):

@@ -19,9 +19,9 @@ import { studyUnits } from './layout.js';
 
 // Manuscript sections the agent drafts (on the user's request); the rest are the author's.
 const AGENT_SECTIONS = ['data', 'methods', 'results'];
-import { planSummary, recipeForWorkflow } from './planner.js';
+import { planSummary, recipeForWorkflow, toPipelineTasks } from './planner.js';
 import { readQuestions, questionOfPipeline, planFileOf, DEFAULT_QUESTION } from './questions.js';
-import { isSwarmLive } from '../routes/hydro-swarm.js';
+import { isSwarmLive, predictRuns } from '../routes/hydro-swarm.js';
 import { usageSummary } from './usage.js';
 import { listDatasets, describeDatasets } from './datasets.js';
 import { listSkills } from './skillRunner.js';
@@ -291,8 +291,10 @@ export async function readTasks(projectPath) {
 /**
  * The study with one question in detail (`question`, else the active one):
  * its plan, latest run, steps, checks and stages; every question in summary.
+ * predict (the Study page): also what the next run would do with each step
+ * (nextRun), while nothing runs; it reads the step scripts and inputs.
  */
-export async function readStudy(projectPath, { question } = {}) {
+export async function readStudy(projectPath, { question, predict = false } = {}) {
   const hc = path.join(projectPath, '.hydroclaw');
   const paperDir = path.join(projectPath, 'Reporting', 'paper');
   const { active, questions } = await readQuestions(projectPath);
@@ -312,11 +314,11 @@ export async function readStudy(projectPath, { question } = {}) {
   const pipes = pipelines.map(({ data: p }) => ({
     swarmId: p.swarmId, objective: p.objective, questionId: questionOfPipeline(p),
     status: p.status === 'running' && !isSwarmLive(p.swarmId) ? 'interrupted' : p.status,
-    startedAt: p.startedAt, completedAt: p.completedAt, planFile: p.planFile || null,
+    startedAt: p.startedAt, completedAt: p.completedAt, planFile: p.planFile || null, startedBy: p.startedBy || null,
     tasks: (p.tasks || []).map((t) => ({
       id: t.id, skill: t.skill, capability: t.capability, purpose: t.purpose, runtime: t.runtime,
       status: t.status === 'running' && p.status === 'running' && !isSwarmLive(p.swarmId) ? 'failed' : t.status,
-      error: t.error, claims: t.claims, provenanceFile: t.provenanceFile,
+      cached: !!t.cached, error: t.error, claims: t.claims, provenanceFile: t.provenanceFile,
       outputFile: t.output?.output_file || null, startedAt: t.startedAt, completedAt: t.completedAt,
       keyResults: t.status === 'complete' ? keyResults(t.capability, t.output) : [],
     })),
@@ -333,6 +335,17 @@ export async function readStudy(projectPath, { question } = {}) {
   const sel = perQuestion.find((x) => x.q.id === selectedId)
     || { q: null, plan: null, latest: pipes[0] || null, steps: [] };
   const { plan, latest, steps } = sel;
+
+  // The next run of a ready plan, step by step, bound with each step's last result from any run of the question.
+  let nextRun = null;
+  if (predict && plan?.status === 'ready' && latest?.status !== 'running') {
+    const lastResults = {};
+    for (const { data: p } of pipelines.filter(({ data }) => questionOfPipeline(data) === sel.q?.id)
+      .sort((a, b) => String(a.data.startedAt).localeCompare(String(b.data.startedAt)))) {
+      for (const t of p.tasks || []) if (t.status === 'complete' && t.output) lastResults[t.id] = t.output;
+    }
+    nextRun = await predictRuns(projectPath, toPipelineTasks(plan), lastResults).catch(() => null);
+  }
 
   const openSlots = qmd ? [...qmd.matchAll(/<!-- SLOT:(\w+) -->\r?\n\s*\*\[/g)].map((m) => m[1]) : [];
   const approvals = await fs.readFile(path.join(projectPath, 'Reporting', 'paper', 'sections.json'), 'utf8').then(JSON.parse).catch(() => ({}));
@@ -389,6 +402,7 @@ export async function readStudy(projectPath, { question } = {}) {
     scope,
     plan: plan ? { ...plan, summary: planSummary(plan) } : null,
     latestRun: latest,
+    nextRun,
     stages,
     nextAction: nextAction({ scope, perQuestion, manuscript, review: reviewInfo, workflow }),
     checks,

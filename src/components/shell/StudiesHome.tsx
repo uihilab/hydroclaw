@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, CircleMarker, Tooltip, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import OpenFreeMapLayer from '../maps/OpenFreeMapLayer';
@@ -20,6 +20,27 @@ type StudySummary = {
 };
 
 const STAGES = ['scope', 'data', 'analysis', 'results', 'manuscript'];
+const MAP_HEIGHT_KEY = 'hydroclaw.homeMapHeight';
+
+function savedMapHeight(): number | null {
+  try {
+    const v = Number(localStorage.getItem(MAP_HEIGHT_KEY));
+    return v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+// Leaflet measures its container once; redraw the tiles when the map is resized.
+function FollowSize() {
+  const map = useMap();
+  useEffect(() => {
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(map.getContainer());
+    return () => ro.disconnect();
+  }, [map]);
+  return null;
+}
 
 function FitStudies({ points }: { points: [number, number][] }) {
   const map = useMap();
@@ -42,6 +63,37 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
   const [hover, setHover] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The map's height when the user dragged its edge; null keeps the default layout.
+  const [mapHeight, setMapHeight] = useState<number | null>(savedMapHeight);
+  const mapBox = useRef<HTMLDivElement>(null);
+
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const box = mapBox.current;
+    if (!box) return;
+    const y0 = e.clientY;
+    const h0 = box.getBoundingClientRect().height;
+    // Leave room for a few rows of the table under it.
+    const room = box.parentElement && window.innerWidth >= 1024 ? box.parentElement.clientHeight - 120 : window.innerHeight - 80;
+    let h = h0;
+    const move = (ev: PointerEvent) => {
+      h = Math.round(Math.min(Math.max(h0 + ev.clientY - y0, 160), Math.max(room, 200)));
+      setMapHeight(h);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.style.cursor = '';
+      try { localStorage.setItem(MAP_HEIGHT_KEY, String(h)); } catch { /* not kept */ }
+    };
+    document.body.style.cursor = 'row-resize';
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const resetHeight = () => {
+    setMapHeight(null);
+    try { localStorage.removeItem(MAP_HEIGHT_KEY); } catch { /* nothing kept */ }
+  };
 
   // The server moves the folder to <workspace>/.deleted when it is inside the
   // HydroClaw workspace; a study added from elsewhere is only removed from the list.
@@ -92,9 +144,11 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
   return (
     <div className="grid h-full min-h-0 grid-cols-1 content-start gap-5 overflow-y-auto px-4 pb-5 pt-4 md:px-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:content-stretch lg:gap-x-10 lg:gap-y-0 lg:overflow-hidden">
       <main className="flex flex-col lg:min-h-0">
-        <div className="relative h-60 flex-none border border-border sm:h-72 lg:h-auto lg:min-h-[18rem] lg:flex-[3]">
+        <div ref={mapBox} style={mapHeight ? { height: mapHeight } : undefined}
+          className={`relative isolate flex-none border border-border ${mapHeight ? '' : 'h-60 sm:h-72 lg:h-auto lg:min-h-[18rem] lg:flex-[3]'}`}>
           <MapContainer center={[37, -95]} zoom={4} className="h-full w-full" scrollWheelZoom zoomControl={false}>
             <OpenFreeMapLayer />
+            <FollowSize />
             <FitStudies points={points} />
             {located.map(({ p, a }) => (
               <CircleMarker key={p.name} center={[a.lat!, a.lon!]} radius={hover === p.name ? 9 : 7}
@@ -109,9 +163,14 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
             Each dot is one study, placed at the site set in its Scope stage
             {projects.length > located.length && <> ({projects.length - located.length} without a site yet)</>}.
           </div>
+          <div role="separator" aria-orientation="horizontal" aria-label="Resize the map" title="Drag to resize the map; double-click to reset"
+            onPointerDown={startResize} onDoubleClick={resetHeight}
+            className="group absolute inset-x-0 -bottom-3 z-[1001] flex h-3 cursor-row-resize touch-none items-center justify-center">
+            <span className="h-1 w-10 rounded-full bg-border group-hover:bg-primary" />
+          </div>
         </div>
 
-        <div className="mt-5 lg:min-h-0 lg:flex-[2] lg:overflow-y-auto">
+        <div className={`mt-5 lg:min-h-0 lg:overflow-y-auto ${mapHeight ? 'lg:flex-1' : 'lg:flex-[2]'}`}>
           {notice && (
             <div className="mb-2 flex items-start justify-between gap-3 border-l-2 border-primary py-1 pl-3 text-[12.5px] text-foreground">
               <span>{notice}</span><button onClick={() => setNotice(null)} className="hc-link" aria-label="Dismiss">✕</button>

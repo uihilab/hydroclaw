@@ -33,6 +33,9 @@ export default defineConfig(({ command, mode }) => {
     server: {
       host,
       port: parseInt(env.VITE_PORT) || 5200,
+      // Transform the app's modules at start-up, so the first page load does
+      // not wait for each of its ~250 files to be transformed on request.
+      warmup: { clientFiles: ['./src/main.jsx'] },
       proxy: {
         '/api': `http://${proxyHost}:${port}`,
         '/ws': {

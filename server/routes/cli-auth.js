@@ -193,7 +193,6 @@ router.get('/gemini/status', async (req, res) => {
 });
 
 async function checkGeminiCredentials() {
-  console.log('[DEBUG] Checking Gemini credentials...');
   try {
     if (isCliMockedMissing('gemini')) {
       return {
@@ -232,7 +231,6 @@ async function checkGeminiCredentials() {
 
     // Check for GOOGLE_API_KEY environment variable first
     if (process.env.GOOGLE_API_KEY) {
-      console.log('[DEBUG] Gemini: Found GOOGLE_API_KEY in environment');
       return {
         authenticated: true,
         email: 'API Key (Env)',
@@ -243,7 +241,6 @@ async function checkGeminiCredentials() {
 
     // Check for OAuth credentials file (new Gemini CLI)
     const oauthPath = path.join(os.homedir(), '.gemini', 'oauth_creds.json');
-    console.log(`[DEBUG] Gemini: Checking for OAuth file at ${oauthPath}`);
     try {
       const content = await fs.readFile(oauthPath, 'utf8');
       const creds = JSON.parse(content);
@@ -261,11 +258,10 @@ async function checkGeminiCredentials() {
               email = payload.email || email;
             }
           } catch (jwtError) {
-            console.warn('[DEBUG] Gemini: Failed to decode id_token', jwtError.message);
+            console.warn('Gemini: Failed to decode id_token', jwtError.message);
           }
         }
         
-        console.log(`[DEBUG] Gemini: Authenticated via OAuth as ${email}`);
         return {
           authenticated: true,
           email: email,
@@ -273,25 +269,21 @@ async function checkGeminiCredentials() {
           cliCommand: 'gemini'
         };
       } else {
-        console.log('[DEBUG] Gemini: OAuth file found but no tokens present');
       }
     } catch (e) {
       if (e.code !== 'ENOENT') {
-        console.error('[DEBUG] Gemini: Error reading oauth_creds.json', e.message);
+        console.error('Gemini: Error reading oauth_creds.json', e.message);
       } else {
-        console.log('[DEBUG] Gemini: oauth_creds.json not found');
       }
     }
 
     // Fallback to legacy config file check
     const configPath = path.join(os.homedir(), '.gemini', 'config.json');
-    console.log(`[DEBUG] Gemini: Checking for legacy config at ${configPath}`);
     try {
       const content = await fs.readFile(configPath, 'utf8');
       const config = JSON.parse(content);
 
       if (config.apiKey || config.GOOGLE_API_KEY) {
-        console.log('[DEBUG] Gemini: Authenticated via legacy config API Key');
         return {
           authenticated: true,
           email: 'API Key (Config)',
@@ -301,11 +293,10 @@ async function checkGeminiCredentials() {
       }
     } catch (e) {
       if (e.code !== 'ENOENT') {
-        console.error('[DEBUG] Gemini: Error reading config.json', e.message);
+        console.error('Gemini: Error reading config.json', e.message);
       }
     }
 
-    console.log('[DEBUG] Gemini: Not authenticated (no valid credentials found)');
     return {
       authenticated: false,
       email: null,
@@ -314,7 +305,7 @@ async function checkGeminiCredentials() {
       cliCommand: 'gemini'
     };
   } catch (error) {
-    console.error('[DEBUG] Gemini: Unexpected error during auth check', error);
+    console.error('Gemini: Unexpected error during auth check', error);
     if (error.code === 'ENOENT') {
       return {
         authenticated: false,
@@ -781,5 +772,8 @@ router.get('/openai-compatible/status', async (req, res) => {
     res.json({ available: false, reason: e.message });
   }
 });
+
+// Also used by the agent preferences (server/utils/agent-prefs.js).
+export { checkClaudeCredentials, checkCodexCredentials, checkGeminiCredentials };
 
 export default router;

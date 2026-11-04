@@ -11,8 +11,7 @@
     "release": true,
     "releaseName": "HydroClaw v${version}",
     "releaseNotes": {
-      "commit": "* ${commit.subject} (${sha}){ - thanks @${author.login}!}",
-      "excludeMatches": ["viper151"]
+      "commit": "* ${commit.subject} (${sha}){ - thanks @${author.login}!}"
     }
   },
   "hooks": {

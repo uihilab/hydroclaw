@@ -1047,7 +1047,7 @@
       "family": "fetch",
       "in": {},
       "out": {
-        "file": "$k<$t,*>[$v]"
+        "file": "events<subdaily,global>[wind_speed,sea_level_pressure]"
       },
       "params": {
         "basin": {
@@ -2837,6 +2837,31 @@
     }
   },
   "datasets": {
+    "nhc-hurdat2": {
+      "label": "NHC HURDAT2 Atlantic and Northeast Pacific best tracks",
+      "provider": "NOAA National Hurricane Center",
+      "produces": {
+        "tracks": "events<subdaily,global>[wind_speed,sea_level_pressure]"
+      },
+      "scope": [
+        "period"
+      ],
+      "coverage": {
+        "space": "North Atlantic and Northeast Pacific basins",
+        "time": "1851 to present (Atlantic), 1949 to present (Northeast Pacific)",
+        "resolution": "six-hourly fixes"
+      },
+      "access": {
+        "protocol": "http",
+        "url": "https://www.nhc.noaa.gov/data/#hurdat",
+        "auth": "none"
+      },
+      "fetch": "fetch.storm_tracks",
+      "references": [
+        "Landsea2013"
+      ],
+      "license": "U.S. Government work (public domain)"
+    },
     "noaa-coops-water-level-hourly": {
       "label": "NOAA CO-OPS verified hourly water levels",
       "provider": "NOAA CO-OPS",

@@ -5,6 +5,7 @@ import express from 'express';
 import {
   readEndpoints, saveEndpoint, deleteEndpoint, activateEndpoint, publicEndpoint, complete, ENDPOINT_DEFAULTS,
 } from '../agent/endpoints.js';
+import { readPrefs, savePrefs, signedIn, providerFor } from '../utils/agent-prefs.js';
 
 const router = express.Router();
 
@@ -67,6 +68,23 @@ router.post('/endpoints/:id/test', async (req, res) => {
     res.json({ ok: true, reply: text.replace(/<think>[\s\S]*?<\/think>/g, '').trim().slice(0, 200), seconds: (Date.now() - t) / 1000, usage });
   } catch (e) {
     res.json({ ok: false, error: e.message, seconds: (Date.now() - t) / 1000 });
+  }
+});
+
+// The preferred provider (Settings → Agent), each study's own provider, and
+// the one a new conversation in ?project= starts with.
+router.get('/preferences', async (req, res) => {
+  const [prefs, ready] = await Promise.all([readPrefs(), signedIn({ refresh: req.query.refresh === '1' })]);
+  res.json({ ...prefs, ready, ...(await providerFor(String(req.query.project || ''))) });
+});
+
+// {preferred} or {project, provider}; null clears either.
+router.put('/preferences', async (req, res) => {
+  try {
+    const prefs = await savePrefs(req.body || {});
+    res.json({ ok: true, ...prefs, ...(await providerFor(String(req.body?.project || ''))) });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
   }
 });
 

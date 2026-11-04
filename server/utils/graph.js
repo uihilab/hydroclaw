@@ -182,6 +182,9 @@ export function matchPort(goal, port, seed = {}) {
   // Variables: every goal variable must be provided by the port, either
   // literally or through one type variable (which binds to the set).
   const want = goal.vars.filter((v) => !isVar(v) && v !== '*');
+  // A port that names no variables (a geometry, an attribute table of any columns) cannot
+  // stand in for data of a variable; only an attributes goal may take its columns on trust.
+  if (want.length && !port.vars.length && !(goal.role === 'attributes' && port.role === 'attributes')) return null;
   if (want.length && port.vars.length) {
     const literal = port.vars.filter((v) => !isVar(v));
     const tvars = port.vars.filter(isVar);
@@ -232,7 +235,12 @@ function datasetCost(ds, infra) {
 // would match any goal; such sources are reached only through the datasets
 // that name them. Input-less capabilities with concrete outputs stay usable.
 function isWildcardSource(cap, A) {
-  if (Object.keys(cap.in || {}).length) return false;
+  if (Object.keys(cap.in || {}).length) {
+    // Likewise a loader whose output variables come from none of its required inputs
+    // (stac.load: items in, any variable out); a plan uses it only by naming it.
+    const carried = new Set(Object.values(cap.in).map((s) => portOf(s, A)).filter((p) => !p.optional && p.type).flatMap((p) => p.type.vars.filter(isVar)));
+    return Object.values(cap.out || {}).some((o) => parseType(o, A)?.vars.some((v) => isVar(v) && !carried.has(v)));
+  }
   return Object.values(cap.out || {}).some((o) => {
     const t = parseType(o, A);
     return !t || [t.kind, t.time, t.space, ...t.vars].some((x) => isVar(x) || isParam(x) || x === '*');
@@ -246,27 +254,58 @@ function primaryOut(cap) {
   return Object.keys(cap.out || {})[0];
 }
 
+/** Type variables of a capability's required inputs ($v, $w), in port order. */
+export function inputVariables(graph, capId) {
+  const cap = graph.capabilities[capId];
+  if (!cap) return [];
+  return [...new Set(Object.values(cap.in || {}).map((s) => portOf(s, graph.aliases))
+    .filter((p) => p.type && !p.optional).flatMap((p) => p.type.vars.filter(isVar)))];
+}
+
+// A preferred source or capability is taken whenever it can serve, even one
+// transform further away than the cheapest route.
+const PREFER = 5;
+const MODELLED = new Set(['simulated', 'prediction']);
+
 /**
- * Plan steps that produce `goal`.
+ * Plan steps that produce one goal, or several (`goals`) as one hypergraph in
+ * which goals that need the same data or transform share its step.
  * @param {object} args
  * @param {object} args.graph            from loadGraph()
  * @param {string} [args.capability]     goal capability id
  * @param {string} [args.type]           goal type signature
- * @param {string[]} [args.variables]    variables to bind ($v) when the goal is generic
+ * @param {string[]} [args.variables]    variables to bind ($v, $w…) when the goal is generic
  * @param {string} [args.space]          space to bind ($s): point, stations, basin, region, grid
  * @param {object} [args.params]         params for the goal capability
+ * @param {Array}  [args.goals]          several goals [{capability | type, variables?, params?}]
+ * @param {string[]} [args.prefer]       dataset or capability ids to route through when they can serve
+ * @param {string[]} [args.avoid]        dataset or capability ids never to route through
  * @param {(capId:string)=>number} args.costOf  capability cost (1 validated skill … 20 hole)
  * @param {Array} [args.registered]      project datasets [{id, path, produces: {port: sig}}]
  * @param {object} [args.infra]          { credentials: {earthdata: true, ...} }
  * @param {boolean} [args.diagnostics=true] add assumption diagnostics
- * @returns {{ steps, cost, holes, alternatives, unresolved }}
+ * @param {boolean} [args.explore=true]  add a look at each fetched series and a figure of each goal's result
+ * @returns {{ steps, cost, holes, root, roots, unresolved }}
  */
-export function planGoal({ graph, capability, type, variables = [], space, params = {}, costOf, registered = [], infra, diagnostics = true }) {
+export function planGoal({ graph, capability, type, variables = [], space, params = {}, goals, prefer = [], avoid = [], costOf, registered = [], infra, diagnostics = true, explore = true }) {
   const A = graph.aliases;
-  const caps = Object.values(graph.capabilities).filter((c) => !isWildcardSource(c, A));
-  const datasets = Object.values(graph.datasets);
+  const caps = Object.values(graph.capabilities).filter((c) => !isWildcardSource(c, A) && !avoid.includes(c.id));
+  const datasets = Object.values(graph.datasets).filter((d) => !avoid.includes(d.id));
   const memo = new Map();
   let expansions = 0;
+  // The variables of the goal being solved (memo entries depend on them).
+  let rootVars = [];
+
+  // An output variable ($v) that comes from a required input.
+  const passesThrough = (cap, t) => t.vars.some((v) => isVar(v) && Object.values(cap.in || {})
+    .some((s) => { const p = portOf(s, A); return !p.optional && p.type?.vars.includes(v); }));
+
+  // A goal that names no role asks for data: model output and predictions from a
+  // source (a dataset, or a capability with no required inputs) are used only when asked for by role.
+  const asData = (goal, t) => goal.role != null || !MODELLED.has(t?.role);
+  // A mask marks where something holds (significant, wet, cloudy); it has no values to compute with.
+  const isMask = (goal, t) => goal.role == null && t?.role === 'mask';
+  const isSource = (cap) => !Object.values(cap.in || {}).some((s) => !portOf(s, A).optional);
 
   // Every producer of a goal type, each with its own cost and subgoals.
   const producers = (goal) => {
@@ -279,22 +318,62 @@ export function planGoal({ graph, capability, type, variables = [], space, param
     for (const ds of datasets) {
       for (const [port, sig] of Object.entries(ds.produces || {})) {
         const t = parseType(sig, A);
-        if (matchPort(goal, t)) out.push({ kind: 'dataset', id: ds.id, port, cost: datasetCost(ds, infra) + (TIME_COST[t.time] ?? 0) });
+        if (asData(goal, t) && !isMask(goal, t) && matchPort(goal, t)) out.push({ kind: 'dataset', id: ds.id, port, cost: datasetCost(ds, infra) + (TIME_COST[t.time] ?? 0) - (prefer.includes(ds.id) ? PREFER : 0) });
       }
     }
     for (const cap of caps) {
       for (const [port, spec] of Object.entries(cap.out || {})) {
-        const b = matchPort(goal, parseType(spec, A));
+        const t = parseType(spec, A);
+        if ((isSource(cap) && !asData(goal, t)) || isMask(goal, t)) continue;
+        // A vertical profile answers only a request for one, not an open kind ($k).
+        if (t?.kind === 'profile' && (goal.kind == null || goal.kind === '*' || isVar(goal.kind))) continue;
+        let b = matchPort(goal, t);
+        // A step that passes its input's variables through keeps their role: regridded,
+        // composited or area-averaged model output is still model output, observations
+        // stay observations.
+        if (t && t.role == null && goal.role && goal.role !== '*' && passesThrough(cap, t)) {
+          b = matchPort({ ...goal, role: undefined }, t);
+          if (b) b.inherit = goal.role;
+        }
         if (b) out.push({ kind: 'capability', id: cap.id, port, bindings: b });
       }
     }
     return out;
   };
 
+  // The concrete type a solved node delivers on its port.
+  const deliveredType = (node) => {
+    if (node.kind === 'dataset') return parseType(graph.datasets[node.id]?.produces?.[node.port], A);
+    if (node.kind === 'registered') return parseType(registered.find((r) => r.id === node.id)?.produces?.[node.port], A);
+    const t = parseType(graph.capabilities[node.id]?.out?.[node.port], A);
+    if (!t) return null;
+    const d = substitute(t, node.bindings || { vars: {}, params: {} });
+    // Model output passed through a transform is still model output.
+    if (d.role == null && node.bindings?.inherit) d.role = node.bindings.inherit;
+    return d;
+  };
+
   // Solve a capability given bindings: each required input becomes a subgoal.
-  const solveCap = (cap, b, depth, stack) => {
+  const solveCap = (cap, seed, depth, stack) => {
+    let b = seed;
+    // Beside a model-output input, an input with no role is the observations it is
+    // compared with or corrected against (bias adjustment, evaluation), never model output.
+    const againstModel = Object.values(cap.in || {}).some((s) => portOf(s, A).type?.role === 'simulated');
     const inputs = {};
-    let cost = costOf(cap.id);
+    let cost = costOf(cap.id) - (prefer.includes(cap.id) ? PREFER : 0);
+    // A method reached upstream whose input variables its output does not carry (load
+    // estimation under a yield: concentrations in, constituent_load out) works on the goal's variables.
+    if (depth > 0 && rootVars.length) {
+      // (Not a variable another input names: the flow beside the concentrations is not one of them.)
+      const named = new Set(Object.values(cap.in || {}).flatMap((sp) => portOf(sp, A).type?.vars.filter((v) => !isVar(v)) || []));
+      const usable = rootVars.filter((v) => !named.has(v));
+      for (const spec of Object.values(cap.in || {})) {
+        const p = portOf(spec, A);
+        if (!usable.length || p.optional || !p.type?.vars.length || !p.type.vars.every(isVar)) continue;
+        const open = p.type.vars.find((v) => !(Array.isArray(b.vars[v]) && b.vars[v].length));
+        if (open) b = { ...b, vars: { ...b.vars, [open]: usable } };
+      }
+    }
     // Every variable placeholder of a required input must be known: a
     // two-variable method (copula, align) cannot run on one variable.
     for (const spec of Object.values(cap.in || {})) {
@@ -307,6 +386,8 @@ export function planGoal({ graph, capability, type, variables = [], space, param
       const p = portOf(spec, A);
       if (!p.type) return null;
       const sub = substitute(p.type, b);
+      // Only inputs that carry the variable take the role (not the sites or the area it is read at).
+      if (p.type.role == null && (b.inherit || againstModel) && p.type.vars.some(isVar)) sub.role = b.inherit || 'observed';
       const key = formatType(sub);
       if (stack.has(key)) {
         if (p.optional) continue;
@@ -322,13 +403,20 @@ export function planGoal({ graph, capability, type, variables = [], space, param
       if (!s) return null;
       inputs[port] = s;
       cost += s.cost;
+      // What this input delivers binds the capability's open parts ($t, $s), so the
+      // inputs still to solve agree with it: a correlation of annual peaks gets annual
+      // precipitation (aggregated if need be), not monthly.
+      const got = deliveredType(s);
+      const bound = got ? matchPortReverse(got, p.type, b) : null;
+      if (bound) b = { ...bound, inherit: b.inherit };
     }
     return { kind: 'capability', id: cap.id, bindings: b, inputs, cost };
   };
 
   const solve = (goal, depth, stack) => {
     const key = formatType(goal);
-    if (memo.has(key)) return memo.get(key);
+    const memoKey = `${key}|${rootVars.join(',')}`;
+    if (memo.has(memoKey)) return memo.get(memoKey);
     if (depth > MAX_DEPTH || ++expansions > MAX_EXPANSIONS) return null;
     const next = new Set(stack).add(key);
     const options = [];
@@ -346,32 +434,44 @@ export function planGoal({ graph, capability, type, variables = [], space, param
     const best = options[0] ? { ...options[0], alternatives: options.slice(1, 4).map((o) => ({ kind: o.kind, id: o.id, cost: o.cost })) } : null;
     // Failures are memoized too (a failure caused only by a cycle on this
     // branch may hide a path from another branch; the search stays polynomial).
-    memo.set(key, best);
+    memo.set(memoKey, best);
     return best;
   };
 
-  let root;
-  const seed = { vars: {}, params: { ...params } };
-  if (space) seed.vars.$s = space;
-  if (capability) {
-    const cap = graph.capabilities[capability];
-    if (!cap) throw new Error(`Unknown capability '${capability}'`);
-    // Bind $v to the requested variables on the capability's primary input.
-    const first = Object.values(cap.in || {})[0];
-    const ft = first ? parseType(first, A) : null;
-    const tv = ft?.vars.find(isVar);
-    if (tv && variables.length) seed.vars[tv] = variables;
-    root = solveCap(cap, seed, 0, new Set());
-    if (root) root.port = primaryOut(cap);
-  } else {
-    const t = parseType(type, A);
-    if (!t) throw new Error(`Cannot parse type '${type}'`);
-    if (variables.length && !t.vars.length) t.vars = variables;
-    root = solve(t, 0, new Set());
-  }
-  if (!root) return { steps: [], cost: Infinity, holes: [], unresolved: [capability || type] };
+  // The requested variables are spread over the type variables of the goal's
+  // required inputs in order: correlation (file [$v], other [$w]) given
+  // [discharge, precipitation] binds one each; the last takes any remainder.
+  const seedFor = (cap, vars, goalParams) => {
+    const seed = { vars: {}, params: { ...goalParams } };
+    if (space) seed.vars.$s = space;
+    const tvs = inputVariables(graph, cap.id);
+    if (tvs.length && vars.length) {
+      if (vars.length >= tvs.length) tvs.forEach((t, i) => { seed.vars[t] = i < tvs.length - 1 ? [vars[i]] : vars.slice(i); });
+      else seed.vars[tvs[0]] = vars;
+    }
+    return seed;
+  };
+  const rootOf = (goal) => {
+    expansions = 0;
+    const vars = goal.variables?.length ? goal.variables : variables;
+    rootVars = vars;
+    if (goal.capability) {
+      const cap = graph.capabilities[goal.capability];
+      if (!cap) throw new Error(`Unknown capability '${goal.capability}'`);
+      const root = solveCap(cap, seedFor(cap, vars, goal.params || {}), 0, new Set());
+      if (root) root.port = primaryOut(cap);
+      return root;
+    }
+    const t = parseType(goal.type, A);
+    if (!t) throw new Error(`Cannot parse type '${goal.type}'`);
+    if (vars.length && !t.vars.length) t.vars = vars;
+    return solve(t, 0, new Set());
+  };
+  const found = (goals?.length ? goals : [{ capability, type, variables, params }]).map((goal) => ({ goal, root: rootOf(goal) }));
+  const unresolved = found.filter((x) => !x.root).map((x) => x.goal.capability || x.goal.type);
+  if (!found.some((x) => x.root)) return { steps: [], cost: Infinity, holes: [], roots: [], unresolved };
 
-  // Flatten the tree into recipe-style steps.
+  // Flatten the trees into recipe-style steps; a node shared by several goals is emitted once.
   const steps = [];
   const holes = new Set();
   const used = new Map();
@@ -388,6 +488,8 @@ export function planGoal({ graph, capability, type, variables = [], space, param
     if (!cap || node.port === primaryOut(cap)) return `{steps.${id}.output_file}`;
     return `{steps.${id}.${node.port}}`;
   };
+  // Other producers of the same data the search weighed: what prefer/avoid or an edit can switch to.
+  const routesOf = (node) => (node.alternatives || []).filter((a) => a.id !== node.id && a.kind !== 'registered').map((a) => ({ kind: a.kind, id: a.id }));
   const emitted = new Map();
   const emit = (node) => {
     const sig = `${node.kind}:${node.id}:${JSON.stringify(node.bindings || {})}:${JSON.stringify(Object.keys(node.inputs || {}))}`;
@@ -401,7 +503,7 @@ export function planGoal({ graph, capability, type, variables = [], space, param
       const id = stepId(`fetch.${ds.id}`);
       const p = { dataset: ds.id, ...(ds.fetchParams || {}) };
       for (const k of ds.scope || []) p[k] = scopeRef(k);
-      steps.push({ id, capability: ds.fetch || 'fetch', params: p, dependsOn: [], purpose: `${ds.label} (${ds.provider})`, dataset: ds.id, cost: node.cost });
+      steps.push({ id, capability: ds.fetch || 'fetch', params: p, dependsOn: [], purpose: `${ds.label} (${ds.provider})`, dataset: ds.id, cost: node.cost, routes: routesOf(node) });
       emitted.set(sig, id);
       return id;
     }
@@ -421,11 +523,11 @@ export function planGoal({ graph, capability, type, variables = [], space, param
     }
     const id = stepId(cap.id);
     if (costOf(cap.id) >= 20) holes.add(cap.id);
-    steps.push({ id, capability: cap.id, params, dependsOn: [...new Set(dependsOn)], purpose: cap.label, produces: formatType(substitute(portOf(cap.out[primaryOut(cap)], A).type, node.bindings || { vars: {}, params: {} })) });
+    steps.push({ id, capability: cap.id, params, dependsOn: [...new Set(dependsOn)], purpose: cap.label, produces: formatType(substitute(portOf(cap.out[primaryOut(cap)], A).type, node.bindings || { vars: {}, params: {} })), routes: routesOf(node) });
     emitted.set(sig, id);
     return id;
   };
-  const rootId = emit(root);
+  const roots = found.filter((x) => x.root).map((x) => ({ node: x.root, id: emit(x.root) }));
 
   // Assumption diagnostics: run each test on the same primary input.
   if (diagnostics) {
@@ -440,8 +542,11 @@ export function planGoal({ graph, capability, type, variables = [], space, param
         for (const test of graph.assumptions[a]?.tests || []) {
           if (test === cap.id || !graph.capabilities[test]) continue;
           const testPort = Object.keys(graph.capabilities[test].in || {})[0];
-          const id = `check_${a}_${step.id}`.slice(0, 60);
-          if (extra.some((e) => e.capability === test && e.params[testPort] === step.params[firstPort])) continue;
+          const taken = (x) => extra.some((e) => e.id === x) || steps.some((e) => e.id === x);
+          let id = `check_${a}_${step.id}`.slice(0, 60);
+          if (taken(id)) id = `check_${a}_${test.split('.').pop()}_${step.id}`.slice(0, 60);
+          // One run of a test per input: a goal that is itself the test (a trend analysis) serves as the check.
+          if ([...extra, ...steps].some((e) => e.capability === test && e.params[testPort] === step.params[firstPort])) continue;
           extra.push({
             id, capability: test, params: { [testPort]: step.params[firstPort] },
             dependsOn: step.dependsOn, optional: true, diagnostic: true,
@@ -452,7 +557,47 @@ export function planGoal({ graph, capability, type, variables = [], space, param
     }
     steps.push(...extra);
   }
-  return { steps, cost: root.cost, holes: [...holes], root: rootId, unresolved: [] };
+
+  if (explore) {
+    // A look at each fetched series before it is modelled; it runs as soon as its data is in.
+    const look = graph.capabilities['figure.timeseries'] && !avoid.includes('figure.timeseries');
+    for (const s of look ? steps.filter((x) => x.dataset) : []) {
+      const ds = graph.datasets[s.dataset];
+      if (!Object.values(ds?.produces || {}).some((sig) => parseType(sig, A)?.kind === 'series')) continue;
+      steps.push({
+        id: `look_${s.id}`.slice(0, 60), capability: 'figure.timeseries', params: { files: [`{steps.${s.id}.output_file}`] },
+        dependsOn: [s.id], optional: true, explore: true,
+        purpose: `Look at ${ds.label} before it is modelled: the record, its gaps and its seasonality`,
+      });
+    }
+    // A figure of each goal's result: a figure capability made for its type
+    // (return levels → frequency curve) before a generic one.
+    for (const r of roots) {
+      const cap = r.node.kind === 'capability' ? graph.capabilities[r.node.id] : null;
+      if (!cap || !r.id || cap.id.startsWith('figure.') || cap.id.startsWith('map.') || steps.some((s) => s.id === `fig_${r.id}`.slice(0, 60))) continue;
+      const outT = substitute(portOf(cap.out[primaryOut(cap)], A).type, r.node.bindings || { vars: {}, params: {} });
+      const fits = Object.values(graph.capabilities)
+        .filter((f) => f.id.startsWith('figure.') && !avoid.includes(f.id))
+        .map((f) => {
+          const req = Object.entries(f.in || {}).filter(([, s]) => !portOf(s, A).optional);
+          const p = req.length === 1 ? portOf(req[0][1], A).type : null;
+          if (!p || !matchPortReverse(outT, p, { vars: {}, params: {} })) return null;
+          // A map draws grids and geometries; a figure for any kind (multipanel) is the model's call.
+          const fit = (p.role != null ? 2 : 0) + (isOpen(p.kind) ? 0 : 1) + (f.id === 'figure.map' && ['grid', 'geometry'].includes(outT.kind) ? 1 : 0);
+          return fit ? { f, port: req[0][0], fit: fit + (prefer.includes(f.id) ? 4 : 0) } : null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.fit - a.fit);
+      if (!fits.length) continue;
+      const { f, port } = fits[0];
+      const value = refOf(r.node, r.id);
+      steps.push({
+        id: `fig_${r.id}`.slice(0, 60), capability: f.id, params: { [port]: port === 'files' ? [value] : value },
+        dependsOn: [r.id], optional: true, explore: true, purpose: `${f.label} of ${cap.label.toLowerCase()}`,
+      });
+    }
+  }
+  return { steps, cost: roots.reduce((t, r) => t + r.node.cost, 0), holes: [...holes], root: roots[0]?.id, roots: roots.map((r) => r.id), unresolved };
 }
 
 function scopeRef(key) {
@@ -778,20 +923,44 @@ export function describeCapability(graph, id) {
   // Analyses that take any series (trend tests, composites, bias adjustment) are reported apart.
   const generic = consumers.filter((x) => !specific.includes(x) && fills(x, (t, p) => !isOpen(t.kind) && isGenericPort(p)));
   const ids = (xs) => xs.map((x) => x.c).sort((a, b) => rank(a) - rank(b)).map((c) => c.id);
+  const fedBy = upstreamOf(graph, cap);
+  const feeds = ids(specific).slice(0, 15);
+  const feedsGeneric = ids(generic);
+  const assumptions = (cap.assumptions || []).map((a) => ({ id: a, label: graph.assumptions[a]?.label || null, tests: graph.assumptions[a]?.tests || [] }));
+  const named = [...feeds, ...feedsGeneric, ...fedBy.capabilities, ...fedBy.transforms, ...assumptions.flatMap((a) => a.tests)];
   return {
     id, label: cap.label, domain: cap.domain, family: cap.family, layer: cap.layer, status: cap.status || null,
     in: Object.fromEntries(Object.entries(cap.in || {}).map(([k, v]) => [k, sig(v)])),
     out: Object.fromEntries(Object.entries(cap.out || {}).map(([k, v]) => [k, sig(v)])),
     params: cap.params || {},
-    assumptions: (cap.assumptions || []).map((a) => ({ id: a, tests: graph.assumptions[a]?.tests || [] })),
+    assumptions,
     methods: (graph.methodsByCapability[id] || []).map((m) => ({
       id: m.id, label: m.label, procedure: m.procedure, references: m.references || [],
+      citations: citationsOf(graph, m.references),
       implementations: (m.implementations || []).map((i) => `${i.runtime}:${i.function}`),
       validation: (m.validation || []).map((v) => `${v.kind}: ${v.source}`),
     })),
-    feeds: ids(specific).slice(0, 15),
-    feedsGeneric: ids(generic),
-    fedBy: upstreamOf(graph, cap),
+    feeds,
+    feedsGeneric,
+    fedBy,
+    /** Labels of the capabilities named above. */
+    labels: Object.fromEntries(named.filter((c) => graph.capabilities[c]).map((c) => [c, graph.capabilities[c].label])),
+  };
+}
+
+/** Reference keys as the citation, DOI or URL the graph holds for each. */
+function citationsOf(graph, keys = []) {
+  return keys.map((k) => ({ id: k, cite: graph.references[k]?.cite || null, url: graph.references[k]?.url || null }));
+}
+
+/** One dataset: who provides it, what it produces, where it is read from, and its citation. */
+export function describeDataset(graph, id) {
+  const d = graph.datasets[id];
+  if (!d) return null;
+  return {
+    id, label: d.label, provider: d.provider || null, produces: d.produces || {}, coverage: d.coverage || null,
+    access: d.access ? { protocol: d.access.protocol, url: d.access.url } : null, license: d.license || null,
+    fetch: d.fetch || null, citations: citationsOf(graph, d.references),
   };
 }
 

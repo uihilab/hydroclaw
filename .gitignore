@@ -161,7 +161,6 @@ backup/
 server/data/
 
 # Search result files
-xhs_results.json
 *_results.json
 __pycache__
 
@@ -176,3 +175,6 @@ validation/.venv/
 experiments/config.json
 
 manuscript/
+
+# Documentation site built by mkdocs (published by .github/workflows/docs.yml)
+/site/

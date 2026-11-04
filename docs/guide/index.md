@@ -43,7 +43,7 @@ Inside a study, a second bar has **Study**, **Data sources**, and, under **Workb
 | [Adding capabilities](adding-capabilities.md) | Adding a capability for one study or for every study, and sharing it upstream, with a worked example |
 | [Data](data.md) | Datasets, scope keys, fetching, registering your own files, credentials |
 | [Agents](agents.md) | Providers, the agent tools, agent procedures versus runnable skills, inducing a missing method |
-| [Messaging](messaging.md) | Working with a study's agent from Discord or Telegram: setup, commands, approvals |
+| [Messaging](messaging.md) | Working with a study's agent from Discord, Telegram, Slack or WhatsApp: setup, commands, approvals |
 | [Tips](tips.md) | Phrasing goals, re-running, budgets, recipes, provenance, file locations, common errors |
 
 ## A typical first session

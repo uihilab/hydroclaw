@@ -3,9 +3,10 @@ import ReactMarkdown from 'react-markdown';
 import { ExternalLink, Loader2, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { authenticatedFetch } from '../../../utils/api.js';
 
-// Literature: recent papers from a few water-research sources, fetched by the
-// server, with topic filters and a short digest written by the cheapest model
-// set up in Settings (cached per list of papers).
+// Literature: recent papers from a few water-research sources, fetched and
+// kept by the server (fetched again after six hours or on Refresh), with
+// topic filters and a short digest written by the fastest model available
+// (cached per list of papers).
 
 interface Paper {
   id: string;
@@ -54,6 +55,7 @@ export default function NewsDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fetched, setFetched] = useState(false);
+  const [savedAt, setSavedAt] = useState<{ at: string; stale: string | boolean } | null>(null);
   const [topic, setTopic] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -62,13 +64,13 @@ export default function NewsDashboard() {
 
   const cfg = SOURCES.find((s) => s.id === activeSource)!;
 
-  const fetchPapers = useCallback(async (sourceId: LiteratureSource) => {
+  const fetchPapers = useCallback(async (sourceId: LiteratureSource, refresh = false) => {
     const config = SOURCES.find((s) => s.id === sourceId);
     if (!config) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await authenticatedFetch(config.endpoint);
+      const res = await authenticatedFetch(refresh ? `${config.endpoint}?refresh=1` : config.endpoint);
       if (!res.ok) {
         let body: { error?: string } = {};
         try { body = await res.json(); } catch { /* not JSON */ }
@@ -76,6 +78,7 @@ export default function NewsDashboard() {
       }
       const data = await res.json();
       setPapers(data.papers || []);
+      setSavedAt(data.savedAt ? { at: data.savedAt, stale: data.stale || false } : null);
       setFetched(true);
     } catch (e) {
       setError((e as Error).message);
@@ -88,6 +91,7 @@ export default function NewsDashboard() {
     setActiveSource(id);
     setPapers([]);
     setFetched(false);
+    setSavedAt(null);
     setError(null);
     setTopic(null);
     setQuery('');
@@ -151,12 +155,16 @@ export default function NewsDashboard() {
               <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: src.color }} />{src.label}
             </button>
           ))}
-          <button onClick={() => fetchPapers(activeSource)} disabled={loading} className="hc-link ml-auto flex items-center gap-1.5">
+          <button onClick={() => fetchPapers(activeSource, true)} disabled={loading} className="hc-link ml-auto flex items-center gap-1.5">
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             {loading ? 'Fetching' : 'Refresh'}
           </button>
         </div>
-        <p className="mt-1.5 text-[12.5px] text-muted-foreground">{cfg.description}.</p>
+        <p className="mt-1.5 text-[12.5px] text-muted-foreground">
+          {cfg.description}.
+          {savedAt && <> Fetched {new Date(savedAt.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.</>}
+          {savedAt?.stale && <span className="text-amber-700 dark:text-amber-300"> The source could not be reached, so this is the saved list.</span>}
+        </p>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -178,7 +186,7 @@ export default function NewsDashboard() {
             <div className="border-l-2 border-destructive py-1 pl-3 text-sm">
               <div className="font-medium text-foreground">Could not fetch papers</div>
               <div className="text-muted-foreground">{error}</div>
-              <button onClick={() => fetchPapers(activeSource)} className="mt-1 text-primary hover:underline">Try again</button>
+              <button onClick={() => fetchPapers(activeSource, true)} className="mt-1 text-primary hover:underline">Try again</button>
             </div>
           )}
 
@@ -227,7 +235,7 @@ export default function NewsDashboard() {
           <p className="mb-3 text-[11.5px] text-muted-foreground">
             {cfg.label}{filterLabel ? `, ${filterLabel}` : ''}: {shown.length} paper{shown.length === 1 ? '' : 's'}. Numbers refer to the list.
           </p>
-          {digesting && <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Summarizing (a lab model can take a few minutes)…</p>}
+          {digesting && <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Summarizing…</p>}
           {digestError && <p className="text-[13px] text-muted-foreground">{digestError}</p>}
           {digest && !digesting && (
             <>

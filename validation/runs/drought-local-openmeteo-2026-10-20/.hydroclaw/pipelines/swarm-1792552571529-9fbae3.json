@@ -1,7 +1,7 @@
 {
   "swarmId": "swarm-1792552571529-9fbae3",
   "objective": "Meteorological drought characterization",
-  "projectPath": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20",
+  "projectPath": "validation\\runs\\drought-local-openmeteo-2026-10-20",
   "planFile": ".hydroclaw/plan.json",
   "status": "running",
   "startedAt": "2026-10-21T03:16:11.530Z",
@@ -39,9 +39,9 @@
       "cached": false,
       "output": {
         "type": "complete",
-        "output_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "output_file": "validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
         "outputs": [
-          "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv"
+          "validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv"
         ],
         "lat": "38.95",
         "lon": "-77.13",
@@ -62,7 +62,7 @@
       ],
       "status": "complete",
       "params": {
-        "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "file": "validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
         "value_cols": "precip_mm,pet_mm",
         "target_freq": "monthly",
         "agg": "sum"
@@ -80,7 +80,7 @@
       "cached": false,
       "output": {
         "type": "complete",
-        "input_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "input_file": "validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
         "output_file": "Data\\processed\\openmeteo_daily_monthly.csv",
         "input_rows": 12419,
         "output_rows": 408,
@@ -220,7 +220,7 @@
       ],
       "status": "complete",
       "params": {
-        "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "file": "validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
         "value_cols": "precip_mm",
         "target_freq": "water_year",
         "agg": "sum"
@@ -238,7 +238,7 @@
       "cached": false,
       "output": {
         "type": "complete",
-        "input_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
+        "input_file": "validation\\runs\\drought-local-openmeteo-2026-10-20\\Data\\raw\\openmeteo_daily.csv",
         "output_file": "Data\\processed\\openmeteo_daily_water_year.csv",
         "input_rows": 12419,
         "output_rows": 33,

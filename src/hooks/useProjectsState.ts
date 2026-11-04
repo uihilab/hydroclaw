@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { api } from '../utils/api';
 import { queueWorkspaceQaDraft } from '../utils/workspaceQa';
+import { getAllSessions } from '../components/sidebar/utils/utils';
 import type {
   AppSocketMessage,
   AppTab,
@@ -343,6 +344,14 @@ export function useProjectsState({
       return;
     }
 
+    // A turn sent from a chat app (Settings → Messaging): the conversation shown here changed.
+    if (latestMessage.type === 'session-external-update') {
+      if (selectedSession && latestMessage.sessionId === selectedSession.id && !activeSessions.has(selectedSession.id)) {
+        setExternalMessageUpdate((prev) => prev + 1);
+      }
+      return;
+    }
+
     if (latestMessage.type !== 'projects_updated') {
       return;
     }
@@ -366,11 +375,11 @@ export function useProjectsState({
         const normalized = projectsMessage.changedFile.replace(/\\/g, '/');
         const changedFileParts = normalized.split('/');
 
-        if (changedFileParts.length >= 2) {
+        if (changedFileParts.length >= 1) {
           const filename = changedFileParts[changedFileParts.length - 1];
-          const changedSessionId = filename.replace('.jsonl', '');
 
-          if (changedSessionId === selectedSession.id) {
+          // Codex names its transcripts rollout-<time>-<session id>.jsonl.
+          if (filename === `${selectedSession.id}.jsonl` || filename.endsWith(`-${selectedSession.id}.jsonl`)) {
             const isSessionActive = activeSessions.has(selectedSession.id);
 
             if (!isSessionActive) {
@@ -533,13 +542,16 @@ export function useProjectsState({
       setProjects((prevProjects) =>
         prevProjects.some((p) => p.name === project.name) ? prevProjects : [...prevProjects, project],
       );
-      setSelectedSession(null);
+      // A study opens on its latest conversation, the one messaging apps
+      // continue too; the agent's + starts a new one.
+      const latest = getAllSessions(project, {})[0] || null;
+      setSelectedSession(latest);
       setActiveTab((currentTab) =>
         currentTab === 'dashboard' || currentTab === 'news' || currentTab === 'skills'
           ? 'chat'
           : currentTab,
       );
-      navigate('/');
+      navigate(latest ? `/session/${latest.id}` : '/');
 
       if (isMobile) {
         setSidebarOpen(false);

@@ -4,11 +4,6 @@
   <p><strong>Water research, computed and recorded.</strong></p>
 </div>
 
-<p align="center">
-<a href="https://github.com/uihilab/hydroclaw/blob/dev/LICENSE">
-</a>
-</p>
-
 HydroClaw sits between language-model agents and hydrological compute tools. The agent scopes the question, chooses methods and explains results; HydroClaw fetches the data, runs established and validated methods in private environments, records the provenance of every number, and assembles the manuscript from the run records.
 
 ![The study page: questions with the state of their plans and runs, the next step, token use against the study's budget, and the agent docked beside the study.](docs/images/study.png)
@@ -69,7 +64,7 @@ Open `http://localhost:5200` (or the port set in `.env`). R methods need `node s
 
 ## Documentation
 
-The user guide is in [docs/guide](docs/guide/index.md) and on the Docs page of the app: getting started, studies, the method graph, adding a capability, data, agents, and tips. Agent CLIs (Claude Code, Codex, Antigravity, Cursor) are checked for updates and retirements in Settings → Agents. Google retired Gemini CLI for individual accounts in June 2026; HydroClaw runs Antigravity CLI (`agy`) for the Gemini provider when it is installed.
+The documentation is published at <https://uihilab.github.io/hydroclaw/> from `docs/` (built with MkDocs by `.github/workflows/docs.yml`). The user guide is also on the Docs page of the app: getting started, studies, the method graph, adding a capability, data, agents, and tips. Agent CLIs (Claude Code, Codex, Antigravity, Cursor) are checked for updates and retirements in Settings → Agents. Google retired Gemini CLI for individual accounts in June 2026; HydroClaw runs Antigravity CLI (`agy`) for the Gemini provider when it is installed.
 
 ## Configuration
 
@@ -88,4 +83,4 @@ This repository contains components under the GNU General Public License v3.0 (G
 
 ## Acknowledgments
 
-HydroClaw's web interface began as a fork of [Dr. Claw](https://github.com/OpenLAIR/dr-claw) and [Claude Code UI](https://github.com/siteboon/claudecodeui); see [NOTICE](NOTICE). It uses [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/), [Leaflet](https://leafletjs.com/) with [OpenFreeMap](https://openfreemap.org/) tiles, and [CodeMirror](https://codemirror.net/).
+HydroClaw's web interface began as a fork of [Dr. Claw](https://github.com/OpenLAIR/dr-claw) and [Claude Code UI](https://github.com/siteboon/claudecodeui); see [NOTICE](NOTICE). The app works using libraries from the [HydroSuite Framework](https://github.com/uihilab/HydroSuite) and public research code. It uses [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/), [Leaflet](https://leafletjs.com/) with [OpenFreeMap](https://openfreemap.org/) tiles, and [CodeMirror](https://codemirror.net/).

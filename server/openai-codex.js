@@ -31,7 +31,7 @@ const readVersion = (file) => { try { return JSON.parse(fs.readFileSync(file, 'u
  * @openai/codex-sdk (CODEX_PATH wins), else null to keep the bundled one.
  */
 let installedCodex;
-function installedCodexBinary() {
+export function installedCodexBinary() {
   if (installedCodex !== undefined) return installedCodex;
   installedCodex = null;
   if (process.env.CODEX_PATH && fs.existsSync(process.env.CODEX_PATH)) return (installedCodex = process.env.CODEX_PATH);

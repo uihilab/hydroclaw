@@ -1,7 +1,7 @@
 {
   "swarmId": "swarm-1792530845338-a35284",
   "objective": "Flood frequency at a stream gage",
-  "projectPath": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20",
+  "projectPath": "validation\\runs\\flood-frequency-01646500-2026-10-20",
   "planFile": ".hydroclaw/plan.json",
   "status": "complete",
   "startedAt": "2026-10-20T21:14:05.339Z",
@@ -39,9 +39,9 @@
       "cached": false,
       "output": {
         "type": "complete",
-        "output_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+        "output_file": "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
         "outputs": [
-          "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv"
+          "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv"
         ],
         "site": "01646500",
         "n_peaks": 95,
@@ -50,7 +50,7 @@
           1931,
           2025
         ],
-        "source": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\source\\usgs_01646500_peaks.csv",
+        "source": "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\source\\usgs_01646500_peaks.csv",
         "claim_result": {
           "at_least_10_peaks": true
         }
@@ -67,7 +67,7 @@
       ],
       "status": "complete",
       "params": {
-        "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+        "file": "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
         "confidence": 0.9
       },
       "claimChecks": [
@@ -210,7 +210,7 @@
       ],
       "status": "complete",
       "params": {
-        "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+        "file": "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
         "value_col": "flow_cfs"
       },
       "claimChecks": [
@@ -333,7 +333,7 @@
       ],
       "status": "complete",
       "params": {
-        "files": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+        "files": "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
         "col": "flow_cfs",
         "title": "Annual peak discharge",
         "ylabel": "Discharge (cfs)",

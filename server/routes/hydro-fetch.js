@@ -117,6 +117,12 @@ router.post('/run', async (req, res) => {
 
   // ── 1. Load manifest ────────────────────────────────────────────────────────
   if (!skillId) return res.status(400).json({ error: 'skillId is required' });
+  // A relative path would resolve against HydroClaw's own folder: runs write into a study only.
+  if (projectPath !== undefined && projectPath !== null) {
+    const isDir = typeof projectPath === 'string' && path.isAbsolute(projectPath)
+      && (await fs.stat(projectPath).catch(() => null))?.isDirectory();
+    if (!isDir) return res.status(400).json({ error: `projectPath must be the absolute path of an existing study folder, got "${projectPath}"` });
+  }
 
   const manifest = await loadSkillManifest(skillId, projectPath);
   if (!manifest) {

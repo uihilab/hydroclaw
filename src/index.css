@@ -953,6 +953,9 @@
 .leaflet-container {
   background: #1a1a2e;
   font-family: inherit;
+  /* Leaflet sets z-index 400-1000 on its panes and controls; keep them inside
+     the map so dialogs (New study, settings) draw over it. */
+  isolation: isolate;
 }
 
 /* Make Leaflet popups match the app theme */

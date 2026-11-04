@@ -204,7 +204,8 @@ export async function capabilityIndex({ refresh = false, projectPath } = {}) {
   for (const skill of skills) {
     for (const cap of skill.capabilities || []) {
       index[cap] ??= { id: cap, label: cap, stage: null, produces: null, options: [] };
-      index[cap].options.push(describe(skill, infra));
+      const fixed = skill.capabilityParams?.[cap];
+      index[cap].options.push({ ...describe(skill, infra), ...(fixed ? { fixedParams: fixed } : {}) });
     }
   }
   for (const m of loadMethods(projectPath)) {
@@ -250,7 +251,9 @@ export async function findTools(query, { limit = TOP_N, projectPath } = {}) {
       // A term in the capability's own id/label counts more than one found only in an implementation's description.
       hits: terms.filter((t) => haystack(entry).includes(t)).length + 2 * terms.filter((t) => own(entry).includes(t)).length,
     }))
-    .filter(({ entry, hits }) => (terms.length === 0 || hits > 0) && entry.options.length > 0)
-    .sort((a, b) => b.hits - a.hits)
+    // A capability without an implementation (a hole, or one just proposed) is listed when the
+    // query names it, so it can be planned and filled; at equal hits it ranks below runnable ones.
+    .filter(({ entry, hits }) => (terms.length === 0 || hits > 0) && (entry.options.length > 0 || (terms.length > 0 && terms.some((t) => own(entry).includes(t)))))
+    .sort((a, b) => b.hits - a.hits || (b.entry.options.length > 0) - (a.entry.options.length > 0))
     .map(({ entry }) => ({ ...entry, options: entry.options.slice(0, limit), totalOptions: entry.options.length }));
 }

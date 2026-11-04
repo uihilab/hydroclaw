@@ -88,6 +88,7 @@ function summarize(manifest) {
     params: manifest.params || {},
     requiredRuntimePackages: manifest.requiredRuntimePackages || [],
     capabilities: manifest.capabilities || [],
+    capabilityParams: manifest.capabilityParams || null,
     method: manifest.method || null,
     references: manifest.references || [],
     io: manifest.io || null,

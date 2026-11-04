@@ -12,7 +12,7 @@
     "models": "Rainfall-runoff models, routing and model skill",
     "balance": "Catchment water balance, Budyko analysis and elasticity",
     "snow": "Snowmelt models and snowpack metrics",
-    "groundwater": "Groundwater hydrograph models, recharge and GRACE storage",
+    "groundwater": "Groundwater signatures, level statistics, drought index, hydrograph models, recharge, barometric efficiency, aquifer tests, stream depletion, trends at many wells, storage",
     "geo": "Basin delineation"
   },
   "variables": {
@@ -153,6 +153,15 @@
         "parameter_code": {
           "type": "string",
           "default": "62611"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "usgs",
+            "ca_dwr",
+            "ngwmn"
+          ],
+          "default": "usgs"
         }
       }
     },
@@ -1110,6 +1119,391 @@
             "record"
           ],
           "default": "same_day"
+        }
+      }
+    },
+    "fetch.groundwater.levels.area": {
+      "label": "Groundwater levels of the wells in an area (continuous records or field readings)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "series<{interval},stations>[groundwater_level]",
+        "sites": "table<static,stations>[groundwater_level]:attributes"
+      },
+      "params": {
+        "bbox": {
+          "type": "number[]",
+          "description": "west, south, east, north (decimal degrees)"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "interval": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "instant"
+          ],
+          "default": "instant"
+        },
+        "parameter_code": {
+          "type": "string",
+          "default": "72019"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "usgs",
+            "ca_dwr"
+          ],
+          "default": "usgs"
+        },
+        "min_measurements": {
+          "type": "integer",
+          "default": 10
+        },
+        "max_sites": {
+          "type": "integer",
+          "default": 200
+        },
+        "aquifer": {
+          "type": "string",
+          "description": "National aquifer code to keep (USGS)"
+        }
+      }
+    },
+    "fetch.groundwater.sites": {
+      "label": "Wells in an area with their depth, aquifer and land-surface altitude",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "table<static,stations>[groundwater_level]:attributes"
+      },
+      "params": {
+        "bbox": {
+          "type": "number[]"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "usgs",
+            "ca_dwr"
+          ],
+          "default": "usgs"
+        },
+        "aquifer": {
+          "type": "string"
+        }
+      }
+    },
+    "fetch.groundwater.grid": {
+      "label": "Gridded water-storage products over HTTP (GRACE mascons)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "path": "grid<monthly,grid>[$v]"
+      },
+      "params": {
+        "product": {
+          "type": "string",
+          "enum": [
+            "csr_mascon"
+          ],
+          "default": "csr_mascon"
+        },
+        "bbox": {
+          "type": "number[]"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      }
+    },
+    "fetch.hydrogeology": {
+      "label": "Hydrogeologic maps: principal aquifers and global permeability and porosity (GLHYMPS)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "geometry<static,region>[]"
+      },
+      "params": {
+        "layer": {
+          "type": "string",
+          "enum": [
+            "principal_aquifers",
+            "glhymps"
+          ]
+        },
+        "bbox": {
+          "type": "number[]"
+        }
+      }
+    },
+    "groundwater.signatures": {
+      "label": "Groundwater hydrograph signatures (Heudorfer et al. index set)",
+      "family": "groundwater",
+      "in": {
+        "file": "series<*,$s>[groundwater_level]"
+      },
+      "out": {
+        "file": "table<static,$s>[groundwater_level]:signatures"
+      },
+      "params": {
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "head",
+            "depth"
+          ],
+          "description": "depth: larger values are deeper water (inverted before analysis)"
+        }
+      },
+      "assumptions": [
+        "min_length_10"
+      ]
+    },
+    "groundwater.level_statistics": {
+      "label": "Annual groundwater-level statistics and the percentile of the latest reading",
+      "family": "groundwater",
+      "in": {
+        "file": "series<*,$s>[groundwater_level]"
+      },
+      "out": {
+        "file": "table<annual,$s>[groundwater_level]:metrics",
+        "summary": "table<static,$s>[groundwater_level]:metrics"
+      },
+      "params": {
+        "year_start_month": {
+          "type": "integer",
+          "default": 10
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "head",
+            "depth"
+          ]
+        }
+      }
+    },
+    "groundwater.sgi": {
+      "label": "Standardized Groundwater Index (SGI)",
+      "family": "groundwater",
+      "in": {
+        "file": "series<monthly,$s>[groundwater_level]"
+      },
+      "out": {
+        "file": "series<monthly,$s>[groundwater_level]:standardized"
+      },
+      "params": {
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "head",
+            "depth"
+          ]
+        }
+      },
+      "assumptions": [
+        "min_length_10",
+        "complete"
+      ]
+    },
+    "groundwater.barometric_efficiency": {
+      "label": "Barometric efficiency and barometric-response correction of water levels",
+      "family": "groundwater",
+      "in": {
+        "file": "series<hourly,$s>[groundwater_level]",
+        "pressure": "series<hourly,*>[air_pressure]"
+      },
+      "out": {
+        "file": "series<hourly,$s>[groundwater_level]:corrected",
+        "parameters": "table<static,$s>[groundwater_level]:parameters"
+      },
+      "params": {
+        "max_lag_hours": {
+          "type": "integer",
+          "default": 24
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "head",
+            "depth"
+          ]
+        }
+      },
+      "assumptions": [
+        "equally_spaced"
+      ]
+    },
+    "groundwater.aquifer_test": {
+      "label": "Aquifer (pumping) test analysis: transmissivity and storativity from drawdown",
+      "family": "groundwater",
+      "in": {
+        "file": "series<instant,point>[groundwater_level]"
+      },
+      "out": {
+        "file": "table<static,point>[groundwater_level]:parameters"
+      },
+      "params": {
+        "pumping_rate": {
+          "type": "number",
+          "description": "m3/day"
+        },
+        "distance": {
+          "type": "number",
+          "description": "m, observation well to pumping well"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "theis",
+            "cooper_jacob",
+            "hantush_jacob"
+          ],
+          "default": "theis"
+        },
+        "time_unit": {
+          "type": "string",
+          "enum": [
+            "minutes",
+            "hours",
+            "days"
+          ],
+          "default": "minutes"
+        }
+      },
+      "assumptions": [
+        "homogeneous"
+      ]
+    },
+    "groundwater.stream_depletion": {
+      "label": "Stream depletion by a pumping well (analytical solutions)",
+      "family": "groundwater",
+      "in": {
+        "aquifer": {
+          "type": "table<static,point>[groundwater_level]:parameters",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "series<daily,point>[discharge]:prediction"
+      },
+      "params": {
+        "transmissivity": {
+          "type": "number",
+          "description": "m2/day"
+        },
+        "storativity": {
+          "type": "number"
+        },
+        "distance": {
+          "type": "number",
+          "description": "m, well to stream"
+        },
+        "pumping_rate": {
+          "type": "number",
+          "description": "m3/day"
+        },
+        "days": {
+          "type": "integer",
+          "default": 365
+        },
+        "streambed_conductance": {
+          "type": "number",
+          "description": "m/day (Hunt 1999)"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "glover_balmer",
+            "hunt1999"
+          ],
+          "default": "glover_balmer"
+        }
+      }
+    },
+    "groundwater.well_trends": {
+      "label": "Trends at many wells with field significance (Mann-Kendall, Sen slope, false discovery rate)",
+      "family": "groundwater",
+      "in": {
+        "file": "series<*,stations>[groundwater_level]",
+        "sites": {
+          "type": "table<static,stations>[groundwater_level]:attributes",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,stations>[groundwater_level]:trend"
+      },
+      "params": {
+        "min_years": {
+          "type": "integer",
+          "default": 10
+        },
+        "alpha": {
+          "type": "number",
+          "default": 0.05
+        },
+        "year_start_month": {
+          "type": "integer",
+          "default": 10
+        }
+      },
+      "assumptions": [
+        "independent",
+        "min_length_10"
+      ]
+    },
+    "groundwater.storage_change": {
+      "label": "Groundwater storage change from mapped head change and storage coefficient",
+      "family": "groundwater",
+      "in": {
+        "path": "grid<annual,grid>[groundwater_level]",
+        "zones": {
+          "type": "geometry<static,region>[]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "series<annual,region>[groundwater_storage]"
+      },
+      "params": {
+        "specific_yield": {
+          "type": "number"
+        },
+        "storage_coefficient": {
+          "type": "number",
+          "description": "for confined aquifers, instead of specific yield"
+        }
+      }
+    },
+    "fetch.streamflow.sites": {
+      "label": "Stream gages in an area with drainage area and length of the daily discharge record",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "table<static,stations>[discharge]:attributes"
+      },
+      "params": {
+        "bbox": {
+          "type": "number[]",
+          "description": "west, south, east, north (decimal degrees)"
+        },
+        "min_years": {
+          "type": "number",
+          "default": 0
+        },
+        "parameter_code": {
+          "type": "string",
+          "default": "00060"
         }
       }
     }
@@ -2557,7 +2951,14 @@
         "HealyCook2002",
         "HeppnerNimmo2005"
       ],
-      "implementations": [],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.polyfit",
+          "call": "master recession from binned dh/dt against h; rises above the predicted recession times specific yield"
+        }
+      ],
       "validation": []
     },
     "rch.pastas_nonlinear": {
@@ -2610,6 +3011,414 @@
           "runtime": "python",
           "package": "scipy",
           "function": "scipy.stats.percentileofscore"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.ca_dwr_periodic": {
+      "capability": "fetch.groundwater.levels",
+      "label": "California DWR periodic groundwater-level measurements",
+      "procedure": "Query the California Natural Resources Agency open-data store for the measurements of a well (site code) in the period; report depth below ground surface and groundwater elevation in feet.",
+      "references": [
+        "CADWR_GWL"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "requests",
+          "function": "requests.get",
+          "call": "CKAN datastore_search_sql on the Measurements resource"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.ngwmn": {
+      "capability": "fetch.groundwater.levels",
+      "label": "National Ground-Water Monitoring Network water levels",
+      "procedure": "Retrieve the water levels that NGWMN providers (USGS and state agencies) publish for a well, harmonized to depth below land surface.",
+      "references": [
+        "NGWMN"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "dataRetrieval",
+          "function": "dataRetrieval::readNGWMNlevels"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.nwis_groundwater_area": {
+      "capability": "fetch.groundwater.levels.area",
+      "label": "USGS groundwater levels of the wells in a bounding box",
+      "procedure": "List groundwater sites in the box from the Water Data API, retrieve their field readings or daily values for the parameter in the period, and keep wells with at least the minimum number of readings.",
+      "references": [
+        "USGS_NWIS"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "requests",
+          "function": "requests.get",
+          "call": "OGC API collections monitoring-locations, field-measurements, daily (bbox)"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.ca_dwr_periodic_area": {
+      "capability": "fetch.groundwater.levels.area",
+      "label": "California DWR measurements of the wells in a bounding box",
+      "procedure": "Select the DWR stations inside the box and retrieve their periodic measurements in the period.",
+      "references": [
+        "CADWR_GWL"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "requests",
+          "function": "requests.get"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.nwis_groundwater_sites": {
+      "capability": "fetch.groundwater.sites",
+      "label": "USGS groundwater sites with construction and aquifer",
+      "procedure": "List wells (site type GW) in the box with location, land-surface altitude, well depth, local and national aquifer codes.",
+      "references": [
+        "USGS_NWIS"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "requests",
+          "function": "requests.get"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.ca_dwr_stations": {
+      "capability": "fetch.groundwater.sites",
+      "label": "California DWR groundwater stations",
+      "procedure": "List DWR monitoring wells in the box with ground-surface elevation, well depth, use and basin.",
+      "references": [
+        "CADWR_GWL"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "requests",
+          "function": "requests.get"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.csr_mascon": {
+      "capability": "fetch.groundwater.grid",
+      "label": "CSR GRACE/GRACE-FO RL06.3 mascons",
+      "procedure": "Download the CSR mascon file with all corrections, subset it to the box and period, and write liquid-water-equivalent thickness anomalies (cm) as NetCDF.",
+      "references": [
+        "Save2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.open_dataset"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.principal_aquifers": {
+      "capability": "fetch.hydrogeology",
+      "label": "USGS principal aquifers of the United States",
+      "procedure": "Read the principal-aquifer polygons and clip them to the box.",
+      "references": [
+        "USGS_PrincipalAquifers"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "geopandas",
+          "function": "geopandas.read_file"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.glhymps": {
+      "capability": "fetch.hydrogeology",
+      "label": "GLHYMPS 2.0 global permeability and porosity",
+      "procedure": "Read the GLHYMPS 2.0 polygons (logarithmic permeability of the unconsolidated and consolidated layers, porosity) and clip them to the box.",
+      "references": [
+        "Huscroft2018"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "geopandas",
+          "function": "geopandas.read_file"
+        }
+      ],
+      "validation": []
+    },
+    "sig.heudorfer2019": {
+      "capability": "groundwater.signatures",
+      "label": "Heudorfer et al. groundwater dynamics indices",
+      "procedure": "Compute the index set of Heudorfer et al. (2019) on the head series (inverted when given as depth): variability, seasonality, flashiness, baseflow, recession and pulse indices.",
+      "references": [
+        "Heudorfer2019"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pastas",
+          "function": "pastas.stats.signatures.summary"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "Pastas test suite (stats.signatures)",
+          "url": "https://pastas.readthedocs.io"
+        }
+      ]
+    },
+    "gwstats.annual": {
+      "capability": "groundwater.level_statistics",
+      "label": "Annual statistics and percentile of the latest reading",
+      "procedure": "Per well and water year: number of readings, mean, minimum, maximum, range and dates of the extremes; the latest reading ranked among readings of the same calendar month (Weibull plotting position).",
+      "references": [
+        "USGS_NWIS"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.DataFrame.groupby"
+        }
+      ],
+      "validation": []
+    },
+    "sgi.normal_scores": {
+      "capability": "groundwater.sgi",
+      "label": "Standardized Groundwater Index by normal scores per calendar month",
+      "procedure": "For each calendar month, rank the monthly mean heads and transform the ranks to standard normal scores; depth series are inverted so that negative values mean drier conditions.",
+      "references": [
+        "BloomfieldMarchant2013"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.norm.ppf"
+        },
+        {
+          "runtime": "python",
+          "package": "pastas",
+          "function": "pastas.stats.sgi"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "reference_implementation",
+          "source": "pastas.stats.sgi"
+        }
+      ]
+    },
+    "be.ols_differences": {
+      "capability": "groundwater.barometric_efficiency",
+      "label": "Barometric efficiency by regression of first differences",
+      "procedure": "Regress hourly changes in water level on hourly changes in barometric pressure (in metres of water); the slope is the barometric efficiency, and levels are corrected by removing BE times the pressure anomaly.",
+      "references": [
+        "RasmussenCrawford1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.linalg.lstsq"
+        }
+      ],
+      "validation": []
+    },
+    "brf.rasmussen_crawford": {
+      "capability": "groundwater.barometric_efficiency",
+      "label": "Barometric response function by distributed-lag regression",
+      "procedure": "Regress water-level changes on current and lagged pressure changes; the cumulative sum of the lag coefficients is the barometric response function, whose shape indicates confined, unconfined or leaky conditions.",
+      "references": [
+        "RasmussenCrawford1997"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.linalg.lstsq"
+        }
+      ],
+      "validation": []
+    },
+    "at.theis": {
+      "capability": "groundwater.aquifer_test",
+      "label": "Theis non-equilibrium solution",
+      "procedure": "Fit s = Q/(4 pi T) W(u), u = r^2 S/(4 T t), to observed drawdown by non-linear least squares in log-parameters.",
+      "references": [
+        "Theis1935"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.optimize.curve_fit",
+          "call": "W(u) = scipy.special.exp1(u)"
+        },
+        {
+          "runtime": "python",
+          "package": "ttim",
+          "function": "ttim.Calibrate"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Kruseman and de Ridder (1990), Oude Korendijk pumping test",
+          "reference": "KrusemanDeRidder1990"
+        }
+      ]
+    },
+    "at.cooper_jacob": {
+      "capability": "groundwater.aquifer_test",
+      "label": "Cooper-Jacob straight-line method",
+      "procedure": "Fit the late-time straight line of drawdown against log10 time (u < 0.05): T = 2.303 Q / (4 pi ds), S = 2.25 T t0 / r^2.",
+      "references": [
+        "CooperJacob1946"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.polyfit"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Kruseman and de Ridder (1990), Oude Korendijk pumping test",
+          "reference": "KrusemanDeRidder1990"
+        }
+      ]
+    },
+    "at.hantush_jacob": {
+      "capability": "groundwater.aquifer_test",
+      "label": "Hantush-Jacob leaky-aquifer solution",
+      "procedure": "Fit the leaky-aquifer well function W(u, r/B) to drawdown for transmissivity, storativity and leakage factor.",
+      "references": [
+        "HantushJacob1955",
+        "Bakker2013"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "ttim",
+          "function": "ttim.Calibrate"
+        }
+      ],
+      "validation": []
+    },
+    "sd.glover_balmer": {
+      "capability": "groundwater.stream_depletion",
+      "label": "Glover-Balmer solution (fully penetrating stream, no streambed resistance)",
+      "procedure": "Depletion fraction Qs/Qw = erfc( sqrt( S d^2 / (4 T t) ) ).",
+      "references": [
+        "GloverBalmer1954"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.special.erfc"
+        },
+        {
+          "runtime": "r",
+          "package": "streamDepletr",
+          "function": "streamDepletr::glover"
+        }
+      ],
+      "validation": []
+    },
+    "sd.hunt1999": {
+      "capability": "groundwater.stream_depletion",
+      "label": "Hunt solution with streambed conductance",
+      "procedure": "Depletion fraction for a partially penetrating stream with a streambed of conductance lambda (Hunt 1999).",
+      "references": [
+        "Hunt1999",
+        "Zipper2018"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.special.erfc"
+        },
+        {
+          "runtime": "r",
+          "package": "streamDepletr",
+          "function": "streamDepletr::hunt"
+        }
+      ],
+      "validation": []
+    },
+    "trend.wells_mk_fdr": {
+      "capability": "groundwater.well_trends",
+      "label": "Mann-Kendall and Sen slope per well with Benjamini-Hochberg control",
+      "procedure": "Aggregate each well to water-year means, keep wells with at least the minimum number of years, test each for a monotonic trend (Mann-Kendall) with a Sen slope, and control the false discovery rate across wells.",
+      "references": [
+        "Mann1945",
+        "Sen1968",
+        "BenjaminiHochberg1995"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.kendalltau"
+        },
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.stats.multitest.multipletests"
+        }
+      ],
+      "validation": []
+    },
+    "dS.head_change": {
+      "capability": "groundwater.storage_change",
+      "label": "Storage change as specific yield times head change times area",
+      "procedure": "Difference consecutive annual head grids, multiply by specific yield (or the storage coefficient) and cell area, and sum within each zone.",
+      "references": [
+        "Konikow2011"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.DataArray.diff"
+        }
+      ],
+      "validation": []
+    },
+    "fetch.nwis_stream_gages": {
+      "capability": "fetch.streamflow.sites",
+      "label": "USGS stream gages in a bounding box",
+      "procedure": "List monitoring locations of site type ST in the box from the Water Data API, join the begin and end of each daily-mean series of the parameter, and rank the gages by record length.",
+      "references": [
+        "USGS_NWIS"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "requests",
+          "function": "requests.get",
+          "call": "OGC API collections monitoring-locations (site_type_code=ST) and time-series-metadata (bbox)"
         }
       ],
       "validation": []
@@ -3047,6 +3856,298 @@
         "GRDC"
       ],
       "license": "GRDC data policy: non-commercial use, no redistribution; download through the portal form"
+    },
+    "usgs-groundwater-field-area": {
+      "label": "USGS groundwater-level field readings of the wells in an area",
+      "provider": "U.S. Geological Survey",
+      "produces": {
+        "file": "series<instant,stations>[groundwater_level]",
+        "sites": "table<static,stations>[groundwater_level]:attributes"
+      },
+      "scope": [
+        "bbox",
+        "period"
+      ],
+      "coverage": {
+        "space": "U.S. wells measured by the USGS and cooperators",
+        "time": "varies by well, some from the early 1900s",
+        "resolution": "periodic (field visits)"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/field-measurements",
+        "auth": "none"
+      },
+      "fetch": "fetch.groundwater.levels.area",
+      "fetchParams": {
+        "interval": "instant",
+        "parameter_code": "72019"
+      },
+      "references": [
+        "USGS_NWIS"
+      ],
+      "license": "Public domain (U.S. Government)"
+    },
+    "usgs-groundwater-daily-area": {
+      "label": "USGS daily groundwater levels of the continuously recorded wells in an area",
+      "provider": "U.S. Geological Survey",
+      "produces": {
+        "file": "series<daily,stations>[groundwater_level]",
+        "sites": "table<static,stations>[groundwater_level]:attributes"
+      },
+      "scope": [
+        "bbox",
+        "period"
+      ],
+      "coverage": {
+        "space": "U.S. wells with continuous recorders",
+        "time": "varies by well",
+        "resolution": "daily"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/daily",
+        "auth": "none"
+      },
+      "fetch": "fetch.groundwater.levels.area",
+      "fetchParams": {
+        "interval": "daily",
+        "parameter_code": "72019"
+      },
+      "references": [
+        "USGS_NWIS"
+      ],
+      "license": "Public domain (U.S. Government)"
+    },
+    "usgs-groundwater-sites": {
+      "label": "USGS groundwater sites (wells) with depth and aquifer",
+      "provider": "U.S. Geological Survey",
+      "produces": {
+        "file": "table<static,stations>[groundwater_level]:attributes"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "U.S. and territories",
+        "time": "static",
+        "resolution": "per well"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/monitoring-locations",
+        "auth": "none"
+      },
+      "fetch": "fetch.groundwater.sites",
+      "fetchParams": {
+        "source": "usgs"
+      },
+      "references": [
+        "USGS_NWIS"
+      ],
+      "license": "Public domain (U.S. Government)"
+    },
+    "ca-dwr-periodic-gwl": {
+      "label": "California DWR periodic groundwater-level measurements at a well",
+      "provider": "California Department of Water Resources",
+      "produces": {
+        "file": "series<instant,point>[groundwater_level]"
+      },
+      "scope": [
+        "site",
+        "period"
+      ],
+      "coverage": {
+        "space": "California (about 47,000 wells)",
+        "time": "some from the early 1900s to present",
+        "resolution": "periodic"
+      },
+      "access": {
+        "protocol": "http",
+        "url": "https://data.cnra.ca.gov/dataset/periodic-groundwater-level-measurements",
+        "auth": "none"
+      },
+      "fetch": "fetch.groundwater.levels",
+      "fetchParams": {
+        "source": "ca_dwr",
+        "interval": "instant"
+      },
+      "references": [
+        "CADWR_GWL"
+      ],
+      "license": "California open data (see the dataset page)"
+    },
+    "ca-dwr-periodic-gwl-area": {
+      "label": "California DWR periodic groundwater-level measurements of the wells in an area",
+      "provider": "California Department of Water Resources",
+      "produces": {
+        "file": "series<instant,stations>[groundwater_level]",
+        "sites": "table<static,stations>[groundwater_level]:attributes"
+      },
+      "scope": [
+        "bbox",
+        "period"
+      ],
+      "coverage": {
+        "space": "California",
+        "time": "some from the early 1900s to present",
+        "resolution": "periodic"
+      },
+      "access": {
+        "protocol": "http",
+        "url": "https://data.cnra.ca.gov/dataset/periodic-groundwater-level-measurements",
+        "auth": "none"
+      },
+      "fetch": "fetch.groundwater.levels.area",
+      "fetchParams": {
+        "source": "ca_dwr",
+        "interval": "instant"
+      },
+      "references": [
+        "CADWR_GWL"
+      ],
+      "license": "California open data (see the dataset page)"
+    },
+    "usgs-ngwmn-levels": {
+      "label": "National Ground-Water Monitoring Network water levels at a well",
+      "provider": "U.S. Geological Survey and state agencies (ACWI SOGW)",
+      "produces": {
+        "file": "series<instant,point>[groundwater_level]"
+      },
+      "scope": [
+        "site",
+        "period"
+      ],
+      "coverage": {
+        "space": "U.S. wells of participating federal, state and local networks",
+        "time": "varies by provider",
+        "resolution": "periodic or continuous"
+      },
+      "access": {
+        "protocol": "http",
+        "url": "https://cida.usgs.gov/ngwmn/",
+        "auth": "none"
+      },
+      "fetch": "fetch.groundwater.levels",
+      "fetchParams": {
+        "source": "ngwmn",
+        "interval": "instant"
+      },
+      "references": [
+        "NGWMN"
+      ],
+      "license": "Public (provider terms)"
+    },
+    "grace-csr-mascon-rl0603": {
+      "label": "CSR GRACE/GRACE-FO RL06.3 mascons (terrestrial water storage anomalies)",
+      "provider": "Center for Space Research, University of Texas at Austin",
+      "produces": {
+        "path": "grid<monthly,grid>[terrestrial_water_storage]"
+      },
+      "scope": [
+        "bbox",
+        "period"
+      ],
+      "coverage": {
+        "space": "global land and ocean",
+        "time": "2002 to present, with the 2017-2018 gap",
+        "resolution": "0.25 degree grid of 1 degree equal-area mascons, monthly"
+      },
+      "access": {
+        "protocol": "http",
+        "url": "https://download.csr.utexas.edu/outgoing/grace/RL0603_mascons/",
+        "auth": "none"
+      },
+      "fetch": "fetch.groundwater.grid",
+      "fetchParams": {
+        "product": "csr_mascon"
+      },
+      "references": [
+        "Save2016"
+      ],
+      "license": "Free for use with citation (UT CSR)"
+    },
+    "usgs-principal-aquifers": {
+      "label": "Principal aquifers of the United States",
+      "provider": "U.S. Geological Survey",
+      "produces": {
+        "file": "geometry<static,region>[]"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "conterminous U.S., Alaska, Hawaii, Puerto Rico, U.S. Virgin Islands",
+        "time": "static",
+        "resolution": "1:5,000,000 polygons"
+      },
+      "access": {
+        "protocol": "http",
+        "url": "https://www.usgs.gov/mission-areas/water-resources/science/principal-aquifers-united-states",
+        "auth": "none"
+      },
+      "fetch": "fetch.hydrogeology",
+      "fetchParams": {
+        "layer": "principal_aquifers"
+      },
+      "references": [
+        "USGS_PrincipalAquifers"
+      ],
+      "license": "Public domain (U.S. Government)"
+    },
+    "glhymps-2": {
+      "label": "GLHYMPS 2.0 global hydrogeology (permeability and porosity)",
+      "provider": "Huscroft, Gleeson, Hartmann and Borker",
+      "produces": {
+        "file": "geometry<static,region>[]"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "global",
+        "time": "static",
+        "resolution": "polygons of the unconsolidated and consolidated layers"
+      },
+      "access": {
+        "protocol": "http",
+        "url": "https://doi.org/10.5683/SP2/TTJNIU",
+        "auth": "none"
+      },
+      "fetch": "fetch.hydrogeology",
+      "fetchParams": {
+        "layer": "glhymps"
+      },
+      "references": [
+        "Huscroft2018"
+      ],
+      "license": "See the dataset page (Borealis)"
+    },
+    "usgs-stream-gages": {
+      "label": "USGS stream gages (monitoring locations) with daily discharge records",
+      "provider": "U.S. Geological Survey",
+      "produces": {
+        "file": "table<static,stations>[discharge]:attributes"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "U.S. and territories",
+        "time": "static",
+        "resolution": "per gage"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/monitoring-locations",
+        "auth": "none"
+      },
+      "fetch": "fetch.streamflow.sites",
+      "fetchParams": {},
+      "references": [
+        "USGS_NWIS"
+      ],
+      "license": "Public domain (U.S. Government)"
     }
   },
   "references": {
@@ -3265,6 +4366,74 @@
     "Kling2012": {
       "doi": "10.1016/j.jhydrol.2012.01.011",
       "cite": "Kling, H., Fuchs, M., & Paulin, M. (2012). Runoff conditions in the upper Danube basin under an ensemble of climate change scenarios. Journal of Hydrology, 424–425, 264–277."
+    },
+    "BloomfieldMarchant2013": {
+      "doi": "10.5194/hess-17-4769-2013",
+      "cite": "Bloomfield, J. P., & Marchant, B. P. (2013). Analysis of groundwater drought building on the standardised precipitation index approach. Hydrology and Earth System Sciences, 17(12), 4769–4787."
+    },
+    "Heudorfer2019": {
+      "doi": "10.1029/2018WR024418",
+      "cite": "Heudorfer, B., Haaf, E., Stahl, K., & Barthel, R. (2019). Index-based characterization and quantification of groundwater dynamics. Water Resources Research, 55(7), 5575–5592."
+    },
+    "Theis1935": {
+      "doi": "10.1029/TR016i002p00519",
+      "cite": "Theis, C. V. (1935). The relation between the lowering of the piezometric surface and the rate and duration of discharge of a well using ground-water storage. Eos, Transactions American Geophysical Union, 16(2), 519–524."
+    },
+    "CooperJacob1946": {
+      "doi": "10.1029/TR027i004p00526",
+      "cite": "Cooper, H. H., & Jacob, C. E. (1946). A generalized graphical method for evaluating formation constants and summarizing well-field history. Eos, Transactions American Geophysical Union, 27(4), 526–534."
+    },
+    "HantushJacob1955": {
+      "doi": "10.1029/TR036i001p00095",
+      "cite": "Hantush, M. S., & Jacob, C. E. (1955). Non-steady radial flow in an infinite leaky aquifer. Eos, Transactions American Geophysical Union, 36(1), 95–100."
+    },
+    "Bakker2013": {
+      "doi": "10.1007/s10040-013-0975-2",
+      "cite": "Bakker, M. (2013). Semi-analytic modeling of transient multi-layer flow with TTim. Hydrogeology Journal, 21(4), 935–943."
+    },
+    "GloverBalmer1954": {
+      "doi": "10.1029/TR035i003p00468",
+      "cite": "Glover, R. E., & Balmer, G. G. (1954). River depletion resulting from pumping a well near a river. Eos, Transactions American Geophysical Union, 35(3), 468–470."
+    },
+    "Hunt1999": {
+      "doi": "10.1111/j.1745-6584.1999.tb00962.x",
+      "cite": "Hunt, B. (1999). Unsteady stream depletion from ground water pumping. Groundwater, 37(1), 98–102."
+    },
+    "Zipper2018": {
+      "doi": "10.1029/2018WR022707",
+      "cite": "Zipper, S. C., Dallemagne, T., Gleeson, T., Boerman, T. C., & Hartmann, A. (2018). Groundwater pumping impacts on real stream networks: Testing the performance of simple management tools. Water Resources Research, 54(8), 5471–5486."
+    },
+    "RasmussenCrawford1997": {
+      "doi": "10.1111/j.1745-6584.1997.tb00111.x",
+      "cite": "Rasmussen, T. C., & Crawford, L. A. (1997). Identifying and removing barometric pressure effects in confined and unconfined aquifers. Groundwater, 35(3), 502–511."
+    },
+    "Huscroft2018": {
+      "doi": "10.1002/2017GL075860",
+      "cite": "Huscroft, J., Gleeson, T., Hartmann, J., & Börker, J. (2018). Compiling and mapping global permeability of the unconsolidated and consolidated Earth: GLobal HYdrogeology MaPS 2.0 (GLHYMPS 2.0). Geophysical Research Letters, 45(4), 1897–1904."
+    },
+    "Save2016": {
+      "doi": "10.1002/2016JB013007",
+      "cite": "Save, H., Bettadpur, S., & Tapley, B. D. (2016). High-resolution CSR GRACE RL05 mascons. Journal of Geophysical Research: Solid Earth, 121(10), 7547–7569."
+    },
+    "Konikow2011": {
+      "doi": "10.1029/2011GL048604",
+      "cite": "Konikow, L. F. (2011). Contribution of global groundwater depletion since 1900 to sea-level rise. Geophysical Research Letters, 38(17), L17401."
+    },
+    "KrusemanDeRidder1990": {
+      "url": "https://www.hydrology.nl/images/docs/dutch/key/Kruseman_and_De_Ridder_2000.pdf",
+      "cite": "Kruseman, G. P., & de Ridder, N. A. (1990). Analysis and evaluation of pumping test data (2nd ed., ILRI Publication 47). International Institute for Land Reclamation and Improvement."
+    },
+    "CADWR_GWL": {
+      "url": "https://data.cnra.ca.gov/dataset/periodic-groundwater-level-measurements",
+      "cite": "California Department of Water Resources. (2026). Periodic groundwater level measurements [Data set]. California Natural Resources Agency Open Data."
+    },
+    "NGWMN": {
+      "url": "https://cida.usgs.gov/ngwmn/",
+      "cite": "Advisory Committee on Water Information, Subcommittee on Ground Water. (2026). National Ground-Water Monitoring Network data portal [Data set]. U.S. Geological Survey."
+    },
+    "USGS_PrincipalAquifers": {
+      "url": "https://www.usgs.gov/mission-areas/water-resources/science/principal-aquifers-united-states",
+      "cite": "U.S. Geological Survey. (2003). Principal aquifers of the 48 conterminous United States, Hawaii, Puerto Rico, and the U.S. Virgin Islands [Data set]."
     }
   }
 }

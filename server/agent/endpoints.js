@@ -161,16 +161,18 @@ async function callJob(ep, prompt, signal, onWait) {
   }
   if (job.status && job.status !== 'done') {
     const detail = JSON.stringify(job.error || '').slice(0, 300);
-    // Ollama answers 500 "EOF" when its model runner exits mid-request (out of
-    // GPU memory, or a crash while reading the prompt): a server-side fault.
+    // Ollama answers 500 "EOF" when its model runner exits mid-request: the prompt
+    // holds text the model's tokenizer reads as control tokens, or the server ran
+    // out of GPU memory.
     const hint = /ollama 500[\s\S]*EOF/.test(detail)
-      ? ` The model server's Ollama runner stopped while reading the prompt (${Math.round(prompt.length / 3.2)} tokens). This is a fault on ${new URL(ep.url).host}; check its Ollama log and GPU memory.`
+      ? ` The Ollama runner on ${new URL(ep.url).host} exited while reading the prompt (about ${Math.round(prompt.length / 3.2)} tokens): the prompt may contain the model's special tokens, or the server ran out of GPU memory (see its Ollama log).`
       : '';
     throw new Error(`Job ${jobId || ''} ${job.status}: ${detail}${hint}`);
   }
   const text = getPath(job, ep.responsePath || ENDPOINT_DEFAULTS.responsePath);
   if (typeof text !== 'string') throw new Error(`No text at "${ep.responsePath}" in the job response`);
-  return { text, usage: { input: job.result?.prompt_eval_count || 0, output: job.result?.eval_count || 0 } };
+  // Servers that do not report prompt_eval_count get an estimate from the prompt length.
+  return { text, usage: { input: job.result?.prompt_eval_count || Math.round(prompt.length / 3.2), output: job.result?.eval_count || 0 } };
 }
 
 // Job-API settings (Ollama's num_ctx, num_predict) that strict OpenAI-compatible

@@ -1,10 +1,13 @@
 /**
  * HydroClaw's own agent loop, for models that come without an agent CLI
  * (a job API such as a lab inference server, or any OpenAI-compatible
- * endpoint). The model replies with text; HydroClaw parses Qwen/Hermes-style
- * <tool_call>{"name", "arguments"}</tool_call> blocks, runs the tool through
- * the hydroclaw MCP server or the project file tools, and feeds the result
- * back as <tool_response>, until the model answers without a tool call.
+ * endpoint). The model replies with text; HydroClaw parses
+ * [tool_call]{"name", "arguments"}[/tool_call] blocks (or the Qwen/Hermes
+ * <tool_call> form), runs the tool through the hydroclaw MCP server or the
+ * project file tools, and feeds the result back as [tool_response], until the
+ * model answers without a tool call. The prompt uses brackets because
+ * <tool_call> and <tool_response> are special tokens for Qwen models, and
+ * Ollama's runner exits (500 EOF) when it reads them inside a raw prompt.
  *
  * Messages to the browser reuse the Claude shapes (claude-response with
  * assistant/user content blocks, claude-status, claude-complete,
@@ -17,6 +20,7 @@ import { resolveEndpoint, complete } from './endpoints.js';
 import { listTools, toolCatalog, callTool } from './tools.js';
 import { appendEntries, readEntries, readSummary, writeSummary, userText } from './sessions.js';
 import { recordUsage } from '../utils/usage.js';
+import { writeProjectTemplates } from '../templates/index.js';
 
 const INSTRUCTIONS_MAX_CHARS = 8000;
 const TOOL_RESULT_CHARS = 3000;      // latest results
@@ -47,6 +51,7 @@ export function abortAgentSession(sessionId) {
 }
 
 export const isAgentSessionActive = (sessionId) => active.has(sessionId);
+export const activeAgentSessions = () => [...active.keys()];
 
 async function projectInstructions(projectPath) {
   for (const name of ['AGENTS.md', 'CLAUDE.md']) {
@@ -62,10 +67,10 @@ function systemPrompt(projectPath, catalog, instructions) {
     '',
     '## Calling a tool',
     'Reply with one tool call and nothing after it:',
-    '<tool_call>',
+    '[tool_call]',
     '{"name": "<tool name>", "arguments": {<arguments as JSON>}}',
-    '</tool_call>',
-    'The result comes back in <tool_response>. Call one tool at a time and wait for its result. project_path is filled in for you. When you have what you need, answer the user in plain text with no tool_call. Quote numbers only from tool responses; never invent results or references. Keep your private reasoning brief: decide, then act.',
+    '[/tool_call]',
+    'The result comes back in [tool_response]. Call one tool at a time and wait for its result. project_path is filled in for you. When you have what you need, answer the user in plain text with no tool call. Quote numbers only from tool responses; never invent results or references. Keep your private reasoning brief: decide, then act.',
     '',
     '## Tools',
     catalog,
@@ -73,7 +78,7 @@ function systemPrompt(projectPath, catalog, instructions) {
   ].join('\n');
 }
 
-const toolCallText = (name, input) => `<tool_call>\n${JSON.stringify({ name, arguments: input })}\n</tool_call>`;
+const toolCallText = (name, input) => `[tool_call]\n${JSON.stringify({ name, arguments: input })}\n[/tool_call]`;
 
 /**
  * Session entries → model turns, newest results kept longest, fitted to the
@@ -101,7 +106,7 @@ function buildTurns(entries, budgetTokens, lead = null) {
         const max = recent.has(p.tool_use_id) ? TOOL_RESULT_CHARS : OLD_TOOL_RESULT_CHARS;
         const body = String(p.content ?? '');
         const clipped = body.length > max ? `${body.slice(0, max)}\n[… ${body.length - max} characters omitted]` : body;
-        return `<tool_response name="${names.get(p.tool_use_id) || 'tool'}"${p.is_error ? ' error="true"' : ''}>\n${clipped}\n</tool_response>`;
+        return `[tool_response name="${names.get(p.tool_use_id) || 'tool'}"${p.is_error ? ' error="true"' : ''}]\n${clipped}\n[/tool_response]`;
       });
       if (parts.length) turns.push({ role: 'user', content: parts.join('\n') });
     }
@@ -173,7 +178,7 @@ function stripThinking(text) {
 /** Parse the first tool call in a reply → {before, call: {name, input} | null, error}. */
 export function parseReply(reply) {
   const text = stripThinking(reply);
-  let m = text.match(/<tool_call>\s*([\s\S]*?)\s*(?:<\/tool_call>|$)/);
+  let m = text.match(/[<[]tool_call[>\]]\s*([\s\S]*?)\s*(?:[<[]\/tool_call[>\]]|$)/);
   let before = m ? text.slice(0, m.index).trim() : text;
   let body = m?.[1];
   if (!m) {
@@ -191,7 +196,7 @@ export function parseReply(reply) {
     if (!obj.name || typeof input !== 'object') throw new Error('needs "name" and an "arguments" object');
     return { before, call: { name: String(obj.name), input }, error: null };
   } catch (e) {
-    return { before, call: null, error: `Could not parse the tool call (${e.message}). Reply again with valid JSON inside <tool_call>…</tool_call>.` };
+    return { before, call: null, error: `Could not parse the tool call (${e.message}). Reply again with valid JSON inside [tool_call]…[/tool_call].` };
   }
 }
 
@@ -204,6 +209,12 @@ export async function runAgent(command, options, writer) {
   const provider = options.provider || 'openai-compatible';
   const isNew = !options.sessionId;
   const sessionId = options.sessionId || crypto.randomUUID();
+  // One turn at a time per session: a second one would interleave its entries with the
+  // running turn's and, on finishing, drop that turn from the active list.
+  if (active.has(sessionId)) {
+    writer.send({ type: 'claude-status', sessionId, data: { message: 'Still working on the previous message; send this one when it has finished.', can_interrupt: true } });
+    return { sessionId, finished: false, busy: true };
+  }
   const controller = new AbortController();
   active.set(sessionId, controller);
   writer.setSessionId?.(sessionId);
@@ -219,6 +230,8 @@ export async function runAgent(command, options, writer) {
     if (isNew) writer.send({ type: 'session-created', sessionId, provider, mode: options.sessionMode || 'research' });
 
     status(`Loading tools for ${ep.label}…`);
+    // Unedited instruction files follow the current templates before they are read.
+    await writeProjectTemplates(projectPath).catch(() => {});
     const [tools, instructions] = await Promise.all([listTools(options.allowTools || null), projectInstructions(projectPath)]);
     const system = systemPrompt(projectPath, toolCatalog(tools), instructions);
     const historyBudget = ep.contextTokens - Math.ceil(system.length / CHARS_PER_TOKEN) - RESPONSE_RESERVE_TOKENS;

@@ -5,7 +5,7 @@
   "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
   "runtime": "python",
   "runtimeVersion": "Python 3.13.7",
-  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "interpreter": "compute\\.venv\\Scripts\\python.exe",
   "capabilities": [
     "trend.monotonic"
   ],
@@ -25,11 +25,11 @@
   "finishedAt": "2026-10-20T21:14:11.124Z",
   "exitCode": 0,
   "params": {
-    "file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+    "file": "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
     "value_col": "flow_cfs"
   },
   "inputs": {
-    "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv": "c9eb8f412aa665d3e4a3c9a2f605e8584660ccc879eadf3bc870c412c9536caf"
+    "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv": "c9eb8f412aa665d3e4a3c9a2f605e8584660ccc879eadf3bc870c412c9536caf"
   },
   "outputs": {
     "Analysis\\outputs\\usgs_01646500_peaks_trend.json": "d830d20dbcf7cf02a5b023c6551370696efccfa7dc425daba5c2dbb8152a4dc5"

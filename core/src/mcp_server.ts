@@ -2,10 +2,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import {
-  runSkill, runPipeline, getEnvironment, findTools, capabilityCatalog, listRecipes, planStudy, runPlan,
+  runSkill, runPipeline, getEnvironment, findTools, capabilityCatalog, listRecipes, planStudy, runPlan, findData,
   setScope, recordDecision, writeSection, runMethod, getStudy, setQuestion, registerDataset, listDatasets, registerSource, inspectSource,
   registerSkills, retrieveMethods, findApps, validateSkill, promoteSkill, setReferences, saveRecipe, setBudget, describeCapability, traceOutput,
-  proposeCapability, notifyUser,
+  proposeCapability, notifyUser, listComputeNodes, findSites,
 } from './HydroClient.js';
 
 // HydroClaw's MCP surface. It is a thin client over the server's REST API
@@ -16,6 +16,10 @@ import {
 // registered with MCP. The others are reached through `hydro` ({tool, args});
 // find_tools returns their arguments when a query matches them. Set
 // HYDROCLAW_MCP_TOOLS=all to register every tool directly.
+//
+// server/templates/GEMINI.md lists the core tools' arguments, so Antigravity
+// (which reads a tool's schema file before first use, a request each time)
+// can call them directly: keep that list in step with the core shapes below.
 
 const server = new McpServer({ name: "HydroClaw-MCP", version: "5.0.0" });
 
@@ -34,6 +38,7 @@ const run = async (fn: () => Promise<any>) => {
 };
 
 const project = z.string().describe("Absolute path of the current project (your cwd).");
+const goalShape = z.object({ capability: z.string().optional(), type: z.string().optional(), variables: z.array(z.string()).optional(), space: z.string().optional(), params: z.record(z.any()).optional() });
 
 type Tool = { name: string; description: string; shape: z.ZodRawShape; handler: (a: any) => Promise<any>; core?: boolean };
 
@@ -63,7 +68,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "set_scope", core: true,
-    description: "Record the study spec (merged by id): study_area {site (USGS gage; fills lat, lon, huc, state), sites [gage ids], stations [weather station ids], huc, state, bbox, lat, lon, name}, period, datasets [{id, role: reference|evaluated|observation|input, registered?}], domains [{id, bbox?|huc?|site?|geometryFile?, parent?}], variables [{id, units?}], strata (season|month|year|decade|water_year), units (si|us: what figures and tables report in; by default US customary for places in the US, SI elsewhere; ask the user). confirm: true once the user agrees.",
+    description: "Record the study spec (merged by id): study_area {site (USGS gage; fills lat, lon, huc, state), sites [gage ids], stations [weather station ids], huc, state, bbox, lat, lon, name}, period, datasets [{id, role: reference|evaluated|observation|input, registered?}], domains [{id, bbox?|huc?|site?|geometryFile?, parent?}], variables [{id, units?}], strata (season|month|year|decade|water_year), units (si|us: what figures and tables report in; by default US customary for places in the US, SI elsewhere; ask the user). confirm: true once the user agrees. Returns the study's nextAction.",
     shape: {
       project_path: project,
       study_area: z.record(z.any()).optional(),
@@ -78,35 +83,72 @@ const TOOLS: Tool[] = [
     handler: (a) => setScope(a.project_path, { studyArea: a.study_area, period: a.period, datasets: a.datasets, domains: a.domains, variables: a.variables, strata: a.strata, units: a.units, confirm: a.confirm }),
   },
   {
+    name: "find_data", core: true,
+    description: "Data discovery before planning: for each variable (default the study's), the catalog datasets and your registered data that hold it, best first, each with whether it covers the study area and period, its resolution and record, the credentials it needs and whether a fetch skill implements it. query searches dataset names and providers instead. Data that cannot serve the study is left out (include_uncovered shows it). Route a plan through one with plan_study prefer.",
+    shape: { project_path: project.optional(), variables: z.array(z.string()).optional(), query: z.string().optional(), question: z.string().optional(), include_uncovered: z.boolean().optional(), limit: z.number().optional() },
+    handler: ({ project_path, variables, query, question, include_uncovered, limit }) =>
+      findData({ projectPath: project_path, variables, query, question, includeUncovered: include_uncovered, limit }),
+  },
+  {
     name: "plan_study", core: true,
-    description: "Build the plan without running it. goal {capability | type 'kind<time,space>[vars]:role', variables?, space?, params?}: the method graph composes data, transforms, analysis and assumption checks. Or recipe_id, or steps [{id, capability, params, dependsOn, forEach?}]; params may use {scope.*}, {each.<key>.<field>}, {steps.<id>.<field>}, and another question's results {questions.<qid>.steps.<id>.<field>}. overrides {step: skillOrMethod} swaps tools. question: which question the plan answers (default the active one). Holes = capabilities with no tool: induce them (find_tools 'induce').",
+    description: "Build the plan without running it. goal {capability | type 'kind<time,space>[vars]:role', variables?, space?, params?} (a two-input method takes one variable per input, e.g. ['discharge','precipitation']), or goals [goal, …] composed into one graph that shares data and transforms: the method graph adds the data, transforms, assumption checks, a look at each dataset and a figure of each result. Or recipe_id, or steps [{id, capability, params, dependsOn, forEach?}]; params may use {scope.*}, {each.<key>.<field>}, {steps.<id>.<field>}, and another question's results {questions.<qid>.steps.<id>.<field>}. Shape the graph yourself: prefer / avoid [dataset or capability ids] steer the composition; edits {add: [steps], remove: [ids], replace: {id: {capability?, method?, params?, dependsOn?}}} change the composed or recipe steps (ids are in the summary); a step may use a capability the graph lacks (a hole: hydro propose_capability). overrides {step: skillOrMethod} swaps tools. question: which question the plan answers (default the active one). Holes = capabilities with no tool: induce them (find_tools 'induce'). Returns the study's nextAction.",
     shape: {
       project_path: project,
       question: z.string().optional(),
-      goal: z.object({ capability: z.string().optional(), type: z.string().optional(), variables: z.array(z.string()).optional(), space: z.string().optional(), params: z.record(z.any()).optional() }).optional(),
+      goal: goalShape.optional(),
+      goals: z.array(goalShape).optional(),
+      prefer: z.array(z.string()).optional(),
+      avoid: z.array(z.string()).optional(),
+      explore: z.boolean().optional(),
+      edits: z.object({ add: z.array(z.record(z.any())).optional(), remove: z.array(z.string()).optional(), replace: z.record(z.record(z.any())).optional() }).optional(),
       recipe_id: z.string().optional(),
       steps: z.array(z.record(z.any())).optional(),
       overrides: z.record(z.any()).optional(),
       skip: z.array(z.string()).optional(),
       title: z.string().optional(),
     },
-    handler: (a) => planStudy({ projectPath: a.project_path, goal: a.goal, recipeId: a.recipe_id, steps: a.steps, overrides: a.overrides, skip: a.skip, title: a.title, question: a.question }),
+    handler: (a) => planStudy({
+      projectPath: a.project_path, goal: a.goal, goals: a.goals, prefer: a.prefer, avoid: a.avoid, explore: a.explore, edits: a.edits,
+      recipeId: a.recipe_id, steps: a.steps, overrides: a.overrides, skip: a.skip, title: a.title, question: a.question,
+    }),
   },
   {
     name: "run_plan", core: true,
-    description: "Run a question's confirmed plan as one pipeline (no further turns needed); unchanged steps reuse cached results unless fresh: true.",
-    shape: { project_path: project, question: z.string().optional(), max_wall_time_min: z.number().optional(), fresh: z.boolean().optional() },
-    handler: ({ project_path, max_wall_time_min, fresh, question }) => runPlan(project_path, max_wall_time_min, !!fresh, question),
+    description: "Run a question's confirmed plan as one pipeline (no further turns needed); unchanged steps reuse cached results unless fresh: true. To run steps on a compute node (hydro list_compute_nodes), pass node (every step) or placement {step id | capability | '*': node id | 'local'}; node_options {step | '*': {partition, time, gpus, cpus, mem, account}} for Slurm.",
+    shape: {
+      project_path: project, question: z.string().optional(), max_wall_time_min: z.number().optional(), fresh: z.boolean().optional(),
+      node: z.string().optional(), placement: z.record(z.string()).optional(), node_options: z.record(z.any()).optional(),
+    },
+    handler: ({ project_path, max_wall_time_min, fresh, question, node, placement, node_options }) =>
+      runPlan(project_path, max_wall_time_min, !!fresh, question, { node, placement, nodeOptions: node_options }),
   },
 
   {
     name: "notify_user", core: true,
-    description: "Message the user in their chat app (Discord or Telegram, set up in Settings → Messaging): a short result, a question, or figures (files: study-relative paths). Use it when work needs their review or a decision; their reply comes back as the next message.",
+    description: "Message the user in their chat app (Discord, Telegram, Slack or WhatsApp, set up in Settings → Messaging): a short result, a question, or figures (files: study-relative paths). Use it when work needs their review or a decision; their reply comes back as the next message.",
     shape: { project_path: project, message: z.string(), files: z.array(z.string()).optional() },
     handler: ({ project_path, message, files }) => notifyUser(project_path, message, files || []),
   },
 
   // ── Advanced (via `hydro`) ────────────────────────────────────────────────
+  {
+    name: "find_sites",
+    description: "Find sites, stations, gages and wells in an area (default: the study's area): USGS stream gages, wells, lakes, springs and estuaries, NOAA tide gauges, GHCN-Daily weather stations, NRCS SNOTEL and Water Quality Portal sites, each with the span of its record, longest first. Use it to choose the study site, then set_scope.",
+    shape: {
+      project_path: project.optional(),
+      types: z.array(z.enum(["stream", "well", "lake", "spring", "estuary", "tide", "weather", "snow", "water_quality"])).optional(),
+      bbox: z.array(z.number()).optional(), point: z.array(z.number()).optional(), radius_km: z.number().optional(),
+      min_years: z.number().optional(), limit: z.number().optional(),
+    },
+    handler: ({ project_path, types, bbox, point, radius_km, min_years, limit }) =>
+      findSites({ projectPath: project_path, types, bbox, point, radiusKm: radius_km, minYears: min_years, limit }),
+  },
+  {
+    name: "list_compute_nodes",
+    description: "Compute nodes the user set up (Settings → Compute): id, name, type (direct SSH machine or Slurm cluster), whether plans can use it (SSH key), Slurm defaults, and the size above which outputs stay on the node. Place plan steps on one with run_plan node or placement.",
+    shape: {},
+    handler: () => listComputeNodes(),
+  },
   {
     name: "describe_capability",
     description: "Method graph: one capability's typed inputs/outputs, params, assumptions with their checks, methods (procedure, references, implementations, validation sources) and what it feeds. Without capability: counts per domain and connectivity.",
@@ -159,7 +201,7 @@ const TOOLS: Tool[] = [
     shape: { project_path: project }, handler: ({ project_path }) => listDatasets(project_path),
   },
   {
-    name: "list_recipes", description: "Known analysis recipes (core, user, project).",
+    name: "list_recipes", description: "Known analysis recipes (core, user, project) as 'id: title'. A study's workflow (get_study) already names its recipe.",
     shape: { project_path: project.optional() }, handler: ({ project_path }) => listRecipes(project_path),
   },
   {
@@ -297,7 +339,11 @@ if (!ALL) {
       if (!args) return usage(t);
       const parsed = z.object(t.shape).safeParse(args);
       if (!parsed.success) {
-        return { ok: false, error: parsed.error.issues.map((i) => `${i.path.join('.') || 'args'}: ${i.message}`).join('; '), args: signature(t.shape) };
+        // run_method runs a script the agent writes; a method HydroClaw already has runs another way.
+        const hint = t.name === 'run_method' && !args.script
+          ? ' run_method needs a script you write. For gages, wells or stations in an area use find_sites; to run an existing skill use run_hydro_skill {skill_id, params}; for an analysis use plan_study.'
+          : '';
+        return { ok: false, error: parsed.error.issues.map((i) => `${i.path.join('.') || 'args'}: ${i.message}`).join('; ') + hint, args: signature(t.shape) };
       }
       return t.handler(parsed.data);
     }));

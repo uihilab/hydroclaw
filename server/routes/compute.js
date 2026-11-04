@@ -227,7 +227,6 @@ router.post('/nodes/:id/slurm/salloc', async (req, res) => {
 // POST /api/compute/nodes/:id/slurm/sbatch - Submit batch job
 router.post('/nodes/:id/slurm/sbatch', async (req, res) => {
   try {
-    console.log('[DEBUG] sbatch req.body keys:', Object.keys(req.body || {}), 'rawScript length:', req.body?.rawScript?.length, 'script length:', req.body?.script?.length);
     const { rawScript, script, partition, time, gpus, account, jobName } = req.body;
     if (!rawScript?.trim() && !script?.trim()) return res.status(400).json({ error: 'Script content is required' });
 

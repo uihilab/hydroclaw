@@ -5,7 +5,7 @@
   "hydroclawCommit": "b761f6df1563a59daf8975b869b47eda64bc4d67",
   "runtime": "python",
   "runtimeVersion": "Python 3.13.7",
-  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "interpreter": "compute\\.venv\\Scripts\\python.exe",
   "capabilities": [
     "fetch.streamflow.peaks"
   ],
@@ -25,13 +25,13 @@
   },
   "inputs": {},
   "outputs": {
-    "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv": "c9eb8f412aa665d3e4a3c9a2f605e8584660ccc879eadf3bc870c412c9536caf"
+    "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv": "c9eb8f412aa665d3e4a3c9a2f605e8584660ccc879eadf3bc870c412c9536caf"
   },
   "result": {
     "type": "complete",
-    "output_file": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
+    "output_file": "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv",
     "outputs": [
-      "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv"
+      "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\raw\\usgs_01646500_peaks.csv"
     ],
     "site": "01646500",
     "n_peaks": 95,
@@ -40,7 +40,7 @@
       1931,
       2025
     ],
-    "source": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\source\\usgs_01646500_peaks.csv",
+    "source": "validation\\runs\\flood-frequency-01646500-2026-10-20\\Data\\source\\usgs_01646500_peaks.csv",
     "claim_result": {
       "at_least_10_peaks": true
     }
