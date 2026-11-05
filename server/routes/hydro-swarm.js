@@ -20,6 +20,7 @@ import crypto from 'crypto';
 import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs, fingerprintFile } from '../utils/skillRunner.js';
 import { snapshotDataset, recordDatasetVersion } from '../utils/layout.js';
 import { runOnNode, ensureLocal } from '../utils/remoteRun.js';
+import { guardPayload } from '../utils/scriptGuard.js';
 
 const RUNNERS = new Set(['hydro-run-python', 'hydro-run-r', 'hydro-run-node']);
 
@@ -168,6 +169,9 @@ async function placeCached(projectPath, key, hit, outputDir) {
 async function runSkillTask(task, projectPath, params, run = null) {
   const manifest = await loadSkillManifest(task.skill, projectPath);
   if (!manifest) throw new Error(`Skill '${task.skill}' not found`);
+  // No script reaches a runner, here or on a compute node, without the no-fabrication check.
+  const refused = guardPayload(task.skill, params || {}, { capability: task.capability || '' });
+  if (refused) throw new Error(refused);
   if (projectPath) await rekeyCache(projectPath).catch(() => {});
   // Inputs that a step on a compute node left there come back first, unless this step runs on that node.
   if (projectPath) await ensureLocal(projectPath, params, { exceptNode: task.node || null });
@@ -210,7 +214,7 @@ async function runSkillTask(task, projectPath, params, run = null) {
     return out;
   }
 
-  const prep = await prepareSkill(manifest, params);
+  const prep = await prepareSkill(manifest, params, { capability: task.capability || '' });
   if (!prep.ok) throw new Error(`Skill '${task.skill}': ${prep.error}${prep.hint ? ` (${prep.hint})` : ''}`);
   const bin = prep.bin;
   const payload = params || {};

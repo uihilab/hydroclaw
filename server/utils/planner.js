@@ -32,6 +32,8 @@ import { coverageFor, uncovered } from './coverage.js';
 import { listSources, SOURCES_DIR } from './induction.js';
 import { resolveQuestion, narrowScope, bindQuestionRefs, planFileOf, readQuestions, placeQuestions, addQuestion, DEFAULT_QUESTION } from './questions.js';
 import { stepFolder, takesOutputDir, writeQuestionFolder, studyUnits } from './layout.js';
+import { checkScript, describeViolations } from './scriptGuard.js';
+import { libraryScript } from './methodLibrary.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RECIPES_DIR = path.join(__dirname, '..', '..', 'compute', 'recipes');
@@ -310,11 +312,15 @@ async function sourceCandidates(capability, purpose) {
 }
 
 // ── Goal planning over the method graph ──────────────────────────────────────
-// Cost of a capability from its best-ranked implementation (graph.js §6).
+// Cost of a capability from the implementation a run would use: the best-ranked
+// one whose runtime is available (as in resolveStep). A validated skill whose
+// runtime is missing outranks a ready package function in the ranking, but it
+// cannot run, so it does not set the price.
 function capabilityCost(entry) {
-  const o = entry?.options?.[0];
-  if (!o) return 20;
-  if (o.availability === 'unavailable') return 10;
+  const options = entry?.options || [];
+  if (!options.length) return 20;
+  const o = options.find((x) => x.availability !== 'unavailable');
+  if (!o) return 10;
   if (o.kind === 'skill') return o.status === 'induced' && !o.validated ? 6 : o.validated ? 1 : 2;
   return o.availability === 'ready' ? 3 : 4;
 }
@@ -696,8 +702,34 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, goals, pre
       chosen = options.find((o) => optionKey(o) === ovKey) || null;
       if (!chosen) warnings.push(`${step.id}: '${ovKey}' does not implement ${step.capability}; using the top-ranked option`);
     }
+    // A skill ranked first stays first; otherwise an implementation HydroClaw has its own script for
+    // beats one the agent would have to write.
+    if (!chosen) {
+      const top = options.find((o) => o.availability !== 'unavailable');
+      if (top?.kind === 'package') {
+        for (const o of options) {
+          if (o.availability === 'unavailable' || o.kind !== 'package') continue;
+          if ((await libraryScript(o.methodId, step.capability, step.params || {}))?.script) { chosen = o; break; }
+        }
+      }
+    }
     chosen ||= options.find((o) => o.availability !== 'unavailable') || null;
-    const given = chosen?.kind === 'package' && typeof ov === 'object' ? ov.script : null;
+    // HydroClaw's own script for the method comes first; the agent cannot replace it.
+    const lib = chosen?.kind === 'package' ? await libraryScript(chosen.methodId, step.capability, step.params || {}) : null;
+    let given = chosen?.kind === 'package' && typeof ov === 'object' ? ov.script : null;
+    if (given && lib?.script) {
+      warnings.push(`${step.id}: ${chosen.methodId} runs HydroClaw's library script (${lib.file}); the script passed for it was not used`);
+      given = null;
+    }
+    // An agent's script is checked now, so a refused one never enters the plan.
+    if (given) {
+      const chk = checkScript(given, { runtime: chosen.runtime, capability: step.capability, methodId: chosen.methodId, inputs: step.params });
+      if (!chk.ok) {
+        warnings.push(`${step.id}: the script passed for it was refused and not used:\n${describeViolations(chk.violations)}`);
+        given = null;
+      }
+    }
+    if (lib?.missing) warnings.push(`${step.id}: HydroClaw's script for ${chosen.methodId} needs ${lib.missing.join(', ')}, which this step does not give it`);
     // Without a script of its own, a package step takes the one this study already has.
     // By step first; by capability and method only when no other step of this plan shares the capability
     // (two steps with one method can still do different jobs, e.g. chi at three thresholds and chi(u)).
@@ -705,7 +737,17 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, goals, pre
     const byStep = chosen?.kind === 'package' && !given ? written.get(`${step.baseId || step.id}|${step.capability}|${chosen.methodId}`) || null : null;
     const byMethod = chosen?.kind === 'package' && !given && !byStep && alone ? written.get(`${step.capability}|${chosen.methodId}`) || null : null;
     const reused = byStep || byMethod;
-    const script = given || reused?.script || null;
+    // A script this study already has is checked too: one that breaks the rules is not reused.
+    let kept = reused;
+    if (kept?.script && !lib?.script && !given) {
+      const chk = checkScript(kept.script, { runtime: chosen.runtime, capability: step.capability, methodId: chosen.methodId, inputs: step.params });
+      if (!chk.ok) {
+        warnings.push(`${step.id}: the script this study already had for it was refused and must be rewritten:
+${describeViolations(chk.violations)}`);
+        kept = null;
+      }
+    }
+    const script = lib?.script || given || kept?.script || null;
 
     const runner = chosen?.skill ? await loadSkillManifest(chosen.skill, projectPath) : null;
     const manifest = chosen?.kind === 'skill' ? runner : null;
@@ -716,7 +758,7 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, goals, pre
     // A package method runs through its runtime's runner: the step params
     // become the script's inputs().
     const unlinked = chosen?.kind === 'package'
-      ? { name: step.id, method_id: chosen.methodId, packages: (typeof ov === 'object' && ov.packages) || reused?.packages || chosen.packages,
+      ? { name: step.id, method_id: chosen.methodId, packages: (lib?.script && lib.packages) || (typeof ov === 'object' && ov.packages) || reused?.packages || chosen.packages,
           ...(chosen.imports ? { imports: chosen.imports } : {}), script, inputs: bound.value }
       : bound.value;
     const linked = projectPath ? await bindQuestionRefs(unlinked, projectPath, q?.id) : { value: unlinked, waiting: [], uses: [] };
@@ -760,6 +802,8 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, goals, pre
       scriptFrom: reused && reused.from !== q?.id ? reused.from : null,
       // A script borrowed from another step (same capability and method) is a copy, not this step's own.
       scriptReused: !!byMethod,
+      // Who wrote the code this step runs: HydroClaw's library, or the agent (checked by scriptGuard).
+      scriptSource: !script ? null : lib?.script ? 'library' : given ? 'agent' : 'agent, reused',
       alternatives: options.filter((o) => optionKey(o) !== (chosen && optionKey(chosen))).slice(0, ALTERNATIVES).map(option),
       status: !chosen ? (options.length ? 'no_runnable_option' : 'no_tool')
         : bound.missing.length ? 'needs_scope'
@@ -898,6 +942,7 @@ function scriptBriefs(plan, recipe) {
   // The briefs reach the agent with the plan summary, whose table gives each
   // step's purpose; a brief adds what the script receives and must write.
   const lines = [
+    'Never generate, mock, simulate or substitute data or results. A script reads only the files inputs() gives it; analysis scripts make no network requests; random draws only resample the data read (bootstrap, permutation). If data are missing or do not cover the period, call fail() with the reason. HydroClaw refuses scripts that break this before they run.',
     `Scripts needed for ${plan.question?.id || 'this plan'}: ${todo.length}${todo.some((s) => s.wantsScript) ? ` (${todo.filter((s) => s.wantsScript).length} optional: assumption checks and looks at the data that run once given a script; write them too unless the user says otherwise)` : ''}. Each step's purpose is in the plan summary. Pass them in one plan_study call: {question, recipe_id, overrides: {<step>: {method: <method id>, script: <code>}}}. A script written for a step is reused by the study's other questions, so it must read its places and files from inputs(), never hard-code them.`,
     ...runtimes.map((r) => `${r} helpers: ${HELPERS[r] || HELPERS.python}`),
     ...(drawsFigures ? ['Figures: no title in the image, short panel labels (the place), every numeric axis labelled with units, no overlapping or clipped text, no data cut off (the step fails otherwise); compute in SI and show values with show()/label() (Python) or show_units()/unit_of() (R).'] : []),

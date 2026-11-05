@@ -215,7 +215,8 @@
       "dependsOn": [
         "pairs",
         "annual_max",
-        "storms"
+        "storms",
+        "water_level"
       ],
       "purpose": "Annual surge maxima and compound days (both above their 95th percentiles, declustered to one per 3 days) attributed to tropical cyclones within 300 km and 2 days; write CSV (date, kind, skew_surge_m, flow_cfs, storm, distance_km, max_wind_kt)",
       "params": {
@@ -223,6 +224,8 @@
         "annual_max": "{steps.annual_max.output_file}",
         "other": "{steps.storms.output_file}",
         "station": "{scope.stations.0}",
+        "lat": "{steps.water_level.lat}",
+        "lon": "{steps.water_level.lon}",
         "radius_km": 300,
         "window_days": 2,
         "quantile": 0.95,

@@ -173,6 +173,7 @@
    "params": {
     "block": {
      "type": "string",
+     "enum": ["annual", "seasonal", "monthly"],
      "default": "annual"
     },
     "n_day": {

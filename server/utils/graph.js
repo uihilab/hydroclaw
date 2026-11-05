@@ -222,7 +222,11 @@ export function substitute(t, b) {
 
 // ── Planning: cheapest B-hyperpath from datasets to a goal ──────────────────
 
-const DATASET_COST = { registered: 0, open: 1, credential: 4, unavailable: 50 };
+// An open dataset costs less than a validated step even with the largest
+// time-step term (0.5 + 0.4 < 1), so a dataset record (with its coverage check
+// and citation) is chosen over a source skill that reads the same data by cost,
+// not by the order producers are listed in.
+const DATASET_COST = { registered: 0, open: 0.5, credential: 4, unavailable: 50 };
 
 function datasetCost(ds, infra) {
   const auth = ds.access?.auth || 'none';
@@ -265,6 +269,10 @@ export function inputVariables(graph, capId) {
 // A preferred source or capability is taken whenever it can serve, even one
 // transform further away than the cheapest route.
 const PREFER = 5;
+// Distinct bindings each input of a capability tries before the capability settles
+// on a combination, and how many ranked producers of a goal are kept to find them.
+const LOOKAHEAD = 3;
+const RANKED = 12;
 const MODELLED = new Set(['simulated', 'prediction']);
 
 /**
@@ -356,11 +364,28 @@ export function planGoal({ graph, capability, type, variables = [], space, param
   // Solve a capability given bindings: each required input becomes a subgoal.
   const solveCap = (cap, seed, depth, stack) => {
     let b = seed;
+    // A parameter bound through a type (a resample's target_freq from the goal's time
+    // step) must be one of the values the capability accepts: a resample to 'event'
+    // is not a resample.
+    for (const [k, v] of Object.entries(b.params || {})) {
+      const allowed = cap.params?.[k]?.enum;
+      if (allowed && !isOpen(v) && !allowed.includes(v)) return null;
+    }
+    // A step that sets its own output time step from a parameter (resample, block
+    // maxima, composite, low-pass) aggregates: an input coarser than that step would
+    // have to be disaggregated, which none of them does.
+    const outType = parseType(cap.out?.[primaryOut(cap)], A);
+    const timeParam = outType && isParam(outType.time) ? outType.time.slice(1, -1) : null;
+    const targetTime = timeParam ? b.params?.[timeParam] : null;
+    const tooCoarse = (t) => {
+      const have = TIME_ORDER.indexOf(t);
+      const want = TIME_ORDER.indexOf(targetTime);
+      return have >= 0 && want >= 0 && have > want;
+    };
     // Beside a model-output input, an input with no role is the observations it is
     // compared with or corrected against (bias adjustment, evaluation), never model output.
     const againstModel = Object.values(cap.in || {}).some((s) => portOf(s, A).type?.role === 'simulated');
-    const inputs = {};
-    let cost = costOf(cap.id) - (prefer.includes(cap.id) ? PREFER : 0);
+    const cost = costOf(cap.id) - (prefer.includes(cap.id) ? PREFER : 0);
     // A method reached upstream whose input variables its output does not carry (load
     // estimation under a yield: concentrations in, constituent_load out) works on the goal's variables.
     if (depth > 0 && rootVars.length) {
@@ -382,35 +407,57 @@ export function planGoal({ graph, capability, type, variables = [], space, param
       // (Ports that also name literal variables use $v only to carry extra columns.)
       if (p.type.vars.length && p.type.vars.every(isVar) && p.type.vars.some((v) => !(Array.isArray(b.vars[v]) && b.vars[v].length))) return null;
     }
-    for (const [port, spec] of Object.entries(cap.in || {})) {
+    const ports = Object.entries(cap.in || {});
+    if (ports.some(([, spec]) => !portOf(spec, A).type)) return null;
+    // Inputs are solved in port order, and what an input delivers binds the
+    // capability's open parts ($t, $s), so the inputs still to solve agree with it:
+    // a correlation of annual peaks gets annual precipitation (aggregated if need
+    // be), not monthly. Each input tries the cheapest producer of up to LOOKAHEAD
+    // distinct bindings (producers that bind the same way leave the later inputs the
+    // same problem, so only the cheapest of them can win), and the combination with
+    // the lowest total wins: the cheapest data for the first input alone (annual
+    // peaks) no longer forces a resampling step on the next one when daily data for
+    // both costs less. The last input binds nothing later, so it takes its cheapest.
+    const last = ports.length - 1;
+    let best = null;
+    const walk = (i, bnd, chosen, total) => {
+      if (i === ports.length) {
+        if (!best || total < best.cost) best = { bindings: bnd, inputs: chosen, cost: total };
+        return;
+      }
+      const [port, spec] = ports[i];
       const p = portOf(spec, A);
-      if (!p.type) return null;
-      const sub = substitute(p.type, b);
+      const sub = substitute(p.type, bnd);
       // Only inputs that carry the variable take the role (not the sites or the area it is read at).
-      if (p.type.role == null && (b.inherit || againstModel) && p.type.vars.some(isVar)) sub.role = b.inherit || 'observed';
+      if (p.type.role == null && (bnd.inherit || againstModel) && p.type.vars.some(isVar)) sub.role = bnd.inherit || 'observed';
       const key = formatType(sub);
       if (stack.has(key)) {
-        if (p.optional) continue;
-        return null;
+        if (p.optional) walk(i + 1, bnd, chosen, total);
+        return;
       }
       if (p.optional) {
         // Optional inputs are used only when the project already holds them.
         const reg = registered.flatMap((r) => Object.entries(r.produces || {}).filter(([, sig]) => matchPort(sub, parseType(sig, A))).map(([port]) => ({ kind: 'registered', id: r.id, port, path: r.path, cost: 0 })));
-        if (reg.length) inputs[port] = reg[0];
-        continue;
+        walk(i + 1, bnd, reg.length ? { ...chosen, [port]: reg[0] } : chosen, total);
+        return;
       }
       const s = solve(sub, depth + 1, stack);
-      if (!s) return null;
-      inputs[port] = s;
-      cost += s.cost;
-      // What this input delivers binds the capability's open parts ($t, $s), so the
-      // inputs still to solve agree with it: a correlation of annual peaks gets annual
-      // precipitation (aggregated if need be), not monthly.
-      const got = deliveredType(s);
-      const bound = got ? matchPortReverse(got, p.type, b) : null;
-      if (bound) b = { ...bound, inherit: b.inherit };
-    }
-    return { kind: 'capability', id: cap.id, bindings: b, inputs, cost };
+      if (!s) return;
+      const seen = new Set();
+      for (const option of s.ranked || [s]) {
+        const got = deliveredType(option);
+        if (targetTime && got && isOpen(p.type.time) && tooCoarse(got.time)) continue;
+        const bound = got ? matchPortReverse(got, p.type, bnd) : null;
+        const next = bound ? { ...bound, inherit: bnd.inherit } : bnd;
+        const sig = JSON.stringify(next);
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        walk(i + 1, next, { ...chosen, [port]: option }, total + option.cost);
+        if (i === last || seen.size >= LOOKAHEAD) break;
+      }
+    };
+    walk(0, b, {}, cost);
+    return best && { kind: 'capability', id: cap.id, bindings: best.bindings, inputs: best.inputs, cost: best.cost };
   };
 
   const solve = (goal, depth, stack) => {
@@ -431,7 +478,12 @@ export function planGoal({ graph, capability, type, variables = [], space, param
       if (s) options.push({ ...s, port: pr.port, type: key });
     }
     options.sort((a, b) => a.cost - b.cost);
-    const best = options[0] ? { ...options[0], alternatives: options.slice(1, 4).map((o) => ({ kind: o.kind, id: o.id, cost: o.cost })) } : null;
+    // Each option keeps the others as its alternatives; the ranked list lets the
+    // capability that asked for this goal weigh more than the cheapest option.
+    const ranked = options.slice(0, RANKED).map((o) => ({
+      ...o, alternatives: options.filter((x) => x !== o).slice(0, 3).map((x) => ({ kind: x.kind, id: x.id, cost: x.cost })),
+    }));
+    const best = ranked[0] ? { ...ranked[0], ranked } : null;
     // Failures are memoized too (a failure caused only by a cycle on this
     // branch may hide a path from another branch; the search stays polynomial).
     memo.set(memoKey, best);

@@ -1,0 +1,133 @@
+{
+  "$comment": "HydroClaw's own method scripts (see server/utils/methodLibrary.js). A method may list variants; the planner takes the first whose 'needs' the step gives. Seeded 2026-11-05 from the Gulf compound-flooding case study (Codex run), whose scripts ran on NOAA CO-OPS, USGS and HURDAT2 data and pass scriptGuard.",
+  "fetch.coops.api@python:noaa-coops": {
+    "file": "python/fetch.coops.api.py",
+    "capability": "fetch.coops",
+    "needs": [
+      "station",
+      "product",
+      "datum",
+      "units",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "noaa-coops"
+    ],
+    "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+  },
+  "skew_surge.williams2016@python:hatyan": {
+    "file": "python/skew_surge.williams2016.py",
+    "capability": "tide.skew_surge",
+    "needs": [
+      "file",
+      "prediction"
+    ],
+    "packages": [
+      "hatyan"
+    ],
+    "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+  },
+  "block_maxima.pyextremes@python:pandas": {
+    "file": "python/block_maxima.pyextremes.py",
+    "capability": "transform.block_maxima",
+    "needs": [
+      "file"
+    ],
+    "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+  },
+  "gev.mle_bootstrap@python:scipy": {
+    "file": "python/gev.mle_bootstrap.py",
+    "capability": "extremes.block_maxima.return_levels",
+    "needs": [
+      "file"
+    ],
+    "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+  },
+  "align.pandas@python:pandas": {
+    "file": "python/align.pandas.py",
+    "capability": "transform.align",
+    "needs": [
+      "file",
+      "other"
+    ],
+    "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+  },
+  "taildep.chi@r:evd": [
+    {
+      "file": "r/taildep.chi.R",
+      "capability": "extremes.multivariate",
+      "needs": [
+        "file",
+        "thresholds"
+      ],
+      "packages": [
+        "evd"
+      ],
+      "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+    },
+    {
+      "file": "r/taildep.chi_quantiles.R",
+      "capability": "extremes.multivariate",
+      "needs": [
+        "file",
+        "quantiles"
+      ],
+      "packages": [
+        "evd"
+      ],
+      "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+    }
+  ],
+  "copula.parametric_ic@r:VineCopula": {
+    "file": "r/copula.parametric_ic.R",
+    "capability": "dependence.copula",
+    "needs": [
+      "file",
+      "return_periods"
+    ],
+    "packages": [
+      "VineCopula"
+    ],
+    "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+  },
+  "ccf.sample@r:stats": {
+    "file": "r/ccf.sample.R",
+    "capability": "dependence.lagged_correlation",
+    "needs": [
+      "file"
+    ],
+    "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+  },
+  "hurdat2.nhc@python:pandas": {
+    "file": "python/hurdat2.nhc.py",
+    "capability": "fetch.storm_tracks",
+    "needs": [
+      "basin",
+      "start",
+      "end"
+    ],
+    "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+  },
+  "seasonality.circular@python:pandas": {
+    "file": "python/seasonality.circular.py",
+    "capability": "stats.seasonality",
+    "needs": [
+      "file",
+      "thresholds"
+    ],
+    "tested": "Gulf compound flooding, Galveston/Pensacola/Apalachicola, 1990-2023"
+  },
+  "storm_match.distance@python:pandas": {
+    "file": "python/storm_match.distance.py",
+    "capability": "events.storm_match",
+    "needs": [
+      "file",
+      "annual_max",
+      "other",
+      "lat",
+      "lon"
+    ],
+    "tested": "Gulf compound flooding case study script, rewritten 2026-11-05 to take the gauge position from the fetch record instead of the CO-OPS metadata API"
+  }
+}

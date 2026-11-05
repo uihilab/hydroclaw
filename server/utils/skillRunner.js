@@ -21,6 +21,7 @@ import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { getPythonBin } from './pythonEnv.js';
+import { guardPayload } from './scriptGuard.js';
 import { venvPythonPath } from '../../scripts/setup-python-env.js';
 import { findRscript, ensureRPackages, rEnv } from '../../scripts/setup-r-env.js';
 
@@ -403,7 +404,13 @@ function withPayloadPackages(manifest, payload) {
  * Runtime + package pre-flight in one call, shared by both executors.
  * Returns { ok, bin, version } or { ok: false, error, hint }.
  */
-export async function prepareSkill(baseManifest, payload) {
+export async function prepareSkill(baseManifest, payload, ctx = {}) {
+  // Agent-written scripts pass the no-fabrication check before anything is installed or run.
+  if (payload?.script_file && !payload?.script && ['hydro-run-python', 'hydro-run-r', 'hydro-run-node'].includes(baseManifest?.id)) {
+    return { ok: false, error: 'Pass the script inline (script); script_file is not accepted, so every script is checked before it runs.' };
+  }
+  const refused = guardPayload(baseManifest?.id, payload || {}, ctx);
+  if (refused) return { ok: false, error: refused };
   const merged = withPayloadPackages(baseManifest, payload);
   if (merged.error) return { ok: false, error: merged.error };
   const manifest = merged.manifest;
