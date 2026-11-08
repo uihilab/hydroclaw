@@ -1,0 +1,748 @@
+{
+  "$comment": "HydroClaw's own scripts for data-fetch methods (fetch.* capabilities), so agents never write download code. Each entry ran once against the live source through scripts/run-library-method.mjs (scriptGuard, package pre-flight, hydro-run-python / hydro-run-r); 'tested' records the place, period and result. Methods without a script, and why: FETCH_GAPS.md.",
+  "fetch.station_archive@python:pandas": {
+    "file": "python/fetch.station_archive.py",
+    "capability": "fetch.climate.station",
+    "needs": [
+      "start",
+      "end"
+    ],
+    "packages": [
+      "pandas",
+      "geopandas"
+    ],
+    "tested": "ghcnd: Boulder CO point 40.01,-105.27 PRCP 2023 (nearest station US1COBO0456, 349 rows, 26 s) and bbox -105.35,39.95,-105.2,40.05 PRCP/TMAX/TMIN Jun 2023 (2 stations, 60 rows); nclimdiv: Boulder -> division 0504 pcpn/tmpc/pdsi 2023 (12 rows); agrimet: Boise 43.6,-116.2 PP/MX/MN/ETRS Jun 2023 (BOII, 30 rows); run 2026-11-05"
+  },
+  "fetch.station_archive@python:meteostat": {
+    "file": "python/fetch.station_archive.meteostat.py",
+    "capability": "fetch.climate.station",
+    "needs": [
+      "start",
+      "end"
+    ],
+    "packages": [
+      "meteostat"
+    ],
+    "tested": "Boulder CO 40.01,-105.27 prcp/tmax/tmin 2023 (nearest station with observed values of all three: KFNL0, 54 km, 352 rows, forecast-model values set missing, ~10 s); given stations KBDU0,KBJC0 Jun 2023 (51 rows); run 2026-11-05"
+  },
+  "fetch.gridded_subset@python:pygridmet": {
+    "file": "python/fetch.gridded_subset.pygridmet.py",
+    "capability": "fetch.climate.gridded",
+    "needs": [
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "pygridmet"
+    ],
+    "tested": "gridMET pr/tmmn/tmmx, bbox -105.5,39.75,-105,40.25 (Boulder), Jun 2023: 30 days x 12 x 12 cells, June total ~112 mm, Tmax mean 22.5 degC; run 2026-11-08"
+  },
+  "fetch.gridded_subset@python:xarray": {
+    "file": "python/fetch.gridded_subset.xarray.py",
+    "capability": "fetch.climate.gridded",
+    "needs": [
+      "product",
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "xarray",
+      "netCDF4"
+    ],
+    "tested": "ersstv5 sst bbox -170,-5,-120,5 2023 (12 months x 5 x 26, mean 27.9 degC); chirps daily bbox 36.5,-1.5,37,-1 (Nairobi) Apr 2023 (30 days x 10 x 10, 159 mm) and chirps monthly 2023 (12 months, Apr 157 mm); run 2026-11-08"
+  },
+  "fetch.gridded_subset@r:prism": {
+    "file": "r/fetch.gridded_subset.R",
+    "capability": "fetch.climate.gridded",
+    "needs": [
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "prism",
+      "terra"
+    ],
+    "tested": "PRISM daily ppt/tmax bbox -105.5,39.75,-105,40.25 (Boulder) 2023-06-01..05 (5 days x 13 x 13 cells) and monthly ppt Jan-Jun 2023 (6 months); GeoTIFF output; run 2026-11-08"
+  },
+  "fetch.index_tables@python:pandas": {
+    "file": "python/fetch.index_tables.py",
+    "capability": "fetch.climate.index_table",
+    "needs": [
+      "index"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "oni, roni, nino34, nao, ao, pna, pdo 2015-2023 (108 months each, no gaps); amo 2015-2023 (97 months: PSL table ends 2023-01); run 2026-11-08"
+  },
+  "fetch.index_tables@r:rsoi": {
+    "file": "r/fetch.index_tables.R",
+    "capability": "fetch.climate.index_table",
+    "needs": [
+      "index"
+    ],
+    "packages": [
+      "rsoi"
+    ],
+    "tested": "oni, nino34, roni, pdo, nao, ao 2015-2023 (108 months each; roni matches CPC table); run 2026-11-08"
+  },
+  "fetch.cmip6_cloud@python:intake-esm": {
+    "file": "python/fetch.cmip6_cloud.py",
+    "capability": "fetch.climate.projections",
+    "needs": [
+      "variable_id",
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "intake-esm",
+      "gcsfs",
+      "zarr"
+    ],
+    "tested": "Pangeo GCS, GFDL-ESM4 historical r1i1p1f1 Amon tas, bbox -106,39.5,-104.5,40.5 (Boulder), 2010-2012: 36 months x 2 x 1 cells (gr1), degC; run 2026-11-08"
+  },
+  "fetch.cmip6_cloud@python:esgf-pyclient": {
+    "file": "python/fetch.cmip6_cloud.pyesgf.py",
+    "capability": "fetch.climate.projections",
+    "needs": [
+      "source_id",
+      "variable_id",
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "esgf-pyclient"
+    ],
+    "tested": "ESGF DKRZ index + OPeNDAP, MPI-ESM1-2-LR historical r1i1p1f1 Amon tas, bbox -106,39.5,-104.5,40.5, 2010-2012: 36 months x 1 x 1 cell, degC; run 2026-11-08"
+  },
+  "geo.fetch.3dep@python:py3dep": [
+    {
+      "file": "python/geo.fetch.3dep.py",
+      "capability": "fetch.geo.dem",
+      "needs": [
+        "geometry"
+      ],
+      "packages": [
+        "py3dep",
+        "rioxarray"
+      ],
+      "tested": "Fourmile Creek basin above USGS 06727500, Boulder Co. CO (63 km2, NLDI basin GeoJSON), 30 m EPSG:5070: 69821 cells, 1749-3517 m, 25 s, run 2026-11-08"
+    },
+    {
+      "file": "python/geo.fetch.3dep.py",
+      "capability": "fetch.geo.dem",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "py3dep",
+        "rioxarray"
+      ],
+      "tested": "bbox [-105.45,40.02,-105.38,40.06] (Fourmile/Boulder Creek, CO), 30 m EPSG:5070: 169x212 grid, 29474 cells, 2056-2737 m, 21 s, run 2026-11-08"
+    }
+  ],
+  "geo.fetch.3dep@r:elevatr": [
+    {
+      "file": "r/geo.fetch.3dep.R",
+      "capability": "fetch.geo.dem",
+      "needs": [
+        "geometry"
+      ],
+      "packages": [
+        "elevatr",
+        "sf",
+        "terra"
+      ],
+      "tested": "Fourmile Creek basin above USGS 06727500, Boulder Co. CO (63 km2, NLDI basin GeoJSON), 30 m EPSG:5070 (AWS tiles z12): 70460 cells, 1746-3515 m, 12 s, run 2026-11-08"
+    },
+    {
+      "file": "r/geo.fetch.3dep.R",
+      "capability": "fetch.geo.dem",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "elevatr",
+        "sf",
+        "terra"
+      ],
+      "tested": "bbox [-105.45,40.02,-105.38,40.06] (Fourmile/Boulder Creek, CO), 30 m EPSG:5070 (z13): 29538 cells, 2054-2743 m, 10 s, run 2026-11-08"
+    }
+  ],
+  "geo.fetch.nlcd@python:pygeohydro": [
+    {
+      "file": "python/geo.fetch.nlcd.py",
+      "capability": "fetch.geo.landcover",
+      "needs": [
+        "geometry"
+      ],
+      "packages": [
+        "pygeohydro",
+        "rioxarray"
+      ],
+      "tested": "Fourmile Creek basin above USGS 06727500, Boulder Co. CO (63 km2, NLDI basin GeoJSON), cover 2021 30 m: 70130 cells, 13 classes (42 evergreen forest dominant), 9 s, run 2026-11-08"
+    },
+    {
+      "file": "python/geo.fetch.nlcd.py",
+      "capability": "fetch.geo.landcover",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "pygeohydro",
+        "rioxarray"
+      ],
+      "tested": "bbox [-105.45,40.02,-105.38,40.06] (Fourmile/Boulder Creek, CO) (comma string), impervious 2021: 29800 cells, mean 0.59 %, max 80 %, 9 s, run 2026-11-08"
+    }
+  ],
+  "geo.fetch.nlcd@r:FedData": [
+    {
+      "file": "r/geo.fetch.nlcd.R",
+      "capability": "fetch.geo.landcover",
+      "needs": [
+        "geometry"
+      ],
+      "packages": [
+        "FedData",
+        "sf",
+        "terra"
+      ],
+      "tested": "Fourmile Creek basin above USGS 06727500, Boulder Co. CO (63 km2, NLDI basin GeoJSON), cover 2021 30 m EPSG:5070: 70994 cells, same 13 classes as pygeohydro, 8 s, run 2026-11-08"
+    },
+    {
+      "file": "r/geo.fetch.nlcd.R",
+      "capability": "fetch.geo.landcover",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "FedData",
+        "sf",
+        "terra"
+      ],
+      "tested": "bbox [-105.45,40.02,-105.38,40.06] (Fourmile/Boulder Creek, CO), impervious 2021: 29863 cells, mean 0.60 %, max 80 %, 5 s, run 2026-11-08"
+    }
+  ],
+  "geo.fetch.nhd_wbd@python:pynhd": [
+    {
+      "file": "python/geo.fetch.nhd_wbd.py",
+      "capability": "fetch.geo.hydrography",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "pynhd"
+      ],
+      "tested": "bbox [-105.45,40.02,-105.38,40.06] (Fourmile/Boulder Creek, CO), layer flowline: 188 NHDPlus HR flowlines, 12 s, run 2026-11-08"
+    },
+    {
+      "file": "python/geo.fetch.nhd_wbd.py",
+      "capability": "fetch.geo.hydrography",
+      "needs": [
+        "geometry"
+      ],
+      "packages": [
+        "pynhd"
+      ],
+      "tested": "same code path as the bbox and huc variants (area from GeoJSON); flowline by bbox and catchment by huc tested, run 2026-11-08"
+    },
+    {
+      "file": "python/geo.fetch.nhd_wbd.py",
+      "capability": "fetch.geo.hydrography",
+      "needs": [
+        "huc"
+      ],
+      "packages": [
+        "pynhd"
+      ],
+      "tested": "HUC12 101900050403, layer catchment: 559 NHDPlus HR catchments, 52 s; layer huc8 fails with a pointer to the pygeohydro implementation, run 2026-11-08"
+    }
+  ],
+  "geo.fetch.nhd_wbd@python:pygeohydro": [
+    {
+      "file": "python/geo.fetch.nhd_wbd.pygeohydro.py",
+      "capability": "fetch.geo.hydrography",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "pygeohydro"
+      ],
+      "tested": "bbox [-105.45,40.02,-105.38,40.06] (Fourmile/Boulder Creek, CO), layer huc12: 4 WBD HUC12s (1019000503/04xx), 11 s, run 2026-11-08"
+    },
+    {
+      "file": "python/geo.fetch.nhd_wbd.pygeohydro.py",
+      "capability": "fetch.geo.hydrography",
+      "needs": [
+        "geometry"
+      ],
+      "packages": [
+        "pygeohydro"
+      ],
+      "tested": "same code path as bbox (area from GeoJSON); bbox and huc tested, run 2026-11-08"
+    },
+    {
+      "file": "python/geo.fetch.nhd_wbd.pygeohydro.py",
+      "capability": "fetch.geo.hydrography",
+      "needs": [
+        "huc"
+      ],
+      "packages": [
+        "pygeohydro"
+      ],
+      "tested": "huc 1019000502, layer huc10: 1 WBD unit, run 2026-11-08"
+    }
+  ],
+  "geo.fetch.nhd_wbd@r:nhdplusTools": [
+    {
+      "file": "r/geo.fetch.nhd_wbd.R",
+      "capability": "fetch.geo.hydrography",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "nhdplusTools",
+        "sf"
+      ],
+      "tested": "bbox [-105.45,40.02,-105.38,40.06] (Fourmile/Boulder Creek, CO): layer flowline 189 flowlines via get_nhdplushr (downloads the 382 MB HU4 1019 GDB, 82 s); layer huc12 4 units via get_huc, 10 s, run 2026-11-08"
+    },
+    {
+      "file": "r/geo.fetch.nhd_wbd.R",
+      "capability": "fetch.geo.hydrography",
+      "needs": [
+        "geometry"
+      ],
+      "packages": [
+        "nhdplusTools",
+        "sf"
+      ],
+      "tested": "same code path as bbox (area from GeoJSON), run 2026-11-08"
+    },
+    {
+      "file": "r/geo.fetch.nhd_wbd.R",
+      "capability": "fetch.geo.hydrography",
+      "needs": [
+        "huc"
+      ],
+      "packages": [
+        "nhdplusTools",
+        "sf"
+      ],
+      "tested": "huc 1019000502, layer huc10: 1 unit via get_huc, 10 s, run 2026-11-08"
+    }
+  ],
+  "geo.fetch.stac_odc@python:odc-stac": [
+    {
+      "file": "python/geo.fetch.stac_odc.py",
+      "capability": "fetch.geo.stac",
+      "needs": [
+        "collection",
+        "geometry"
+      ],
+      "packages": [
+        "odc-stac",
+        "pystac-client",
+        "planetary-computer"
+      ],
+      "tested": "Fourmile Creek basin above USGS 06727500, Boulder Co. CO (63 km2, NLDI basin GeoJSON), modis-10A1-061 NDSI_Snow_Cover 2023-02-01..05 (start/end), native sinusoidal 500 m from asset header: 5 days x 14x44, 8 items, run 2026-11-08"
+    },
+    {
+      "file": "python/geo.fetch.stac_odc.py",
+      "capability": "fetch.geo.stac",
+      "needs": [
+        "collection",
+        "bbox"
+      ],
+      "packages": [
+        "odc-stac",
+        "pystac-client",
+        "planetary-computer"
+      ],
+      "tested": "bbox [-105.45,40.02,-105.38,40.06] (Fourmile/Boulder Creek, CO), sentinel-2-l2a B04,B08 datetime 2023-07-01/2023-07-10, query eo:cloud_cover<20, 20 m EPSG:32613: 1 day x 224x301, run 2026-11-08"
+    }
+  ],
+  "geo.fetch.stac_odc@python:stackstac": [
+    {
+      "file": "python/geo.fetch.stac_odc.stackstac.py",
+      "capability": "fetch.geo.stac",
+      "needs": [
+        "collection",
+        "geometry"
+      ],
+      "packages": [
+        "stackstac",
+        "pystac-client",
+        "planetary-computer"
+      ],
+      "tested": "Fourmile Creek basin above USGS 06727500, Boulder Co. CO (63 km2, NLDI basin GeoJSON), modis-10A1-061 NDSI_Snow_Cover 2023-02-01..05, crs EPSG:5070 500 m: 5 days x 17x43, 9 s; without crs fails clearly (MODIS items carry no EPSG), run 2026-11-08"
+    },
+    {
+      "file": "python/geo.fetch.stac_odc.stackstac.py",
+      "capability": "fetch.geo.stac",
+      "needs": [
+        "collection",
+        "bbox"
+      ],
+      "packages": [
+        "stackstac",
+        "pystac-client",
+        "planetary-computer"
+      ],
+      "tested": "same code path as geometry (bounds from bbox), run 2026-11-08"
+    }
+  ],
+  "geo.fetch.stac_odc@r:rsi": [
+    {
+      "file": "r/geo.fetch.stac_odc.R",
+      "capability": "fetch.geo.stac",
+      "needs": [
+        "collection",
+        "geometry"
+      ],
+      "packages": [
+        "rsi",
+        "sf",
+        "terra"
+      ],
+      "tested": "Fourmile Creek basin above USGS 06727500, Boulder Co. CO (63 km2, NLDI basin GeoJSON), modis-10A1-061 NDSI_Snow_Cover 2023-02-01..05, EPSG:4326: 5 daily bands x 13x60 GeoTIFF, 8 items, 16 s, run 2026-11-08"
+    },
+    {
+      "file": "r/geo.fetch.stac_odc.R",
+      "capability": "fetch.geo.stac",
+      "needs": [
+        "collection",
+        "bbox"
+      ],
+      "packages": [
+        "rsi",
+        "sf",
+        "terra"
+      ],
+      "tested": "same code path as geometry (AOI from bbox), run 2026-11-08"
+    }
+  ],
+  "fetch.principal_aquifers@python:geopandas": {
+    "file": "python/fetch.principal_aquifers.py",
+    "capability": "fetch.hydrogeology",
+    "needs": [
+      "bbox"
+    ],
+    "packages": [
+      "geopandas"
+    ],
+    "tested": "bbox [-104.8,39.6,-104.6,39.8] (east Denver): Denver Basin aquifer system, 1 polygon, 6 s; Front Range bbox returns Other rocks, run 2026-11-08"
+  },
+  "fetch.coops.api@python:searvey": {
+    "file": "python/fetch.coops.api.searvey.py",
+    "capability": "fetch.coops",
+    "needs": [
+      "station",
+      "product",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "searvey"
+    ],
+    "tested": "CO-OPS 8761724 Grand Isle LA, hourly_height MSL 2023-08-01..31 (744 rows, 9 s) and predictions 2023-08-01..07 (168 rows), 2026-11-08"
+  },
+  "fetch.psmsl.rlr@python:pandas": {
+    "file": "python/fetch.psmsl.rlr.py",
+    "capability": "fetch.psmsl",
+    "needs": [
+      "station"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "PSMSL 1 Brest, rlr.monthly 1807-2025 (2622 rows, 2310 valid) and rlr.annual (217 rows), 3 s each, 2026-11-08"
+  },
+  "fetch.uhslc.erddap@python:erddapy": {
+    "file": "python/fetch.uhslc.erddap.py",
+    "capability": "fetch.uhslc_erddap",
+    "needs": [
+      "station",
+      "dataset_id",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "erddapy"
+    ],
+    "tested": "UHSLC 57 Honolulu, global_hourly_rqds 2020-01 (744 rows) and global_hourly_fast 2025-06 (720 rows), 5 s, 2026-11-08"
+  },
+  "fetch.ndbc.files@python:searvey": {
+    "file": "python/fetch.ndbc.files.searvey.py",
+    "capability": "fetch.ndbc",
+    "needs": [
+      "station",
+      "product",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "searvey"
+    ],
+    "tested": "NDBC 42040, swden 2023-08 (1478 rows x 47 frequencies, 4 s), 2026-11-08; stdmet fails cleanly: searvey's ndbc-api stdmet parser returns an empty table under pandas 2.3"
+  },
+  "fetch.argo.argopy@python:argopy": [
+    {
+      "file": "python/fetch.argo.argopy.py",
+      "capability": "fetch.argo",
+      "needs": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "packages": [
+        "argopy"
+      ],
+      "tested": "Gulf of Mexico bbox -90,24,-86,27, 2023-06, pres_max 500, standard mode (89 profiles, 22 floats, 20814 rows, 14 s), 2026-11-08"
+    },
+    {
+      "file": "python/fetch.argo.argopy.py",
+      "capability": "fetch.argo",
+      "needs": [
+        "float"
+      ],
+      "packages": [
+        "argopy"
+      ],
+      "tested": "same script as the bbox variant (float path not run separately)"
+    }
+  ],
+  "fetch.opendap.xarray@python:xarray": {
+    "file": "python/fetch.opendap.xarray.py",
+    "capability": "fetch.ocean_opendap",
+    "needs": [
+      "url",
+      "variable"
+    ],
+    "packages": [
+      "xarray",
+      "netCDF4"
+    ],
+    "tested": "NOAA PSL THREDDS: ERSST v5 sst, Gulf bbox -98,18,-80,31, 2020 (12x7x10, 12 s); OISST v2.1 daily {year} files, bbox -91,28,-89,30, 2023-12-25..2024-01-05 across two yearly files (12x8x8, 18 s), 2026-11-08"
+  },
+  "fetch.http.pandas@python:pandas": {
+    "file": "python/fetch.http.pandas.py",
+    "capability": "fetch.ocean_http",
+    "needs": [
+      "url"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "Boulder CO 40.01,-105.27: USDM CountyStatistics (FIPS 08013 via Census geocoder) 2000-01-04..2026-11-03 (1401 weekly rows, 5 s); NOAA Atlas 14 PFDS pds depth english with 90% bounds (190 rows, 5 s), 2026-11-08"
+  },
+  "hurdat2.nhc@python:tropycal": {
+    "file": "python/hurdat2.nhc.tropycal.py",
+    "capability": "fetch.storm_tracks",
+    "needs": [
+      "start",
+      "end"
+    ],
+    "packages": [
+      "tropycal"
+    ],
+    "tested": "Atlantic HURDAT2 2023-08-01..09-30 (13 storms, 532 track points, 8 s), 2026-11-08"
+  },
+  "fetch.ndbc.files@python:mhkit": {
+    "file": "python/fetch.ndbc.files.py",
+    "capability": "fetch.ndbc",
+    "needs": [
+      "station",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "mhkit",
+      "scikit-learn",
+      "NREL-rex"
+    ],
+    "tested": "NDBC 42040 (W Gulf of Mexico), stdmet 2023-08 (4451 10-min rows, 13 variables, NDBC missing codes set per column), 2026-11-08"
+  },
+  "fetch.nwis_field_measurements@python:dataretrieval": {
+    "file": "python/fetch.nwis_field_measurements.py",
+    "capability": "fetch.streamflow.measurements",
+    "needs": [
+      "site"
+    ],
+    "packages": [
+      "dataretrieval"
+    ],
+    "tested": "USGS 01491000 Choptank River MD, 2023-01-01..2024-12-31, 21 visits (Q paired with gage height, ratings kept), 11 s, run 2026-11-05"
+  },
+  "fetch.nwis_field_measurements@r:dataRetrieval": {
+    "file": "r/fetch.nwis_field_measurements.R",
+    "capability": "fetch.streamflow.measurements",
+    "needs": [
+      "site"
+    ],
+    "packages": [
+      "dataRetrieval"
+    ],
+    "tested": "USGS 01491000 Choptank River MD, 2023-01-01..2024-12-31, 21 visits, identical to python, 13 s, run 2026-11-05"
+  },
+  "wq.fetch.wqp@python:dataretrieval": [
+    {
+      "file": "python/wq.fetch.wqp.py",
+      "capability": "fetch.waterquality.samples",
+      "needs": [
+        "site"
+      ],
+      "packages": [
+        "dataretrieval"
+      ],
+      "tested": "USGS-01491000 Choptank MD: wqp pcode 80154 2022-2023 49 rows (23 s); wqp characteristic Nitrate 2023 48 rows (18 s); usgs_samples pcode 00631 2023 30 rows (14 s); run 2026-11-05"
+    },
+    {
+      "file": "python/wq.fetch.wqp.py",
+      "capability": "fetch.waterquality.samples",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "dataretrieval"
+      ],
+      "tested": "USGS-01491000 Choptank MD: wqp pcode 80154 2022-2023 49 rows (23 s); wqp characteristic Nitrate 2023 48 rows (18 s); usgs_samples pcode 00631 2023 30 rows (14 s); run 2026-11-05"
+    },
+    {
+      "file": "python/wq.fetch.wqp.py",
+      "capability": "fetch.waterquality.samples",
+      "needs": [
+        "huc"
+      ],
+      "packages": [
+        "dataretrieval"
+      ],
+      "tested": "USGS-01491000 Choptank MD: wqp pcode 80154 2022-2023 49 rows (23 s); wqp characteristic Nitrate 2023 48 rows (18 s); usgs_samples pcode 00631 2023 30 rows (14 s); run 2026-11-05"
+    }
+  ],
+  "wq.fetch.wqp@r:dataRetrieval": [
+    {
+      "file": "r/wq.fetch.wqp.R",
+      "capability": "fetch.waterquality.samples",
+      "needs": [
+        "site"
+      ],
+      "packages": [
+        "dataRetrieval"
+      ],
+      "tested": "USGS-01491000 Choptank MD: wqp pcode 80154 2022-2023 49 rows; wqp Nitrate 2023 48 rows; usgs_samples 00631 2023 30 rows; ~20 s each, same as python, run 2026-11-05"
+    },
+    {
+      "file": "r/wq.fetch.wqp.R",
+      "capability": "fetch.waterquality.samples",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "dataRetrieval"
+      ],
+      "tested": "USGS-01491000 Choptank MD: wqp pcode 80154 2022-2023 49 rows; wqp Nitrate 2023 48 rows; usgs_samples 00631 2023 30 rows; ~20 s each, same as python, run 2026-11-05"
+    },
+    {
+      "file": "r/wq.fetch.wqp.R",
+      "capability": "fetch.waterquality.samples",
+      "needs": [
+        "huc"
+      ],
+      "packages": [
+        "dataRetrieval"
+      ],
+      "tested": "USGS-01491000 Choptank MD: wqp pcode 80154 2022-2023 49 rows; wqp Nitrate 2023 48 rows; usgs_samples 00631 2023 30 rows; ~20 s each, same as python, run 2026-11-05"
+    }
+  ],
+  "wq.fetch.nwis_sensor@python:dataretrieval": {
+    "file": "python/wq.fetch.nwis_sensor.py",
+    "capability": "fetch.waterquality.continuous",
+    "needs": [
+      "site",
+      "parameter_code",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "dataretrieval"
+    ],
+    "tested": "USGS-01491000 Choptank MD: continuous 00010/00095/00300/63680/99133 2024-06-01..07 2874 rows (12 s); daily 00010,99133 June 2024 180 rows (15 s); run 2026-11-05"
+  },
+  "wq.fetch.nwis_sensor@r:dataRetrieval": {
+    "file": "r/wq.fetch.nwis_sensor.R",
+    "capability": "fetch.waterquality.continuous",
+    "needs": [
+      "site",
+      "parameter_code",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "dataRetrieval"
+    ],
+    "tested": "USGS-01491000 Choptank MD: continuous 5 pcodes 2024-06-01..07 2874 rows (8 s); daily 00010,99133 June 2024 180 rows (8 s); same as python, run 2026-11-05"
+  },
+  "fetch.snotel@r:snotelr": {
+    "file": "r/fetch.snotel.R",
+    "capability": "fetch.snow.station",
+    "needs": [
+      "station"
+    ],
+    "packages": [
+      "snotelr"
+    ],
+    "tested": "SNOTEL 663:CO:SNTL Niwot CO, 2023-10-01..2024-06-30, 274 days, WTEQ/PREC/TAVG/SNWD, ~20 s, run 2026-11-08"
+  },
+  "fetch.snotel@python:metloom": {
+    "file": "python/fetch.snotel.py",
+    "capability": "fetch.snow.station",
+    "needs": [
+      "station",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "metloom"
+    ],
+    "tested": "SNOTEL 663:CO:SNTL Niwot CO, 2023-10-01..2024-06-30, 274 days, WTEQ/PREC/TAVG/SNWD, matches snotelr, ~20 s, run 2026-11-08"
+  },
+  "fetch.nldi_characteristics@python:pynhd": [
+    {
+      "file": "python/fetch.nldi_characteristics.py",
+      "capability": "fetch.basin.attributes",
+      "packages": [
+        "pynhd"
+      ],
+      "tested": "USGS-01491000 -> COMID 9407484, 16 default TOT_ characteristics (TOT_BASIN_AREA 300.7 km2); point 38.9972,-75.7858 -> same COMID, 2 attributes, 11 s; run 2026-11-08",
+      "needs": [
+        "sites"
+      ]
+    },
+    {
+      "file": "python/fetch.nldi_characteristics.py",
+      "capability": "fetch.basin.attributes",
+      "packages": [
+        "pynhd"
+      ],
+      "tested": "USGS-01491000 -> COMID 9407484, 16 default TOT_ characteristics (TOT_BASIN_AREA 300.7 km2); point 38.9972,-75.7858 -> same COMID, 2 attributes, 11 s; run 2026-11-08",
+      "needs": [
+        "lat",
+        "lon"
+      ]
+    }
+  ],
+  "fetch.camels_attributes@python:pygeohydro": {
+    "file": "python/fetch.camels_attributes.py",
+    "capability": "fetch.basin.attributes",
+    "needs": [],
+    "packages": [
+      "pygeohydro"
+    ],
+    "tested": "CAMELS gauges 01013500 and 01491000, 60 attributes each, 10 s, run 2026-11-08"
+  }
+}

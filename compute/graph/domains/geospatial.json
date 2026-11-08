@@ -307,7 +307,7 @@
       "procedure": "Search the catalogue for items of the collection intersecting the area and time with the property filters; sign asset URLs for the Planetary Computer; load the selected assets into a datacube on a common grid and CRS.",
       "references": ["STAC", "PlanetaryComputer"],
       "implementations": [
-        { "runtime": "python", "package": "odc-stac", "function": "odc.stac.load", "call": "odc.stac.load(pystac_client.Client.open(url, modifier=planetary_computer.sign_inplace).search(collections=[c], bbox=b, datetime=t).items(), bands=assets, resolution=r)" },
+        { "runtime": "python", "package": "odc-stac", "import": "odc.stac", "function": "odc.stac.load", "call": "odc.stac.load(pystac_client.Client.open(url, modifier=planetary_computer.sign_inplace).search(collections=[c], bbox=b, datetime=t).items(), bands=assets, resolution=r)" },
         { "runtime": "python", "package": "stackstac", "function": "stackstac.stack" },
         { "runtime": "r", "package": "rsi", "function": "rsi::get_stac_data" }
       ],

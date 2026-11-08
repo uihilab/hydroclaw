@@ -342,7 +342,7 @@ export async function checkPythonPackages(bin, packages) {
       });
     });
     proc.on('error', (err) => resolve({ ok: false, error: err.message }));
-    setTimeout(() => { proc.kill(); resolve({ ok: false, error: 'Package check timed out' }); }, 10000);
+    setTimeout(() => { proc.kill(); resolve({ ok: false, error: 'Package check timed out' }); }, 180000); // cold imports can be slow (py3dep compiles numba code at import: 15-160 s)
   });
 }
 
@@ -434,6 +434,9 @@ export async function prepareSkill(baseManifest, payload, ctx = {}) {
 export function buildSkillEnv(payload, projectPath, runtime) {
   const env = runtime === 'r' ? rEnv() : { ...process.env };
   env.HYDROCLAW_SHARED = SHARED_DIR;
+  // Machine-wide PROJ/GDAL data paths (often a PostGIS install's) break the pyproj/rasterio/terra
+  // wheels, which carry their own data; skills use those.
+  delete env.PROJ_LIB; delete env.PROJ_DATA; delete env.GDAL_DATA;
   for (const [k, v] of Object.entries(payload || {})) {
     env[`SKILL_PARAM_${k.toUpperCase()}`] = typeof v === 'object' ? JSON.stringify(v) : String(v);
   }
