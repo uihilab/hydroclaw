@@ -1413,6 +1413,7 @@
         {
           "runtime": "python",
           "package": "esgf-pyclient",
+          "import": "pyesgf",
           "function": "pyesgf.search.SearchConnection"
         }
       ],

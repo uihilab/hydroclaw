@@ -1699,7 +1699,7 @@
         {
           "runtime": "python",
           "package": "pynhd",
-          "function": "pynhd.NLDI.get_characteristics_byid"
+          "function": "pynhd.NLDI.get_characteristics"
         }
       ],
       "validation": []

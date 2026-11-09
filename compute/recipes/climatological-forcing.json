@@ -23,6 +23,7 @@
       "purpose": "PRISM monthly precipitation over the region (the reference); write NetCDF",
       "params": {
         "product": "prism",
+        "time_scale": "monthly",
         "variables": [
           "ppt"
         ],
@@ -38,6 +39,7 @@
       "purpose": "CHIRPS precipitation over the region, as monthly totals; write NetCDF",
       "params": {
         "product": "chirps",
+        "time_scale": "monthly",
         "variables": [
           "precip"
         ],
