@@ -1,0 +1,57 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794203586365-dbc957",
+    "step": "fig_inundation_simulation",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-11-09T05:53:07.112Z",
+  "finishedAt": "2026-11-09T05:53:09.999Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fig_inundation_simulation",
+    "method_id": "figure.map.cartopy@python:cartopy",
+    "packages": [
+      "cartopy"
+    ],
+    "imports": [
+      "cartopy"
+    ],
+    "script": "from pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport rasterio\nfrom rasterio.warp import calculate_default_transform, reproject, Resampling\nfrom rasterio.transform import array_bounds\nimport matplotlib.pyplot as plt\nfrom matplotlib.colors import Normalize\nfrom matplotlib.ticker import MaxNLocator\nfrom hydro_style import apply_publication_style, finalize_figure, show, label\n\np = inputs()\nthreshold = float(p.get('threshold', 0.1))\ndef depth_file(value):\n    f = Path(value)\n    if f.is_dir():\n        f = f / 'max_depth_m.tif'\n    if not f.is_file():\n        raise FileNotFoundError(f)\n    return f\n\nsources = [depth_file(p[k]) for k in ('low_file', 'file', 'high_file')]\nnames = ['Low roughness (n = 0.025)', 'Baseline (n = 0.035)', 'High roughness (n = 0.050)']\narrays = []\nwith rasterio.open(sources[1]) as ref:\n    if ref.crs is None:\n        raise ValueError('Depth raster has no CRS')\n    # Keep the complete source footprint and a common geographic display grid.\n    transform, width, height = calculate_default_transform(ref.crs, 'EPSG:4326', ref.width, ref.height, *ref.bounds)\n    bounds = array_bounds(height, width, transform)\nrows = []\nfor name, source in zip(names, sources):\n    with rasterio.open(source) as ds:\n        a = ds.read(1, masked=True).astype(float).filled(np.nan)\n        valid = np.isfinite(a) & (a >= 0)\n        wet = valid & (a >= threshold)\n        # Equal-area reprojection for area statistics; never treat angular cells as metres.\n        at, aw, ah = calculate_default_transform(ds.crs, 'EPSG:5070', ds.width, ds.height, *ds.bounds)\n        wet_area = np.zeros((ah, aw), dtype='uint8')\n        reproject(wet.astype('uint8'), wet_area, src_transform=ds.transform, src_crs=ds.crs,\n                  dst_transform=at, dst_crs='EPSG:5070', resampling=Resampling.nearest)\n        area_km2 = float(wet_area.sum()) * abs(at.a * at.e - at.b * at.d) / 1e6\n        rows.append({'scenario': name, label('Inundated area', 'area'):\n                     float(show(area_km2, 'area')),\n                     'maximum_depth_display_units': float(show(np.nanmax(a[valid]), 'water_depth')),\n                     'mean_inundated_depth_display_units': float(show(np.mean(a[wet]), 'water_depth')) if wet.any() else np.nan})\n        dest = np.full((height, width), np.nan, dtype='float32')\n        reproject(np.where(valid, a, np.nan), dest, src_transform=ds.transform, src_crs=ds.crs,\n                  src_nodata=np.nan, dst_transform=transform, dst_crs='EPSG:4326',\n                  dst_nodata=np.nan, resampling=Resampling.nearest)\n        arrays.append(np.ma.masked_invalid(np.where(dest >= threshold, show(dest, 'water_depth'), np.nan)))\n\napply_publication_style()\nfig = plt.figure(figsize=(15, 5.5))\ngs = fig.add_gridspec(1, 3, left=0.075, right=0.865, bottom=0.19, top=0.94, wspace=0.09)\naxes = []\nfinite_max = [float(a.max()) for a in arrays if a.count()]\nnorm = Normalize(vmin=0, vmax=max(finite_max) if finite_max else 1)\nwest, south, east, north = bounds\nfor i, (name, a) in enumerate(zip(names, arrays)):\n    ax = fig.add_subplot(gs[0, i], sharex=axes[0] if axes else None, sharey=axes[0] if axes else None)\n    axes.append(ax)\n    image = ax.imshow(a, extent=(west, east, south, north), origin='upper',\n                      cmap='viridis', norm=norm, interpolation='nearest', aspect=1 / np.cos(np.deg2rad((south+north)/2)))\n    ax.set_xlim(west, east)\n    ax.set_ylim(south, north)\n    ax.set_xlabel('Longitude (°E)', labelpad=10)\n    if i == 0:\n        ax.set_ylabel('Latitude (°N)', labelpad=10)\n    else:\n        ax.tick_params(labelleft=False)\n    ax.xaxis.set_major_locator(MaxNLocator(nbins=3))\n    ax.yaxis.set_major_locator(MaxNLocator(nbins=4))\n    ax.ticklabel_format(useOffset=False, style='plain', axis='both')\n    ax.text(0.03, 0.97, name, transform=ax.transAxes, ha='left', va='top',\n            fontsize=9, bbox={'facecolor':'white', 'edgecolor':'none', 'alpha':0.85})\ncax = fig.add_axes([0.90, 0.27, 0.015, 0.56])\ncb = fig.colorbar(image, cax=cax)\ncb.set_label(label('Maximum depth', 'water_depth'), labelpad=10)\nfigure = out('maximum_depth_sensitivity.png')\nfinalize_figure(fig, figure)\nplt.close(fig)\ntable = pd.DataFrame(rows)\ntable = table.rename(columns={'maximum_depth_display_units':label('Maximum depth', 'water_depth'),\n                             'mean_inundated_depth_display_units':label('Mean inundated depth', 'water_depth')})\ntable.to_csv(out('extent_depth_comparison.csv'), index=False)\ncomplete({'figure':str(figure), 'path':str(figure), 'table':str(out('extent_depth_comparison.csv'))})\n",
+    "inputs": {
+      "file": "Analysis\\q1\\inundation_simulation\\max_depth_m.tif",
+      "low_file": "Analysis\\q1\\roughness_low\\max_depth_m.tif",
+      "high_file": "Analysis\\q1\\roughness_high\\max_depth_m.tif",
+      "threshold": 0.1
+    },
+    "output_dir": "Analysis/q1/fig_inundation_simulation",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "figure": "Analysis\\q1\\fig_inundation_simulation\\maximum_depth_sensitivity.png",
+    "path": "Analysis\\q1\\fig_inundation_simulation\\maximum_depth_sensitivity.png",
+    "table": "Analysis\\q1\\fig_inundation_simulation\\extent_depth_comparison.csv",
+    "script": ".hydroclaw/scripts/20261109T055307Z_fig_inundation_simulation.py",
+    "script_sha256": "7cd7203bf1d0041f42a3c94cd9e14c995f5763a5f6a84d5d2b441865498fb2a0",
+    "packages": {
+      "cartopy": "0.26.0"
+    },
+    "method_id": "figure.map.cartopy@python:cartopy",
+    "type": "complete"
+  }
+}

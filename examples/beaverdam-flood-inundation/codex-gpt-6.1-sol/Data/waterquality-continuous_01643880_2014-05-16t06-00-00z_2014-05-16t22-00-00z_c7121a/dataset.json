@@ -1,0 +1,45 @@
+{
+  "id": "waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a",
+  "source": "fetch.waterquality.continuous",
+  "request": {
+    "end": "2014-05-16T22:00:00Z",
+    "parameter_code": [
+      "00060"
+    ],
+    "service": "continuous",
+    "site": "01643880",
+    "start": "2014-05-16T06:00:00Z"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-09T05:47:33.173Z",
+      "files": {
+        "water_quality_continuous.csv": {
+          "sha256": "2800dc1cdc2135296ceedad4c6ece82e2fc7dc1c55bd3f83a0f1992c83061c1e",
+          "bytes": 9513
+        }
+      },
+      "records": null,
+      "period": {
+        "start": "2014-05-16T06:00:00Z",
+        "end": "2014-05-16T22:00:00Z"
+      },
+      "tool": {
+        "method": "wq.fetch.nwis_sensor@python:dataretrieval",
+        "packages": {
+          "dataretrieval": "1.4.0"
+        },
+        "script_sha256": "fe4c043159018a216d79f547ac8bb14567cfa3c027cbf2a70899339288edda66"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-09T05-47-28-635Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "fetch_inflow"
+    }
+  ],
+  "current": "v1"
+}

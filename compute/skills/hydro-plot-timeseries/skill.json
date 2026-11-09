@@ -10,10 +10,12 @@
   ],
   "timeoutMs": 60000,
   "params": {
-    "required": [
-      "files"
-    ],
+    "required": [],
     "optional": [
+      "files",
+      "file",
+      "value_col",
+      "flow_col",
       "col",
       "title",
       "ylabel",

@@ -261,7 +261,10 @@ export async function persistClaimResult(projectPath, skillId, claimResult, extr
 const REF = /\{steps\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_.[\]-]+)\}/g;
 
 function lookup(obj, dotted) {
-  return dotted.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+  const got = dotted.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+  // Library scripts report their file as output_file; plans name it by the capability's output (file, path).
+  if (got === undefined && (dotted === 'file' || dotted === 'path') && obj && typeof obj.output_file === 'string') return obj.output_file;
+  return got;
 }
 
 export function bindStepRefs(value, resultsByStep) {

@@ -1,0 +1,35 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-09T05:51:58.634Z",
+  "finishedAt": "2026-11-09T05:51:59.375Z",
+  "exitCode": 0,
+  "params": {
+    "script": "from pathlib import Path\ncomplete({'guidance': Path('.agents/skills/hydro-maps-output/SKILL.md').read_text(encoding='utf-8')})",
+    "name": "read_map_guidance",
+    "inputs": {}
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "guidance": "---\nname: hydro-maps-output\ndescription: Use when a study needs a map of sites, basins, or a gridded field (climatology, anomaly, bias, trend); covers tools, projections, colour scales, and captions.\n---\n\n# Maps\n\n## Tools\n- Capability `figure.map` (method `figure.map.cartopy`): input any grid, geometry, or table with coordinates; output a figure (PNG and PDF). No validated compute skill yet; the plan runs it as a method script through `run_method`.\n- Inputs usually come from `transform.climatology`, `transform.anomaly`, `dependence.correlation_field`, `geo.zonal_stats`, `geo.basin.delineate` (see `hydro-spatial`), or per-site tables from `eval.product.continuous` and `trend.monotonic`.\n- Significance stippling over many cells: `stats.field_significance` (methods `fdr.benjamini_hochberg`, `fdr.wilks2016`).\n- Sequence: `plan_study` with the analysis goal, then add a `figure.map` step on its output → `run_plan`.\n- In method scripts: `from hydro_style import apply_publication_style, finalize_figure, ROLE_COLORS, PALETTE` (also `DROUGHT_CLASS_COLORS`, `SEASON_COLORS`, `VAR_COLORS`). `finalize_figure` writes 300-dpi PNG and PDF to `Figures/`. Layout patterns: `scientific-figure-making`.\n\n## Choosing a map type\n| Map | When to use | Colour scale |\n|---|---|---|\n| Field (pcolormesh) | Climatology, totals, ET0 | Sequential (e.g. `viridis`, `YlGnBu` for precipitation) |\n| Anomaly, bias, trend | Departures from a base or reference | Diverging, centred on zero (`RdBu`, `BrBG` for wet/dry) |\n| Drought classes | SPI or SPEI categories | `DROUGHT_CLASS_COLORS` from `hydro_style` |\n| Choropleth | Basin or zone values from `geo.zonal_stats` | Sequential or diverging as above |\n| Site map | Gages, stations, study area | Markers by role (`ROLE_COLORS`) |\n\n## Data and checks\n- Know the data CRS. Lat/lon grids plot with `transform=ccrs.PlateCarree()`; projected grids need their own CRS.\n- Use an equal-area projection (e.g. Albers, EPSG:5070 for CONUS) when readers compare areas.\n- Convert longitudes from 0–360 to −180–180 before plotting regional maps.\n- Mask fill values and ocean cells for land-only products (CHIRPS, AORC) before choosing colour limits.\n- Diverging limits are symmetric (±max |value| or a fixed percentile); sequential limits come from the data range or fixed published classes.\n- Outline the study area or basin from `scope.geometry`; add coastlines and borders sparingly.\n\n## Reporting\n- Caption: variable and units, statistic, dataset, period, base period for anomalies, projection, and significance test with α and correction.\n- Colourbar labelled with units. Panels in multi-map figures share limits when compared.\n- Methods text comes from the run record of the analysis step, not from the map.\n\n## Pitfalls\n- Rainbow (`jet`) and red–green scales mislead and fail for colour-blind readers; use the scales above.\n- Per-cell significance without a field-level correction overstates the area of significant change; apply `stats.field_significance`.\n- `pcolormesh` with cell centres shifts the grid by half a cell; use cell edges or `shading=\"auto\"`.\n- Regridding for display hides the native resolution; map at native resolution unless comparing products.\n- Scale bars and north arrows are wrong on global or small-scale maps; add them only for local maps in a projected CRS.\n",
+    "script": ".hydroclaw/scripts/20261109T055159Z_read_map_guidance.py",
+    "script_sha256": "a42c41588de4f8a80ff4f3a30adb09ecb64f48c0fee9bdb7ddef5a84e2a5132d",
+    "packages": {},
+    "method_id": null,
+    "type": "complete"
+  }
+}

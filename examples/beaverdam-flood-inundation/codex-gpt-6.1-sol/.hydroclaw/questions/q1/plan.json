@@ -1,0 +1,1222 @@
+{
+  "version": 1,
+  "question": {
+    "id": "q1",
+    "text": "How far and how deep did the flood spread over the Beaverdam Creek valley during 16 May 2014, 06:00–22:00 UTC?",
+    "kind": "question"
+  },
+  "recipe": null,
+  "title": "Custom analysis",
+  "goal": null,
+  "edits": null,
+  "createdAt": "2026-11-09T05:52:58.515Z",
+  "status": "ready",
+  "scope": {
+    "confirmed": true,
+    "name": "Beaverdam Creek near Mountville, Virginia",
+    "type": "gage",
+    "site": "01643880",
+    "lat": 39.0377222222222,
+    "lon": -77.72225,
+    "bbox": {
+      "west": -77.77,
+      "south": 39,
+      "east": -77.63,
+      "north": 39.08
+    },
+    "areaKm2": 122.2,
+    "period": {
+      "start": "2014-05-16",
+      "end": "2014-05-16"
+    },
+    "sites": [
+      "01643880"
+    ],
+    "stations": null,
+    "huc": "020700080601",
+    "state": "Virginia",
+    "variables": [
+      {
+        "id": "discharge"
+      },
+      {
+        "id": "elevation"
+      },
+      {
+        "id": "water_depth"
+      },
+      {
+        "id": "flood_extent"
+      }
+    ],
+    "units": "us",
+    "datasets": [
+      {
+        "id": "usgs-nwis-iv",
+        "role": "input"
+      },
+      {
+        "id": "usgs-3dep-dem",
+        "role": "input"
+      }
+    ],
+    "domains": [
+      {
+        "id": "beaverdam_valley",
+        "bbox": {
+          "west": -77.77,
+          "south": 39,
+          "east": -77.63,
+          "north": 39.08
+        },
+        "site": "01643880"
+      }
+    ],
+    "strata": []
+  },
+  "missingScope": [],
+  "waitingOn": [],
+  "environment": {
+    "python": "Python 3.13.7",
+    "r": "Rscript (R) version 4.6.0 (2026-04-24)",
+    "node": "node v22.19.0",
+    "quarto": null
+  },
+  "steps": [
+    {
+      "id": "fetch_usgs_3dep_dem",
+      "baseId": "fetch_usgs_3dep_dem",
+      "each": null,
+      "capability": "fetch.geo.dem",
+      "label": "Digital elevation model for an area (USGS 3DEP)",
+      "purpose": "USGS 3D Elevation Program seamless DEM (1/3 arc-second, about 10 m; 1 m where lidar exists) (USGS)",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "fetch_usgs_3dep_dem",
+        "method_id": "geo.fetch.3dep@python:py3dep",
+        "packages": [
+          "py3dep",
+          "rioxarray"
+        ],
+        "imports": [
+          "py3dep"
+        ],
+        "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB','PROJ_DATA','GDAL_DATA'): os.environ.pop(k,None)\nimport json\nimport geopandas as gpd\nimport numpy as np\nimport py3dep\nfrom rasterio.enums import Resampling\nfrom shapely.geometry import box, shape\np=inputs()\nres=int(float(p.get('resolution') or 30)); crs=p.get('crs') or 'EPSG:5070'\ng=p.get('geometry')\nif g:\n    s=str(g).strip() if not isinstance(g,dict) else json.dumps(g)\n    if s.startswith('{'):\n        d=json.loads(s); feats=d['features'] if 'features' in d else [d.get('geometry',d)]\n        area=gpd.GeoSeries([shape(f.get('geometry',f)) for f in feats],crs=4326)\n    else:\n        area=gpd.read_file(s).geometry\n        if area.crs is None: area=area.set_crs(4326)\n    area=area.to_crs(4326).union_all()\nelse:\n    b=p.get('bbox')\n    if b is None: fail('fetch.geo.dem needs geometry or bbox')\n    b=[float(x) for x in (b.split(',') if isinstance(b,str) else b)]\n    area=box(*b)\ndem=py3dep.get_dem(area,res,crs=4326)\ndem=dem.rio.clip([area],crs=4326,drop=True,all_touched=True)\ndem=dem.rio.reproject(crs,resolution=res,resampling=Resampling.bilinear)\ndem=dem.where(dem!=dem.rio.nodata) if dem.rio.nodata is not None else dem\nvalid=int(np.isfinite(dem.values).sum())\nif valid==0: fail('3DEP returned no elevation cells for the area')\ndem.name='elevation'; dem.attrs.update(units='m',vertical_datum='NAVD88',source='USGS 3DEP')\npath=out('dem_3dep.tif'); dem.rio.write_nodata(np.nan,encoded=False,inplace=True); dem.rio.to_raster(path)\ncomplete({'output_file':str(path),'rows':valid,'shape':list(dem.shape),'resolution_m':res,'crs':str(dem.rio.crs),\n 'bbox':[float(x) for x in area.bounds],'units':'m above NAVD88','source':'USGS 3DEP via py3dep.get_dem',\n 'min_m':float(np.nanmin(dem.values)),'max_m':float(np.nanmax(dem.values))})\n",
+        "inputs": {
+          "dataset": "usgs-3dep-dem",
+          "bbox": [
+            -77.77,
+            39,
+            -77.63,
+            39.08
+          ],
+          "resolution": 30,
+          "crs": "EPSG:26918"
+        },
+        "output_dir": "Data/geo-dem_usgs-3dep-dem_98eef2"
+      },
+      "dataset": {
+        "id": "geo-dem_usgs-3dep-dem_98eef2",
+        "capability": "fetch.geo.dem",
+        "request": {
+          "bbox": [
+            -77.77,
+            39,
+            -77.63,
+            39.08
+          ],
+          "crs": "EPSG:26918",
+          "dataset": "usgs-3dep-dem",
+          "resolution": 30
+        },
+        "method": "geo.fetch.3dep@python:py3dep"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [
+        {
+          "kind": "capability",
+          "id": "transform.climatology"
+        },
+        {
+          "kind": "capability",
+          "id": "rs.composite"
+        },
+        {
+          "kind": "capability",
+          "id": "multivariate.eof"
+        }
+      ],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "geo.fetch.3dep@python:py3dep",
+        "skill": "hydro-run-python",
+        "methodId": "geo.fetch.3dep@python:py3dep",
+        "runtime": "python",
+        "method": "USGS 3DEP elevation service",
+        "function": "py3dep.get_dem",
+        "packages": [
+          "py3dep"
+        ],
+        "citation": "Chegini2021",
+        "snippet": "get_dem(geometry, resolution=30, crs=5070)",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Chegini2021"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: py3dep.get_dem [Chegini2021]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "geo.fetch.3dep@r:elevatr",
+          "skill": "hydro-run-r",
+          "methodId": "geo.fetch.3dep@r:elevatr",
+          "runtime": "r",
+          "method": "USGS 3DEP elevation service",
+          "function": "elevatr::get_elev_raster",
+          "packages": [
+            "elevatr"
+          ],
+          "citation": "Chegini2021",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Chegini2021"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: elevatr::get_elev_raster [Chegini2021]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "inundation_simulation",
+      "baseId": "inundation_simulation",
+      "each": null,
+      "capability": "flood.inundation.simulation",
+      "label": "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "purpose": "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "optional": false,
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow"
+      ],
+      "params": {
+        "site": "01643880",
+        "inflow_lon": -77.7223,
+        "inflow_lat": 39.0377,
+        "start": "2014-05-16T06:00:00Z",
+        "end": "2014-05-16T22:00:00Z",
+        "duration_hours": 16,
+        "frame_minutes": 15,
+        "path": "{steps.fetch_usgs_3dep_dem.path}",
+        "file": "{steps.check_inflow.file}",
+        "flow_col": "discharge",
+        "flow_units": "m3/s",
+        "time_scale": 1,
+        "manning": 0.035,
+        "boundary": "outflow",
+        "depth_threshold_m": 0.1,
+        "max_cells": 250000,
+        "output_dir": "Analysis/q1/inundation_simulation",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-flood-simulation",
+        "skill": "hydro-flood-simulation",
+        "methodId": null,
+        "runtime": "python",
+        "method": "FluxCell 0.9.0 shallow-water equations: MUSCL-Hancock reconstruction, HLLC Riemann solver, Manning friction, hydrostatic reconstruction for wetting and drying; fused WebGPU kernel on the GPU (headless browser via Playwright), f64 CPU reference when no GPU adapter is available (vendored in fluxcell/)",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 120,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "fig_inundation_simulation",
+      "baseId": "fig_inundation_simulation",
+      "each": null,
+      "capability": "figure.map",
+      "label": "Map of sites, polygons or a gridded field",
+      "purpose": "Map of sites, polygons or a gridded field of dynamic 2-d flood inundation (shallow-water equations) on a dem, forced by an observed hydrograph and/or rainfall",
+      "optional": true,
+      "dependsOn": [
+        "inundation_simulation",
+        "roughness_low",
+        "roughness_high"
+      ],
+      "params": {
+        "name": "fig_inundation_simulation",
+        "method_id": "figure.map.cartopy@python:cartopy",
+        "packages": [
+          "cartopy"
+        ],
+        "imports": [
+          "cartopy"
+        ],
+        "script": "from pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport rasterio\nfrom rasterio.warp import calculate_default_transform, reproject, Resampling\nfrom rasterio.transform import array_bounds\nimport matplotlib.pyplot as plt\nfrom matplotlib.colors import Normalize\nfrom matplotlib.ticker import MaxNLocator\nfrom hydro_style import apply_publication_style, finalize_figure, show, label\n\np = inputs()\nthreshold = float(p.get('threshold', 0.1))\ndef depth_file(value):\n    f = Path(value)\n    if f.is_dir():\n        f = f / 'max_depth_m.tif'\n    if not f.is_file():\n        raise FileNotFoundError(f)\n    return f\n\nsources = [depth_file(p[k]) for k in ('low_file', 'file', 'high_file')]\nnames = ['Low roughness (n = 0.025)', 'Baseline (n = 0.035)', 'High roughness (n = 0.050)']\narrays = []\nwith rasterio.open(sources[1]) as ref:\n    if ref.crs is None:\n        raise ValueError('Depth raster has no CRS')\n    # Keep the complete source footprint and a common geographic display grid.\n    transform, width, height = calculate_default_transform(ref.crs, 'EPSG:4326', ref.width, ref.height, *ref.bounds)\n    bounds = array_bounds(height, width, transform)\nrows = []\nfor name, source in zip(names, sources):\n    with rasterio.open(source) as ds:\n        a = ds.read(1, masked=True).astype(float).filled(np.nan)\n        valid = np.isfinite(a) & (a >= 0)\n        wet = valid & (a >= threshold)\n        # Equal-area reprojection for area statistics; never treat angular cells as metres.\n        at, aw, ah = calculate_default_transform(ds.crs, 'EPSG:5070', ds.width, ds.height, *ds.bounds)\n        wet_area = np.zeros((ah, aw), dtype='uint8')\n        reproject(wet.astype('uint8'), wet_area, src_transform=ds.transform, src_crs=ds.crs,\n                  dst_transform=at, dst_crs='EPSG:5070', resampling=Resampling.nearest)\n        area_km2 = float(wet_area.sum()) * abs(at.a * at.e - at.b * at.d) / 1e6\n        rows.append({'scenario': name, label('Inundated area', 'area'):\n                     float(show(area_km2, 'area')),\n                     'maximum_depth_display_units': float(show(np.nanmax(a[valid]), 'water_depth')),\n                     'mean_inundated_depth_display_units': float(show(np.mean(a[wet]), 'water_depth')) if wet.any() else np.nan})\n        dest = np.full((height, width), np.nan, dtype='float32')\n        reproject(np.where(valid, a, np.nan), dest, src_transform=ds.transform, src_crs=ds.crs,\n                  src_nodata=np.nan, dst_transform=transform, dst_crs='EPSG:4326',\n                  dst_nodata=np.nan, resampling=Resampling.nearest)\n        arrays.append(np.ma.masked_invalid(np.where(dest >= threshold, show(dest, 'water_depth'), np.nan)))\n\napply_publication_style()\nfig = plt.figure(figsize=(15, 5.5))\ngs = fig.add_gridspec(1, 3, left=0.075, right=0.865, bottom=0.19, top=0.94, wspace=0.09)\naxes = []\nfinite_max = [float(a.max()) for a in arrays if a.count()]\nnorm = Normalize(vmin=0, vmax=max(finite_max) if finite_max else 1)\nwest, south, east, north = bounds\nfor i, (name, a) in enumerate(zip(names, arrays)):\n    ax = fig.add_subplot(gs[0, i], sharex=axes[0] if axes else None, sharey=axes[0] if axes else None)\n    axes.append(ax)\n    image = ax.imshow(a, extent=(west, east, south, north), origin='upper',\n                      cmap='viridis', norm=norm, interpolation='nearest', aspect=1 / np.cos(np.deg2rad((south+north)/2)))\n    ax.set_xlim(west, east)\n    ax.set_ylim(south, north)\n    ax.set_xlabel('Longitude (°E)', labelpad=10)\n    if i == 0:\n        ax.set_ylabel('Latitude (°N)', labelpad=10)\n    else:\n        ax.tick_params(labelleft=False)\n    ax.xaxis.set_major_locator(MaxNLocator(nbins=3))\n    ax.yaxis.set_major_locator(MaxNLocator(nbins=4))\n    ax.ticklabel_format(useOffset=False, style='plain', axis='both')\n    ax.text(0.03, 0.97, name, transform=ax.transAxes, ha='left', va='top',\n            fontsize=9, bbox={'facecolor':'white', 'edgecolor':'none', 'alpha':0.85})\ncax = fig.add_axes([0.90, 0.27, 0.015, 0.56])\ncb = fig.colorbar(image, cax=cax)\ncb.set_label(label('Maximum depth', 'water_depth'), labelpad=10)\nfigure = out('maximum_depth_sensitivity.png')\nfinalize_figure(fig, figure)\nplt.close(fig)\ntable = pd.DataFrame(rows)\ntable = table.rename(columns={'maximum_depth_display_units':label('Maximum depth', 'water_depth'),\n                             'mean_inundated_depth_display_units':label('Mean inundated depth', 'water_depth')})\ntable.to_csv(out('extent_depth_comparison.csv'), index=False)\ncomplete({'figure':str(figure), 'path':str(figure), 'table':str(out('extent_depth_comparison.csv'))})\n",
+        "inputs": {
+          "file": "{steps.inundation_simulation.path}",
+          "low_file": "{steps.roughness_low.path}",
+          "high_file": "{steps.roughness_high.path}",
+          "threshold": 0.1
+        },
+        "output_dir": "Analysis/q1/fig_inundation_simulation",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": true,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.map.cartopy@python:cartopy",
+        "skill": "hydro-run-python",
+        "methodId": "figure.map.cartopy@python:cartopy",
+        "runtime": "python",
+        "method": "Map figure",
+        "function": "cartopy.crs.PlateCarree",
+        "packages": [
+          "cartopy"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: cartopy.crs.PlateCarree",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "agent",
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "fetch_inflow",
+      "baseId": "fetch_inflow",
+      "each": null,
+      "capability": "fetch.waterquality.continuous",
+      "label": "USGS continuous (instantaneous) or daily water-quality sensor values",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "fetch_inflow",
+        "method_id": "wq.fetch.nwis_sensor@python:dataretrieval",
+        "packages": [
+          "dataretrieval"
+        ],
+        "imports": [
+          "dataretrieval"
+        ],
+        "script": "import pandas as pd\nfrom dataretrieval import waterdata\np=inputs()\ndef as_list(v):\n    if v is None or v=='': return []\n    return [str(x).strip() for x in (v if isinstance(v,(list,tuple)) else str(v).split(',')) if str(x).strip()]\nsites=[s if s.upper().startswith('USGS-') else 'USGS-'+s for s in as_list(p.get('site') or p.get('sites'))]\npcodes=[c.zfill(5) for c in as_list(p.get('parameter_code'))]\nservice=str(p.get('service') or 'continuous').lower()\nservice={'iv':'continuous','instantaneous':'continuous','uv':'continuous','dv':'daily'}.get(service,service)  # USGS service names\nstart=p.get('start'); end=p.get('end')\nif not sites: fail('site is required')\nif not pcodes: fail('parameter_code is required (e.g. 00010, 00095, 00300, 63680, 99133)')\nif not (start and end): fail('start and end are required')\nkw=dict(monitoring_location_id=sites,parameter_code=pcodes,time=f'{start}/{end}')\nif service=='continuous': df,_=waterdata.get_continuous(**kw); fn='dataretrieval.waterdata.get_continuous'\nelif service=='daily': df,_=waterdata.get_daily(**kw); fn='dataretrieval.waterdata.get_daily'\nelse: fail('service must be continuous or daily, got '+service)\nif df is None or df.empty: fail(f'No {service} values for {sites} parameter codes {pcodes} between {start} and {end}')\ndf=pd.DataFrame(df.drop(columns='geometry',errors='ignore'))\nnames={'00010':'water_temperature','00095':'specific_conductance','00300':'dissolved_oxygen','00400':'ph','63680':'turbidity',\n       '99133':'nitrate_plus_nitrite','80154':'suspended_sediment_concentration','80155':'suspended_sediment_discharge','00060':'discharge','00065':'gage_height'}\nstat={'00001':'max','00002':'min','00003':'mean','00008':'median','00011':'instantaneous'}\nv=pd.to_numeric(df['value'],errors='coerce'); u=df['unit_of_measure'].astype(str)\n# Canonical units: degC, mg/L, m3/s, m; others kept as reported (leading underscore of USGS labels dropped)\nconv={'degF':(lambda x:(x-32)*5/9,'degC'),'mg/l':(lambda x:x,'mg/L'),'ug/l':(lambda x:x*1e-3,'mg/L'),\n      'ft^3/s':(lambda x:x*0.028316846592,'m^3/s'),'ft':(lambda x:x*0.3048,'m')}\nval=v.copy(); unit=u.str.lstrip('_')\nfor k,(f,cu) in conv.items():\n    m=u==k; val[m]=f(v[m]); unit[m]=cu\nt=pd.to_datetime(df['time'],utc=True,errors='coerce')\nres=pd.DataFrame({'date':t.dt.strftime('%Y-%m-%dT%H:%M:%SZ' if service=='continuous' else '%Y-%m-%d'),'site':df['monitoring_location_id'],\n    'parameter_code':df['parameter_code'],'variable':df['parameter_code'].map(names),'statistic':df['statistic_id'].map(stat).fillna(df['statistic_id']),\n    'value':val,'unit':unit,'value_reported':v,'unit_reported':u,'approval_status':df['approval_status'],\n    'qualifier':df['qualifier'].map(lambda q:None if q is None or (isinstance(q,float) and pd.isna(q)) else (','.join(map(str,q)) if isinstance(q,(list,tuple)) else str(q))),\n    'time_series_id':df['time_series_id']}).sort_values(['site','parameter_code','statistic','date']).reset_index(drop=True)\npath=out(f'water_quality_{service}.csv'); res.to_csv(path,index=False)\nmissing=[c for c in pcodes if c not in set(res.parameter_code)]\ncomplete({'output_file':str(path),'service':service,'rows':len(res),'sites':sorted(res.site.unique().tolist()),'parameter_codes':sorted(res.parameter_code.unique().tolist()),\n          'parameter_codes_without_data':missing,'start':res.date.min(),'end':res.date.max(),'requested_start':start,'requested_end':end,'time_zone':'UTC',\n          'units':res.groupby('parameter_code')['unit'].first().to_dict(),'approval':res.approval_status.value_counts().astype(int).to_dict(),\n          'source':f'USGS Water Data OGC API ({fn})'})\n",
+        "inputs": {
+          "site": "01643880",
+          "parameter_code": [
+            "00060"
+          ],
+          "service": "continuous",
+          "start": "2014-05-16T06:00:00Z",
+          "end": "2014-05-16T22:00:00Z"
+        },
+        "output_dir": "Data/waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a"
+      },
+      "dataset": {
+        "id": "waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a",
+        "capability": "fetch.waterquality.continuous",
+        "request": {
+          "end": "2014-05-16T22:00:00Z",
+          "parameter_code": [
+            "00060"
+          ],
+          "service": "continuous",
+          "site": "01643880",
+          "start": "2014-05-16T06:00:00Z"
+        },
+        "method": "wq.fetch.nwis_sensor@python:dataretrieval"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "wq.fetch.nwis_sensor@python:dataretrieval",
+        "skill": "hydro-run-python",
+        "methodId": "wq.fetch.nwis_sensor@python:dataretrieval",
+        "runtime": "python",
+        "method": "USGS Water Data API continuous and daily values (reference values: dataretrieval (Python) versus dataRetrieval (R))",
+        "function": "dataretrieval.waterdata.get_continuous",
+        "packages": [
+          "dataretrieval"
+        ],
+        "citation": "USGS_NWIS",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "USGS_NWIS"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: dataretrieval.waterdata.get_continuous [USGS_NWIS]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "wq.fetch.nwis_sensor@r:dataRetrieval",
+          "skill": "hydro-run-r",
+          "methodId": "wq.fetch.nwis_sensor@r:dataRetrieval",
+          "runtime": "r",
+          "method": "USGS Water Data API continuous and daily values (reference values: dataretrieval (Python) versus dataRetrieval (R))",
+          "function": "dataRetrieval::read_waterdata_continuous",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_continuous [USGS_NWIS]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "wq.fetch.nwis_sensor@r:dataRetrieval",
+          "skill": "hydro-run-r",
+          "methodId": "wq.fetch.nwis_sensor@r:dataRetrieval",
+          "runtime": "r",
+          "method": "USGS Water Data API continuous and daily values (reference values: dataretrieval (Python) versus dataRetrieval (R))",
+          "function": "dataRetrieval::read_waterdata_daily",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_daily [USGS_NWIS]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "check_inflow",
+      "baseId": "check_inflow",
+      "each": null,
+      "capability": "qaqc.completeness",
+      "label": "Record length, missing fraction and gaps",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [
+        "fetch_inflow"
+      ],
+      "params": {
+        "name": "check_inflow",
+        "method_id": "completeness.pandas@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import pandas as pd\nimport numpy as np\np = inputs()\ndf = pd.read_csv(p[\"file\"])\ndate_candidates = [p.get(\"date_col\", \"datetime\"), \"date\", \"time\", \"timestamp\", \"time_utc\"]\ndc = next((c for c in date_candidates if c in df.columns), None)\nqc = next((c for c in [p.get(\"flow_col\",\"discharge\"), \"discharge_m3s\", \"flow\", \"value\", \"00060\"] if c in df.columns), None)\nif dc is None or qc is None:\n    fail(\"Cannot identify timestamp and discharge columns: \" + str(list(df.columns)))\nt = pd.to_datetime(df[dc], utc=True, errors=\"coerce\")\nq = pd.to_numeric(df[qc], errors=\"coerce\")\na, b = pd.Timestamp(p[\"start\"]), pd.Timestamp(p[\"end\"])\nv = pd.DataFrame({\"datetime\": t, \"discharge\": q})\nv = v.loc[(v.datetime >= a) & (v.datetime <= b)].sort_values(\"datetime\")\nif v.empty or v.datetime.duplicated().any():\n    fail(\"Missing inflow or duplicate timestamps; resolve the USGS record before modelling.\")\nexpected = pd.date_range(a,b,freq=\"15min\")\nif len(v) != len(expected) or not pd.DatetimeIndex(v.datetime).equals(expected):\n    fail(\"USGS inflow does not cover every 15-minute timestamp in the requested UTC window.\")\nif v.discharge.isna().any() or not np.isfinite(v.discharge).all() or (v.discharge < 0).any():\n    fail(\"Missing, non-finite or negative discharge; no gap filling or substitution is permitted.\")\nunits = str(p.get(\"flow_units\",\"\")).lower()\nif units in [\"ft3/s\",\"cfs\",\"ft^3/s\"]:\n    v.discharge = v.discharge * 0.028316846592\nelif units not in [\"m3/s\",\"m³/s\",\"cms\"]:\n    fail(\"Discharge units must be specified explicitly.\")\nv[\"date\"] = v.datetime\ndest = out(\"inflow_15min_utc.csv\")\nv.to_csv(dest,index=False)\npeak = v.loc[v.discharge.idxmax()]\ncomplete({\"file\":dest,\"output_file\":dest,\"flow_col\":\"discharge\",\"flow_units\":\"m3/s\",\"date_col\":\"datetime\",\"n\":len(v),\"missing_fraction\":0.0,\"interval_minutes\":15,\"start\":a.isoformat(),\"end\":b.isoformat(),\"peak_discharge_m3s\":float(peak.discharge),\"peak_time_utc\":peak.datetime.isoformat()})\n",
+        "inputs": {
+          "file": "{steps.fetch_inflow.file}",
+          "date_col": "datetime",
+          "flow_col": "discharge",
+          "start": "2014-05-16T06:00:00Z",
+          "end": "2014-05-16T22:00:00Z",
+          "flow_units": "m3/s"
+        },
+        "output_dir": "Analysis/q1/check_inflow",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "completeness.pandas@python:pandas",
+        "skill": "hydro-run-python",
+        "methodId": "completeness.pandas@python:pandas",
+        "runtime": "python",
+        "method": "Completeness summary",
+        "function": "pandas.DataFrame.isna",
+        "packages": [
+          "pandas"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pandas.DataFrame.isna",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "agent",
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "inflow_hydrograph",
+      "baseId": "inflow_hydrograph",
+      "each": null,
+      "capability": "figure.timeseries",
+      "label": "Time-series figure",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [
+        "check_inflow"
+      ],
+      "params": {
+        "file": "{steps.check_inflow.file}",
+        "date_col": "datetime",
+        "value_col": "discharge",
+        "flow_col": "discharge",
+        "variable": "discharge",
+        "output_dir": "Analysis/q1/inflow_hydrograph",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-plot-timeseries",
+        "skill": "hydro-plot-timeseries",
+        "methodId": null,
+        "runtime": "python",
+        "method": "matplotlib time-series figure with HydroClaw house style",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "Hunter2007"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 4,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "figure.timeseries.matplotlib@python:matplotlib",
+          "skill": "hydro-run-python",
+          "methodId": "figure.timeseries.matplotlib@python:matplotlib",
+          "runtime": "python",
+          "method": "Time-series plot (HydroClaw style)",
+          "function": "matplotlib.pyplot.plot",
+          "packages": [
+            "matplotlib"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: matplotlib.pyplot.plot",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "roughness_low",
+      "baseId": "roughness_low",
+      "each": null,
+      "capability": "flood.inundation.simulation",
+      "label": "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow"
+      ],
+      "params": {
+        "path": "{steps.fetch_usgs_3dep_dem.path}",
+        "file": "{steps.check_inflow.file}",
+        "inflow_lon": -77.7223,
+        "inflow_lat": 39.0377,
+        "flow_col": "discharge",
+        "flow_units": "m3/s",
+        "start": "2014-05-16T06:00:00Z",
+        "end": "2014-05-16T22:00:00Z",
+        "duration_hours": 16,
+        "time_scale": 1,
+        "frame_minutes": 15,
+        "boundary": "outflow",
+        "depth_threshold_m": 0.1,
+        "max_cells": 250000,
+        "manning": 0.025,
+        "output_dir": "Analysis/q1/roughness_low",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-flood-simulation",
+        "skill": "hydro-flood-simulation",
+        "methodId": null,
+        "runtime": "python",
+        "method": "FluxCell 0.9.0 shallow-water equations: MUSCL-Hancock reconstruction, HLLC Riemann solver, Manning friction, hydrostatic reconstruction for wetting and drying; fused WebGPU kernel on the GPU (headless browser via Playwright), f64 CPU reference when no GPU adapter is available (vendored in fluxcell/)",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 120,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "roughness_high",
+      "baseId": "roughness_high",
+      "each": null,
+      "capability": "flood.inundation.simulation",
+      "label": "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow"
+      ],
+      "params": {
+        "path": "{steps.fetch_usgs_3dep_dem.path}",
+        "file": "{steps.check_inflow.file}",
+        "inflow_lon": -77.7223,
+        "inflow_lat": 39.0377,
+        "flow_col": "discharge",
+        "flow_units": "m3/s",
+        "start": "2014-05-16T06:00:00Z",
+        "end": "2014-05-16T22:00:00Z",
+        "duration_hours": 16,
+        "time_scale": 1,
+        "frame_minutes": 15,
+        "boundary": "outflow",
+        "depth_threshold_m": 0.1,
+        "max_cells": 250000,
+        "manning": 0.05,
+        "output_dir": "Analysis/q1/roughness_high",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-flood-simulation",
+        "skill": "hydro-flood-simulation",
+        "methodId": null,
+        "runtime": "python",
+        "method": "FluxCell 0.9.0 shallow-water equations: MUSCL-Hancock reconstruction, HLLC Riemann solver, Manning friction, hydrostatic reconstruction for wetting and drying; fused WebGPU kernel on the GPU (headless browser via Playwright), f64 CPU reference when no GPU adapter is available (vendored in fluxcell/)",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 120,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "study_map",
+      "baseId": "study_map",
+      "each": null,
+      "capability": "map.study_area",
+      "label": "Study area map",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "optional": true,
+      "dependsOn": [],
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-map-study-area",
+        "skill": "hydro-map-study-area",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "USGS_NLDI",
+          "NOAACOOPS"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "data_overview",
+      "baseId": "data_overview",
+      "each": null,
+      "capability": "figure.data_coverage",
+      "label": "Data coverage overview",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "optional": true,
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "fetch_inflow"
+      ],
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-data-overview",
+        "skill": "hydro-data-overview",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 15,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    }
+  ],
+  "recipeSteps": [
+    {
+      "id": "fetch_usgs_3dep_dem",
+      "capability": "fetch.geo.dem",
+      "params": {
+        "dataset": "usgs-3dep-dem",
+        "bbox": [
+          -77.77,
+          39,
+          -77.63,
+          39.08
+        ],
+        "resolution": 30,
+        "crs": "EPSG:26918"
+      },
+      "dependsOn": [],
+      "purpose": "USGS 3D Elevation Program seamless DEM (1/3 arc-second, about 10 m; 1 m where lidar exists) (USGS)",
+      "dataset": "usgs-3dep-dem",
+      "cost": -4.5,
+      "routes": [
+        {
+          "kind": "capability",
+          "id": "transform.climatology"
+        },
+        {
+          "kind": "capability",
+          "id": "rs.composite"
+        },
+        {
+          "kind": "capability",
+          "id": "multivariate.eof"
+        }
+      ],
+      "edited": true
+    },
+    {
+      "id": "inundation_simulation",
+      "capability": "flood.inundation.simulation",
+      "params": {
+        "site": "01643880",
+        "inflow_lon": -77.7223,
+        "inflow_lat": 39.0377,
+        "start": "2014-05-16T06:00:00Z",
+        "end": "2014-05-16T22:00:00Z",
+        "duration_hours": 16,
+        "frame_minutes": 15,
+        "path": "{steps.fetch_usgs_3dep_dem.path}",
+        "file": "{steps.check_inflow.file}",
+        "flow_col": "discharge",
+        "flow_units": "m3/s",
+        "time_scale": 1,
+        "manning": 0.035,
+        "boundary": "outflow",
+        "depth_threshold_m": 0.1,
+        "max_cells": 250000
+      },
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow"
+      ],
+      "purpose": "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "produces": "grid<static,grid>[depth]:maximum",
+      "routes": [],
+      "edited": true
+    },
+    {
+      "id": "fig_inundation_simulation",
+      "capability": "figure.map",
+      "params": {
+        "file": "{steps.inundation_simulation.path}",
+        "low_file": "{steps.roughness_low.path}",
+        "high_file": "{steps.roughness_high.path}",
+        "threshold": 0.1
+      },
+      "dependsOn": [
+        "inundation_simulation",
+        "roughness_low",
+        "roughness_high"
+      ],
+      "optional": true,
+      "explore": true,
+      "purpose": "Map of sites, polygons or a gridded field of dynamic 2-d flood inundation (shallow-water equations) on a dem, forced by an observed hydrograph and/or rainfall",
+      "edited": true
+    },
+    {
+      "params": {
+        "site": "01643880",
+        "parameter_code": [
+          "00060"
+        ],
+        "service": "continuous",
+        "start": "2014-05-16T06:00:00Z",
+        "end": "2014-05-16T22:00:00Z"
+      },
+      "id": "fetch_inflow",
+      "capability": "fetch.waterquality.continuous",
+      "dependsOn": [],
+      "added": true
+    },
+    {
+      "params": {
+        "file": "{steps.fetch_inflow.file}",
+        "date_col": "datetime",
+        "flow_col": "discharge",
+        "start": "2014-05-16T06:00:00Z",
+        "end": "2014-05-16T22:00:00Z",
+        "flow_units": "m3/s"
+      },
+      "id": "check_inflow",
+      "capability": "qaqc.completeness",
+      "dependsOn": [
+        "fetch_inflow"
+      ],
+      "added": true,
+      "edited": true
+    },
+    {
+      "params": {
+        "file": "{steps.check_inflow.file}",
+        "date_col": "datetime",
+        "value_col": "discharge",
+        "flow_col": "discharge",
+        "variable": "discharge"
+      },
+      "id": "inflow_hydrograph",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "check_inflow"
+      ],
+      "added": true,
+      "edited": true
+    },
+    {
+      "params": {
+        "path": "{steps.fetch_usgs_3dep_dem.path}",
+        "file": "{steps.check_inflow.file}",
+        "inflow_lon": -77.7223,
+        "inflow_lat": 39.0377,
+        "flow_col": "discharge",
+        "flow_units": "m3/s",
+        "start": "2014-05-16T06:00:00Z",
+        "end": "2014-05-16T22:00:00Z",
+        "duration_hours": 16,
+        "time_scale": 1,
+        "frame_minutes": 15,
+        "boundary": "outflow",
+        "depth_threshold_m": 0.1,
+        "max_cells": 250000,
+        "manning": 0.025
+      },
+      "id": "roughness_low",
+      "capability": "flood.inundation.simulation",
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow"
+      ],
+      "added": true
+    },
+    {
+      "params": {
+        "path": "{steps.fetch_usgs_3dep_dem.path}",
+        "file": "{steps.check_inflow.file}",
+        "inflow_lon": -77.7223,
+        "inflow_lat": 39.0377,
+        "flow_col": "discharge",
+        "flow_units": "m3/s",
+        "start": "2014-05-16T06:00:00Z",
+        "end": "2014-05-16T22:00:00Z",
+        "duration_hours": 16,
+        "time_scale": 1,
+        "frame_minutes": 15,
+        "boundary": "outflow",
+        "depth_threshold_m": 0.1,
+        "max_cells": 250000,
+        "manning": 0.05
+      },
+      "id": "roughness_high",
+      "capability": "flood.inundation.simulation",
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow"
+      ],
+      "added": true
+    },
+    {
+      "id": "study_map",
+      "capability": "map.study_area",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "params": {},
+      "dependsOn": []
+    },
+    {
+      "id": "data_overview",
+      "capability": "figure.data_coverage",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "params": {},
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "fetch_inflow"
+      ]
+    }
+  ],
+  "holes": [],
+  "schedule": {
+    "waves": [
+      [
+        "fetch_usgs_3dep_dem",
+        "fetch_inflow",
+        "study_map"
+      ],
+      [
+        "check_inflow",
+        "data_overview"
+      ],
+      [
+        "inundation_simulation",
+        "inflow_hydrograph",
+        "roughness_low",
+        "roughness_high"
+      ],
+      [
+        "fig_inundation_simulation"
+      ]
+    ],
+    "critical": [
+      "fetch_inflow",
+      "check_inflow",
+      "inundation_simulation",
+      "fig_inundation_simulation"
+    ],
+    "wallSeconds": 210,
+    "serialSeconds": 529
+  },
+  "estimatedSeconds": 210,
+  "warnings": [],
+  "scriptBriefs": null,
+  "runs": [
+    {
+      "swarmId": "swarm-1794203586365-dbc957",
+      "startedAt": "2026-11-09T05:53:06.371Z"
+    },
+    {
+      "swarmId": "swarm-1794237045433-44cd99",
+      "startedAt": "2026-11-09T15:10:45.455Z"
+    }
+  ]
+}

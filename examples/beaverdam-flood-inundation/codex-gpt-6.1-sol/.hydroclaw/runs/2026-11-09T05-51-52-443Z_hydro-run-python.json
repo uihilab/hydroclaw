@@ -1,0 +1,31 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-09T05:51:52.443Z",
+  "finishedAt": "2026-11-09T05:51:53.176Z",
+  "exitCode": 1,
+  "params": {
+    "script": "from pathlib import Path\nimport json\nprint(json.dumps(Path('.agents/skills/hydro-maps-output/SKILL.md').read_text(encoding='utf-8'), ensure_ascii=True))",
+    "name": "read_map_guidance",
+    "inputs": {}
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "type": "error",
+    "message": "Script finished without calling complete({...}) with its result"
+  }
+}

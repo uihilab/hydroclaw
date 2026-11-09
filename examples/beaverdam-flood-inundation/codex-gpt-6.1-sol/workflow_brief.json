@@ -1,0 +1,106 @@
+{
+  "workflowId": "flood-mapping",
+  "title": "Flood Extent Mapping",
+  "description": "Map flood extents using Sentinel-1 SAR backscatter change detection and validate against USGS peak flow records.",
+  "recipe": null,
+  "skills": [],
+  "datasets": [
+    "Sentinel-1 SAR (Copernicus)",
+    "USGS NWIS peak flows",
+    "NWM flood polygons"
+  ],
+  "outputs": [
+    "Flood extent GeoTIFF",
+    "Inundation depth estimate",
+    "Validation accuracy report"
+  ],
+  "launchedAt": "2026-11-09T05:44:21.495Z",
+  "spatial": {
+    "lat_min": 39,
+    "lat_max": 39.08,
+    "lon_min": -77.77,
+    "lon_max": -77.63,
+    "crs": "EPSG:4326"
+  },
+  "datasetsStatus": [
+    {
+      "name": "Sentinel-1 SAR (Copernicus)",
+      "status": "unknown",
+      "location": null
+    },
+    {
+      "name": "USGS NWIS peak flows",
+      "status": "unknown",
+      "location": null
+    },
+    {
+      "name": "NWM flood polygons",
+      "status": "unknown",
+      "location": null
+    }
+  ],
+  "scopeConfirmed": true,
+  "scope": {
+    "studyArea": {
+      "site": "01643880",
+      "lat": 39.0377222222222,
+      "lon": -77.72225,
+      "bbox": {
+        "west": -77.77,
+        "south": 39,
+        "east": -77.63,
+        "north": 39.08
+      },
+      "name": "Beaverdam Creek near Mountville, Virginia",
+      "type": "gage",
+      "areaKm2": 122.2,
+      "huc": "020700080601",
+      "state": "Virginia"
+    },
+    "period": {
+      "start": "2014-05-16",
+      "end": "2014-05-16"
+    },
+    "datasets": [
+      {
+        "id": "usgs-nwis-iv",
+        "role": "input"
+      },
+      {
+        "id": "usgs-3dep-dem",
+        "role": "input"
+      }
+    ],
+    "domains": [
+      {
+        "id": "beaverdam_valley",
+        "bbox": {
+          "west": -77.77,
+          "south": 39,
+          "east": -77.63,
+          "north": 39.08
+        },
+        "site": "01643880"
+      }
+    ],
+    "variables": [
+      {
+        "id": "discharge"
+      },
+      {
+        "id": "elevation"
+      },
+      {
+        "id": "water_depth"
+      },
+      {
+        "id": "flood_extent"
+      }
+    ],
+    "strata": [],
+    "units": "us",
+    "updatedAt": "2026-11-09T05:44:59.956Z",
+    "confirmed": true,
+    "confirmedAt": "2026-11-09T05:44:59.956Z"
+  }
+}

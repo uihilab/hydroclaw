@@ -1,0 +1,70 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794203245515-2333bd",
+    "step": "check_inflow",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-11-09T05:47:34.382Z",
+  "finishedAt": "2026-11-09T05:47:36.891Z",
+  "exitCode": 0,
+  "params": {
+    "name": "check_inflow",
+    "method_id": "completeness.pandas@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\np = inputs()\ndf = pd.read_csv(p[\"file\"])\ndate_candidates = [p.get(\"date_col\", \"datetime\"), \"date\", \"time\", \"timestamp\", \"time_utc\"]\ndc = next((c for c in date_candidates if c in df.columns), None)\nqc = next((c for c in [p.get(\"flow_col\",\"discharge\"), \"discharge_m3s\", \"flow\", \"value\", \"00060\"] if c in df.columns), None)\nif dc is None or qc is None:\n    fail(\"Cannot identify timestamp and discharge columns: \" + str(list(df.columns)))\nt = pd.to_datetime(df[dc], utc=True, errors=\"coerce\")\nq = pd.to_numeric(df[qc], errors=\"coerce\")\na, b = pd.Timestamp(p[\"start\"]), pd.Timestamp(p[\"end\"])\nv = pd.DataFrame({\"datetime\": t, \"discharge\": q})\nv = v.loc[(v.datetime >= a) & (v.datetime <= b)].sort_values(\"datetime\")\nif v.empty or v.datetime.duplicated().any():\n    fail(\"Missing inflow or duplicate timestamps; resolve the USGS record before modelling.\")\nexpected = pd.date_range(a,b,freq=\"15min\")\nif len(v) != len(expected) or not pd.DatetimeIndex(v.datetime).equals(expected):\n    fail(\"USGS inflow does not cover every 15-minute timestamp in the requested UTC window.\")\nif v.discharge.isna().any() or not np.isfinite(v.discharge).all() or (v.discharge < 0).any():\n    fail(\"Missing, non-finite or negative discharge; no gap filling or substitution is permitted.\")\nunits = str(p.get(\"flow_units\",\"\")).lower()\nif units in [\"ft3/s\",\"cfs\",\"ft^3/s\"]:\n    v.discharge = v.discharge * 0.028316846592\nelif units not in [\"m3/s\",\"m³/s\",\"cms\"]:\n    fail(\"Discharge units must be specified explicitly.\")\nv[\"date\"] = v.datetime\ndest = out(\"inflow_15min_utc.csv\")\nv.to_csv(dest,index=False)\npeak = v.loc[v.discharge.idxmax()]\ncomplete({\"file\":dest,\"output_file\":dest,\"flow_col\":\"discharge\",\"flow_units\":\"m3/s\",\"date_col\":\"datetime\",\"n\":len(v),\"missing_fraction\":0.0,\"interval_minutes\":15,\"start\":a.isoformat(),\"end\":b.isoformat(),\"peak_discharge_m3s\":float(peak.discharge),\"peak_time_utc\":peak.datetime.isoformat()})\n",
+    "inputs": {
+      "file": "Data\\waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a\\water_quality_continuous.csv",
+      "date_col": "datetime",
+      "flow_col": "discharge",
+      "start": "2014-05-16T06:00:00Z",
+      "end": "2014-05-16T22:00:00Z",
+      "flow_units": "m3/s"
+    },
+    "output_dir": "Analysis/q1/check_inflow",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv": "74f0dfb5347f30511593b3e3ae5d3dafea2822c4e18105809b91a6c970dd6ffd"
+  },
+  "result": {
+    "file": "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv",
+    "output_file": "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv",
+    "flow_col": "discharge",
+    "flow_units": "m3/s",
+    "date_col": "datetime",
+    "n": 65,
+    "missing_fraction": 0,
+    "interval_minutes": 15,
+    "start": "2014-05-16T06:00:00+00:00",
+    "end": "2014-05-16T22:00:00+00:00",
+    "peak_discharge_m3s": 159.9901832448,
+    "peak_time_utc": "2014-05-16T13:00:00+00:00",
+    "script": ".hydroclaw/scripts/20261109T054735Z_check_inflow.py",
+    "script_sha256": "cb44543b0a32548e4379849366d8f654c33e5a8e2c877ea524f2329ad0a34fc6",
+    "packages": {
+      "pandas": "2.3.3"
+    },
+    "method_id": "completeness.pandas@python:pandas",
+    "type": "complete"
+  }
+}

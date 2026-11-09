@@ -1,0 +1,2 @@
+{"at":"2026-11-09T05:47:20.860Z","stage":"analysis","question":"q1","provider":"codex","model":"gpt-6.1-sol (medium)","input":32970,"output":6238,"cacheRead":529280,"cacheCreation":0,"v":2,"weighted":92136}
+{"at":"2026-11-09T05:53:01.576Z","stage":"analysis","question":"q1","provider":"codex","model":"gpt-6.1-sol (medium)","input":24433,"output":3839,"cacheRead":347648,"cacheCreation":0,"v":2,"weighted":63037}

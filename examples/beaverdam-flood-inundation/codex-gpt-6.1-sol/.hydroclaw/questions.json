@@ -1,0 +1,21 @@
+{
+  "active": "q1",
+  "questions": [
+    {
+      "id": "q1",
+      "places": [
+        "beaverdam_valley",
+        "01643880"
+      ],
+      "period": null,
+      "variables": [
+        "discharge",
+        "elevation",
+        "water_depth",
+        "flood_extent"
+      ],
+      "text": "How far and how deep did the flood spread over the Beaverdam Creek valley during 16 May 2014, 06:00–22:00 UTC?",
+      "createdAt": "2026-11-09T05:45:07.841Z"
+    }
+  ]
+}

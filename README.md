@@ -36,6 +36,8 @@ Compute skills (`compute/skills/<id>/`) wrap validated implementations in Python
 
 [examples/gulf-compound-flooding](examples/gulf-compound-flooding) holds a complete study: storm-surge extremes and their dependence on river discharge at Galveston, Pensacola and Apalachicola bays, 1990–2023. It was run twice, by Codex and by Antigravity under the same requests, and each instance keeps its plans, scripts, tables, figures, provenance records and token use. The data are not included; each dataset record holds its request, so running the plans retrieves them again. The study is the case study of the HydroClaw paper.
 
+[examples/beaverdam-flood-inundation](examples/beaverdam-flood-inundation) holds a 2-D flood simulation: the flood of 16 May 2014 on Beaverdam Creek, Virginia, forced by the 15-minute record at USGS gage 01643880 on the USGS 3DEP DEM, with FluxCell's shallow-water solver on the GPU and two roughness cases. Codex planned it from one request that named the data but not the method.
+
 ## Agents
 
 Settings → Agent lists the providers:

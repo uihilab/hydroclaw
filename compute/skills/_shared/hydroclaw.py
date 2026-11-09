@@ -42,9 +42,17 @@ def complete(result=None):
 def inputs():
     raw = os.environ.get("HYDROCLAW_INPUTS") or os.environ.get("SKILL_PARAM_INPUTS") or "{}"
     try:
-        return json.loads(raw)
+        p = json.loads(raw)
     except json.JSONDecodeError:
         fail("inputs must be a JSON object")
+    # A study scope gives bbox as {west, south, east, north}; method scripts read [w, s, e, n].
+    b = p.get("bbox") if isinstance(p, dict) else None
+    if isinstance(b, dict):
+        keys = next((k for k in (("west", "south", "east", "north"), ("minx", "miny", "maxx", "maxy"), ("xmin", "ymin", "xmax", "ymax")) if all(x in b for x in k)), None)
+        if keys is None:
+            fail(f"bbox must be [west, south, east, north] or have west/south/east/north keys, got {b}")
+        p["bbox"] = [float(b[k]) for k in keys]
+    return p
 
 
 def out(name):
@@ -73,6 +81,7 @@ def _install_figure_checks():
     original = Figure.savefig
 
     def savefig(self, fname, *args, **kwargs):
+        figure_checks.tidy_date_axes(self)
         out = original(self, fname, *args, **kwargs)
         figure_checks.after_save(self, fname, kwargs)
         return out

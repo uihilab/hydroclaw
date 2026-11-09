@@ -11,8 +11,9 @@ dev.off()
 qs <- if(!is.null(p$quantiles)) unlist(p$quantiles) else c(.95,.99)
 getv <- function(a,j,u) approx(z$quantile,as.matrix(a)[,j],xout=u,rule=1)$y
 result <- data.frame(u=qs,
- chi=getv(z$chi,1,qs),chi_low=getv(z$chi,2,qs),chi_high=getv(z$chi,3,qs),
- chibar=getv(z$chibar,1,qs),chibar_low=getv(z$chibar,2,qs),chibar_high=getv(z$chibar,3,qs))
+ # evd::chiplot columns are (lower limit, estimate, upper limit): chilow, chi, chiupp
+ chi=getv(z$chi,"chi",qs),chi_low=getv(z$chi,"chilow",qs),chi_high=getv(z$chi,"chiupp",qs),
+ chibar=getv(z$chibar,"chib",qs),chibar_low=getv(z$chibar,"chiblow",qs),chibar_high=getv(z$chibar,"chibupp",qs))
 result$joint_days <- sapply(qs,function(u) sum(x[,1]>quantile(x[,1],u)&x[,2]>quantile(x[,2],u)))
 result$joint_probability <- result$joint_days/nrow(x)
 result$surge_threshold_m <- sapply(qs,function(u) quantile(x[,1],u))

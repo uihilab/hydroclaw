@@ -5,7 +5,7 @@ import {
   runSkill, runPipeline, getEnvironment, findTools, capabilityCatalog, listRecipes, planStudy, runPlan, findData,
   setScope, recordDecision, writeSection, runMethod, getStudy, setQuestion, registerDataset, listDatasets, registerSource, inspectSource,
   registerSkills, retrieveMethods, findApps, validateSkill, promoteSkill, setReferences, saveRecipe, setBudget, describeCapability, traceOutput,
-  proposeCapability, notifyUser, listComputeNodes, findSites,
+  proposeCapability, notifyUser, listComputeNodes, findSites, getFacts,
 } from './HydroClient.js';
 
 // HydroClaw's MCP surface. It is a thin client over the server's REST API
@@ -281,7 +281,12 @@ const TOOLS: Tool[] = [
     handler: ({ project_path, skill_id, force }) => promoteSkill(project_path, skill_id, !!force),
   },
   {
-    name: "write_section", description: "Write one manuscript section of Reporting/paper/manuscript.qmd: data (study area and data), methods or results, drafted from Reporting/paper/facts.md; the author's sections (abstract, introduction, discussion, conclusions) only when the user asks. Returns any numbers no run record explains; the user approves each section.",
+    name: "get_facts", description: "The facts one manuscript section is drafted from (data, methods or results; results optionally for one question id), taken from Reporting/paper/facts.md. Read these instead of the whole file.",
+    shape: { project_path: project, section: z.enum(["data", "methods", "results"]), question: z.string().optional() },
+    handler: async ({ project_path, section, question }) => getFacts(project_path, section, question),
+  },
+  {
+    name: "write_section", description: "Write one manuscript section of Reporting/paper/manuscript.qmd: data (study area and data), methods or results, drafted from the facts get_facts {section} returns; the author's sections (abstract, introduction, discussion, conclusions) only when the user asks. Returns any numbers no run record explains; the user approves each section.",
     shape: { project_path: project, section: z.enum(["data", "methods", "results", "abstract", "introduction", "discussion", "conclusions"]), text: z.string() },
     handler: ({ project_path, section, text }) => writeSection(project_path, section, text),
   },

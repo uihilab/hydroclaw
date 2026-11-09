@@ -1,0 +1,1689 @@
+{
+  "$comment": "Methods that are one call of a package function, run by the generic callers in call/ from these specs (see server/utils/methodLibrary.js). 'tested' records the real data each spec ran on and the reference it was checked against.",
+  "trend.mann_kendall_sen@python:pymannkendall": {
+    "capability": "trend.monotonic",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "pymannkendall"
+    ],
+    "call": {
+      "function": "pymannkendall.original_test",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "alpha": "$param:alpha"
+      },
+      "name": "mann_kendall"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual mean flow 1991-2020; S, z, p match HydroLang MK and pymannkendall"
+  },
+  "trend.mk_hamed_rao@python:pymannkendall": {
+    "capability": "trend.monotonic",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "pymannkendall"
+    ],
+    "call": {
+      "function": "pymannkendall.hamed_rao_modification_test",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "alpha": "$param:alpha"
+      },
+      "name": "mann_kendall_hamed_rao"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual mean flow 1991-2020; S, z, p match HydroLang MK and pymannkendall"
+  },
+  "trend.mk_prewhitened@python:pymannkendall": {
+    "capability": "trend.monotonic",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "pymannkendall"
+    ],
+    "call": {
+      "function": "pymannkendall.trend_free_pre_whitening_modification_test",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "alpha": "$param:alpha"
+      },
+      "name": "mann_kendall_tfpw"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual mean flow 1991-2020; S, z, p match HydroLang MK and pymannkendall"
+  },
+  "changepoint.pettitt@r:trend": {
+    "capability": "changepoint.single",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "trend"
+    ],
+    "call": {
+      "function": "trend::pettitt.test",
+      "args": [
+        "$values:file"
+      ],
+      "name": "pettitt"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual mean flow 1991-2020"
+  },
+  "changepoint.snht@r:trend": {
+    "capability": "changepoint.single",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "trend"
+    ],
+    "call": {
+      "function": "trend::snh.test",
+      "args": [
+        "$values:file"
+      ],
+      "name": "snht"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual mean flow 1991-2020"
+  },
+  "changepoint.buishand@r:trend": {
+    "capability": "changepoint.single",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "trend"
+    ],
+    "call": {
+      "function": "trend::br.test",
+      "args": [
+        "$values:file"
+      ],
+      "name": "buishand_range"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual mean flow 1991-2020"
+  },
+  "acf.ljungbox@python:statsmodels": {
+    "capability": "stats.autocorrelation",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "statsmodels"
+    ],
+    "call": {
+      "function": "statsmodels.stats.diagnostic.acorr_ljungbox",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "lags": "$param:nlags"
+      },
+      "result": "frame",
+      "name": "ljung_box"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 monthly mean flow 1991-2020 (360 months)"
+  },
+  "normality.shapiro@python:scipy": {
+    "capability": "stats.normality",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.stats.shapiro",
+      "args": [
+        "$values:file"
+      ],
+      "name": "shapiro_wilk"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks 1991-2020"
+  },
+  "detrend.linear@python:scipy": {
+    "capability": "transform.detrend",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.signal.detrend",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "type": "linear"
+      },
+      "result": "series",
+      "name": "detrended"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual mean flow 1991-2020"
+  },
+  "gap_fill.interp@python:pandas": {
+    "capability": "qaqc.gap_fill",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "call": {
+      "function": "pandas.Series.interpolate",
+      "args": [
+        "$series:file"
+      ],
+      "kwargs": {
+        "method": "$param:method",
+        "limit": "$param:max_gap",
+        "limit_area": "inside"
+      },
+      "result": "series",
+      "name": "filled"
+    },
+    "tested": "2026-11-08, generic caller through the runner: CO-OPS 8771450 daily mean water level Aug-Oct 2008 (no gaps in that record; output equals pandas directly)"
+  },
+  "twosample.mann_whitney@python:scipy": [
+    {
+      "capability": "stats.two_sample",
+      "needs": [
+        "file",
+        "other"
+      ],
+      "packages": [
+        "scipy"
+      ],
+      "call": {
+        "function": "scipy.stats.mannwhitneyu",
+        "args": [
+          "$values:file",
+          "$values:other"
+        ],
+        "kwargs": {
+          "alternative": "$param:alternative"
+        },
+        "name": "mann_whitney"
+      },
+      "tested": "2026-11-08, generic caller through the runner: USGS annual peak daily flows 1991-2020, 01646500 vs 01668000 (30 yr each)"
+    },
+    {
+      "capability": "stats.two_sample",
+      "needs": [
+        "file",
+        "split_date"
+      ],
+      "packages": [
+        "scipy"
+      ],
+      "call": {
+        "function": "scipy.stats.mannwhitneyu",
+        "args": [
+          "$before:file",
+          "$after:file"
+        ],
+        "kwargs": {
+          "alternative": "$param:alternative"
+        },
+        "name": "mann_whitney_split"
+      },
+      "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks split at 2006-01-01"
+    }
+  ],
+  "twosample.ks@python:scipy": [
+    {
+      "capability": "stats.two_sample",
+      "needs": [
+        "file",
+        "other"
+      ],
+      "packages": [
+        "scipy"
+      ],
+      "call": {
+        "function": "scipy.stats.ks_2samp",
+        "args": [
+          "$values:file",
+          "$values:other"
+        ],
+        "kwargs": {
+          "alternative": "$param:alternative"
+        },
+        "name": "ks_two_sample"
+      },
+      "tested": "2026-11-08, generic caller through the runner: USGS annual peak daily flows 1991-2020, 01646500 vs 01668000 (30 yr each)"
+    },
+    {
+      "capability": "stats.two_sample",
+      "needs": [
+        "file",
+        "split_date"
+      ],
+      "packages": [
+        "scipy"
+      ],
+      "call": {
+        "function": "scipy.stats.ks_2samp",
+        "args": [
+          "$before:file",
+          "$after:file"
+        ],
+        "kwargs": {
+          "alternative": "$param:alternative"
+        },
+        "name": "ks_two_sample_split"
+      },
+      "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks split at 2006-01-01"
+    }
+  ],
+  "twosample.welch_t@python:scipy": [
+    {
+      "capability": "stats.two_sample",
+      "needs": [
+        "file",
+        "other"
+      ],
+      "packages": [
+        "scipy"
+      ],
+      "call": {
+        "function": "scipy.stats.ttest_ind",
+        "args": [
+          "$values:file",
+          "$values:other"
+        ],
+        "kwargs": {
+          "equal_var": false,
+          "alternative": "$param:alternative"
+        },
+        "name": "welch_t"
+      },
+      "tested": "2026-11-08, generic caller through the runner: USGS annual peak daily flows 1991-2020, 01646500 vs 01668000 (30 yr each)"
+    },
+    {
+      "capability": "stats.two_sample",
+      "needs": [
+        "file",
+        "split_date"
+      ],
+      "packages": [
+        "scipy"
+      ],
+      "call": {
+        "function": "scipy.stats.ttest_ind",
+        "args": [
+          "$before:file",
+          "$after:file"
+        ],
+        "kwargs": {
+          "equal_var": false,
+          "alternative": "$param:alternative"
+        },
+        "name": "welch_t_split"
+      },
+      "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks split at 2006-01-01"
+    }
+  ],
+  "twosample.levene@python:scipy": [
+    {
+      "capability": "stats.two_sample",
+      "needs": [
+        "file",
+        "other"
+      ],
+      "packages": [
+        "scipy"
+      ],
+      "call": {
+        "function": "scipy.stats.levene",
+        "args": [
+          "$values:file",
+          "$values:other"
+        ],
+        "name": "levene"
+      },
+      "tested": "2026-11-08, generic caller through the runner: USGS annual peak daily flows 1991-2020, 01646500 vs 01668000 (30 yr each)"
+    },
+    {
+      "capability": "stats.two_sample",
+      "needs": [
+        "file",
+        "split_date"
+      ],
+      "packages": [
+        "scipy"
+      ],
+      "call": {
+        "function": "scipy.stats.levene",
+        "args": [
+          "$before:file",
+          "$after:file"
+        ],
+        "name": "levene_split"
+      },
+      "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks split at 2006-01-01"
+    }
+  ],
+  "unitroot.adf@python:statsmodels": {
+    "capability": "stats.unit_root",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "statsmodels"
+    ],
+    "call": {
+      "function": "statsmodels.tsa.stattools.adfuller",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "regression": "$param:regression"
+      },
+      "name": "adf",
+      "fields": {
+        "adf_statistic": "0",
+        "p_value": "1",
+        "lags_used": "2",
+        "n_obs": "3",
+        "critical_values": "4"
+      }
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 monthly mean flow 1991-2020"
+  },
+  "unitroot.kpss@python:statsmodels": {
+    "capability": "stats.unit_root",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "statsmodels"
+    ],
+    "call": {
+      "function": "statsmodels.tsa.stattools.kpss",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "regression": "$param:regression",
+        "nlags": "auto"
+      },
+      "name": "kpss",
+      "fields": {
+        "kpss_statistic": "0",
+        "p_value": "1",
+        "lags_used": "2",
+        "critical_values": "3"
+      }
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 monthly mean flow 1991-2020"
+  },
+  "lmoments.unbiased@r:lmom": {
+    "capability": "distribution.lmoments",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "lmom"
+    ],
+    "call": {
+      "function": "lmom::samlmu",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "nmom": "$param:nmom"
+      },
+      "name": "lmoments"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks 1991-2020"
+  },
+  "smooth.savgol@python:scipy": {
+    "capability": "timeseries.smoothing",
+    "needs": [
+      "file",
+      "window_length"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.signal.savgol_filter",
+      "args": [
+        "$values:file",
+        "$param:window_length",
+        "$param:polyorder"
+      ],
+      "result": "series",
+      "name": "savgol"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 monthly mean flow 1991-2020, window 13"
+  },
+  "fdr.benjamini_hochberg@python:scipy": {
+    "capability": "stats.field_significance",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.stats.false_discovery_control",
+      "args": [
+        "$values:file:p_value"
+      ],
+      "result": "series",
+      "name": "p_adjusted_bh"
+    },
+    "tested": "2026-11-08, generic caller through the runner: Mann-Kendall p-values of 12 calendar-month flow series, USGS 01646500 1991-2020"
+  },
+  "pot.pyextremes@python:pyextremes": {
+    "capability": "transform.peaks_over_threshold",
+    "needs": [
+      "file",
+      "threshold"
+    ],
+    "packages": [
+      "pyextremes"
+    ],
+    "call": {
+      "function": "pyextremes.get_extremes",
+      "args": [
+        "$series:file"
+      ],
+      "kwargs": {
+        "method": "POT",
+        "threshold": "$param:threshold",
+        "r": "$param:run_length"
+      },
+      "result": "frame",
+      "name": "peaks"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 daily flow 1991-2020, threshold = record 99th percentile"
+  },
+  "rolling.pandas@python:pandas": {
+    "capability": "transform.rolling",
+    "needs": [
+      "file",
+      "window"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "call": {
+      "function": "pandas.Series.rolling",
+      "args": [
+        "$series:file"
+      ],
+      "kwargs": {
+        "window": "$param:window",
+        "center": "$param:center"
+      },
+      "then": [
+        {
+          "method": "agg",
+          "args": [
+            "$param:agg"
+          ]
+        }
+      ],
+      "result": "series",
+      "name": "rolling"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 daily flow 1991-2020, 7-day window"
+  },
+  "difference.pandas@python:pandas": {
+    "capability": "transform.difference",
+    "needs": [
+      "file",
+      "prediction"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "call": {
+      "function": "pandas.Series.sub",
+      "args": [
+        "$series:file",
+        "$series:prediction"
+      ],
+      "result": "frame",
+      "name": "residual"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 vs area-scaled 01668000 monthly flow"
+  },
+  "deseasonalize.stl@python:statsmodels": {
+    "capability": "transform.deseasonalize",
+    "needs": [
+      "file",
+      "period"
+    ],
+    "packages": [
+      "statsmodels"
+    ],
+    "call": {
+      "function": "statsmodels.tsa.seasonal.STL",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "period": "$param:period"
+      },
+      "then": [
+        {
+          "method": "fit"
+        },
+        {
+          "attr": "resid"
+        }
+      ],
+      "result": "series",
+      "name": "deseasonalized"
+    },
+    "note": "residual after removing STL trend and seasonal parts",
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 monthly flow 1991-2020, period 12"
+  },
+  "changepoint.pelt@r:changepoint": {
+    "capability": "changepoint.multiple",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "changepoint"
+    ],
+    "call": {
+      "function": "changepoint::cpt.meanvar",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "penalty": "$param:penalty",
+        "method": "PELT"
+      },
+      "then": [
+        {
+          "function": "changepoint::cpts",
+          "args": [
+            "$prev"
+          ]
+        }
+      ],
+      "result": "frame",
+      "name": "change_point_index"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 monthly flow 1991-2020"
+  },
+  "gev.mle_bootstrap@r:extRemes": {
+    "capability": "extremes.block_maxima.return_levels",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "extRemes"
+    ],
+    "call": {
+      "function": "extRemes::fevd",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "type": "GEV"
+      },
+      "then": [
+        {
+          "function": "extRemes::ci.fevd",
+          "args": [
+            "$prev"
+          ],
+          "kwargs": {
+            "alpha": "$param:alpha",
+            "type": "return.level",
+            "return.period": "$param:return_periods",
+            "method": "boot",
+            "R": "$param:n_boot"
+          }
+        }
+      ],
+      "result": "frame",
+      "columns": [
+        "lower",
+        "return_level",
+        "upper"
+      ],
+      "index_from": "$param:return_periods",
+      "name": "return_levels"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks 1991-2020; GMLE and L-moment GEV agree within 3% at T=2-10"
+  },
+  "gev.gmle@r:extRemes": {
+    "capability": "extremes.block_maxima.return_levels",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "extRemes"
+    ],
+    "call": {
+      "function": "extRemes::fevd",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "type": "GEV",
+        "method": "GMLE"
+      },
+      "then": [
+        {
+          "function": "extRemes::return.level",
+          "args": [
+            "$prev"
+          ],
+          "kwargs": {
+            "return.period": "$param:return_periods",
+            "do.ci": true,
+            "alpha": "$param:alpha"
+          }
+        }
+      ],
+      "result": "frame",
+      "columns": [
+        "lower",
+        "return_level",
+        "upper"
+      ],
+      "index_from": "$param:return_periods",
+      "name": "return_levels"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks 1991-2020; GMLE and L-moment GEV agree within 3% at T=2-10"
+  },
+  "gumbel.mle@r:extRemes": {
+    "capability": "extremes.block_maxima.return_levels",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "extRemes"
+    ],
+    "call": {
+      "function": "extRemes::fevd",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "type": "Gumbel"
+      },
+      "then": [
+        {
+          "function": "extRemes::return.level",
+          "args": [
+            "$prev"
+          ],
+          "kwargs": {
+            "return.period": "$param:return_periods",
+            "do.ci": true,
+            "alpha": "$param:alpha"
+          }
+        }
+      ],
+      "result": "frame",
+      "columns": [
+        "lower",
+        "return_level",
+        "upper"
+      ],
+      "index_from": "$param:return_periods",
+      "name": "return_levels"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks 1991-2020; GMLE and L-moment GEV agree within 3% at T=2-10"
+  },
+  "gev.lmoments@r:lmomco": {
+    "capability": "extremes.block_maxima.return_levels",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "lmomco"
+    ],
+    "call": {
+      "function": "lmomco::lmoms",
+      "args": [
+        "$values:file"
+      ],
+      "then": [
+        {
+          "function": "lmomco::pargev",
+          "args": [
+            "$prev"
+          ]
+        },
+        {
+          "function": "lmomco::quagev",
+          "args": [
+            "$prob:return_periods",
+            "$prev"
+          ]
+        }
+      ],
+      "result": "frame",
+      "index_from": "$param:return_periods",
+      "name": "return_level"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks 1991-2020; GMLE and L-moment GEV agree within 3% at T=2-10"
+  },
+  "spectrum.periodogram@python:scipy": {
+    "capability": "spectral.periodogram",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.signal.periodogram",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "detrend": "$param:detrend"
+      },
+      "result": "frame",
+      "columns": [
+        "frequency",
+        "power"
+      ],
+      "name": "periodogram"
+    },
+    "note": "frequency in cycles per sample",
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 monthly flow 1991-2020"
+  },
+  "spectrum.welch@python:scipy": {
+    "capability": "spectral.periodogram",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.signal.welch",
+      "args": [
+        "$values:file"
+      ],
+      "kwargs": {
+        "nperseg": "$param:segment_length",
+        "detrend": "$param:detrend"
+      },
+      "result": "frame",
+      "columns": [
+        "frequency",
+        "power"
+      ],
+      "name": "welch_psd"
+    },
+    "note": "frequency in cycles per sample",
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 monthly flow 1991-2020"
+  },
+  "coherence.welch@python:scipy": {
+    "capability": "spectral.coherence",
+    "needs": [
+      "file",
+      "other"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.signal.coherence",
+      "args": [
+        "$values:file@other",
+        "$values:other@file"
+      ],
+      "kwargs": {
+        "nperseg": "$param:segment_length"
+      },
+      "result": "frame",
+      "columns": [
+        "frequency",
+        "coherence"
+      ],
+      "name": "coherence"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 vs 01668000 monthly flow"
+  },
+  "corr.spearman@python:scipy": {
+    "capability": "dependence.correlation",
+    "needs": [
+      "file",
+      "other"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.stats.spearmanr",
+      "args": [
+        "$values:file@other",
+        "$values:other@file"
+      ],
+      "name": "spearman"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 vs 01668000 monthly flow, paired by date"
+  },
+  "corr.kendall@python:scipy": {
+    "capability": "dependence.correlation",
+    "needs": [
+      "file",
+      "other"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.stats.kendalltau",
+      "args": [
+        "$values:file@other",
+        "$values:other@file"
+      ],
+      "name": "kendall"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 vs 01668000 monthly flow, paired by date"
+  },
+  "smooth.loess@python:statsmodels": {
+    "capability": "timeseries.smoothing",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "statsmodels"
+    ],
+    "call": {
+      "function": "statsmodels.nonparametric.smoothers_lowess.lowess",
+      "args": [
+        "$values:file",
+        "$t:file"
+      ],
+      "kwargs": {
+        "frac": "$param:span",
+        "return_sorted": false
+      },
+      "result": "series",
+      "name": "loess"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 monthly flow 1991-2020"
+  },
+  "bootstrap.iid@python:scipy": {
+    "capability": "uncertainty.bootstrap",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.stats.bootstrap",
+      "args": [
+        [
+          "$values:file"
+        ]
+      ],
+      "kwargs": {
+        "statistic": "$npfn:statistic",
+        "n_resamples": "$param:n_boot",
+        "method": "$param:ci_method",
+        "confidence_level": "$conf:alpha",
+        "random_state": "$param:seed"
+      },
+      "name": "bootstrap",
+      "fields": {
+        "ci_low": "confidence_interval.low",
+        "ci_high": "confidence_interval.high",
+        "standard_error": "standard_error"
+      }
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 annual peaks; CI matches HydroLang bootstrap within resampling noise"
+  },
+  "skill.kge@r:hydroGOF": {
+    "capability": "stats.model_skill",
+    "needs": [
+      "simulated",
+      "file"
+    ],
+    "packages": [
+      "hydroGOF"
+    ],
+    "call": {
+      "function": "hydroGOF::KGE",
+      "kwargs": {
+        "sim": "$values:simulated@file",
+        "obs": "$values:file@simulated",
+        "method": "2009",
+        "out.type": "full"
+      },
+      "name": "kge"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 observed vs area-scaled 01668000 monthly flow; NSE equals HydroLang and hydroeval (0.7926)"
+  },
+  "skill.kge_prime@r:hydroGOF": {
+    "capability": "stats.model_skill",
+    "needs": [
+      "simulated",
+      "file"
+    ],
+    "packages": [
+      "hydroGOF"
+    ],
+    "call": {
+      "function": "hydroGOF::KGE",
+      "kwargs": {
+        "sim": "$values:simulated@file",
+        "obs": "$values:file@simulated",
+        "method": "2012",
+        "out.type": "full"
+      },
+      "name": "kge_prime"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 observed vs area-scaled 01668000 monthly flow; NSE equals HydroLang and hydroeval (0.7926)"
+  },
+  "skill.nse@r:hydroGOF": {
+    "capability": "stats.model_skill",
+    "needs": [
+      "simulated",
+      "file"
+    ],
+    "packages": [
+      "hydroGOF"
+    ],
+    "call": {
+      "function": "hydroGOF::NSE",
+      "kwargs": {
+        "sim": "$values:simulated@file",
+        "obs": "$values:file@simulated"
+      },
+      "name": "nse"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 observed vs area-scaled 01668000 monthly flow; NSE equals HydroLang and hydroeval (0.7926)"
+  },
+  "skill.pbias@r:hydroGOF": {
+    "capability": "stats.model_skill",
+    "needs": [
+      "simulated",
+      "file"
+    ],
+    "packages": [
+      "hydroGOF"
+    ],
+    "call": {
+      "function": "hydroGOF::pbias",
+      "kwargs": {
+        "sim": "$values:simulated@file",
+        "obs": "$values:file@simulated"
+      },
+      "name": "pbias_percent"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 observed vs area-scaled 01668000 monthly flow; NSE equals HydroLang and hydroeval (0.7926)"
+  },
+  "eval.kge@r:hydroGOF": {
+    "capability": "eval.product.continuous",
+    "needs": [
+      "file",
+      "obs"
+    ],
+    "packages": [
+      "hydroGOF"
+    ],
+    "call": {
+      "function": "hydroGOF::KGE",
+      "kwargs": {
+        "sim": "$values:file@obs",
+        "obs": "$values:obs@file",
+        "method": "2009",
+        "out.type": "full"
+      },
+      "name": "kge"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 vs area-scaled 01668000 monthly flow; MAE equals numpy (3451.2)"
+  },
+  "eval.error_stats@r:hydroGOF": {
+    "capability": "eval.product.continuous",
+    "needs": [
+      "file",
+      "obs"
+    ],
+    "packages": [
+      "hydroGOF"
+    ],
+    "call": {
+      "function": "hydroGOF::gof",
+      "kwargs": {
+        "sim": "$values:file@obs",
+        "obs": "$values:obs@file"
+      },
+      "result": "frame",
+      "columns": [
+        "metric",
+        "value"
+      ],
+      "name": "error_statistics"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 vs area-scaled 01668000 monthly flow; MAE equals numpy (3451.2)"
+  },
+  "timing.center_of_volume@r:fasstr": {
+    "capability": "streamflow.timing",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "fasstr"
+    ],
+    "call": {
+      "function": "fasstr::calc_annual_flow_timing",
+      "kwargs": {
+        "data": "$frame:file",
+        "dates": "$datecol:file",
+        "values": "$colname:file",
+        "water_year_start": "$param:year_start_month",
+        "percent_total": "$param:percent_volume"
+      },
+      "result": "frame",
+      "name": "flow_timing"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 daily flow 1991-2020"
+  },
+  "lowflow.lp3_nday@r:fasstr": {
+    "capability": "lowflow.statistics",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "fasstr"
+    ],
+    "call": {
+      "function": "fasstr::compute_frequency_quantile",
+      "kwargs": {
+        "data": "$frame:file",
+        "dates": "$datecol:file",
+        "values": "$colname:file",
+        "roll_days": "$param:n_day",
+        "return_period": "$each",
+        "water_year_start": "$param:year_start_month",
+        "fit_distr": "PIII"
+      },
+      "name": "lowflow",
+      "each": "$param:return_periods"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 daily flow 1991-2020; 7Q10 = 560.8 cfs, same as fasstr called directly"
+  },
+  "sd.glover_balmer@r:streamDepletr": {
+    "capability": "groundwater.stream_depletion",
+    "needs": [
+      "days",
+      "distance",
+      "storativity",
+      "transmissivity"
+    ],
+    "packages": [
+      "streamDepletr"
+    ],
+    "call": {
+      "function": "streamDepletr::glover",
+      "kwargs": {
+        "t": "$param:days",
+        "d": "$param:distance",
+        "S": "$param:storativity",
+        "Tr": "$param:transmissivity"
+      },
+      "result": "frame",
+      "index_from": "$param:days",
+      "name": "depletion_fraction"
+    },
+    "tested": "2026-11-08, generic caller through the runner: parameters only (T=500 m2/d, S=0.1, d=200 m); function runs, no field data"
+  },
+  "sd.hunt1999@r:streamDepletr": {
+    "capability": "groundwater.stream_depletion",
+    "needs": [
+      "days",
+      "distance",
+      "storativity",
+      "transmissivity",
+      "streambed_conductance"
+    ],
+    "packages": [
+      "streamDepletr"
+    ],
+    "call": {
+      "function": "streamDepletr::hunt",
+      "kwargs": {
+        "t": "$param:days",
+        "d": "$param:distance",
+        "S": "$param:storativity",
+        "Tr": "$param:transmissivity",
+        "lmda": "$param:streambed_conductance"
+      },
+      "result": "frame",
+      "index_from": "$param:days",
+      "name": "depletion_fraction"
+    },
+    "tested": "2026-11-08, generic caller through the runner: parameters only (T=500 m2/d, S=0.1, d=200 m); function runs, no field data"
+  },
+  "spi.gamma_pwm@r:SPEI": {
+    "capability": "drought.index.spi",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "SPEI"
+    ],
+    "call": {
+      "function": "SPEI::spi",
+      "args": [
+        "$ts:file:precipitation"
+      ],
+      "kwargs": {
+        "scale": "$each",
+        "distribution": "Gamma",
+        "fit": "ub-pwm",
+        "verbose": false
+      },
+      "then": [
+        {
+          "attr": "fitted"
+        }
+      ],
+      "result": "series",
+      "name": "spi",
+      "each": "$param:scales"
+    },
+    "tested": "2026-11-08, generic caller through the runner: NASA POWER monthly precipitation 1991-2020 at 38.95N 77.13W, scales 3/6/12"
+  },
+  "spei.loglogistic@r:SPEI": {
+    "capability": "drought.index.spei",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "SPEI"
+    ],
+    "call": {
+      "function": "SPEI::spei",
+      "args": [
+        "$tsdiff:file:precipitation:reference_evapotranspiration"
+      ],
+      "kwargs": {
+        "scale": "$each",
+        "distribution": "log-Logistic",
+        "fit": "ub-pwm",
+        "verbose": false
+      },
+      "then": [
+        {
+          "attr": "fitted"
+        }
+      ],
+      "result": "series",
+      "name": "spei",
+      "each": "$param:scales"
+    },
+    "tested": "2026-11-08, generic caller through the runner: NASA POWER monthly precipitation minus Hargreaves PET (pyet) 1991-2020"
+  },
+  "fdc.period_of_record@python:numpy": {
+    "capability": "streamflow.fdc",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "numpy"
+    ],
+    "call": {
+      "function": "numpy.quantile",
+      "args": [
+        "$values:file",
+        "$one_minus:exceedance"
+      ],
+      "result": "frame",
+      "index_from": "$param:exceedance",
+      "name": "flow"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 01646500 daily flow 1991-2020"
+  },
+  "geo.dem.fill_priority_flood@python:whitebox": {
+    "capability": "geo.dem.condition",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "fill_depressions",
+          "kwargs": {
+            "dem": "$path:path",
+            "output": "$out:dem_filled.tif",
+            "fix_flats": "$param:fix_flats"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "dem_filled"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 3DEP 30 m DEM, Goose Creek VA (-77.75,39.00,-77.65,39.08)"
+  },
+  "geo.dem.fill_wang_liu@python:whitebox": {
+    "capability": "geo.dem.condition",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "fill_depressions_wang_and_liu",
+          "kwargs": {
+            "dem": "$path:path",
+            "output": "$out:dem_filled.tif",
+            "fix_flats": "$param:fix_flats"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "dem_filled"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 3DEP 30 m DEM, Goose Creek VA (-77.75,39.00,-77.65,39.08)"
+  },
+  "geo.dem.breach_least_cost@python:whitebox": {
+    "capability": "geo.dem.condition",
+    "needs": [
+      "path",
+      "max_breach_dist"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "breach_depressions_least_cost",
+          "kwargs": {
+            "dem": "$path:path",
+            "output": "$out:dem_breached.tif",
+            "dist": "$param:max_breach_dist",
+            "fill": true
+          }
+        }
+      ],
+      "result": "file",
+      "name": "dem_breached"
+    },
+    "tested": "2026-11-08, generic caller through the runner: USGS 3DEP 30 m DEM, Goose Creek VA (-77.75,39.00,-77.65,39.08)"
+  },
+  "geo.fdir.d8@python:whitebox": {
+    "capability": "geo.flow.direction",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "d8_pointer",
+          "kwargs": {
+            "dem": "$path:path",
+            "output": "$out:flow_direction_d8.tif",
+            "esri_pntr": "$param:esri_pointer"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "flow_direction"
+    },
+    "tested": "2026-11-08, generic caller through the runner: filled 3DEP DEM, Goose Creek VA"
+  },
+  "geo.fdir.dinf@python:whitebox": {
+    "capability": "geo.flow.direction",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "d_inf_pointer",
+          "kwargs": {
+            "dem": "$path:path",
+            "output": "$out:flow_direction_dinf.tif"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "flow_direction"
+    },
+    "tested": "2026-11-08, generic caller through the runner: filled 3DEP DEM, Goose Creek VA"
+  },
+  "geo.facc.d8@python:whitebox": {
+    "capability": "geo.flow.accumulation",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "d8_flow_accumulation",
+          "kwargs": {
+            "i": "$path:path",
+            "output": "$out:flow_accumulation_d8.tif",
+            "out_type": "$param:out_type"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "flow_accumulation"
+    },
+    "tested": "2026-11-08, generic caller through the runner: filled 3DEP DEM, Goose Creek VA"
+  },
+  "geo.facc.dinf@python:whitebox": {
+    "capability": "geo.flow.accumulation",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "d_inf_flow_accumulation",
+          "kwargs": {
+            "i": "$path:path",
+            "output": "$out:flow_accumulation_dinf.tif"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "flow_accumulation"
+    },
+    "tested": "2026-11-08, generic caller through the runner: filled 3DEP DEM, Goose Creek VA"
+  },
+  "geo.facc.mfd@python:whitebox": {
+    "capability": "geo.flow.accumulation",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "fd8_flow_accumulation",
+          "kwargs": {
+            "dem": "$path:path",
+            "output": "$out:flow_accumulation_fd8.tif"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "flow_accumulation"
+    },
+    "tested": "2026-11-08, generic caller through the runner: filled 3DEP DEM, Goose Creek VA"
+  },
+  "geo.streams.threshold@python:whitebox": {
+    "capability": "geo.streams.extract",
+    "needs": [
+      "path",
+      "threshold"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "extract_streams",
+          "kwargs": {
+            "flow_accum": "$path:path",
+            "output": "$out:streams.tif",
+            "threshold": "$param:threshold",
+            "zero_background": true
+          }
+        }
+      ],
+      "result": "file",
+      "name": "streams"
+    },
+    "tested": "2026-11-08, generic caller through the runner: D8 accumulation of the 3DEP DEM, threshold 200 cells"
+  },
+  "geo.order.strahler@python:whitebox": {
+    "capability": "geo.streams.order",
+    "needs": [
+      "path",
+      "fdir"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "strahler_stream_order",
+          "kwargs": {
+            "d8_pntr": "$path:fdir",
+            "streams": "$path:path",
+            "output": "$out:strahler_order.tif"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "stream_order"
+    },
+    "tested": "2026-11-08, generic caller through the runner: 3DEP-derived streams and D8 pointer; Strahler order up to 6"
+  },
+  "geo.order.shreve@python:whitebox": {
+    "capability": "geo.streams.order",
+    "needs": [
+      "path",
+      "fdir"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "shreve_stream_magnitude",
+          "kwargs": {
+            "d8_pntr": "$path:fdir",
+            "streams": "$path:path",
+            "output": "$out:shreve_magnitude.tif"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "stream_magnitude"
+    },
+    "tested": "2026-11-08, generic caller through the runner: 3DEP-derived streams and D8 pointer; Strahler order up to 6"
+  },
+  "geo.hand.flowpath@python:whitebox": {
+    "capability": "geo.terrain.hand",
+    "needs": [
+      "path",
+      "streams"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "elevation_above_stream",
+          "kwargs": {
+            "dem": "$path:path",
+            "streams": "$path:streams",
+            "output": "$out:hand.tif"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "hand"
+    },
+    "tested": "2026-11-08, generic caller through the runner: filled 3DEP DEM and derived streams; HAND up to 112 m"
+  },
+  "geo.twi.beven_kirkby@python:whitebox": {
+    "capability": "geo.terrain.twi",
+    "needs": [
+      "path",
+      "slope"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "wetness_index",
+          "kwargs": {
+            "sca": "$path:path",
+            "slope": "$path:slope",
+            "output": "$out:twi.tif"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "twi"
+    },
+    "tested": "2026-11-08, generic caller through the runner: FD8 accumulation and whitebox slope of the 3DEP DEM"
+  },
+  "geo.watershed.d8@python:whitebox": {
+    "capability": "geo.basin.delineate.dem",
+    "needs": [
+      "path",
+      "outlets"
+    ],
+    "packages": [
+      "whitebox"
+    ],
+    "call": {
+      "function": "whitebox.WhiteboxTools",
+      "then": [
+        {
+          "method": "watershed",
+          "kwargs": {
+            "d8_pntr": "$path:path",
+            "pour_pts": "$path:outlets",
+            "output": "$out:watersheds.tif"
+          }
+        }
+      ],
+      "result": "file",
+      "name": "watersheds"
+    },
+    "tested": "2026-11-08, generic caller through the runner: D8 pointer of the 3DEP DEM, outlet at the cell of maximum accumulation"
+  },
+  "density.eos80@python:seawater": {
+    "capability": "seawater.density",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "seawater"
+    ],
+    "call": {
+      "function": "seawater.eos80.dens",
+      "args": [
+        "$series:file:sea_water_practical_salinity",
+        "$series:file:sea_water_temperature",
+        "$series:file:sea_water_pressure"
+      ],
+      "result": "series",
+      "name": "density_kg_m3"
+    },
+    "tested": "2026-11-08, generic caller through the runner: Argo float 6902746 cycle 10 profile (106 levels)"
+  },
+  "sound.chen_millero@python:seawater": {
+    "capability": "seawater.sound_speed",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "seawater"
+    ],
+    "call": {
+      "function": "seawater.eos80.svel",
+      "args": [
+        "$series:file:sea_water_practical_salinity",
+        "$series:file:sea_water_temperature",
+        "$series:file:sea_water_pressure"
+      ],
+      "result": "series",
+      "name": "sound_speed_m_s"
+    },
+    "tested": "2026-11-08, generic caller through the runner: Argo float 6902746 cycle 10 profile"
+  },
+  "absolute_salinity.reference@python:gsw": {
+    "capability": "seawater.absolute_salinity",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "gsw"
+    ],
+    "call": {
+      "function": "gsw.SR_from_SP",
+      "args": [
+        "$series:file:sea_water_practical_salinity"
+      ],
+      "result": "series",
+      "name": "reference_salinity_g_kg"
+    },
+    "tested": "2026-11-08, generic caller through the runner: Argo float 6902746 cycle 10 profile"
+  },
+  "surge_dependence.kendall@python:scipy": {
+    "capability": "tide.surge_dependence",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy"
+    ],
+    "call": {
+      "function": "scipy.stats.kendalltau",
+      "args": [
+        "$values:file:skew_surge&tidal_prediction",
+        "$values:file:tidal_prediction&skew_surge"
+      ],
+      "name": "tide_surge_kendall"
+    },
+    "tested": "2026-11-08, generic caller through the runner: Galveston skew surge and tidal prediction per cycle, 1990-2023 (Gulf case study)"
+  }
+}

@@ -21,6 +21,7 @@ import { getInfra, runtimeStatus } from './infra.js';
 import { R_LIB_DIR } from '../../scripts/setup-r-env.js';
 import { venvPythonPath } from '../../scripts/setup-python-env.js';
 import { loadGraph } from './graph.js';
+import { libraryMethods } from './methodLibrary.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COMPUTE_DIR = path.join(__dirname, '..', '..', 'compute');
@@ -214,6 +215,12 @@ export async function capabilityIndex({ refresh = false, projectPath } = {}) {
       index[cap] ??= { id: cap, label: cap.replace(/[._]/g, ' '), stage: null, produces: null, options: [] };
       index[cap].options.push(describeMethod(m, infra));
     }
+  }
+  // A package option with a tested library script needs no agent-written code: it is marked, and
+  // ranks first among package options (still below runnable skills).
+  const library = new Set(await libraryMethods().catch(() => []));
+  for (const entry of Object.values(index)) {
+    for (const o of entry.options) if (o.kind === 'package' && library.has(o.methodId)) { o.library = true; o.score += 0.4; }
   }
   for (const entry of Object.values(index)) {
     entry.options.sort((a, b) => b.score - a.score);

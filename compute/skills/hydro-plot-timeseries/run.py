@@ -62,7 +62,8 @@ def load_series(file_path, date_col, value_col):
 def main():
     emit({"type": "start", "message": "Timeseries plot generation starting"})
 
-    files_env    = os.environ.get('SKILL_PARAM_FILES', '')
+    # plans name the input by the capability (figure.timeseries: file); files is the skill's own name
+    files_env    = os.environ.get('SKILL_PARAM_FILES', '') or os.environ.get('SKILL_PARAM_FILE', '')
     title        = os.environ.get('SKILL_PARAM_TITLE', 'Timeseries')
     ylabel       = os.environ.get('SKILL_PARAM_YLABEL', 'Value')
     y2label      = os.environ.get('SKILL_PARAM_Y2LABEL', '')
@@ -72,7 +73,8 @@ def main():
     out_name     = os.environ.get('SKILL_PARAM_OUTPUT_NAME', 'timeseries_plot')
     out_dir      = Path(os.environ.get('SKILL_PARAM_OUTPUT_DIR', 'Figures'))
     style        = os.environ.get('SKILL_PARAM_STYLE', 'hydro')
-    default_col  = os.environ.get('SKILL_PARAM_COL', '')
+    default_col  = (os.environ.get('SKILL_PARAM_COL', '') or os.environ.get('SKILL_PARAM_VALUE_COL', '')
+                    or os.environ.get('SKILL_PARAM_FLOW_COL', ''))
 
     # Parse files spec
     series_specs = []
@@ -90,7 +92,7 @@ def main():
         # Single file path
         series_specs.append({'file': files_env.strip(), 'label': Path(files_env.strip()).stem, 'col': None, 'axis': 1})
     else:
-        emit({"type": "error", "message": "SKILL_PARAM_FILES is required"}); sys.exit(1)
+        emit({"type": "error", "message": "files (or file) is required"}); sys.exit(1)
 
     try:
         apply_publication_style()
@@ -127,6 +129,8 @@ def main():
                         sample[c] = row[c]
                 if len(sample) == len(cols):
                     break
+        if col and col not in cols and 'value' in cols and 'unit' in cols:
+            col = 'value'   # long table from the observation fetches: the series is in value, its units in unit
         if col and col not in cols:
             emit({"type": "error", "message": f"Column '{col}' not in {fpath.name}; available: {cols}"}); sys.exit(1)
         if not col:

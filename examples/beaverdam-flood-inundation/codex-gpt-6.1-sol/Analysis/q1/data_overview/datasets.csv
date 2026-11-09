@@ -1,0 +1,2 @@
+dataset,label,source,interval,first,last,records,completeness_pct,longest_gap_days,version,retrieved,questions
+waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a,Q1  01643880 waterquality.continuous,fetch.waterquality.continuous,hourly,2014-05-16,2014-05-16,65,67.7,0.0,v1,2026-11-09,q1

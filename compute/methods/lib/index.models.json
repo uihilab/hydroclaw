@@ -1,0 +1,162 @@
+{
+  "$comment": "Hand-written scripts for methods that are not one package call: EGRET's WRTDS family (eList built from a sample file and a daily flow file) and airGR's GR4J calibration. One script per family; the entry's mode says which method runs.",
+  "wq.load.wrtds@r:EGRET": {
+    "file": "r/wq.wrtds.R",
+    "mode": "loads",
+    "capability": "waterquality.loads",
+    "needs": [
+      "file",
+      "flow"
+    ],
+    "packages": [
+      "EGRET"
+    ],
+    "tested": "Potomac nitrate (WQP USGS-01646580, 1096 samples 1991-2020) with USGS 01646500 daily flow"
+  },
+  "wq.load.wrtds_kalman@r:EGRET": {
+    "file": "r/wq.wrtds.R",
+    "mode": "kalman",
+    "capability": "waterquality.loads",
+    "needs": [
+      "file",
+      "flow"
+    ],
+    "packages": [
+      "EGRET"
+    ],
+    "tested": "Potomac nitrate (WQP USGS-01646580, 1096 samples 1991-2020) with USGS 01646500 daily flow"
+  },
+  "wq.fn.stationary@r:EGRET": {
+    "file": "r/wq.wrtds.R",
+    "mode": "stationary",
+    "capability": "waterquality.flow_normalized",
+    "needs": [
+      "file",
+      "flow"
+    ],
+    "packages": [
+      "EGRET"
+    ],
+    "tested": "Potomac nitrate (WQP USGS-01646580, 1096 samples 1991-2020) with USGS 01646500 daily flow"
+  },
+  "wq.fn.generalized@r:EGRET": {
+    "file": "r/wq.wrtds.R",
+    "mode": "generalized",
+    "capability": "waterquality.flow_normalized",
+    "needs": [
+      "file",
+      "flow"
+    ],
+    "packages": [
+      "EGRET"
+    ],
+    "tested": "Potomac nitrate (WQP USGS-01646580, 1096 samples 1991-2020) with USGS 01646500 daily flow"
+  },
+  "wq.trend.wrtds_pairs@r:EGRET": {
+    "file": "r/wq.wrtds.R",
+    "mode": "pairs",
+    "capability": "waterquality.trend",
+    "needs": [
+      "file",
+      "flow",
+      "year1",
+      "year2"
+    ],
+    "packages": [
+      "EGRET"
+    ],
+    "tested": "Potomac nitrate 1995 vs 2019: concentration change -0.36 mg/L (CQTC -0.39, QTC +0.03)"
+  },
+  "wq.trend.wrtds_groups@r:EGRET": {
+    "file": "r/wq.wrtds.R",
+    "mode": "groups",
+    "capability": "waterquality.trend",
+    "needs": [
+      "file",
+      "flow",
+      "group1",
+      "group2"
+    ],
+    "packages": [
+      "EGRET"
+    ],
+    "tested": "Potomac nitrate 1992-2000 vs 2011-2019"
+  },
+  "wq.diag.flux_bias@r:EGRET": {
+    "file": "r/wq.wrtds.R",
+    "mode": "flux_bias",
+    "capability": "waterquality.loads.diagnostics",
+    "needs": [
+      "file",
+      "flow"
+    ],
+    "packages": [
+      "EGRET"
+    ],
+    "tested": "Potomac nitrate: flux bias -0.013"
+  },
+  "wq.fig.wrtds_contours@r:EGRET": {
+    "file": "r/wq.wrtds.R",
+    "mode": "contours",
+    "capability": "figure.waterquality",
+    "needs": [
+      "file",
+      "flow"
+    ],
+    "packages": [
+      "EGRET"
+    ],
+    "tested": "Potomac nitrate 1991-2020"
+  },
+  "wq.fig.conc_q@r:EGRET": {
+    "file": "r/wq.wrtds.R",
+    "mode": "conc_q",
+    "capability": "figure.waterquality",
+    "needs": [
+      "file",
+      "flow"
+    ],
+    "packages": [
+      "EGRET"
+    ],
+    "tested": "Potomac nitrate 1991-2020"
+  },
+  "rr.gr4j@r:airGR": {
+    "file": "r/rr.gr4j.R",
+    "mode": "gr4j",
+    "capability": "model.rainfall_runoff",
+    "needs": [
+      "file",
+      "observed"
+    ],
+    "packages": [
+      "airGR"
+    ],
+    "tested": "Goose Creek VA (USGS 01644000, 332 mi2), NASA POWER daily forcing, Oudin PET: KGE 0.66 calibration 2001-2010, 0.74 validation 2011-2020"
+  },
+  "rr.gr4j_cemaneige@r:airGR": {
+    "file": "r/rr.gr4j.R",
+    "mode": "cemaneige",
+    "capability": "model.rainfall_runoff",
+    "needs": [
+      "file",
+      "observed",
+      "elevation_m"
+    ],
+    "packages": [
+      "airGR"
+    ],
+    "tested": "Goose Creek VA (USGS 01644000), single elevation layer: KGE 0.70 calibration, 0.75 validation"
+  },
+  "gev.mle_profile@r:extRemes": {
+    "file": "r/gev.mle_profile.R",
+    "capability": "extremes.block_maxima.return_levels",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "extRemes"
+    ],
+    "tested": "USGS 01646500 annual peaks 1991-2020; Galveston annual skew-surge maxima 1990-2023 (100-yr 1.79 m, 95% 1.32-3.50 m)"
+  }
+}

@@ -23,11 +23,20 @@ export function complete(result = {}) {
 }
 
 export function inputs() {
+  let p;
   try {
-    return JSON.parse(process.env.HYDROCLAW_INPUTS || process.env.SKILL_PARAM_INPUTS || '{}');
+    p = JSON.parse(process.env.HYDROCLAW_INPUTS || process.env.SKILL_PARAM_INPUTS || '{}');
   } catch {
     return fail('inputs must be a JSON object');
   }
+  // A study scope gives bbox as {west, south, east, north}; method scripts read [w, s, e, n].
+  const b = p?.bbox;
+  if (b && typeof b === 'object' && !Array.isArray(b)) {
+    const keys = [['west', 'south', 'east', 'north'], ['minx', 'miny', 'maxx', 'maxy'], ['xmin', 'ymin', 'xmax', 'ymax']].find((k) => k.every((x) => x in b));
+    if (!keys) return fail(`bbox must be [west, south, east, north] or have west/south/east/north keys, got ${JSON.stringify(b)}`);
+    p.bbox = keys.map((k) => Number(b[k]));
+  }
+  return p;
 }
 
 export function out(name) {

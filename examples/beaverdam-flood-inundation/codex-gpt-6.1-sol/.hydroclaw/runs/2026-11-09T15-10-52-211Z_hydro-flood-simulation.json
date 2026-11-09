@@ -1,0 +1,102 @@
+{
+  "skill": "hydro-flood-simulation",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "8fac996e49f60980280048253b7176b8d46543edd5fcbe5cf8ea5bcd6802779c",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "flood.inundation.simulation"
+  ],
+  "method": "FluxCell 0.9.0 shallow-water equations: MUSCL-Hancock reconstruction, HLLC Riemann solver, Manning friction, hydrostatic reconstruction for wetting and drying; fused WebGPU kernel on the GPU (headless browser via Playwright), f64 CPU reference when no GPU adapter is available (vendored in fluxcell/)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794237045433-44cd99",
+    "step": "roughness_high",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-11-09T15:10:52.211Z",
+  "finishedAt": "2026-11-09T15:13:54.243Z",
+  "exitCode": 0,
+  "params": {
+    "path": "Data\\geo-dem_usgs-3dep-dem_98eef2\\dem_3dep.tif",
+    "file": "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv",
+    "inflow_lon": -77.7223,
+    "inflow_lat": 39.0377,
+    "flow_col": "discharge",
+    "flow_units": "m3/s",
+    "start": "2014-05-16T06:00:00Z",
+    "end": "2014-05-16T22:00:00Z",
+    "duration_hours": 16,
+    "time_scale": 1,
+    "frame_minutes": 15,
+    "boundary": "outflow",
+    "depth_threshold_m": 0.1,
+    "max_cells": 250000,
+    "manning": 0.05,
+    "output_dir": "Analysis/q1/roughness_high",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Data\\geo-dem_usgs-3dep-dem_98eef2\\dem_3dep.tif": "20c1aded0a28d7b317aca36dda3e45a651b9448cdec3a170f6afa63c2608f950",
+    "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv": "74f0dfb5347f30511593b3e3ae5d3dafea2822c4e18105809b91a6c970dd6ffd"
+  },
+  "outputs": {
+    "Analysis\\q1\\roughness_high\\max_depth_m.tif": "5d42fb0a6fcb38ccfbd41ce116cb34c36a55d341215d5982160da2ab50db9f3c"
+  },
+  "result": {
+    "dem": "Data\\geo-dem_usgs-3dep-dem_98eef2\\dem_3dep.tif",
+    "grid": "396 x 284 cells",
+    "cell_size_m": [
+      30,
+      30
+    ],
+    "dem_average_factor": 1,
+    "crs": "EPSG:26918",
+    "manning_n": 0.05,
+    "boundary": "outflow",
+    "edge_cells_trimmed": 127918,
+    "interior_nodata_cells": 0,
+    "rain_mm_hr": null,
+    "inflow": "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv",
+    "inflow_column": "discharge",
+    "inflow_units": "m3/s",
+    "inflow_window": [
+      "2014-05-16 06:00:00+00:00",
+      "2014-05-16 22:00:00+00:00"
+    ],
+    "time_scale": 1,
+    "inflow_cell_elevation_m": 94.9,
+    "peak_inflow_m3s": 159.9901832448,
+    "scheme": "muscl-fused (GPU)",
+    "steps": 109239,
+    "wall_seconds": 132.6,
+    "simulated_hours": 16,
+    "frames": 65,
+    "peak_flooded_area_km2": 1.6632,
+    "max_depth_m": 4.452,
+    "inflow_volume_m3": 3553166.8,
+    "boundary_outflow_m3": 1931021.6,
+    "relative_mass_error": -5.599548039716703e-9,
+    "assumptions": [
+      "uniform Manning n = 0.05",
+      "outflow boundaries on all edges",
+      "DEM at native resolution",
+      "bare-earth DEM: no buildings, culverts or channel bathymetry below the water surface"
+    ],
+    "files": {
+      "max_depth_m.tif": "Analysis\\q1\\roughness_high\\max_depth_m.tif",
+      "arrival_time_h.tif": "Analysis\\q1\\roughness_high\\arrival_time_h.tif",
+      "flood_timeseries.csv": "Analysis\\q1\\roughness_high\\flood_timeseries.csv",
+      "max_depth.png": "Analysis\\q1\\roughness_high\\max_depth.png",
+      "flood_animation.gif": "Analysis\\q1\\roughness_high\\flood_animation.gif"
+    },
+    "output_file": "Analysis\\q1\\roughness_high\\max_depth_m.tif",
+    "type": "complete"
+  }
+}

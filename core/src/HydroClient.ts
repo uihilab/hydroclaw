@@ -266,13 +266,15 @@ export async function findTools(query: string, projectPath?: string) {
     capability: c.id,
     label: c.label,
     ...(c.options.length ? {} : { hole: true, next: 'No implementation yet: plan it anyway (it shows as a hole), then hydro retrieve_methods {capability} to induce one.' }),
-    options: c.options.slice(0, 3).map((o: any) => ({
-      key: o.methodId || o.skill, kind: o.kind, runtime: o.runtime, method: o.method,
-      validated: o.validated, status: o.status, availability: o.availability,
-      ...(o.kind === 'package'
-        ? { packages: o.packages, citation: o.citation, snippet: o.snippet }
-        : { params: byId.get(o.skill)?.params, call: { tool: 'run_hydro_skill', args: { skill_id: o.skill, params: { ...(o.fixedParams || {}) } } } }),
-    })),
+    // Compact: every tool result stays in the agent's context for the rest of the turn.
+    options: c.options.slice(0, 3).map((o: any) => {
+      const base = { key: o.methodId || o.skill, kind: o.kind, runtime: o.runtime, availability: o.availability };
+      if (o.kind === 'package' && o.library) return { ...base, script: 'library (tested; plan_study fills it in, write nothing)' };
+      if (o.kind === 'package') return { ...base, script: 'write one', packages: o.packages, ...(o.snippet ? { snippet: o.snippet } : {}) };
+      const p = byId.get(o.skill)?.params || {};
+      return { ...base, ...(o.validated ? { validated: true } : {}), params: { required: p.required || [], optional: (p.optional || []).filter((k: string) => k !== 'output_dir' && k !== 'display_units') },
+        ...(o.fixedParams ? { fixed: o.fixedParams } : {}) };
+    }),
   }));
 }
 
@@ -474,6 +476,61 @@ export async function setQuestion(projectPath: string, args: { id?: string | und
   return r.ok ? { ok: true, question: r.data.question, questions: r.data.questions.map((q: any) => `${q.id}: ${q.text}`) } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
 }
 
+// A failed step as an agent needs it to fix the step: its method, params (scripts left out, long
+// values cut), the end of the error, and the columns of the CSV files it read.
+function failedStep(projectPath: string, t: any, plan: any) {
+  const step = (plan?.steps || []).find((x: any) => x.id === t.id) || {};
+  const params: Record<string, unknown> = {};
+  const inputs: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(step.params || {})) {
+    if (k === 'script' || k === 'packages' || k === 'imports') continue;
+    const text = typeof v === 'string' ? v : JSON.stringify(v);
+    params[k] = text.length > 160 ? `${text.slice(0, 160)}…` : v;
+  }
+  for (const [k, v] of Object.entries(t.params || step.params || {})) {
+    if (typeof v !== 'string' || !/\.csv$/i.test(v)) continue;
+    try {
+      const fd = fs.openSync(path.isAbsolute(v) ? v : path.join(projectPath, v), 'r');
+      const buf = Buffer.alloc(2048);
+      const n = fs.readSync(fd, buf, 0, 2048, 0);
+      fs.closeSync(fd);
+      inputs[k] = (buf.toString('utf8', 0, n).split(/\r?\n/)[0] ?? '').split(',').slice(0, 30);
+    } catch { /* not written yet */ }
+  }
+  const err = String(t.error || '');
+  const lines = err.split('\n').map((l) => l.trim()).filter(Boolean);
+  const head = lines[0] || '';
+  const tail = lines.length > 1 ? lines[lines.length - 1] : '';
+  return {
+    step: t.id, ...(step.capability ? { capability: step.capability } : {}),
+    ...(step.skill || step.params?.method_id ? { method: step.params?.method_id || step.skill } : {}),
+    error: (tail && tail !== head ? `${head.slice(0, 300)} … ${tail.slice(0, 200)}` : head.slice(0, 400)),
+    params, ...(Object.keys(inputs).length ? { input_columns: inputs } : {}),
+  };
+}
+
+// The parts of facts.md a manuscript section draws on (## headings), optionally one question's results.
+const FACT_PARTS: Record<string, string[]> = {
+  data: ['Questions', 'Places', 'Datasets'],
+  methods: ['Questions', 'Datasets', 'Methods'],
+  results: ['Questions', 'Results'],
+};
+export function getFacts(projectPath: string, section: string, question?: string) {
+  const file = path.join(projectPath, 'Reporting', 'paper', 'facts.md');
+  if (!fs.existsSync(file)) return { ok: false, error: 'Reporting/paper/facts.md does not exist yet: assemble the manuscript first (hydro assemble_manuscript)' };
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const parts = text.split(/\n(?=## )/);
+  const want = FACT_PARTS[section];
+  let kept = want ? parts.filter((p) => want.some((w) => p.startsWith(`## ${w}`))) : parts;
+  if (question && section === 'results') {
+    const q = question.toLowerCase();
+    kept = kept.map((p) => (p.startsWith('## Results')
+      ? p.split(/\n(?=### )/).filter((b, i) => i === 0 || b.toLowerCase().startsWith(`### ${q}:`)).join('\n')
+      : p));
+  }
+  return { ok: true, section, ...(question ? { question } : {}), facts: kept.join('\n'), note: 'Numbers come only from these facts; each names its run record.' };
+}
+
 export async function getStudy(projectPath: string, question?: string) {
   const r = await api('GET', `/study?projectPath=${encodeURIComponent(projectPath)}${question ? `&question=${encodeURIComponent(question)}` : ''}`);
   if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}` };
@@ -492,7 +549,8 @@ export async function getStudy(projectPath: string, question?: string) {
     latestRun: s.latestRun ? {
       swarmId: s.latestRun.swarmId, status: s.latestRun.status,
       counts: s.latestRun.tasks.reduce((c: any, t: any) => ({ ...c, [t.status]: (c[t.status] || 0) + 1 }), {}),
-      failed: s.latestRun.tasks.filter((t: any) => t.status === 'failed').slice(0, 5).map((t: any) => `${t.id}: ${String(t.error || '').slice(0, 200)}`),
+      failed: s.latestRun.tasks.filter((t: any) => t.status === 'failed').slice(0, 5).map((t: any) => failedStep(projectPath, t, s.plan)),
+      ...(s.latestRun.tasks.some((t: any) => t.status === 'failed') ? { fix: 'Change a step with plan_study {question, edits: {replace: {<step>: {params: {...}}}}} (params merge; null removes one), then stop; the user re-runs.' } : {}),
       keyResults: s.latestRun.tasks.filter((t: any) => t.keyResults?.length).slice(0, 8).map((t: any) => ({ step: t.id, results: t.keyResults })),
     } : null,
     recentRuns: s.runs.slice(0, 8).map((r: any) => ({ record: r.record, skill: r.methodId || r.skill, ok: r.ok })),

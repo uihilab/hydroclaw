@@ -70,7 +70,15 @@ output_dir <- function(default = "Analysis/outputs") {
 inputs <- function() {
   raw <- Sys.getenv("HYDROCLAW_INPUTS", unset = Sys.getenv("SKILL_PARAM_INPUTS", unset = "{}"))
   if (raw == "") raw <- "{}"
-  fromJSON(raw, simplifyVector = TRUE)
+  p <- fromJSON(raw, simplifyVector = TRUE)
+  # A study scope gives bbox as {west, south, east, north}; method scripts read c(w, s, e, n).
+  b <- p$bbox
+  if (is.list(b) && !is.null(names(b))) {
+    for (k in list(c("west", "south", "east", "north"), c("minx", "miny", "maxx", "maxy"), c("xmin", "ymin", "xmax", "ymax")))
+      if (all(k %in% names(b))) { p$bbox <- as.numeric(unlist(b[k])); break }
+    if (is.list(p$bbox)) fail("bbox must be c(west, south, east, north) or have west/south/east/north names")
+  }
+  p
 }
 
 out <- function(name) {
@@ -82,8 +90,17 @@ out <- function(name) {
 # Display units of the study ("si" or "us"), as in _shared/units.py: compute
 # in SI, convert what tables and figures show with show_units().
 .UNITS <- list(length = c("m", "ft", 3.280839895), water_level = c("m", "ft", 3.280839895),
-               discharge = c("m3/s", "ft3/s", 35.31466672), depth = c("mm", "in", 1 / 25.4),
+               discharge = c("m3/s", "ft3/s", 35.31466672), depth = c("mm", "in", 1 / 25.4), water_depth = c("m", "ft", 3.280839895),
                area = c("km2", "mi2", 0.386102159), velocity = c("m/s", "ft/s", 3.280839895))
 display_units <- function() if (tolower(Sys.getenv("SKILL_PARAM_DISPLAY_UNITS", "si")) == "us") "us" else "si"
 unit_of <- function(quantity) .UNITS[[quantity]][if (display_units() == "us") 2 else 1]
-show_units <- function(values, quantity) if (display_units() == "us") values * as.numeric(.UNITS[[quantity]][3]) else values
+# si: the SI unit the values are in when it is not the quantity's own (area in "m2", depth in "m").
+.SCALE <- c(mm = 1e-3, cm = 1e-2, m = 1, km = 1e3, m2 = 1, ha = 1e4, km2 = 1e6, m3 = 1, "m3/s" = 1, "mm/day" = 1e-3)
+show_units <- function(values, quantity, si = NULL) {
+  base <- .UNITS[[quantity]][1]
+  if (!is.null(si) && si != base) {
+    if (is.na(.SCALE[si]) || is.na(.SCALE[base])) stop(sprintf("cannot convert %s to %s for %s", si, base, quantity))
+    values <- values * .SCALE[[si]] / .SCALE[[base]]
+  }
+  if (display_units() == "us") values * as.numeric(.UNITS[[quantity]][3]) else values
+}

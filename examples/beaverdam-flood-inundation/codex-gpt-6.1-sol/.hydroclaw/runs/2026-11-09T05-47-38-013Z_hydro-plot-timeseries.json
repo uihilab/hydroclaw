@@ -1,0 +1,57 @@
+{
+  "skill": "hydro-plot-timeseries",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "53967a029d719740f208080736001095c2b8af78922f645c6c528cd69d61835d",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.timeseries"
+  ],
+  "method": "matplotlib time-series figure with HydroClaw house style",
+  "references": [
+    "Hunter2007"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794203245515-2333bd",
+    "step": "inflow_hydrograph",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-11-09T05:47:38.013Z",
+  "finishedAt": "2026-11-09T05:47:39.853Z",
+  "exitCode": 0,
+  "params": {
+    "file": "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv",
+    "date_col": "datetime",
+    "value_col": "discharge",
+    "flow_col": "discharge",
+    "variable": "discharge",
+    "output_dir": "Analysis/q1/inflow_hydrograph",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv": "74f0dfb5347f30511593b3e3ae5d3dafea2822c4e18105809b91a6c970dd6ffd"
+  },
+  "outputs": {
+    "Analysis\\q1\\inflow_hydrograph\\timeseries_plot.png": "9074f65d13ec0d14da57128ffd0205e65a3413d06c95140d23ecb5bb909c285e",
+    "Analysis\\q1\\inflow_hydrograph\\timeseries_plot.pdf": "33e07303e9609e327cb8457f960a0a0a17962f52924283458dce25e0aa9f2d3a"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Analysis\\q1\\inflow_hydrograph\\timeseries_plot.png",
+    "outputs": [
+      "Analysis\\q1\\inflow_hydrograph\\timeseries_plot.png",
+      "Analysis\\q1\\inflow_hydrograph\\timeseries_plot.pdf"
+    ],
+    "series_plotted": 1,
+    "claim_result": {
+      "plot_created": true,
+      "series_plotted": 1
+    }
+  }
+}

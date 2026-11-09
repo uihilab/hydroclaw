@@ -644,6 +644,28 @@ async function studyScripts(projectPath) {
  * @param {string}  [args.question]  question id (q1, q2…); the active one when omitted
  */
 export async function buildPlan({ projectPath, recipeId, steps, goal, goals, prefer, avoid, explore, edits, overrides = {}, skip = [], checkData = true, title, question, rerouted = [] }) {
+  // Edits or overrides alone change the question's saved plan: its recipe (or steps), the method
+  // chosen for each step and the agent's scripts carry over, and the new edits apply on top.
+  if (projectPath && !recipeId && !steps?.length && !goal && !goals?.length && (edits || Object.keys(overrides || {}).length)) {
+    const saved = await readPlan(projectPath, question);
+    if (saved?.recipeSteps?.length) {
+      const carried = {};
+      for (const st of saved.steps || []) {
+        const key = st.chosen?.key;
+        if (!key || st.standard) continue;
+        carried[st.baseId || st.id] = st.scriptSource === 'agent' && st.params?.script ? { method: key, script: st.params.script } : key;
+      }
+      overrides = { ...carried, ...(overrides || {}) };
+      question ||= saved.question?.id;
+      if (saved.recipe?.id) { recipeId = saved.recipe.id; edits = mergeEdits(saved.edits, edits); }
+      else {
+        // the study-level steps (map, data overview) are added again by the planner
+        const standard = new Set((saved.steps || []).filter((st) => st.standard).map((st) => st.baseId || st.id));
+        const seen = new Set();
+        steps = saved.recipeSteps.filter((st) => !standard.has(st.id) && !seen.has(st.id) && seen.add(st.id));
+      }
+    }
+  }
   const recipe = recipeId ? await loadRecipe(recipeId, projectPath) : null;
   if (recipeId && !recipe) throw new Error(`Unknown recipe '${recipeId}'`);
   const goalName = goals?.length ? goals.map((g) => g.capability || g.type).join(' + ') : goal ? goal.capability || goal.type : null;
@@ -945,7 +967,7 @@ function scriptBriefs(plan, recipe) {
     'Never generate, mock, simulate or substitute data or results. A script reads only the files inputs() gives it; analysis scripts make no network requests; random draws only resample the data read (bootstrap, permutation). If data are missing or do not cover the period, call fail() with the reason. HydroClaw refuses scripts that break this before they run.',
     `Scripts needed for ${plan.question?.id || 'this plan'}: ${todo.length}${todo.some((s) => s.wantsScript) ? ` (${todo.filter((s) => s.wantsScript).length} optional: assumption checks and looks at the data that run once given a script; write them too unless the user says otherwise)` : ''}. Each step's purpose is in the plan summary. Pass them in one plan_study call: {question, recipe_id, overrides: {<step>: {method: <method id>, script: <code>}}}. A script written for a step is reused by the study's other questions, so it must read its places and files from inputs(), never hard-code them.`,
     ...runtimes.map((r) => `${r} helpers: ${HELPERS[r] || HELPERS.python}`),
-    ...(drawsFigures ? ['Figures: no title in the image, short panel labels (the place), every numeric axis labelled with units, no overlapping or clipped text, no data cut off (the step fails otherwise); compute in SI and show values with show()/label() (Python) or show_units()/unit_of() (R).'] : []),
+    ...(drawsFigures ? ['Figures: no title in the image, short panel labels (the place), every numeric axis labelled with units, no overlapping or clipped text, no data cut off (the step fails otherwise); compute in SI and show values with show()/label() (Python) or show_units()/unit_of() (R). Each quantity name fixes its SI unit: depth = rainfall or runoff depth in mm, water_depth = flow or flood depth in m, area = km², length = m, distance = km; for values in another SI unit pass it, e.g. show(a, "area", si="m²"). Cartopy maps: map_gridlines(ax, left=..., bottom=...) from hydro_style labels the degrees (outer panels only); no set_xlabel/set_ylabel.'] : []),
   ];
   for (const s of todo) {
     const inputs = s.params?.inputs || {};
@@ -983,6 +1005,17 @@ export async function writePlan(projectPath, plan) {
 }
 
 /** The plan of a question (the active one when no id is given), or null. */
+// Saved edits and new ones: adds and removes accumulate, replacements merge per step (params too).
+function mergeEdits(a, b) {
+  if (!a) return b; if (!b) return a;
+  const replace = { ...(a.replace || {}) };
+  for (const [id, patch] of Object.entries(b.replace || {})) {
+    const prev = replace[id] || {};
+    replace[id] = { ...prev, ...patch, params: { ...(prev.params || {}), ...(patch.params || {}) } };
+  }
+  return { add: [...(a.add || []), ...(b.add || [])], remove: [...new Set([...(a.remove || []), ...(b.remove || [])])], replace };
+}
+
 export async function readPlan(projectPath, questionId) {
   try {
     const q = await resolveQuestion(projectPath, questionId);

@@ -1,0 +1,54 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794203245515-2333bd",
+    "step": "fig_inundation_simulation",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-11-09T05:51:06.366Z",
+  "finishedAt": "2026-11-09T05:51:10.051Z",
+  "exitCode": 1,
+  "params": {
+    "name": "fig_inundation_simulation",
+    "method_id": "figure.map.cartopy@python:cartopy",
+    "packages": [
+      "cartopy",
+      "rasterio",
+      "pyproj",
+      "matplotlib",
+      "pandas",
+      "numpy"
+    ],
+    "imports": [
+      "cartopy"
+    ],
+    "script": "import json\nimport numpy as np\nimport pandas as pd\nimport rasterio\nfrom rasterio.warp import calculate_default_transform, reproject, Resampling\nfrom rasterio.features import shapes\nfrom pyproj import Geod\nimport matplotlib.pyplot as plt\nimport cartopy.crs as ccrs\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\np=inputs()\napply_publication_style()\nthreshold=float(p[\"threshold\"])\nlayers=[]\nmetrics=[]\nfor key, name in [(\"low_file\",\"n = 0.025\"),(\"file\",\"n = 0.035\"),(\"high_file\",\"n = 0.050\")]:\n    with rasterio.open(p[key]) as src:\n        if src.crs is None: fail(\"Depth raster has no CRS.\")\n        x=src.read(1,masked=True).filled(np.nan).astype(float)\n        valid=np.isfinite(x)\n        if not valid.any(): fail(\"Depth raster has no valid cells.\")\n        if np.nanmin(x) < -1e-6: fail(\"Negative modelled flood depth.\")\n        wet=valid & (x>=threshold)\n        if src.crs.is_geographic:\n            geod=Geod(ellps=\"WGS84\")\n            row_areas=[]\n            for row in range(src.height):\n                x0,y0=src.transform*(0,row)\n                x1,y1=src.transform*(1,row+1)\n                area,_=geod.polygon_area_perimeter([x0,x1,x1,x0],[y0,y0,y1,y1])\n                row_areas.append(abs(area))\n            area_m2=float(np.sum(wet.sum(axis=1)*np.asarray(row_areas)))\n        else:\n            factor=src.crs.linear_units_factor[1]\n            area_m2=float(wet.sum()*abs(src.transform.a*src.transform.e-src.transform.b*src.transform.d)*factor**2)\n        metrics.append({\"scenario\":name,\"threshold_m\":threshold,\"inundated_area_km2\":area_m2/1e6,\"maximum_depth_m\":float(np.nanmax(x)),\"wet_cell_depth_p95_m\":float(np.quantile(x[wet],.95)) if wet.any() else None})\n        trans,width,height=calculate_default_transform(src.crs,\"EPSG:4326\",src.width,src.height,*src.bounds)\n        y=np.full((height,width),np.nan,dtype=\"float32\")\n        reproject(x,y,src_transform=src.transform,src_crs=src.crs,dst_transform=trans,dst_crs=\"EPSG:4326\",src_nodata=np.nan,dst_nodata=np.nan,resampling=Resampling.nearest)\n        extent=[trans.c,trans.c+trans.a*width,trans.f+trans.e*height,trans.f]\n        layers.append((name,y,extent))\nvmax=max(float(np.nanmax(y)) for _,y,_ in layers)\nif vmax<=0: vmax=threshold\nfig,axes=plt.subplots(1,3,figsize=(12,4.3),subplot_kw={\"projection\":ccrs.PlateCarree()},layout=\"constrained\")\nfor ax,(name,y,extent) in zip(axes,layers):\n    z=np.ma.masked_where(~np.isfinite(y)|(y<threshold),show(y,\"water_depth\"))\n    im=ax.imshow(z,origin=\"upper\",extent=extent,transform=ccrs.PlateCarree(),cmap=\"Blues\",vmin=0,vmax=float(show(vmax,\"water_depth\")))\n    ax.set_extent(extent,crs=ccrs.PlateCarree())\n    ax.text(.03,.97,name,transform=ax.transAxes,va=\"top\")\n    gl=ax.gridlines(draw_labels=True,linewidth=.3,alpha=.4)\n    gl.top_labels=False\n    gl.right_labels=False\n    ax.set_xlabel(\"Longitude (degrees east)\")\n    ax.set_ylabel(\"Latitude (degrees north)\")\nfig.colorbar(im,ax=axes,label=label(\"Maximum flood depth\",\"water_depth\"),shrink=.8)\nfinalize_figure(fig,out(\"maximum_depth_sensitivity\"))\ntable=pd.DataFrame(metrics)\ntable[\"inundated_area_display\"]=show(table.inundated_area_km2.to_numpy(),\"area\")\ntable[\"maximum_depth_display\"]=show(table.maximum_depth_m.to_numpy(),\"water_depth\")\ntable.to_csv(out(\"extent_depth_sensitivity.csv\"),index=False)\ncomplete({\"output_file\":out(\"extent_depth_sensitivity.csv\"),\"file\":out(\"extent_depth_sensitivity.csv\"),\"figure\":out(\"maximum_depth_sensitivity.png\"),\"scenarios\":metrics,\"interpretation\":\"Roughness sensitivity envelope, not a statistical confidence interval. Wet extent uses the configured depth threshold.\"})\n",
+    "inputs": {
+      "file": "Analysis\\q1\\inundation_simulation\\max_depth_m.tif",
+      "low_file": "Analysis\\q1\\roughness_low\\max_depth_m.tif",
+      "high_file": "Analysis\\q1\\roughness_high\\max_depth_m.tif",
+      "threshold": 0.1
+    },
+    "output_dir": "Analysis/q1/fig_inundation_simulation",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "type": "error",
+    "message": "FigureRuleError: Analysis\\q1\\fig_inundation_simulation\\maximum_depth_sensitivity.png breaks the figure rules: text 'Longitude (degrees east)' runs off the figure; text 'Latitude (degrees north)' runs off the figure; text 'Latitude (degrees north)' overlaps 'Latitude (degrees north)'\nTraceback (most recent call last):\n  File \"<hydroclaw>\\compute\\skills\\hydro-run-python\\run.py\", line 76, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261109T055107Z_fig_inundation_simulation.py\", line 56, in <module>\n    finalize_figure(fig,out(\"maximum_depth_sensitivity\"))\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<hydroclaw>\\compute\\skills\\_shared\\hydro_style.py\", line 153, in finalize_figure\n    fig.savefig(str(p), **save_kw)\n    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\n  File \"<hydroclaw>\\compute\\skills\\hydro-run-python\\..\\_shared\\hydroclaw.py\", line 86, in savefig\n    figure_checks.after_save(self, fname, kwargs)\n    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^\nfigure_checks.FigureRuleError: Analysis\\q1\\fig_inundation_simulation\\maximum_depth_sensitivity.png breaks the figure rules: text 'Longitude (degrees east)' runs off the figure; text 'Latitude (degrees north)' runs off the figure; text 'Latitude (degrees north)' overlaps 'Latitude (degrees north)'\n"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "geo-dem_usgs-3dep-dem_d84366",
+  "source": "fetch.geo.dem",
+  "request": {
+    "bbox": {
+      "west": -77.77,
+      "south": 39,
+      "east": -77.63,
+      "north": 39.08
+    },
+    "dataset": "usgs-3dep-dem"
+  },
+  "versions": [],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "fetch_usgs_3dep_dem"
+    }
+  ]
+}

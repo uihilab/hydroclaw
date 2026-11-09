@@ -132,6 +132,25 @@ def apply_publication_style(font_size: int = 16, axes_linewidth: float = 2.5, us
         plt.rcParams['text.usetex'] = True
 
 
+def map_gridlines(ax, left=True, bottom=True, n=3, **kw):
+    """Degree gridlines on a cartopy map, labelled on the left and bottom only (pass left=False or
+    bottom=False for inner panels of a grid), with at most n labelled lines kept away from the
+    panel edges, where they would run into the next panel's labels. The degree labels (77.70°W,
+    39.04°N) name the axes, so a map needs no set_xlabel/set_ylabel."""
+    from matplotlib.ticker import FixedLocator, MaxNLocator
+    import cartopy.crs as ccrs
+    x0, x1, y0, y1 = ax.get_extent(crs=ccrs.PlateCarree())
+    def inside(a, b):
+        w = b - a
+        ticks = [t for t in MaxNLocator(n + 2).tick_values(a, b) if a + 0.12 * w <= t <= b - 0.12 * w]
+        return ticks[:n] if len(ticks) > n else ticks
+    gl = ax.gridlines(crs=ccrs.PlateCarree(), draw_labels=True, linewidth=0.3, alpha=0.4, **kw)
+    gl.top_labels = gl.right_labels = False
+    gl.left_labels, gl.bottom_labels = left, bottom
+    gl.xlocator, gl.ylocator = FixedLocator(inside(x0, x1)), FixedLocator(inside(y0, y1))
+    return gl
+
+
 def finalize_figure(fig, out_path, formats=None, dpi: int = 300, pad: float = 2.0, close: bool = True,
                     bbox_inches=None, **kwargs):
     """tight_layout(pad), save at 300 dpi on white, close. formats=['png','pdf'] writes

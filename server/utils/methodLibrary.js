@@ -8,6 +8,9 @@
  * compute/methods/lib/index.json (and any index.<name>.json, merged):
  *   { "<method id>": { "file": "<runtime>/<name>.<ext>", "capability": "<id>",
  *                      "needs": ["<input key>", ...], "packages": [...], "tested": "<what it was run on>" } }
+ * An entry may give `call` (a call spec) instead of `file`: the generic caller of its
+ * runtime (compute/methods/lib/call/) then reads the inputs, calls the one named
+ * package function and writes the result, so most methods need no script of their own.
  * A method may list several such entries (variants); a step takes the first whose
  * `needs` it gives. A script reads inputs(): the step's data files by the keys in
  * `needs`, the capability's parameters by name (with the graph's defaults), and fails
@@ -48,9 +51,30 @@ export async function libraryScript(methodId, capability, stepInputs = {}) {
   const have = stepInputs && typeof stepInputs === 'object' ? stepInputs : {};
   const lacks = (e) => (e.needs || []).filter((k) => have[k] == null);
   const entry = variants.find((e) => !lacks(e).length);
-  if (!entry) return { missing: lacks(variants[0]), file: variants[0].file };
-  const script = await fs.readFile(path.join(LIB, entry.file), 'utf8');
+  if (!entry) return { missing: lacks(variants[0]), file: variants[0].file || CALLERS[runtimeOf(methodId, variants[0])] };
+  if (entry.call) {
+    // A call spec: the generic caller for the runtime, with the spec filled in.
+    const runtime = runtimeOf(methodId, entry);
+    const caller = CALLERS[runtime];
+    if (!caller) return null;
+    // The spec goes in as a JSON string literal, which Python, R and JavaScript all read the same way.
+    const literal = JSON.stringify(JSON.stringify(entry.call));
+    const script = lf(await fs.readFile(path.join(LIB, caller), 'utf8')).replace('__SPEC_STR__', () => literal);
+    return { script, packages: entry.packages || null, file: `${caller} (${entry.call.function})` };
+  }
+  // A script shared by several methods reads which one it runs from __MODE__ (the entry's mode).
+  const script = lf(await fs.readFile(path.join(LIB, entry.file), 'utf8')).replace('__MODE__', () => JSON.stringify(entry.mode || ''));
   return { script, packages: entry.packages || null, file: entry.file };
+}
+
+// Generic callers: one per runtime, driven by an entry's `call` spec (see compute/methods/lib/call/).
+// R's parse(text=) rejects carriage returns, and a checkout may have CRLF line endings.
+const lf = (s) => s.replace(/\r\n/g, '\n');
+const CALLERS = { python: 'call/call.py', r: 'call/call.R', node: 'call/call.mjs' };
+function runtimeOf(methodId, entry) {
+  if (entry.runtime) return entry.runtime;
+  const m = /@(\w+):/.exec(methodId || '');
+  return m ? m[1].toLowerCase() : null;
 }
 
 export async function libraryMethods() {

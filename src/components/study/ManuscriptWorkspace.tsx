@@ -120,9 +120,12 @@ export default function ManuscriptWorkspace({ projectPath, askAgent, fileUrl }: 
   const notesFile = 'Reporting/paper/notes.json';
   const listNotes = openNotes.map((n) => `- [${n.id}] ${n.text}`).join('\n');
   const draftPrompt = (s: Section) => [
-    `Draft only the ${s.title} section from Reporting/paper/facts.md and save it with hydro write_section (section ${s.id}).`,
+    // The agent's sections read only their part of the facts (hydro get_facts), not all of facts.md.
+    ['data', 'methods', 'results'].includes(s.id)
+      ? `Draft only the ${s.title} section from the facts hydro get_facts {section: "${s.id}"} returns (not the whole facts.md) and save it with hydro write_section (section ${s.id}).`
+      : `Draft only the ${s.title} section from Reporting/paper/facts.md and save it with hydro write_section (section ${s.id}).`,
     'Write it as a journal paper does: what was done and why, with each package and data source cited by its key, and no mention of HydroClaw, scripts, run records or file paths (those are in the availability sections).',
-    'Use only numbers in facts.md, in the study\'s units; embed figures with the snippets it gives and write each caption. Do not change any other section.',
+    'Use only numbers in those facts, in the study\'s units; embed figures with the snippets it gives and write each caption. Do not change any other section.',
     'Then stop and tell me in two or three lines what you wrote and what you are unsure about, so I can review and approve it.',
   ].join('\n');
   const revisePrompt = (label: string) => [

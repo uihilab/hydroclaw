@@ -1,0 +1,78 @@
+{
+  "skill": "hydro-data-overview",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "72516cac788a0d0a942787485809b63ec641976c5d89ca190df706ce63001e1b",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.data_coverage"
+  ],
+  "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794203245515-2333bd",
+    "step": "data_overview",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-11-09T05:48:08.419Z",
+  "finishedAt": "2026-11-09T05:48:10.538Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/data_overview",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/data_overview/data_coverage.png": "db61a59bcca8eade25c40b987dd67fec5f2039a4ef5ecc85372d2bd23f60db48",
+    "Analysis/q1/data_overview/datasets.csv": "aa2f82512624c7556e3aa93b446a66578ee5493119ebfdb7d01ed32c64ac74fa"
+  },
+  "result": {
+    "output_file": "Analysis/q1/data_overview/data_coverage.png",
+    "outputs": [
+      "Analysis/q1/data_overview/data_coverage.png",
+      "Analysis/q1/data_overview/datasets.csv"
+    ],
+    "n_datasets": 1,
+    "min_completeness_pct": 67.7,
+    "tables": [
+      {
+        "name": "Datasets",
+        "columns": [
+          "label",
+          "source",
+          "interval",
+          "first",
+          "last",
+          "records",
+          "completeness_pct",
+          "longest_gap_days",
+          "version",
+          "retrieved",
+          "questions"
+        ],
+        "rows": [
+          [
+            "Q1  01643880 waterquality.continuous",
+            "fetch.waterquality.continuous",
+            "hourly",
+            "2014-05-16",
+            "2014-05-16",
+            65,
+            67.7,
+            0,
+            "v1",
+            "2026-11-09",
+            "q1"
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

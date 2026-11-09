@@ -1,0 +1,217 @@
+{
+  "id": "q1",
+  "text": "How far and how deep did the flood spread over the Beaverdam Creek valley during 16 May 2014, 06:00–22:00 UTC?",
+  "kind": "question",
+  "recipe": null,
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "01643880"
+      ],
+      "stations": [],
+      "domains": [
+        "beaverdam_valley"
+      ]
+    },
+    "period": {
+      "start": "2014-05-16",
+      "end": "2014-05-16"
+    },
+    "variables": [
+      {
+        "id": "discharge"
+      },
+      {
+        "id": "elevation"
+      },
+      {
+        "id": "water_depth"
+      },
+      {
+        "id": "flood_extent"
+      }
+    ],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "geo-dem_usgs-3dep-dem_98eef2",
+      "folder": "Data/geo-dem_usgs-3dep-dem_98eef2",
+      "step": "fetch_usgs_3dep_dem",
+      "source": "fetch.geo.dem",
+      "request": {
+        "bbox": [
+          -77.77,
+          39,
+          -77.63,
+          39.08
+        ],
+        "crs": "EPSG:26918",
+        "dataset": "usgs-3dep-dem",
+        "resolution": 30
+      }
+    },
+    {
+      "id": "waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a",
+      "folder": "Data/waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a",
+      "step": "fetch_inflow",
+      "source": "fetch.waterquality.continuous",
+      "request": {
+        "end": "2014-05-16T22:00:00Z",
+        "parameter_code": [
+          "00060"
+        ],
+        "service": "continuous",
+        "site": "01643880",
+        "start": "2014-05-16T06:00:00Z"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "fetch_usgs_3dep_dem",
+      "what": "USGS 3D Elevation Program seamless DEM (1/3 arc-second, about 10 m; 1 m where lidar exists) (USGS)",
+      "method": "geo.fetch.3dep@python:py3dep",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/geo-dem_usgs-3dep-dem_98eef2"
+    },
+    {
+      "id": "inundation_simulation",
+      "what": "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "method": "hydro-flood-simulation",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "geo-dem_usgs-3dep-dem_98eef2"
+        ],
+        "steps": [
+          "check_inflow"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/inundation_simulation"
+    },
+    {
+      "id": "fig_inundation_simulation",
+      "what": "Map of sites, polygons or a gridded field of dynamic 2-d flood inundation (shallow-water equations) on a dem, forced by an observed hydrograph and/or rainfall",
+      "method": "figure.map.cartopy@python:cartopy",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "inundation_simulation",
+          "roughness_low",
+          "roughness_high"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_inundation_simulation"
+    },
+    {
+      "id": "fetch_inflow",
+      "what": "USGS continuous (instantaneous) or daily water-quality sensor values",
+      "method": "wq.fetch.nwis_sensor@python:dataretrieval",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a"
+    },
+    {
+      "id": "check_inflow",
+      "what": "Record length, missing fraction and gaps",
+      "method": "completeness.pandas@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/check_inflow"
+    },
+    {
+      "id": "inflow_hydrograph",
+      "what": "Time-series figure",
+      "method": "hydro-plot-timeseries",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "check_inflow"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/inflow_hydrograph"
+    },
+    {
+      "id": "roughness_low",
+      "what": "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "method": "hydro-flood-simulation",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "geo-dem_usgs-3dep-dem_98eef2"
+        ],
+        "steps": [
+          "check_inflow"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/roughness_low"
+    },
+    {
+      "id": "roughness_high",
+      "what": "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "method": "hydro-flood-simulation",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "geo-dem_usgs-3dep-dem_98eef2"
+        ],
+        "steps": [
+          "check_inflow"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/roughness_high"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "geo-dem_usgs-3dep-dem_98eef2",
+          "waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/data_overview"
+    }
+  ],
+  "updatedAt": "2026-11-09T05:52:58.520Z"
+}

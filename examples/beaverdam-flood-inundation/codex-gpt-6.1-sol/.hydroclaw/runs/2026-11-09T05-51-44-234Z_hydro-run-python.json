@@ -1,0 +1,31 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-09T05:51:44.234Z",
+  "finishedAt": "2026-11-09T05:51:45.189Z",
+  "exitCode": 1,
+  "params": {
+    "script": "from pathlib import Path\nprint(Path('.agents/skills/hydro-maps-output/SKILL.md').read_text(encoding='utf-8'))",
+    "name": "read_map_skill",
+    "inputs": {}
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "type": "error",
+    "message": "UnicodeEncodeError: 'charmap' codec can't encode character '\\u2192' in position 920: character maps to <undefined>\nTraceback (most recent call last):\n  File \"<hydroclaw>\\compute\\skills\\hydro-run-python\\run.py\", line 76, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261109T055145Z_read_map_skill.py\", line 2, in <module>\n    print(Path('.agents/skills/hydro-maps-output/SKILL.md').read_text(encoding='utf-8'))\n    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Python313\\Lib\\encodings\\cp1252.py\", line 19, in encode\n    return codecs.charmap_encode(input,self.errors,encoding_table)[0]\n           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nUnicodeEncodeError: 'charmap' codec can't encode character '\\u2192' in position 920: character maps to <undefined>\n"
+  }
+}

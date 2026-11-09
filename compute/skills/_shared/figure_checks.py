@@ -46,6 +46,9 @@ def _drawn_texts(fig, renderer):
         texts += [ax.title, ax._left_title, ax._right_title, *ax.texts]
         if ax.axison:
             for axis in (ax.xaxis, ax.yaxis):
+                # an invisible axis (a cartopy map draws degree labels with its gridliner) draws no text
+                if not axis.get_visible():
+                    continue
                 texts.append(axis.label)
                 texts.append(axis.get_offset_text())
                 for tick in axis._update_ticks():
@@ -53,6 +56,9 @@ def _drawn_texts(fig, renderer):
                         texts.append(tick.label1)
                     if tick.label2.get_visible():
                         texts.append(tick.label2)
+        # cartopy draws a map's degree labels with its gridliners (artists of the axes)
+        for art in getattr(ax, 'artists', []):
+            texts += [t for t in getattr(art, 'label_artists', []) or [] if t.get_visible()]
         leg = ax.get_legend()
         if leg is not None and leg.get_visible():
             texts += [*leg.get_texts(), leg.get_title()]
@@ -127,6 +133,29 @@ def check(fig, tight=False):
                     issues.append(f"{name} axis has no label (quantity and units)")
     # One sentence per problem.
     return list(dict.fromkeys(issues))
+
+
+def tidy_date_axes(fig):
+    """Date axes still on matplotlib's default ticks get concise, non-overlapping date labels.
+    A locator or formatter the script set itself is left alone."""
+    try:
+        import matplotlib.dates as mdates
+        from matplotlib.ticker import AutoLocator, ScalarFormatter
+    except Exception:
+        return
+    for ax in fig.get_axes():
+        for axis in (ax.xaxis, ax.yaxis):
+            conv = axis.get_converter() if hasattr(axis, 'get_converter') else getattr(axis, 'converter', None)
+            if conv is None or not isinstance(conv, (mdates.DateConverter, mdates.ConciseDateConverter, getattr(mdates, '_SwitchableDateConverter', mdates.DateConverter))):
+                continue
+            loc, fmt = axis.get_major_locator(), axis.get_major_formatter()
+            if isinstance(fmt, (mdates.ConciseDateFormatter, mdates.DateFormatter)) and not isinstance(fmt, mdates.AutoDateFormatter):
+                continue
+            if not isinstance(loc, (mdates.AutoDateLocator, AutoLocator)) or not isinstance(fmt, (mdates.AutoDateFormatter, ScalarFormatter)):
+                continue
+            new_loc = mdates.AutoDateLocator(minticks=3, maxticks=6)
+            axis.set_major_locator(new_loc)
+            axis.set_major_formatter(mdates.ConciseDateFormatter(new_loc))
 
 
 def after_save(fig, fname, kwargs):

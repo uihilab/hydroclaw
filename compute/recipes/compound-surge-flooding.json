@@ -73,7 +73,8 @@
         "block": "annual",
         "min_coverage": 0.9
       },
-      "paperSection": "methods"
+      "paperSection": "methods",
+      "method": "block_maxima.pyextremes@python:pandas"
     },
     {
       "id": "surge_levels",
@@ -94,7 +95,8 @@
           100
         ]
       },
-      "paperSection": "results"
+      "paperSection": "results",
+      "method": "gev.mle_profile@r:extRemes"
     },
     {
       "id": "flow",

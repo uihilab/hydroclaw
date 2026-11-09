@@ -1,0 +1,80 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "22b103bd855a513bdb4d3d406684078988375541f86495b079a77dbd06770b3c",
+  "hydroclawCommit": "4bf27862eb98b22f686f93aa9fc17457a50a8996",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794203245515-2333bd",
+    "step": "fetch_inflow",
+    "questionId": "q1"
+  },
+  "startedAt": "2026-11-09T05:47:28.635Z",
+  "finishedAt": "2026-11-09T05:47:33.161Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fetch_inflow",
+    "method_id": "wq.fetch.nwis_sensor@python:dataretrieval",
+    "packages": [
+      "dataretrieval"
+    ],
+    "imports": [
+      "dataretrieval"
+    ],
+    "script": "import pandas as pd\nfrom dataretrieval import waterdata\np=inputs()\ndef as_list(v):\n    if v is None or v=='': return []\n    return [str(x).strip() for x in (v if isinstance(v,(list,tuple)) else str(v).split(',')) if str(x).strip()]\nsites=[s if s.upper().startswith('USGS-') else 'USGS-'+s for s in as_list(p.get('site') or p.get('sites'))]\npcodes=[c.zfill(5) for c in as_list(p.get('parameter_code'))]\nservice=str(p.get('service') or 'continuous').lower()\nservice={'iv':'continuous','instantaneous':'continuous','uv':'continuous','dv':'daily'}.get(service,service)  # USGS service names\nstart=p.get('start'); end=p.get('end')\nif not sites: fail('site is required')\nif not pcodes: fail('parameter_code is required (e.g. 00010, 00095, 00300, 63680, 99133)')\nif not (start and end): fail('start and end are required')\nkw=dict(monitoring_location_id=sites,parameter_code=pcodes,time=f'{start}/{end}')\nif service=='continuous': df,_=waterdata.get_continuous(**kw); fn='dataretrieval.waterdata.get_continuous'\nelif service=='daily': df,_=waterdata.get_daily(**kw); fn='dataretrieval.waterdata.get_daily'\nelse: fail('service must be continuous or daily, got '+service)\nif df is None or df.empty: fail(f'No {service} values for {sites} parameter codes {pcodes} between {start} and {end}')\ndf=pd.DataFrame(df.drop(columns='geometry',errors='ignore'))\nnames={'00010':'water_temperature','00095':'specific_conductance','00300':'dissolved_oxygen','00400':'ph','63680':'turbidity',\n       '99133':'nitrate_plus_nitrite','80154':'suspended_sediment_concentration','80155':'suspended_sediment_discharge','00060':'discharge','00065':'gage_height'}\nstat={'00001':'max','00002':'min','00003':'mean','00008':'median','00011':'instantaneous'}\nv=pd.to_numeric(df['value'],errors='coerce'); u=df['unit_of_measure'].astype(str)\n# Canonical units: degC, mg/L, m3/s, m; others kept as reported (leading underscore of USGS labels dropped)\nconv={'degF':(lambda x:(x-32)*5/9,'degC'),'mg/l':(lambda x:x,'mg/L'),'ug/l':(lambda x:x*1e-3,'mg/L'),\n      'ft^3/s':(lambda x:x*0.028316846592,'m^3/s'),'ft':(lambda x:x*0.3048,'m')}\nval=v.copy(); unit=u.str.lstrip('_')\nfor k,(f,cu) in conv.items():\n    m=u==k; val[m]=f(v[m]); unit[m]=cu\nt=pd.to_datetime(df['time'],utc=True,errors='coerce')\nres=pd.DataFrame({'date':t.dt.strftime('%Y-%m-%dT%H:%M:%SZ' if service=='continuous' else '%Y-%m-%d'),'site':df['monitoring_location_id'],\n    'parameter_code':df['parameter_code'],'variable':df['parameter_code'].map(names),'statistic':df['statistic_id'].map(stat).fillna(df['statistic_id']),\n    'value':val,'unit':unit,'value_reported':v,'unit_reported':u,'approval_status':df['approval_status'],\n    'qualifier':df['qualifier'].map(lambda q:None if q is None or (isinstance(q,float) and pd.isna(q)) else (','.join(map(str,q)) if isinstance(q,(list,tuple)) else str(q))),\n    'time_series_id':df['time_series_id']}).sort_values(['site','parameter_code','statistic','date']).reset_index(drop=True)\npath=out(f'water_quality_{service}.csv'); res.to_csv(path,index=False)\nmissing=[c for c in pcodes if c not in set(res.parameter_code)]\ncomplete({'output_file':str(path),'service':service,'rows':len(res),'sites':sorted(res.site.unique().tolist()),'parameter_codes':sorted(res.parameter_code.unique().tolist()),\n          'parameter_codes_without_data':missing,'start':res.date.min(),'end':res.date.max(),'requested_start':start,'requested_end':end,'time_zone':'UTC',\n          'units':res.groupby('parameter_code')['unit'].first().to_dict(),'approval':res.approval_status.value_counts().astype(int).to_dict(),\n          'source':f'USGS Water Data OGC API ({fn})'})\n",
+    "inputs": {
+      "site": "01643880",
+      "parameter_code": [
+        "00060"
+      ],
+      "service": "continuous",
+      "start": "2014-05-16T06:00:00Z",
+      "end": "2014-05-16T22:00:00Z"
+    },
+    "output_dir": "Data/waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a\\water_quality_continuous.csv": "2800dc1cdc2135296ceedad4c6ece82e2fc7dc1c55bd3f83a0f1992c83061c1e"
+  },
+  "result": {
+    "output_file": "Data\\waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a\\water_quality_continuous.csv",
+    "service": "continuous",
+    "rows": 65,
+    "sites": [
+      "USGS-01643880"
+    ],
+    "parameter_codes": [
+      "00060"
+    ],
+    "parameter_codes_without_data": [],
+    "start": "2014-05-16T06:00:00Z",
+    "end": "2014-05-16T22:00:00Z",
+    "requested_start": "2014-05-16T06:00:00Z",
+    "requested_end": "2014-05-16T22:00:00Z",
+    "time_zone": "UTC",
+    "units": {
+      "00060": "m^3/s"
+    },
+    "approval": {
+      "Approved": 65
+    },
+    "source": "USGS Water Data OGC API (dataretrieval.waterdata.get_continuous)",
+    "script": ".hydroclaw/scripts/20261109T054729Z_fetch_inflow.py",
+    "script_sha256": "fe4c043159018a216d79f547ac8bb14567cfa3c027cbf2a70899339288edda66",
+    "packages": {
+      "dataretrieval": "1.4.0"
+    },
+    "method_id": "wq.fetch.nwis_sensor@python:dataretrieval",
+    "type": "complete"
+  }
+}

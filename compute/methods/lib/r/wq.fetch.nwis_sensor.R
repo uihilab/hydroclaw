@@ -4,7 +4,8 @@ as_vec <- function(v) { if (is.null(v) || identical(v, "")) return(character(0))
 sites <- as_vec(if (!is.null(p$site)) p$site else p$sites)
 sites <- ifelse(grepl("^USGS-", sites, ignore.case = TRUE), sites, paste0("USGS-", sites))
 pcodes <- formatC(as_vec(p$parameter_code), width = 5, flag = "0")
-service <- if (!is.null(p$service)) as.character(p$service) else "continuous"
+service <- tolower(if (!is.null(p$service)) as.character(p$service) else "continuous")
+service <- switch(service, iv = , instantaneous = , uv = "continuous", dv = "daily", service)  # USGS service names
 start <- p$start; end <- p$end
 if (!length(sites)) fail("site is required")
 if (!length(pcodes)) fail("parameter_code is required (e.g. 00010, 00095, 00300, 63680, 99133)")

@@ -1,0 +1,87 @@
+{
+  "id": "hydro-flood-simulation",
+  "name": "2-D Flood Simulation (FluxCell)",
+  "description": "Dynamic 2-D flood inundation on a DEM with FluxCell's second-order MUSCL-Hancock/HLLC shallow-water solver. Forced by an observed inflow hydrograph entering at a point (e.g. a USGS gage record) and/or uniform rainfall; nothing is assumed when forcing is missing. Writes maximum depth and arrival time GeoTIFFs, a time series of flooded area and volume with the mass balance, a maximum-depth map and an animation of the flood.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": [
+    "numpy",
+    "pandas",
+    "rasterio",
+    "pyproj",
+    "matplotlib",
+    "PIL"
+  ],
+  "installPackages": [
+    "numpy",
+    "pandas",
+    "rasterio",
+    "pyproj",
+    "matplotlib",
+    "pillow"
+  ],
+  "singleton": false,
+  "timeoutMs": 3600000,
+  "params": {
+    "required": [],
+    "optional": [
+      "dem",
+      "path",
+      "inflow",
+      "file",
+      "inflow_lon",
+      "inflow_lat",
+      "flow_col",
+      "flow_units",
+      "start",
+      "end",
+      "time_scale",
+      "rain_mm_hr",
+      "duration_hours",
+      "manning",
+      "max_cells",
+      "frame_minutes",
+      "depth_threshold_m",
+      "boundary",
+      "scheme",
+      "max_steps",
+      "output_dir",
+      "backend"
+    ],
+    "defaults": {
+      "manning": 0.035,
+      "max_cells": 40000,
+      "frame_minutes": 15,
+      "depth_threshold_m": 0.05,
+      "boundary": "outflow",
+      "scheme": "muscl",
+      "output_dir": "Analysis/outputs/flood_simulation",
+      "backend": "auto"
+    }
+  },
+  "outputs": {
+    "max_depth_m.tif": "Maximum water depth per cell (m)",
+    "arrival_time_h.tif": "Time the depth first exceeds the threshold (h from the start)",
+    "flood_timeseries.csv": "Per frame: stored volume, flooded area, maximum depth and speed, inflow and boundary outflow volumes",
+    "max_depth.png": "Maximum depth over a hillshade",
+    "flood_animation.gif": "Depth frames over a hillshade"
+  },
+  "capabilities": [
+    "flood.inundation.simulation"
+  ],
+  "method": "FluxCell 0.9.0 shallow-water equations: MUSCL-Hancock reconstruction, HLLC Riemann solver, Manning friction, hydrostatic reconstruction for wetting and drying; fused WebGPU kernel on the GPU (headless browser via Playwright), f64 CPU reference when no GPU adapter is available (vendored in fluxcell/)",
+  "methodsText": "Flood inundation was simulated with FluxCell, a finite-volume solver of the 2-D shallow-water equations (second-order MUSCL-Hancock reconstruction with an HLLC Riemann solver and Manning bed friction), on the DEM averaged to the reported cell size. The observed hydrograph entered as a point source at the lowest cell near the gage, with outflow conditions on the domain edges.",
+  "estimatedSeconds": 120,
+  "tags": [
+    "flood",
+    "inundation",
+    "shallow water",
+    "2-D hydraulics",
+    "simulation",
+    "animation",
+    "fluxcell"
+  ],
+  "domain": "hydrology",
+  "intent": "analysis"
+}

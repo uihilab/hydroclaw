@@ -488,6 +488,57 @@
         "min_length_30"
       ]
     },
+    "flood.inundation.simulation": {
+      "label": "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "family": "floods",
+      "in": {
+        "path": "grid<static,grid>[elevation]",
+        "file": {
+          "type": "series<instant,$s>[discharge]",
+          "optional": true
+        }
+      },
+      "out": {
+        "path": "grid<static,grid>[depth]:maximum",
+        "file": "series<instant,grid>[depth]"
+      },
+      "params": {
+        "inflow_lon": {
+          "type": "number"
+        },
+        "inflow_lat": {
+          "type": "number"
+        },
+        "rain_mm_hr": {
+          "type": "number"
+        },
+        "duration_hours": {
+          "type": "number"
+        },
+        "manning": {
+          "type": "number",
+          "default": 0.035,
+          "description": "Uniform Manning n (s m^-1/3); reported as an assumption"
+        },
+        "max_cells": {
+          "type": "integer",
+          "default": 40000
+        },
+        "frame_minutes": {
+          "type": "number",
+          "default": 15
+        },
+        "boundary": {
+          "type": "string",
+          "enum": [
+            "outflow",
+            "wall",
+            "open"
+          ],
+          "default": "outflow"
+        }
+      }
+    },
     "lowflow.statistics": {
       "label": "Low-flow frequency (n-day, T-year low flows such as 7Q10 and 30Q5)",
       "family": "lowflows",

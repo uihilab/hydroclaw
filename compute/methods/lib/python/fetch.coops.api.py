@@ -1,3 +1,4 @@
+import time
 import pandas as pd
 from noaa_coops import Station
 p=inputs()
@@ -9,7 +10,13 @@ for year in range(start.year,end.year+1):
     try:
         kw=dict(begin_date=a.strftime('%Y%m%d'),end_date=b.strftime('%Y%m%d'),product=p['product'],datum=p.get('datum','MSL'),units='metric',time_zone='gmt')
         if p['product']=='predictions': kw['interval']='h'
-        df=station.get_data(**kw)
+        for attempt in range(5):
+            try:
+                df=station.get_data(**kw); break
+            except Exception as exc:
+                # throttling and server errors are transient; anything else is a real failure
+                if attempt==4 or not any(c in str(exc) for c in ('403','429','500','502','503','504','Forbidden','Too Many')): raise
+                time.sleep(5*2**attempt)
         if df is None or df.empty: gaps.append(year); continue
         chunks.append(df)
     except Exception as exc:

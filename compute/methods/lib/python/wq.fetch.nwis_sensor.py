@@ -6,7 +6,8 @@ def as_list(v):
     return [str(x).strip() for x in (v if isinstance(v,(list,tuple)) else str(v).split(',')) if str(x).strip()]
 sites=[s if s.upper().startswith('USGS-') else 'USGS-'+s for s in as_list(p.get('site') or p.get('sites'))]
 pcodes=[c.zfill(5) for c in as_list(p.get('parameter_code'))]
-service=str(p.get('service') or 'continuous')
+service=str(p.get('service') or 'continuous').lower()
+service={'iv':'continuous','instantaneous':'continuous','uv':'continuous','dv':'daily'}.get(service,service)  # USGS service names
 start=p.get('start'); end=p.get('end')
 if not sites: fail('site is required')
 if not pcodes: fail('parameter_code is required (e.g. 00010, 00095, 00300, 63680, 99133)')
