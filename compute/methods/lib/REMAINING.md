@@ -1,6 +1,6 @@
 # Methods without a library entry: what is left and how to add them
 
-On 2026-11-08, 91 of the 429 domain methods in `compute/graph/domains/*.json` have a library entry
+On 2026-11-09, 111 of the 429 domain methods in `compute/graph/domains/*.json` have a library entry
 (`compute/methods/lib/index*.json`). An agent planning a study writes a script only for a method
 without one. This note is the context for adding more, by a person or an LLM, at low cost.
 
@@ -20,7 +20,9 @@ without one. This note is the context for adding more, by a person or an LLM, at
 Key every entry `method@runtime:package` exactly as the graph lists the implementation, and use
 the capability's input names (`file`, `flow`, `observed`, `path`, ...), not new ones. Test each
 entry through the runner on real data (`scripts/run-library-method.mjs`) and record what it ran
-on in `tested`. Never test on generated data.
+on in `tested`. Never test on generated data. Where a validation case exists
+(`~/HydroClaw/experiments/data/coverage/<method>/` with the reference in
+`~/HydroClaw/benchmark-references/coverage/<method>/expected.csv`), compare against it.
 
 ## Done as scripts on 2026-11-08 (the parts an agent most often gets wrong)
 
@@ -33,16 +35,35 @@ on in `tested`. Never test on generated data.
 - **2-D flood simulation:** the `hydro-flood-simulation` skill (FluxCell on the GPU, vendored
   in `fluxcell/`).
 
+## Done on 2026-11-09 (all checked against a reference where one exists)
+
+- **TEOS-10 seawater** (`python/seawater.teos10.py`, gsw, one mode per method): absolute salinity,
+  conservative temperature, density, sound speed, spiciness, pressure from depth, N2 per cast,
+  dynamic height and steric height per cast. Matches the GSW check values to 1e-12 or better;
+  dynamic height differs by up to 0.17% because GSW-Python 3.6 interpolates with PCHIP.
+- **Tidal harmonic analysis** (`python/tide.utide.py`): UTide OLS with nodal corrections and
+  Monte Carlo intervals; San Francisco 2023 within 7 mm and 1.03 deg of NOAA's constants.
+- **Evapotranspiration**: Thornthwaite and Hargreaves as `SPEI` call specs (monthly; the R caller
+  now refuses non-monthly input to `$ts` and `$tsdiff`), and `python/et.pyet.py` for FAO-56
+  Penman-Monteith (FAO Example 18), Hamon (pyet method 2; the default method 0 is Oudin's form
+  with an uncalibrated k and runs about 60% high) and Oudin.
+- **Precipitation frequency**: `python/amax.pandas.py` (sliding or fixed-interval annual maxima by
+  duration, coverage over the whole year) and `r/idf.lmom.R` (GEV by L-moments per duration,
+  bootstrap limits, depths non-decreasing with duration).
+- **Product evaluation**: `python/eval.contingency.py` (xskillscore contingency scores per station
+  and pooled).
+- **ENSO**: `python/enso.oni.py`, CPC's ONI with 30-year bases sliding in 5-year steps; 728 of
+  728 seasons 1966-2026 within 0.012 degC of the CPC table.
+
 ## What is left, by difficulty for an LLM
 
 **Quick: one call; write a spec.** Packages are installed or install on first use.
-- ET (15, hydroclimate/evapotranspiration): `pyet` functions (`pyet.pm_fao56`, `pyet.hargreaves`,
-  `pyet.oudin`, `pyet.priestley_taylor`) take pandas Series of `tmean`, `tmax`, `tmin`, `rs`, `lat`.
-  Use `$series:file:<col>` per argument with a `$param:latitude`. Latitude must be in radians for
-  pyet (`lat * pi / 180`); add a `$rad:` ref or take it as a param in radians.
-- Tides (13): `utide.solve` then `utide.reconstruct` (chained; `$t` gives the time axis in days).
-- Seawater and profiles (19): `gsw` functions take `SA`, `CT`, `p`, `lat`, `lon`. Conservative
-  temperature and absolute salinity need lon/lat; take them as params (`$param:longitude`).
+- ET (the rest): Priestley-Taylor, Abtew, ASCE standardized and Penman 1948 are new modes of
+  `python/et.pyet.py` (`pyet.priestley_taylor`, `pyet.abtew`, `pyet.pm_asce`, `pyet.penman`).
+  They need radiation; no local test series has it, so test them when one is fetched.
+- Tides (the rest): prediction and datums (`hatyan`), T_TIDE through `oce`. Validation cases
+  exist for `prediction.noaa_harmonic` and `datums.noaa_first_reduction`.
+- Seawater (the rest): the remaining profile methods reuse `python/seawater.teos10.py`.
 - Distributions, testing, verification, timeseries, spectral, uncertainty (about 30, statistics):
   scipy.stats, statsmodels and properscoring calls, like the existing specs.
 - Baseflow (9): `baseflow` (Python package) separation functions, one per filter.

@@ -29,7 +29,9 @@ if (!methodId) { console.error('usage: run-library-method.mjs <method id> <input
 const inputs = JSON.parse(raw);
 
 const [base, impl] = methodId.split('@');
-const [runtime, pkg] = (impl || '').split(':');
+const [graphRuntime, pkg] = (impl || '').split(':');
+// A container method's adapter is a Python script (it calls run_container).
+const runtime = graphRuntime === 'container' ? 'python' : graphRuntime;
 const G = await loadGraph();
 const method = G.methods[base];
 capability ||= method?.capability || '';
@@ -50,7 +52,7 @@ await fs.mkdir(projectPath, { recursive: true });
 const prep = await prepareSkill(manifest, payload, { capability });
 if (!prep.ok) { console.log(JSON.stringify({ type: 'error', stage: 'prepare', message: prep.error })); process.exit(1); }
 const t0 = Date.now();
-const proc = spawn(prep.bin, buildSpawnArgs(manifest, payload), { cwd: projectPath, env: buildSkillEnv(payload, projectPath, manifest.runtime) });
+const proc = spawn(prep.bin, buildSpawnArgs(manifest, payload), { cwd: projectPath, env: buildSkillEnv(payload, projectPath, manifest.runtime, manifest.id) });
 let out = ''; let err = '';
 proc.stdout.on('data', (d) => { out += d; });
 proc.stderr.on('data', (d) => { err += d; });

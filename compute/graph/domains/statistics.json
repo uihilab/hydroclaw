@@ -91,7 +91,12 @@
         "stationary",
         "independent",
         "min_length_20"
-      ]
+      ],
+      "guidance": {
+        "pitfalls": [
+          "GEV shape signs differ: scipy `genextreme` and Hosking use k = −ξ relative to Coles; convert before comparing with published values."
+        ]
+      }
     },
     "extremes.pot.return_levels": {
       "label": "Return levels from peaks over threshold (generalized Pareto with Poisson occurrence)",
@@ -509,7 +514,22 @@
       },
       "assumptions": [
         "weakly_stationary"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "The series must be equally spaced and complete (`qaqc.completeness`); fill or exclude gaps, or use `spectrum.lomb_scargle`.",
+          "The longest resolvable period is the record length; require at least three to four cycles of a period before calling it a peak."
+        ],
+        "report": [
+          "Dominant periods with their power, the background model (AR(1) red noise), confidence level, segment length or degrees of freedom, and the detrending applied."
+        ],
+        "pitfalls": [
+          "Peaks near the record length are edge artifacts."
+        ],
+        "gaps": [
+          "Spectral ratios between two products; the procedure proposed no method id."
+        ]
+      }
     },
     "spectral.wavelet": {
       "label": "Continuous wavelet power spectrum with significance",
@@ -554,7 +574,15 @@
       "assumptions": [
         "equally_spaced",
         "complete"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Wavelet power figure with the cone of influence and significance contours."
+        ],
+        "pitfalls": [
+          "Power in the edge-affected region marked by the cone of influence is an edge artifact."
+        ]
+      }
     },
     "spectral.coherence": {
       "label": "Cross-spectrum and coherence of two series (wavelet or Fourier)",
@@ -589,7 +617,12 @@
       "assumptions": [
         "equally_spaced",
         "complete"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Coherence figure with the cone of influence, significance contours and phase arrows."
+        ]
+      }
     },
     "multivariate.eof": {
       "label": "Empirical orthogonal functions (EOF/PCA) with optional rotation",
@@ -917,7 +950,12 @@
         "complete",
         "weakly_stationary",
         "normal_residuals"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "Test the residuals for remaining autocorrelation with `stats.autocorrelation` (Ljung–Box, `acf.ljungbox`)."
+        ]
+      }
     },
     "timeseries.smoothing": {
       "label": "Smoothing (LOESS, Savitzky-Golay)",
@@ -1101,6 +1139,11 @@
           ],
           "default": "wilks2016"
         }
+      },
+      "guidance": {
+        "report": [
+          "Report the number of locally significant sites or cells before and after FDR control, and a map or table of the local statistic (e.g. trend slope, bias, correlation) with the surviving cells marked."
+        ]
       }
     },
     "stats.two_sample": {
@@ -1386,6 +1429,14 @@
         "thresholds": {
           "type": "array"
         }
+      },
+      "guidance": {
+        "checks": [
+          "Day of year maps to an angle on a 365-day circle; when days are weighted by amount, at least five days with non-zero weight are needed."
+        ],
+        "pitfalls": [
+          "A circular mean date with low concentration R (near 0) carries little information; report R alongside the mean day of year."
+        ]
       }
     }
   },
@@ -1429,7 +1480,8 @@
           "kind": "cross_implementation",
           "source": "extRemes::ci.fevd(method='proflik') versus ismev::gev.prof"
         }
-      ]
+      ],
+      "when": "Asymmetric confidence intervals for the return levels are needed."
     },
     "gev.mle_bootstrap": {
       "capability": "extremes.block_maxima.return_levels",
@@ -1513,7 +1565,8 @@
           "kind": "cross_implementation",
           "source": "lmoments3 versus lmom::pelgev versus lmomco::pargev"
         }
-      ]
+      ],
+      "when": "Short or skewed records, non-US practice, or regional work."
     },
     "gev.gmle": {
       "capability": "extremes.block_maxima.return_levels",
@@ -1541,7 +1594,8 @@
           "kind": "cross_implementation",
           "source": "extRemes GMLE versus MLE and L-moments on long records, where the prior's influence vanishes"
         }
-      ]
+      ],
+      "when": "Short records in which the maximum-likelihood shape estimate is unstable."
     },
     "gev.bayesian": {
       "capability": "extremes.block_maxima.return_levels",
@@ -2325,7 +2379,8 @@
           "kind": "cross_implementation",
           "source": "scipy.signal.periodogram versus R stats::spec.pgram(taper=0, detrend=TRUE) with matching scaling"
         }
-      ]
+      ],
+      "when": "Short series, tested against red noise."
     },
     "spectrum.welch": {
       "capability": "spectral.periodogram",
@@ -2352,7 +2407,8 @@
           "source": "Parseval check: integrated Welch PSD equals the series variance; scipy test suite",
           "url": "https://github.com/scipy/scipy/blob/main/scipy/signal/tests/test_spectral.py"
         }
-      ]
+      ],
+      "when": "Long, regular series where stable estimates are needed."
     },
     "spectrum.multitaper": {
       "capability": "spectral.periodogram",
@@ -2383,7 +2439,8 @@
           "kind": "cross_implementation",
           "source": "Python multitaper (Prieto) versus R multitaper::spec.mtm with the same NW and K"
         }
-      ]
+      ],
+      "when": "Line components (tides, annual cycle), tested with the F-test."
     },
     "spectrum.lomb_scargle": {
       "capability": "spectral.periodogram",
@@ -2418,7 +2475,8 @@
           "kind": "cross_implementation",
           "source": "astropy LombScargle versus lomb::lsp on the same uneven sample"
         }
-      ]
+      ],
+      "when": "Uneven sampling or gaps."
     },
     "wavelet.torrence_compo": {
       "capability": "spectral.wavelet",
@@ -2514,7 +2572,8 @@
           "source": "Grinsted et al. (2004) Arctic Oscillation versus Baltic maximum sea-ice extent example data (original wavelet-coherence toolbox)",
           "url": "https://github.com/grinsted/wavelet-coherence"
         }
-      ]
+      ],
+      "when": "Shared periods and phase between two series, e.g. rainfall and a climate index."
     },
     "wavelet.cross": {
       "capability": "spectral.coherence",
@@ -2928,7 +2987,8 @@
           "source": "TSA examples for prewhiten",
           "url": "https://cran.r-project.org/package=TSA"
         }
-      ]
+      ],
+      "when": "Lagged response between autocorrelated series, without spurious correlation."
     },
     "copula.parametric_ic": {
       "capability": "dependence.copula",
@@ -3308,7 +3368,8 @@
           "kind": "cross_implementation",
           "source": "Rssa versus pyts reconstructions with identical window length and groups"
         }
-      ]
+      ],
+      "when": "Separating trend and oscillatory modes."
     },
     "decomp.eemd": {
       "capability": "timeseries.decomposition",
@@ -3338,7 +3399,8 @@
           "kind": "cross_implementation",
           "source": "PyEMD EEMD versus Rlibeemd::eemd (agreement in mode periods; stochastic)"
         }
-      ]
+      ],
+      "when": "Separating trend and oscillatory modes."
     },
     "bootstrap.iid": {
       "capability": "uncertainty.bootstrap",
@@ -4535,5 +4597,14 @@
       "url": "https://doi.org/10.1016/S0022-1694(97)00068-1",
       "cite": "Burn, D. H. (1997). Catchment similarity for regional flood frequency analysis using seasonality measures. Journal of Hydrology, 202(1-4), 212-230."
     }
+  },
+  "familyGuidance": {
+    "extremes": [
+      "Quantiles beyond about twice the record length depend mostly on the shape or skew; always show confidence intervals."
+    ],
+    "spectral": [
+      "Hydroclimate series are red: test `spectral.periodogram`, `spectral.wavelet` and `spectral.coherence` against a red-noise (AR(1)) background; testing against white noise makes every low-frequency bump significant.",
+      "The annual cycle dominates raw spectra: apply `transform.deseasonalize` before `spectral.periodogram` or `spectral.wavelet` looks for interannual signals."
+    ]
   }
 }

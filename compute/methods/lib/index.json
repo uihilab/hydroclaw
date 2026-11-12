@@ -129,5 +129,212 @@
       "lon"
     ],
     "tested": "Gulf compound flooding case study script, rewritten 2026-11-05 to take the gauge position from the fetch record instead of the CO-OPS metadata API"
+  },
+  "absolute_salinity.teos10_saar@python:gsw": {
+    "file": "python/seawater.teos10.py",
+    "mode": "SA",
+    "capability": "seawater.absolute_salinity",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "gsw"
+    ],
+    "tested": "2026-11-09, through the runner: TEOS-10 GSW check values (gsw_cv_v3_0, IOC et al. 2010), 3 casts, 98 levels; SA from SP, p, lon, lat within 1e-13 g/kg"
+  },
+  "ct.teos10@python:gsw": {
+    "file": "python/seawater.teos10.py",
+    "mode": "CT",
+    "capability": "seawater.conservative_temperature",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "gsw"
+    ],
+    "tested": "2026-11-09, through the runner: TEOS-10 GSW check values (gsw_cv_v3_0, IOC et al. 2010), 3 casts, 98 levels; CT from SA, t, p within 1e-13 degC"
+  },
+  "density.teos10@python:gsw": {
+    "file": "python/seawater.teos10.py",
+    "mode": "rho",
+    "capability": "seawater.density",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "gsw"
+    ],
+    "tested": "2026-11-09, through the runner: TEOS-10 GSW check values (gsw_cv_v3_0, IOC et al. 2010), 3 casts, 98 levels; in-situ density within 5e-12 kg/m3"
+  },
+  "sound.teos10@python:gsw": {
+    "file": "python/seawater.teos10.py",
+    "mode": "sound_speed",
+    "capability": "seawater.sound_speed",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "gsw"
+    ],
+    "tested": "2026-11-09, through the runner: TEOS-10 GSW check values (gsw_cv_v3_0, IOC et al. 2010), 3 casts, 98 levels; sound speed within 5e-12 m/s"
+  },
+  "spice.mcdougall_krzysik@python:gsw": {
+    "file": "python/seawater.teos10.py",
+    "mode": "spiciness0",
+    "capability": "seawater.spiciness",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "gsw"
+    ],
+    "tested": "2026-11-09, through the runner: TEOS-10 GSW check values (gsw_cv_v3_0, IOC et al. 2010), 3 casts, 98 levels; spiciness0 within 4e-13 kg/m3"
+  },
+  "pressure.teos10@python:gsw": {
+    "file": "python/seawater.teos10.py",
+    "mode": "p_from_z",
+    "capability": "seawater.pressure_from_depth",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "gsw"
+    ],
+    "tested": "2026-11-09, through the runner: TEOS-10 GSW check values (gsw_cv_v3_0, IOC et al. 2010), 3 casts, 98 levels; pressure from z and latitude within 7e-12 dbar"
+  },
+  "n2.teos10@python:gsw": {
+    "file": "python/seawater.teos10.py",
+    "mode": "Nsquared",
+    "capability": "seawater.buoyancy_frequency",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "gsw"
+    ],
+    "tested": "2026-11-09, through the runner: TEOS-10 GSW check values (gsw_cv_v3_0, IOC et al. 2010), 3 casts, 98 levels; N2 at 95 mid-pressures within 1e-16 s-2"
+  },
+  "steric.dynamic_height@python:gsw": {
+    "file": "python/seawater.teos10.py",
+    "mode": "dyn_height",
+    "capability": "ocean.steric_sea_level",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "gsw"
+    ],
+    "tested": "2026-11-09, through the runner: TEOS-10 GSW check values (gsw_cv_v3_0, IOC et al. 2010), 3 casts, 98 levels with reference_pressure_dbar 0; dynamic height anomaly within 0.17% (0.009 m2/s2, under 1 mm steric height). GSW-Python 3.6 interpolates with PCHIP (max_dp 1 dbar); the v3.0 MATLAB check values predate that scheme, so the case tolerance of 1e-4 m2/s2 is not met"
+  },
+  "harmonic.utide@python:utide": {
+    "file": "python/tide.utide.py",
+    "capability": "tide.harmonic_analysis",
+    "needs": [
+      "file",
+      "latitude"
+    ],
+    "packages": [
+      "utide"
+    ],
+    "tested": "2026-11-09, through the runner: CO-OPS 9414290 San Francisco, hourly heights 2023 (8,760 values), latitude 37.8063; M2, S2, N2, K1, O1 within 7 mm amplitude and 1.03 deg Greenwich phase of the NOAA published harmonic constants"
+  },
+  "et0.fao56_pm@python:pyet": {
+    "file": "python/et.pyet.py",
+    "mode": "pm_fao56",
+    "capability": "et.reference",
+    "needs": [
+      "file",
+      "latitude"
+    ],
+    "packages": [
+      "pyet"
+    ],
+    "tested": "2026-11-09, through the runner: FAO-56 Example 18 (Uccle, 6 July, 50.8N, 100 m, wind at 10 m, sunshine hours); ET0 3.92 vs 3.9 mm/day published"
+  },
+  "pet.hamon@python:pyet": {
+    "file": "python/et.pyet.py",
+    "mode": "hamon",
+    "capability": "et.reference.temperature",
+    "needs": [
+      "file",
+      "latitude"
+    ],
+    "packages": [
+      "pyet"
+    ],
+    "tested": "2026-11-09, through the runner: gridMET daily cell at 30.03N 90.14W (Hydro-climate_impact study data), 1995-01-01 to 2026-10-28; 2.86 mm/day (1,044 mm/yr) with pyet method 2. No reference series on disk; pyet method 0 (Oudin form, k = 1) gives 1,673 mm/yr and is not used"
+  },
+  "pet.oudin@python:pyet": {
+    "file": "python/et.pyet.py",
+    "mode": "oudin",
+    "capability": "et.reference.temperature",
+    "needs": [
+      "file",
+      "latitude"
+    ],
+    "packages": [
+      "pyet"
+    ],
+    "tested": "2026-11-09, through the runner: gridMET daily cell at 30.03N 90.14W (Hydro-climate_impact study data), 1995-01-01 to 2026-10-28; 3.61 mm/day mean. No reference series on disk"
+  },
+  "amax.sliding_window@python:pandas": {
+    "file": "python/amax.pandas.py",
+    "mode": "sliding",
+    "capability": "precip.annual_maxima.durations",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "2026-11-09, through the runner: gridMET daily cell at 30.03N 90.14W (Hydro-climate_impact study data), 1995-01-01 to 2026-10-28; durations 24h-10d, 31 complete years, 2026 dropped by the coverage rule, 1h skipped as finer than the daily step"
+  },
+  "amax.fixed_interval@python:pandas": {
+    "file": "python/amax.pandas.py",
+    "mode": "fixed",
+    "capability": "precip.annual_maxima.durations",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "2026-11-09, through the runner: gridMET daily cell at 30.03N 90.14W (Hydro-climate_impact study data), 1995-01-01 to 2026-10-28; durations 24h-10d with the Hershfield 1.13 factor on the 1-day duration"
+  },
+  "idf.at_site_gev@r:lmom": {
+    "file": "r/idf.lmom.R",
+    "capability": "precip.idf",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "lmom"
+    ],
+    "tested": "2026-11-09, through the runner: sliding annual maxima of the gridMET daily cell at 30.03N 90.14W (Hydro-climate_impact study data), 1995-01-01 to 2026-10-28; GEV by L-moments for 24h-10d, T = 2, 10, 100, 1,000-sample bootstrap limits; depths increase with duration without adjustment"
+  },
+  "eval.contingency@python:xskillscore": {
+    "file": "python/eval.contingency.py",
+    "capability": "eval.product.categorical",
+    "needs": [
+      "file",
+      "obs"
+    ],
+    "packages": [
+      "xskillscore",
+      "xarray"
+    ],
+    "tested": "2026-11-09, through the runner: GHCN-D USW00012916 and USW00012930 against gridMET extracted at the gauges (Hydro-precip_intercomp), 2020-2026, threshold 1 mm, 4,870 pairs; counts and scores equal a direct count (286 hits, 953 misses, 765 false alarms, 2,866 correct negatives). The low skill reflects that study's gridMET file, which is faulty (mean 0.86 mm/day, 0 mm on 2021-08-29)"
+  },
+  "enso.oni_cpc@python:xarray": {
+    "file": "python/enso.oni.py",
+    "capability": "teleconnection.index.enso",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "xarray",
+      "pandas"
+    ],
+    "tested": "2026-11-09, through the runner: ERSSTv5 Nino-3.4 monthly means 1949-12 to 2026-10 against the NOAA CPC ONI table; 728 of 728 seasons 1966-2026 within 0.012 degC (latest base 1996-2025). 1950-1965 need base periods from 1936 and are flagged as incomplete"
   }
 }

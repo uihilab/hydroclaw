@@ -25,6 +25,8 @@
     },
     "scripts": {
         "dev": "node scripts/start-dev.js",
+        "procedures:refresh": "node scripts/refresh-procedures.mjs",
+        "procedures:check": "node scripts/refresh-procedures.mjs --check",
         "server": "node --watch-path=./server/routes --watch-path=./server/middleware --watch-path=./server/database --watch-path=./server/utils --watch-path=./server/constants --watch-path=./server/experiments --watch-path=./server/agent --watch-path=./server/index.js --watch-path=./server/projects.js --watch-path=./server/claude-sdk.js --watch-path=./server/compute-node.js --watch-path=./server/cursor-cli.js --watch-path=./server/gemini-cli.js --watch-path=./server/load-env.js --watch-path=./server/mcp-registration.js --watch-path=./server/openai-codex.js --watch-path=./server/openai-compatible.js --watch-path=./server/project-token-usage.js --watch-path=./server/templates server/index.js",
         "client": "vite --host",
         "build": "vite build",

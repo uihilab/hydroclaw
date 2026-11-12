@@ -1685,5 +1685,52 @@
       "name": "tide_surge_kendall"
     },
     "tested": "2026-11-08, generic caller through the runner: Galveston skew surge and tidal prediction per cycle, 1990-2023 (Gulf case study)"
+  },
+  "pet.thornthwaite@r:SPEI": {
+    "capability": "et.reference.temperature",
+    "needs": [
+      "file",
+      "latitude"
+    ],
+    "packages": [
+      "SPEI"
+    ],
+    "call": {
+      "function": "SPEI::thornthwaite",
+      "args": [
+        "$ts:file:air_temperature"
+      ],
+      "kwargs": {
+        "lat": "$param:latitude",
+        "verbose": false
+      },
+      "result": "series",
+      "name": "reference_evapotranspiration_mm"
+    },
+    "tested": "2026-11-09, generic caller through the runner: NOAA nClimDiv division 1609 (Louisiana) monthly mean temperature 1951-2020, latitude 30; 840 months within 5e-5 mm of the reference"
+  },
+  "pet.hargreaves@r:SPEI": {
+    "capability": "et.reference.temperature",
+    "needs": [
+      "file",
+      "latitude"
+    ],
+    "packages": [
+      "SPEI"
+    ],
+    "call": {
+      "function": "SPEI::hargreaves",
+      "args": [
+        "$ts:file:air_temperature_min",
+        "$ts:file:air_temperature_max"
+      ],
+      "kwargs": {
+        "lat": "$param:latitude",
+        "verbose": false
+      },
+      "result": "series",
+      "name": "reference_evapotranspiration_mm"
+    },
+    "tested": "2026-11-09, generic caller through the runner: NOAA nClimDiv division 1609 (Louisiana) monthly Tmax and Tmin 1951-2020, latitude 30; 840 months within 5e-5 mm of the reference"
   }
 }

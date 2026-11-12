@@ -14,9 +14,8 @@ interface SkillCategory {
 }
 
 const CATEGORIES: SkillCategory[] = [
-  { key: 'data', icon: '', skills: ['hydro-fetch-usgs', 'hydro-fetch-noaa', 'hydro-fetch-nldas', 'hydro-fetch-aorc', 'hydro-fetch-era5', 'hydro-fetch-chirps'] },
-  { key: 'analysis', icon: '', skills: ['hydro-frequency-analysis', 'hydro-trend-statistics', 'hydro-streamflow-analysis', 'hydro-drought-indices', 'hydro-precip-evaluation', 'hydro-spectral-intermittency', 'hydro-et-estimation', 'hydro-bias-correction', 'hydro-forecasting'] },
-  { key: 'spatial', icon: '', skills: ['hydro-spatial', 'hydro-maps-output', 'hydro-time-series-plots'] },
+  // one generated procedure per domain of the method graph
+  { key: 'domains', icon: '', skills: ['hydro-hydrology', 'hydro-hydroclimate', 'hydro-ocean-coastal', 'hydro-water-quality', 'hydro-geospatial', 'hydro-statistics', 'hydro-connectivity'] },
   { key: 'writing', icon: '', skills: ['hydro-paper-writing', 'hydro-paper-reviewer', 'hydro-analysis-replication'] },
 ];
 

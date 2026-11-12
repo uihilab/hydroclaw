@@ -44,6 +44,23 @@ async function firstWorking(candidates, args) {
   return null;
 }
 
+// Every line a command prints, or null when it fails (used for the local image list).
+function lines(bin, args) {
+  return new Promise((resolve) => {
+    let out = '';
+    let proc;
+    try {
+      proc = spawn(bin, args, { stdio: 'pipe', shell: false });
+    } catch {
+      return resolve(null);
+    }
+    const timer = setTimeout(() => { try { proc.kill(); } catch {} resolve(null); }, 8000);
+    proc.stdout.on('data', (d) => { out += d; });
+    proc.on('close', (code) => { clearTimeout(timer); resolve(code === 0 ? out.split(/\r?\n/).filter(Boolean) : null); });
+    proc.on('error', () => { clearTimeout(timer); resolve(null); });
+  });
+}
+
 function winCandidates(...rel) {
   if (process.platform !== 'win32') return [];
   const roots = [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs'), 'C:\\Program Files', process.env.APPDATA];
@@ -79,6 +96,9 @@ async function probe() {
   const pandoc = await firstWorking(['pandoc', ...winCandidates('Pandoc\\pandoc.exe', 'Quarto\\bin\\tools\\pandoc.exe')]);
   const tex = await firstWorking(['xelatex', 'pdflatex', ...winCandidates('TinyTeX\\bin\\windows\\xelatex.exe', 'TinyTeX\\bin\\win32\\xelatex.exe')]);
   const docker = await firstWorking(['docker']);
+  // The client alone runs nothing: the engine must answer too.
+  const engine = docker ? await version('docker', ['version', '--format', '{{.Server.Version}}']) : null;
+  const images = engine ? (await lines('docker', ['image', 'ls', '--digests', '--format', '{{.Repository}}:{{.Tag}} {{.Digest}}'])) || [] : [];
 
   return {
     checkedAt: new Date().toISOString(),
@@ -90,6 +110,14 @@ async function probe() {
         env: venvVersion ? 'private venv (compute/.venv)' : sysPython ? 'system (venv created on first use)' : null,
       },
       node: { available: true, version: `node ${process.version}`, env: 'HydroClaw server' },
+      container: {
+        available: !!engine,
+        version: engine ? `Docker engine ${engine}` : null,
+        env: engine ? 'published model images, run with only the step folder mounted' : null,
+        install: engine ? null : docker ? 'start Docker Desktop (the engine is not running)' : 'https://docs.docker.com/get-docker/',
+        // "repository:tag digest" for every image on this machine
+        images: images.map((l) => { const [ref, digest] = l.split(' '); return { ref, digest: digest && digest !== '<none>' ? digest : null }; }),
+      },
       r: {
         available: !!rscript,
         version: rVersion,

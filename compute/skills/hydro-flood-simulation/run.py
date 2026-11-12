@@ -248,11 +248,23 @@ def main():
     ts.insert(1, 'time_h', ts['time_s'] / 3600)
     ts.to_csv(outdir / 'flood_timeseries.csv', index=False)
     files['flood_timeseries.csv'] = str(outdir / 'flood_timeseries.csv')
+    # Depth frames as one GeoTIFF band per saved time, for re-rendering (hydro-animate-raster).
+    t_start = (record.get('inflow_window') or [None])[0]
+    if t_start is not None:
+        t_start = pd.Timestamp(t_start)
+        t_start = t_start.tz_convert('UTC') if t_start.tzinfo else t_start
+    names = [(t_start + pd.Timedelta(hours=float(t))).round('min').strftime('%Y-%m-%d %H:%M UTC') if t_start is not None else f't = {t:.2f} h'
+             for t in ts['time_h']] if len(ts) == len(frames) else [f'Frame {i + 1}' for i in range(len(frames))]
+    with rasterio.open(outdir / 'depth_frames_m.tif', 'w', **dict(prof, count=len(frames), predictor=3)) as dst:
+        dst.write(np.where(mask[None], np.nan, frames).astype('float32'))
+        dst.descriptions = tuple(names)
+    files['depth_frames_m.tif'] = str(outdir / 'depth_frames_m.tif')
     files.update(figures(bed, frames, maxd, ts, thr, dx, outdir))
 
     supplied = ts['source_volume_m3'].iloc[-1]
     complete({**record, 'scheme': run['scheme'], 'steps': run['steps'], 'wall_seconds': round(run['wall_seconds'], 1),
               'simulated_hours': duration, 'frames': len(frames),
+              'depth_frames': files['depth_frames_m.tif'], 'file': files['flood_timeseries.csv'],
               'peak_flooded_area_km2': round(float(ts['flooded_area_km2'].max()), 4),
               'max_depth_m': round(float(np.nanmax(maxd)), 3),
               'inflow_volume_m3': round(float(supplied), 1),

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { Project } from '../../types/app';
 import { authenticatedFetch } from '../../utils/api';
+import FigureViewer from './FigureViewer';
 import { queueWorkspaceQaDraft } from '../../utils/workspaceQa';
 import LayeredGraph, { GraphLegend, STATE_BG, type GraphNode, type GraphNodeState, type StateTone } from '../graph/LayeredGraph';
 import { neighbourhood, NEIGHBOURHOOD_COLUMNS, type CapabilityDetail, type Citation } from '../graph/neighbourhood';
@@ -77,7 +78,7 @@ type Study = {
   checks: { step: string; check: string; passed: boolean }[];
   runs: { record: string; skill: string; methodId: string | null; runtime: string; ok: boolean; error: string | null; startedAt: string; outputs: string[] }[];
   decisions: { at: string; what: string; why: string | null; question?: string }[];
-  figures: { path: string }[];
+  figures: { path: string; data?: string }[];
   manuscript: { dir: string; files: string[]; openSlots: string[]; hasQmd: boolean } | null;
   review: { overallReady: boolean; summary: string | null; issues: number } | null;
   usage?: Usage | null;
@@ -607,11 +608,15 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
   const [goalVars, setGoalVars] = useState('');
   const [draft, setDraft] = useState<Scope>({});
   const [recipeId, setRecipeId] = useState('');
+  // The analysis picker: a ready-made analysis, or a method-graph capability chosen by domain.
+  const [pickMode, setPickMode] = useState<'recipe' | 'graph'>('recipe');
+  const [pickDomain, setPickDomain] = useState('');
   // The question shown in Data, Analysis and Results (null: the study's active one).
   const [qid, setQid] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [newText, setNewText] = useState('');
   const [newPlaces, setNewPlaces] = useState<string[]>([]);
+  const [figureView, setFigureView] = useState<{ path: string; data: string } | null>(null);
 
   const load = useCallback(async () => {
     if (!projectPath) return null;
@@ -676,6 +681,13 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
   (s) => { if (s?.scope) setDraft(s.scope); if (confirm) setStage(null); });
   const selected = study?.selectedQuestion || undefined;
   const goalCapability = recipeId.startsWith('cap:') ? recipeId.slice(4) : null;
+  useEffect(() => {
+    if (!recipeId) return;
+    if (!recipeId.startsWith('cap:')) { setPickMode('recipe'); return; }
+    setPickMode('graph');
+    const dom = graphDomains.find((g) => g.capabilities.some((c) => c.id === recipeId.slice(4)));
+    if (dom) setPickDomain(dom.id);
+  }, [recipeId, graphDomains]);
   const buildPlan = (overrides?: Record<string, string>) => act('plan', post('/api/hydro-plan/plan', goalCapability
     ? { projectPath, question: selected, goal: { capability: goalCapability, variables: goalVars.split(',').map((v) => v.trim()).filter(Boolean) }, overrides }
     : { projectPath, question: selected, recipeId: recipeId || undefined, overrides }));
@@ -911,17 +923,29 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
 
   const PlanControls = (
     <div className="flex flex-wrap items-center gap-2">
-      <select className="w-full min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-xs cq-sm:w-auto cq-sm:max-w-[20rem]" value={recipeId} onChange={(e) => setRecipeId(e.target.value)}>
-        <option value="">Choose an analysis…</option>
-        <optgroup label="Ready-made analyses">
-          {recipes.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-        </optgroup>
-        {graphDomains.map((d) => (
-          <optgroup key={d.id} label={`Method graph: ${d.label.split(':')[0]}`}>
-            {d.capabilities.map((c) => <option key={c.id} value={`cap:${c.id}`}>{c.label}</option>)}
-          </optgroup>
+      <div role="tablist" aria-label="Kind of analysis" className="flex rounded-md border border-border p-0.5 text-xs">
+        {([['recipe', 'Ready-made'], ['graph', 'Method graph']] as const).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={pickMode === k} onClick={() => { if (pickMode !== k) { setPickMode(k); setRecipeId(''); } }}
+            className={`rounded px-2 py-1 ${pickMode === k ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
         ))}
-      </select>
+      </div>
+      {pickMode === 'recipe' ? (
+        <select aria-label="Ready-made analysis" className="w-full min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-xs cq-sm:w-auto cq-sm:max-w-[18rem]" value={recipeId} onChange={(e) => setRecipeId(e.target.value)}>
+          <option value="">Choose an analysis…</option>
+          {recipes.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+        </select>
+      ) : (
+        <>
+          <select aria-label="Domain" className="w-full min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-xs cq-sm:w-auto cq-sm:max-w-[12rem]" value={pickDomain} onChange={(e) => { setPickDomain(e.target.value); setRecipeId(''); }}>
+            <option value="">Choose a domain…</option>
+            {graphDomains.map((d) => <option key={d.id} value={d.id}>{d.label.split(':')[0]} ({d.capabilities.length})</option>)}
+          </select>
+          <select aria-label="Method" disabled={!pickDomain} className="w-full min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-xs disabled:opacity-50 cq-sm:w-auto cq-sm:max-w-[18rem]" value={recipeId} onChange={(e) => setRecipeId(e.target.value)}>
+            <option value="">{pickDomain ? 'Choose a method…' : 'Domain first'}</option>
+            {(graphDomains.find((d) => d.id === pickDomain)?.capabilities || []).map((c) => <option key={c.id} value={`cap:${c.id}`}>{c.label}</option>)}
+          </select>
+        </>
+      )}
       {goalCapability && (
         <input value={goalVars} onChange={(e) => setGoalVars(e.target.value)} placeholder="variables, e.g. discharge"
           title="Variables the goal is about (needed for general methods such as trend tests)"
@@ -1069,7 +1093,7 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
   const passed = (study?.checks || []).filter((c) => c.passed).length;
   const ResultsPane = (
     <div className="space-y-5">
-      {!study?.latestRun ? <Empty>No results yet. Run the plan to produce them.</Empty> : (
+      {!study?.latestRun && !study?.figures?.length ? <Empty>No results yet. Run the plan to produce them.</Empty> : (
         <>
           {resultTasks.length > 0 && (
             <div className="grid gap-4 cq-md:grid-cols-2">
@@ -1096,13 +1120,25 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
             <Panel title="Figures">
               <div className="grid gap-4 cq-md:grid-cols-2">
                 {study.figures.slice(0, 8).map((f) => (
-                  <a key={f.path} href={fileUrl(f.path)} target="_blank" rel="noreferrer" className="group overflow-hidden rounded-lg border border-border bg-background">
-                    <img src={fileUrl(f.path)} alt={f.path} className="h-56 w-full bg-white object-contain" />
-                    <div className="truncate border-t border-border px-3 py-2 text-xs text-muted-foreground group-hover:text-foreground">{f.path}</div>
-                  </a>
+                  <div key={f.path} className="group overflow-hidden rounded-lg border border-border bg-background">
+                    <a href={fileUrl(f.path)} target="_blank" rel="noreferrer">
+                      <img src={fileUrl(f.path)} alt={f.path} className="h-56 w-full bg-white object-contain" />
+                    </a>
+                    <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
+                      <span className="truncate group-hover:text-foreground">{f.path}</span>
+                      {f.data && (
+                        <button type="button" onClick={() => setFigureView({ path: f.path, data: f.data as string })}
+                          className="ml-auto shrink-0 rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent">Interactive</button>
+                      )}
+                    </div>
+                  </div>
                 ))}
               </div>
             </Panel>
+          )}
+          {figureView && (
+            <FigureViewer dataUrl={fileUrl(figureView.data)} imageUrl={fileUrl(figureView.path)} title={figureView.path}
+              onClose={() => setFigureView(null)} onUpdated={() => { load(); }} />
           )}
           <Panel title="Quality checks" action={<span className="text-xs text-muted-foreground">{passed} of {study.checks.length} met</span>}>
             {study.checks.length ? (

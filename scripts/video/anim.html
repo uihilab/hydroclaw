@@ -1,0 +1,642 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>HydroClaw animation</title>
+<style>html,body{margin:0;background:#fff;overflow:hidden}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script>
+// Deterministic animation: await window.renderFrame(t) draws second t.
+//   ?comp=github  1920x1080: the method hypergraph, planning and the run of the Gulf example, results, repository.
+//   ?comp=social  1080x1350: the app on two examples (out/screens, out/floodrec, out/flood), then the end card.
+//   ?comp=gif&study=gulf|flood  1200x675 loop for the README: one study planned and run on the hypergraph, with its domains.
+// Content: out/data.json (build-data.mjs).
+const Q = new URLSearchParams(location.search);
+const COMP = Q.get('comp') || 'github';
+const SOCIAL = COMP === 'social', GIF = COMP === 'gif';
+const WIDTH = SOCIAL ? 1080 : GIF ? 1200 : 1920, HEIGHT = SOCIAL ? 1350 : GIF ? 675 : 1080;
+const cv = document.getElementById('c'); cv.width = WIDTH; cv.height = HEIGHT;
+const ctx = cv.getContext('2d');
+
+// neutral graph, one accent
+const C = { ink: '#0F172A', muted: '#64748B', cap: '#334155', method: '#94A3B8', impl: '#CBD5E1', data: '#94A3B8', edge: '#E2E8F0', link: '#CBD5E1',
+  accent: '#1667BE', soft: '#9CC3E8', panel: '#F8FAFC', line: '#E2E8F0', bg: '#FFFFFF' };
+const F = { head: 'Bahnschrift, "Segoe UI", Arial, sans-serif', body: '"Segoe UI", Arial, sans-serif', mono: 'Consolas, "Cascadia Mono", monospace' };
+const TAGLINE = 'Agentic hydrology and environmental workflows, with provenance and reliability';
+const REPO = 'github.com/uihilab/hydroclaw';
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const eo = (x) => 1 - Math.pow(1 - x, 3);
+const lerp = (a, b, x) => a + (b - a) * x;
+const fade = (t, a, b, f = 0.5) => Math.min(seg(t, a, a + f), 1 - seg(t, b - f, b));
+
+let D, IMG = {};
+const load = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+
+// ── timeline (seconds) ───────────────────────────────────────────────────────
+const T = SOCIAL ? { title: [0, 3], end: [0, 0], total: 0 }
+  : GIF ? { build: [-1, 0], hyper: [-9, 0], total: 13 }
+  : { title: [0, 4.2], build: [4.2, 10.6], hyper: [10, 14.5], plan: [14.5, 27.5], run: [27.5, 39.5], anywhere: [39.5, 45.5], results: [45.5, 51.5], end: [51.5, 56], total: 56 };
+window.DURATION = T.total;
+
+// ── geometry ─────────────────────────────────────────────────────────────────
+const AREA = GIF ? { x: 24, y: 100, w: 1152, h: 505 } : { x: 470, y: 110, w: 1400, h: 830 };
+const PANEL = { x: 56, w: 350 };   // GitHub: left column for the study, the agent and the run
+let cam, BASE;
+const S = (x, y) => [AREA.x + AREA.w / 2 + (x - cam.cx) * cam.s, AREA.y + AREA.h / 2 + (y - cam.cy) * cam.s];
+const P = (i) => S(D.nodes[i].x, D.nodes[i].y);
+
+// ── derived data ─────────────────────────────────────────────────────────────
+let ORDER, PLAN, DOMORDER;
+function prepare() {
+  const xs = D.nodes.map((n) => n.x), ys = D.nodes.map((n) => n.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  BASE = { s: Math.min(AREA.w / (maxX - minX + 30), AREA.h / (maxY - minY + 60)), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 - 6 };
+  cam = { ...BASE };
+  DOMORDER = ['glue', 'hydrology', 'hydroclimate', 'ocean_coastal', 'water_quality', 'geospatial', 'statistics'];
+  const rank = { c: 0, ds: 1, m: 2, i: 3 };
+  ORDER = new Float32Array(D.nodes.length);
+  DOMORDER.forEach((dom, di) => {
+    const list = D.nodes.map((n, i) => [n, i]).filter(([n]) => n.d === dom);
+    list.sort((a, b) => rank[a[0].t] - rank[b[0].t] || Math.hypot(a[0].x, a[0].y) - Math.hypot(b[0].x, b[0].y));
+    list.forEach(([, i], k) => { ORDER[i] = (di * 0.62 + (k / list.length) * 2.2) / (DOMORDER.length * 0.62 + 2.2); });
+  });
+  const byId = Object.fromEntries(D.plans.map((p) => [p.id, p]));
+  const names = { q1: ['Galveston Bay', 'surge and Trinity River flow'], q2: ['Pensacola Bay', 'surge and Escambia River flow'],
+    q4: ['Apalachicola Bay', 'surge and Apalachicola River flow'], q3: ['Synthesis', 'the three bays compared'] };
+  PLAN = ['q1', 'q2', 'q4', 'q3'].map((id, k) => {
+    const p = byId[id];
+    const steps = p.steps.filter((s) => s.node != null);
+    const sid = Object.fromEntries(steps.map((s) => [s.id, s]));
+    // a step and the distinct capabilities its inputs come from (a hyperedge when there are several)
+    const hyper = steps.map((s) => [...new Set(s.dependsOn.map((d) => sid[d]?.node).filter((n) => n != null && n !== s.node))]);
+    const method = steps.map((s) => D.nodes.findIndex((n) => n.t === 'm' && n.id === s.method));
+    return { ...p, k, steps, hyper, method, short: names[id][0], sub: names[id][1] };
+  });
+  // the synthesis draws on what the three bays produced
+  const q3 = PLAN[3];
+  const feeds = [...new Set(PLAN.slice(0, 3).flatMap((q) => q.steps.filter((s) => SYNTH_FEEDS.includes(s.cap)).map((s) => s.node)))];
+  q3.hyper = q3.steps.map(() => feeds);
+  // real start of each question's run, and the end of the last run
+  const end = Date.parse(D.runs[D.runs.length - 1].end);
+  const starts = PLAN.map((q) => Date.parse(q.startedAt));
+  PLAN.forEach((q, i) => { q.t0 = starts[i]; q.t1 = i < 3 ? starts[i + 1] : end; });
+  PLAN.runStart = starts[0]; PLAN.runEnd = end;
+}
+
+// ── drawing helpers ──────────────────────────────────────────────────────────
+function text(s, x, y, { size = 24, font = F.body, color = C.ink, align = 'left', weight = 400, alpha = 1, spacing = 0, base = 'alphabetic' } = {}) {
+  if (alpha <= 0.002) return;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color; ctx.font = `${weight} ${size}px ${font}`; ctx.textAlign = align; ctx.textBaseline = base;
+  ctx.letterSpacing = `${spacing}px`; ctx.fillText(s, x, y); ctx.restore();
+}
+function measure(s, size, font = F.body, weight = 400) { ctx.save(); ctx.font = `${weight} ${size}px ${font}`; const w = ctx.measureText(s).width; ctx.restore(); return w; }
+function wrap(s, maxW, size, font = F.body, weight = 400) {
+  const out = []; let line = '';
+  for (const w of s.split(' ')) { const t = line ? `${line} ${w}` : w; if (measure(t, size, font, weight) > maxW && line) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line); return out;
+}
+function para(s, x, y, maxW, opts = {}) {
+  const size = opts.size || 24, lh = opts.lh || size * 1.35;
+  const lines = wrap(s, maxW, size, opts.font, opts.weight);
+  lines.forEach((l, i) => text(l, x, y + i * lh, opts)); return lines.length * lh;
+}
+const fit = (s, maxW, size, font, weight) => { if (measure(s, size, font, weight) <= maxW) return s; let t = s; while (t.length > 3 && measure(`${t}…`, size, font, weight) > maxW) t = t.slice(0, -1); return `${t}…`; };
+function circle(x, y, r, fill, alpha = 1) { if (alpha <= 0.002) return; ctx.globalAlpha = alpha; ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+function ring(x, y, r, stroke, w, alpha = 1) { if (alpha <= 0.002) return; ctx.globalAlpha = alpha; ctx.strokeStyle = stroke; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+function qpt(a, c, b, u) { return [(1 - u) * (1 - u) * a[0] + 2 * (1 - u) * u * c[0] + u * u * b[0], (1 - u) * (1 - u) * a[1] + 2 * (1 - u) * u * c[1] + u * u * b[1]]; }
+function ctrl(a, b, bend) { const dx = b[0] - a[0], dy = b[1] - a[1]; return [(a[0] + b[0]) / 2 - dy * bend, (a[1] + b[1]) / 2 + dx * bend]; }
+function curve(a, b, bend, stroke, w, alpha, prog = 1) {
+  if (alpha <= 0.002 || prog <= 0) return null;
+  const c = ctrl(a, b, bend), N = 28, n = Math.max(1, Math.round(N * prog));
+  ctx.globalAlpha = alpha; ctx.strokeStyle = stroke; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]);
+  for (let i = 1; i <= n; i++) { const p = qpt(a, c, b, i / N); ctx.lineTo(p[0], p[1]); }
+  ctx.stroke(); ctx.globalAlpha = 1; return qpt(a, c, b, n / N);
+}
+function rrect(x, y, w, h, r, fill, stroke, alpha = 1, lw = 1.5) {
+  if (alpha <= 0.002) return;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); } ctx.restore();
+}
+function card(x, y, w, h, alpha = 1, r = 14) {
+  if (alpha <= 0.002) return;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.shadowColor = 'rgba(15,23,42,0.12)'; ctx.shadowBlur = 28; ctx.shadowOffsetY = 6;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); ctx.restore();
+}
+function imgContain(img, x, y, w, h, alpha = 1) {
+  if (!img) return; const s = Math.min(w / img.width, h / img.height); const iw = img.width * s, ih = img.height * s;
+  ctx.globalAlpha = alpha; ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); ctx.globalAlpha = 1;
+}
+
+// ── plan geometry: a hyperedge's tails meet at a junction before the step ────
+function junction(tails, head) {
+  const c = tails.reduce((s, i) => [s[0] + P(i)[0] / tails.length, s[1] + P(i)[1] / tails.length], [0, 0]);
+  const h = P(head); return [lerp(c[0], h[0], 0.62), lerp(c[1], h[1], 0.62)];
+}
+function drawHyper(tails, head, col, w, alpha, prog) {
+  if (!tails.length || alpha <= 0.002) return [];
+  const h = P(head);
+  if (tails.length === 1) return [curve(P(tails[0]), h, 0.16, col, w, alpha, prog)];
+  const j = junction(tails, head);
+  const p1 = clamp(prog / 0.6), p2 = clamp((prog - 0.6) / 0.4);
+  const ends = tails.map((tl) => curve(P(tl), j, 0.1, col, w * 0.8, alpha, p1));
+  if (p2 <= 0) return p1 < 1 ? ends : [];
+  {
+    const e = curve(j, h, 0, col, w * 1.25, alpha, p2);
+    ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = col; ctx.translate(j[0], j[1]); ctx.rotate(Math.PI / 4); ctx.fillRect(-4.5, -4.5, 9, 9); ctx.restore();
+    return [e];
+  }
+}
+
+// ── camera ───────────────────────────────────────────────────────────────────
+let PLANCAM;
+function camAt(t) {
+  if (!PLANCAM) {
+    const ids = [...new Set(PLAN.flatMap((q) => q.steps.map((s) => s.node)))];
+    const px = ids.map((i) => D.nodes[i].x), py = ids.map((i) => D.nodes[i].y);
+    const minX = Math.min(...px), maxX = Math.max(...px), minY = Math.min(...py), maxY = Math.max(...py);
+    PLANCAM = { s: Math.max(BASE.s, Math.min(AREA.w / (maxX - minX + 140), AREA.h / (maxY - minY + 160), BASE.s * 1.5)), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+  }
+  const end = T.run[1];
+  const z = ease(seg(t, T.plan[0] - 0.4, T.plan[0] + 2)) * (1 - ease(seg(t, end - 0.6, end + 1.2)));
+  const drift = 1 - eo(seg(t, T.build[0], T.hyper[1]));
+  const s0 = BASE.s * (1 + 0.05 * drift);
+  return { s: lerp(s0, PLANCAM.s, z), cx: lerp(BASE.cx, PLANCAM.cx, z), cy: lerp(BASE.cy, PLANCAM.cy, z) };
+}
+
+// ── the graph ────────────────────────────────────────────────────────────────
+function drawGraph(t, focus) {
+  const build = seg(t, T.build[0], T.build[1]);
+  const dim = 1 - 0.7 * focus;
+  const k = Math.sqrt(cam.s / BASE.s);
+  const vis = (i) => clamp((build - ORDER[i]) * 9);
+  ctx.lineWidth = 0.8;
+  for (let i = 0; i < D.nodes.length; i++) {
+    const n = D.nodes[i]; if (n.p == null) continue;
+    const a = vis(i) * dim; if (a <= 0.01) continue;
+    const A = P(i), B = P(n.p);
+    ctx.globalAlpha = a * 0.9; ctx.strokeStyle = C.edge; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // typed links between capabilities
+  const lk = ease(seg(t, T.hyper[0], T.hyper[0] + 2.4));
+  if (lk > 0) D.links.forEach(([a, b], j) => curve(P(a), P(b), 0.16, C.link, 0.9, 0.55 * dim, clamp(lk * 1.6 - (j / D.links.length) * 0.6)));
+  const R = { c: 4.4, ds: 3.2, m: 2.5, i: 1.6 };
+  for (const typ of ['i', 'm', 'ds', 'c']) for (let i = 0; i < D.nodes.length; i++) {
+    const n = D.nodes[i]; if (n.t !== typ) continue;
+    const a = vis(i); if (a <= 0.01) continue;
+    const [x, y] = P(i); const r = R[typ] * k * (0.5 + 0.5 * eo(a));
+    if (typ === 'ds') { ring(x, y, r, C.data, 1.3, a * dim); continue; }
+    circle(x, y, r, typ === 'c' ? C.cap : typ === 'm' ? C.method : C.impl, a * dim);
+  }
+  if (!GIF) domainNames(build, focus);
+}
+// domain names above each cluster. In the GIF they are drawn over the plan, inside the frame and
+// clear of the plan's nodes, so each step reads with the domain it belongs to.
+function domainNames(build, focus) {
+  for (const d of D.domains) {
+    const a = clamp((build - (DOMORDER.indexOf(d.id) * 0.62) / (DOMORDER.length * 0.62 + 2.2)) * 6) * (GIF ? 1 : 1 - 0.5 * focus);
+    if (a <= 0.01) continue;
+    let [x, y] = S(d.x, d.y - d.r * 0.92);
+    if (GIF) {
+      // the cluster's name where the cluster is in view, kept inside the frame
+      const [cx, cy] = S(d.x, d.y), hw = measure(d.label.toUpperCase(), 15, F.head, 600) / 2 + 30;
+      if (cx < AREA.x - 60 || cx > AREA.x + AREA.w + 60 || cy < AREA.y - 60 || cy > AREA.y + AREA.h + 60) continue;
+      x = clamp(x, AREA.x + hw, AREA.x + AREA.w - hw); y = clamp(y, AREA.y + 14, AREA.y + AREA.h - 14);
+      const hit = (yy) => G.steps.some((st) => { const [px, py] = P(st.node); return Math.abs(px - x) < hw - 14 && Math.abs(py - yy) < 22; });
+      for (const dy of [0, -28, 28, -56, 56, -84, 84]) if (!hit(y + dy)) { y += dy; break; }
+    }
+    ctx.save(); ctx.globalAlpha = a; ctx.font = `600 ${GIF ? 15 : 19}px ${F.head}`; ctx.letterSpacing = '3px'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.strokeText(d.label.toUpperCase(), x, y); ctx.fillStyle = GIF ? C.ink : C.muted; ctx.fillText(d.label.toUpperCase(), x, y); ctx.restore();
+  }
+}
+
+// ── planning: the agent asks; the planner resolves each question back to data ─
+function planTimes() {
+  const [p0, p1] = T.plan, dur = p1 - p0;
+  const share = [0.52, 0.11, 0.11, 0.26];
+  const st = []; let acc = p0; for (const s of share) { st.push(acc); acc += s * dur; }
+  return PLAN.map((q, i) => { const qs = st[i], qe = i < 3 ? st[i + 1] : p1; return { qs, qe, at: (j) => qs + 0.3 + (j / q.steps.length) * (qe - qs - 0.6) }; });
+}
+function runTimes() {
+  // each question's share of the run follows its real duration (with a floor so short ones stay visible)
+  const [r0, r1] = T.run, dur = r1 - r0 - 0.6;
+  const w = PLAN.map((q) => Math.max(0.16, (q.t1 - q.t0) / (PLAN.runEnd - PLAN.runStart)));
+  const sum = w.reduce((a, b) => a + b, 0);
+  let acc = r0 + 0.3;
+  return PLAN.map((q, i) => { const qs = acc; acc += (w[i] / sum) * dur; const qe = acc; return { qs, qe, at: (j) => qs + (j / q.steps.length) * (qe - qs) }; });
+}
+
+function drawPlanAndRun(t) {
+  const PT = planTimes(), RT = runTimes();
+  const out = { tool: null, target: null, prog: 0, q: -1, step: null, phase: null, stepIndex: 0 };
+  const after = 1 - seg(t, T.run[1] - 0.4, T.run[1] + 0.8);
+  if (t < T.plan[0] - 0.2 || after <= 0) return out;
+  PLAN.forEach((q, qi) => {
+    const pt = PT[qi], rt = RT[qi];
+    if (t < pt.qs) return;
+    const older = t > pt.qe && t < T.run[0] ? 0.5 : 1;
+    q.steps.forEach((s, j) => {
+      const ts = pt.at(j); if (t < ts) return;
+      const a = eo(seg(t, ts, ts + 0.35)) * after;
+      const tails = q.hyper[j];
+      drawHyper(tails, s.node, qi === 3 ? C.accent : C.cap, 2, 0.8 * older * after, ease(seg(t, ts - 0.05, ts + 0.6)));
+      const [x, y] = P(s.node);
+      const r = 8 * Math.sqrt(cam.s / BASE.s);
+      const ran = t >= T.run[0] && t >= rt.at(j);
+      circle(x, y, r, '#fff', a); ring(x, y, r, ran ? C.accent : C.cap, 2.4, a);
+      circle(x, y, r * 0.45, ran ? C.accent : C.cap, a);
+      const mi = q.method[j];
+      if (mi >= 0 && t < T.run[0]) { const [mx, my] = P(mi); ring(mx, my, 5.5, C.accent, 1.4, a * older); }
+      if (t < T.run[0]) { const pu = seg(t, ts, ts + 0.9); ring(x, y, r + 16 * pu, C.accent, 1.8, (1 - pu) * after); }
+      if (t >= pt.qs && t < pt.qe && t >= ts && t < (j + 1 < q.steps.length ? pt.at(j + 1) : pt.qe)) {
+        Object.assign(out, { tool: qi === 0 ? 'plan_study' : qi === 3 ? 'plan_study  ·  synthesis' : 'plan_study  ·  same recipe', target: s.node, prog: eo(seg(t, ts - 0.2, ts + 0.15)), q: qi, step: s, phase: 'plan', stepIndex: j });
+      }
+    });
+  });
+  // the run: a token travels node to node through each question's plan, in order
+  if (t >= T.run[0]) {
+    PLAN.forEach((q, qi) => {
+      const rt = RT[qi];
+      if (t < rt.qs || t > rt.qe + 0.5) return;
+      q.steps.forEach((s, j) => {
+        const ts = rt.at(j), te = rt.at(j + 1);
+        if (t < ts || t > te + 0.6) return;
+        const prev = j > 0 ? q.steps[j - 1].node : (q.hyper[j][0] ?? s.node);
+        const u = ease(seg(t, ts, ts + (te - ts) * 0.7));
+        if (prev !== s.node && t < te) {
+          const a = P(prev), b = P(s.node), c = ctrl(a, b, 0.16);
+          const p = qpt(a, c, b, u);
+          curve(a, b, 0.16, C.accent, 2.6, 0.9 * (1 - seg(t, te - 0.1, te + 0.4)), u);
+          circle(p[0], p[1], 6, C.accent, 1); ring(p[0], p[1], 11, C.accent, 1.5, 0.5);
+        }
+        const arrive = seg(t, ts + (te - ts) * 0.7, te + 0.5);
+        if (arrive > 0) { const [x, y] = P(s.node); ring(x, y, 9 + 26 * arrive, C.accent, 2, 1 - arrive); }
+        if (t < te) Object.assign(out, { q: qi, step: s, phase: 'run', stepIndex: j, clock: lerp(q.t0, q.t1, (j + u) / q.steps.length) });
+      });
+    });
+  }
+  return out;
+}
+
+// ── panels and captions ──────────────────────────────────────────────────────
+function header(t, s, a0, a1) {
+  text(s.toUpperCase(), SOCIAL ? 40 : 56, SOCIAL ? 74 : 66, { size: SOCIAL ? 22 : 19, font: F.head, weight: 600, spacing: 3, color: C.muted, alpha: fade(t, a0, a1, 0.5) });
+}
+function caption(t, s, a0, a1) {
+  const a = fade(t, a0, a1, 0.45); if (a <= 0) return;
+  const size = SOCIAL ? 34 : 30, maxW = SOCIAL ? 980 : 1240, lh = size * 1.3;
+  const lines = wrap(s, maxW, size, F.body, 500);
+  const cx = SOCIAL ? WIDTH / 2 : AREA.x + AREA.w / 2;
+  const y0 = HEIGHT - (SOCIAL ? 58 : 40) - (lines.length - 1) * lh;
+  const w = Math.max(...lines.map((l) => measure(l, size, F.body, 500))) + 48;
+  rrect(cx - w / 2, y0 - size - 10, w, lines.length * lh + 28, 12, 'rgba(255,255,255,0.96)', null, a);
+  lines.forEach((l, i) => text(l, cx, y0 + i * lh, { size, align: 'center', weight: 500, alpha: a }));
+}
+
+function leftPanel(t, st) {
+  const a = fade(t, T.plan[0] - 0.4, T.run[1] + 0.4, 0.6); if (a <= 0) return;
+  const x = PANEL.x, w = PANEL.w;
+  const veil = ctx.createLinearGradient(0, 0, 470, 0); veil.addColorStop(0, 'rgba(255,255,255,1)'); veil.addColorStop(0.86, 'rgba(255,255,255,0.97)'); veil.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.globalAlpha = a; ctx.fillStyle = veil; ctx.fillRect(0, 90, 470, HEIGHT - 90); ctx.globalAlpha = 1;
+  text('Compound flooding at', x, 150, { size: 28, font: F.head, weight: 600, alpha: a });
+  text('three Gulf estuaries', x, 184, { size: 28, font: F.head, weight: 600, alpha: a });
+  text('one study, four questions', x, 216, { size: 19, color: C.muted, alpha: a });
+  PLAN.forEach((q, i) => {
+    const y = 270 + i * 92;
+    const on = st.q === i;
+    const reached = t >= planTimes()[i].qs - 0.2;
+    const qa = a * (reached ? 1 : 0.4);
+    if (on) rrect(x - 12, y - 30, w + 12, 80, 10, '#EEF5FC', null, a);
+    text(`Q${i + 1}`, x, y, { size: 21, font: F.head, weight: 700, color: on ? C.accent : C.ink, alpha: qa });
+    text(q.short, x + 44, y, { size: 23, weight: 600, alpha: qa });
+    text(q.sub, x + 44, y + 28, { size: 18, color: C.muted, alpha: qa });
+    if (reached) text(`${q.steps.length} steps`, x + w - 6, y, { size: 17, color: C.muted, align: 'right', alpha: qa });
+  });
+  // the agent, or HydroClaw while it runs the plan
+  const cy = 650, ch = 190;
+  rrect(x - 12, cy, w + 12, ch, 12, C.panel, C.line, a);
+  const running = st.phase === 'run' || (t >= T.run[0] - 0.2);
+  circle(x + 12, cy + 34, 9, running ? C.accent : C.ink, a);
+  text(running ? 'HydroClaw runs the plan' : 'Agent plans the study', x + 32, cy + 41, { size: 21, weight: 600, alpha: a });
+  const tool = running ? 'run_plan' : st.tool || 'plan_study';
+  text(tool, x + 4, cy + 76, { size: 18, font: F.mono, color: C.accent, alpha: a });
+  if (st.step) {
+    text(`Q${st.q + 1} · step ${st.stepIndex + 1} of ${PLAN[st.q].steps.length}`, x + 4, cy + 108, { size: 17, color: C.muted, alpha: a });
+    text(fit(st.step.label, w - 20, 19, F.body, 500), x + 4, cy + 140, { size: 19, weight: 500, alpha: a });
+    const rt = st.step.runtime ? { python: 'Python', r: 'R', node: 'JavaScript' }[st.step.runtime] || st.step.runtime : 'skill';
+    text(fit(`${st.step.cap}  ·  ${rt}`, w - 20, 16, F.mono), x + 4, cy + 168, { size: 16, font: F.mono, color: C.muted, alpha: a });
+  }
+  // the agent's call reaches the node it adds to the plan
+  if (st.phase === 'plan' && st.target != null) {
+    const end = curve([x + w + 2, cy + 40], P(st.target), -0.1, C.accent, 1.5, a * 0.7, st.prog);
+    if (end) circle(end[0], end[1], 4, C.accent, a);
+  }
+  // run clock, from the run records
+  if (t >= T.run[0] - 0.2) {
+    const ra = a * seg(t, T.run[0] - 0.2, T.run[0] + 0.4);
+    const clock = st.clock || (t > T.run[1] - 1 ? PLAN.runEnd : PLAN.runStart);
+    const min = Math.max(0, Math.round((clock - PLAN.runStart) / 60000));
+    const p = (clock - PLAN.runStart) / (PLAN.runEnd - PLAN.runStart);
+    text(`${min} min`, x, cy + ch + 58, { size: 44, font: F.head, weight: 600, alpha: ra });
+    text(`of ${Math.round((PLAN.runEnd - PLAN.runStart) / 60000)} min, ${D.runs.length} runs recorded`, x + measure(`${min} min`, 44, F.head, 600) + 14, cy + ch + 58, { size: 19, color: C.muted, alpha: ra });
+    rrect(x, cy + ch + 76, w, 6, 3, C.line, null, ra); rrect(x, cy + ch + 76, w * clamp(p), 6, 3, C.accent, null, ra);
+  }
+}
+function drawAnywhere(t) {
+  if (!T.anywhere) return;
+  const [a0, a1] = T.anywhere;
+  const a = fade(t, a0, a1, 0.6); if (a <= 0) return;
+  ctx.globalAlpha = a * 0.92; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.globalAlpha = 1;
+  header(t, 'Why the results hold', a0, a1);
+  const cols = [
+    ['Research-backed', `Every method cites its published source. ${D.totals.validated} are tested against published results before a plan may use them.`, `${D.totals.references} references`],
+    ['Any language, any tool', 'Python, R and JavaScript packages, shell commands and GPU kernels, each in its own environment, through the same plan.', 'Python · R · JS · shell · GPU'],
+    ['Laptop to supercomputer', 'The same plan runs on your machine or on a Slurm cluster, with the same run records.', 'local · Slurm'],
+  ];
+  const w = 520, gap = 60, x0 = (WIDTH - (3 * w + 2 * gap)) / 2, y0 = 360;
+  cols.forEach(([h, body, tag], i) => {
+    const u = eo(seg(t, a0 + 0.2 + i * 0.35, a0 + 0.9 + i * 0.35));
+    const x = x0 + i * (w + gap), y = y0 + (1 - u) * 30;
+    rrect(x, y, 6, 300, 3, C.accent, null, a * u);
+    text(h, x + 32, y + 46, { size: 40, font: F.head, weight: 600, alpha: a * u });
+    para(body, x + 32, y + 110, w - 40, { size: 26, color: C.muted, alpha: a * u, lh: 38 });
+    text(tag, x + 32, y + 280, { size: 22, font: F.mono, color: C.accent, alpha: a * u });
+  });
+  caption(t, 'Every number traces back to its run record: method, parameters, references, data and code.', a0 + 1.2, a1);
+}
+
+function drawResults(t) {
+  if (!T.results) return;
+  const [s0, s1] = T.results;
+  const a = fade(t, s0, s1 + 0.4, 0.5); if (a <= 0) return;
+  ctx.globalAlpha = a; ctx.fillStyle = '#F8FAFC'; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.globalAlpha = 1;
+  header(t, 'Results · Compound flooding at three Gulf estuaries', s0, s1 + 0.4);
+  const g = { x: 56, y: 96, w: 1808, h: 860 }, gap = 24, cw = (g.w - gap) / 2, ch = (g.h - gap) / 2;
+  D.figures.forEach((f, i) => {
+    const ti = s0 + 0.15 + i * 0.3, u = eo(seg(t, ti, ti + 0.6)); if (u <= 0) return;
+    const x = g.x + (i % 2) * (cw + gap), y = g.y + Math.floor(i / 2) * (ch + gap) + (1 - u) * 30;
+    card(x, y, cw, ch, a * u);
+    text(f.title, x + 22, y + 38, { size: 22, weight: 600, alpha: a * u });
+    imgContain(IMG[f.file], x + 16, y + 54, cw - 32, ch - 68, a * u);
+  });
+  caption(t, 'Every figure traces back to its run record.', s0 + 1.4, s1 + 0.2);
+}
+
+function brand(cx, cy, a, size) {
+  if (IMG.logo) { ctx.globalAlpha = a; const s = size * 1.45; ctx.drawImage(IMG.logo, cx - s / 2, cy - s - size * 0.45, s, s); ctx.globalAlpha = 1; }
+  text('HydroClaw', cx, cy + size * 0.38, { size, font: F.head, weight: 700, align: 'center', alpha: a });
+}
+function drawTitle(t) {
+  const [a0, a1] = T.title;
+  const a = 1 - seg(t, a1 - 0.9, a1); if (a <= 0) return;
+  ctx.globalAlpha = a; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.globalAlpha = 1;
+  const cx = WIDTH / 2, cy = HEIGHT * (SOCIAL ? 0.42 : 0.44), size = SOCIAL ? 96 : 100;
+  brand(cx, cy, a * eo(seg(t, a0, a0 + 0.8)), size);
+  const lines = wrap(TAGLINE, SOCIAL ? 900 : 1700, SOCIAL ? 40 : 38);
+  lines.forEach((l, i) => text(l, cx, cy + size * 0.38 + 76 + i * 52, { size: SOCIAL ? 40 : 38, align: 'center', color: C.muted, alpha: a * eo(seg(t, a0 + 0.4, a0 + 1.2)) }));
+}
+function drawEnd(t) {
+  const [e0] = T.end;
+  const a = eo(seg(t, e0, e0 + 0.8)); if (a <= 0) return;
+  ctx.globalAlpha = a; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.globalAlpha = 1;
+  const cx = WIDTH / 2, cy = HEIGHT * (SOCIAL ? 0.42 : 0.42), size = SOCIAL ? 92 : 92;
+  brand(cx, cy, a, size);
+  const lines = wrap(TAGLINE, SOCIAL ? 900 : 1700, SOCIAL ? 34 : 34);
+  lines.forEach((l, i) => text(l, cx, cy + size * 0.38 + 66 + i * 46, { size: 34, align: 'center', color: C.muted, alpha: a * seg(t, e0 + 0.3, e0 + 1) }));
+  const ua = a * seg(t, e0 + 0.6, e0 + 1.3), uy = cy + size * 0.38 + 66 + lines.length * 46 + 40;
+  const w = measure(REPO, 38, F.body, 600) + 64;
+  rrect(cx - w / 2, uy, w, 72, 36, C.ink, null, ua);
+  text(REPO, cx, uy + 49, { size: 38, weight: 600, align: 'center', color: '#fff', alpha: ua });
+}
+
+// ── social: two examples in the app, then what stands behind them ────────────
+let SOC = null;
+async function prepareSocial() {
+  const screens = await (await fetch('out/screens/index.json')).json();
+  const flood = await (await fetch('out/floodrec/index.json')).json();
+  for (const s of screens) IMG[s.file] = await load(`out/screens/${s.file}`);
+  flood.imgs = await Promise.all(flood.frames.map((f) => load(`out/floodrec/${f.f}`)));
+  // the animation the flood skill wrote (Analysis/q1/inundation_simulation/flood_animation.gif), frame by frame
+  flood.gif = [];
+  for (let i = 1; ; i++) { const im = await load(`out/flood/f${String(i).padStart(3, '0')}.png`); if (!im) break; flood.gif.push(im); }
+  const sc = (kicker) => screens.find((s) => s.kicker === kicker).file;
+  const items = [
+    { kind: 'screen', img: sc('Studies'), dur: 3.2, kicker: 'HydroClaw', title: 'Every study, on one map' },
+    { kind: 'screen', img: sc('Method hypergraph'), dur: 4.2, kicker: 'The method hypergraph', title: 'Capabilities as hyperedges between typed data' },
+    { kind: 'screen', img: sc('Study'), dur: 4.2, kicker: 'Example 1 · Coastal compound flooding', title: 'Four questions at three Gulf estuaries' },
+    { kind: 'screen', img: sc('Analysis'), dur: 4.2, kicker: 'Example 1 · Coastal compound flooding', title: 'The plan, resolved on the method hypergraph' },
+    { kind: 'figures', figs: [0, 2], dur: 5.0, kicker: 'Example 1 · Results', title: 'Return levels and joint return periods' },
+    { kind: 'screen', img: sc('Agent'), dur: 3.8, kicker: 'Example 2 · Flood mapping with FluxCell', title: 'One request to the agent' },
+    { kind: 'screen', img: sc('Agent plan'), dur: 3.8, kicker: 'Example 2 · Flood mapping with FluxCell', title: 'The agent reports the plan, ready to run' },
+    { kind: 'flood', dur: 10.4, kicker: 'Example 2 · Flood mapping with FluxCell', title: 'GPU flood simulation, three roughness scenarios' },
+    { kind: 'screen', img: sc('Runnable methods'), dur: 4.2, kicker: 'Runnable methods', title: 'Methods tested against published results' },
+    { kind: 'screen', img: sc('Agent procedures'), dur: 4.2, kicker: 'Agent procedures', title: 'What the agent reads before it plans' },
+    { kind: 'why', dur: 4.8, kicker: 'Why the results hold', title: 'Research-backed, any tool, any machine' },
+  ];
+  let acc = 3.0;
+  for (const it of items) { it.t0 = acc; acc += it.dur; it.t1 = acc; }
+  SOC = { items, flood };
+  T.end = [acc + 0.1, acc + 4.6]; T.total = T.end[1]; window.DURATION = T.total;
+}
+const BAND = 170;
+function drawBand(it, a) {
+  text(it.kicker.toUpperCase(), 40, 66, { size: 22, font: F.head, weight: 600, spacing: 3, color: C.accent, alpha: a });
+  text(it.title, 40, 122, { size: 40, font: F.head, weight: 600, alpha: a });
+}
+function drawSocialItem(t, it, a) {
+  if (a <= 0) return;
+  ctx.globalAlpha = a; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, WIDTH, HEIGHT); ctx.globalAlpha = 1;
+  drawBand(it, a * eo(seg(t, it.t0 - 0.1, it.t0 + 0.4)));
+  if (it.kind === 'screen') {
+    ctx.globalAlpha = a; ctx.drawImage(IMG[it.img], 0, BAND, WIDTH, HEIGHT - BAND); ctx.globalAlpha = 1;
+  } else if (it.kind === 'flood') {
+    const fl = SOC.flood, rt = fl.frames[0].ts + clamp(t - it.t0, 0, fl.end - fl.start - 0.2);
+    let k = 0; while (k + 1 < fl.frames.length && fl.frames[k + 1].ts <= rt) k++;
+    const img = fl.imgs[k];
+    // the Results page with the three scenarios playing, then the baseline animation full size
+    const u = t - it.t0, A = 3.6;
+    if (img) { ctx.globalAlpha = a * (1 - seg(u, A - 0.3, A + 0.2)); ctx.drawImage(img, 0, BAND, WIDTH, HEIGHT - BAND); ctx.globalAlpha = 1; }
+    const ga = a * seg(u, A - 0.3, A + 0.2);
+    if (ga > 0) {
+      ctx.globalAlpha = ga; ctx.fillStyle = '#F8FAFC'; ctx.fillRect(0, BAND, WIDTH, HEIGHT - BAND); ctx.globalAlpha = 1;
+      const g = SOC.flood.gif[clamp(Math.floor(Math.max(0, u - A) * 25 / 3), 0, SOC.flood.gif.length - 1)];
+      const x = 30, w = WIDTH - 60, y = BAND + 24, h = 900;
+      card(x, y, w, h, ga);
+      text('Analysis/q1/inundation_simulation/flood_animation.gif', x + 24, y + 42, { size: 22, font: F.mono, color: C.muted, alpha: ga });
+      imgContain(g, x + 10, y + 56, w - 20, h - 66, ga);
+    }
+    const ca = a * fade(t, it.t0 + 4.4, it.t1, 0.4);
+    if (ca > 0) {
+      const lines = ['FluxCell solves the 2-D shallow-water equations on the GPU.', 'Every frame is kept: animations for talks, snapshots for papers.'];
+      rrect(40, HEIGHT - 150, WIDTH - 80, 112, 12, 'rgba(255,255,255,0.96)', C.line, ca);
+      lines.forEach((l, i) => text(l, WIDTH / 2, HEIGHT - 104 + i * 42, { size: 27, weight: 500, align: 'center', alpha: ca }));
+    }
+  } else if (it.kind === 'figures') {
+    ctx.globalAlpha = a; ctx.fillStyle = '#F8FAFC'; ctx.fillRect(0, BAND, WIDTH, HEIGHT - BAND); ctx.globalAlpha = 1;
+    it.figs.forEach((fi, j) => {
+      const f = D.figures[fi], u = eo(seg(t, it.t0 + 0.1 + j * 0.35, it.t0 + 0.7 + j * 0.35));
+      const x = 30, w = WIDTH - 60, h = 560, y = BAND + 20 + j * (h + 20) + (1 - u) * 30;
+      card(x, y, w, h, a * u);
+      text(f.title, x + 24, y + 42, { size: 26, weight: 600, alpha: a * u });
+      imgContain(IMG[f.file], x + 16, y + 60, w - 32, h - 76, a * u);
+    });
+  } else if (it.kind === 'why') {
+    const rows = [
+      ['Research-backed', `Every method cites its published source; ${D.totals.validated} are tested against published results.`],
+      ['Any language, any tool', 'Python, R and JavaScript packages, shell commands and GPU kernels, each in its own environment.'],
+      ['Laptop to supercomputer', 'The same plan runs locally or on a Slurm cluster, with the same run records.'],
+      ['Provenance', 'Every number and figure traces back to its run: method, parameters, references, data and code.'],
+    ];
+    rows.forEach(([h, body], i) => {
+      const u = eo(seg(t, it.t0 + 0.2 + i * 0.35, it.t0 + 0.9 + i * 0.35));
+      const y = BAND + 110 + i * 270 + (1 - u) * 24;
+      rrect(40, y - 40, 6, 200, 3, C.accent, null, a * u);
+      text(h, 72, y, { size: 44, font: F.head, weight: 600, alpha: a * u });
+      para(body, 72, y + 60, 960, { size: 32, color: C.muted, alpha: a * u, lh: 44 });
+    });
+  }
+}
+async function drawSocial(t) {
+  if (!SOC) return;
+  for (const it of SOC.items) {
+    const a = Math.min(seg(t, it.t0 - 0.35, it.t0 + 0.05), 1 - seg(t, it.t1 - 0.05, it.t1 + 0.35));
+    if (a > 0) drawSocialItem(t, it, a);
+  }
+}
+
+// ── README loop, nodes only: a study resolved back to data, then run level by level ─
+// Steps on the same capability with the same inputs are drawn as one node with a count.
+let G;
+// framed on the plan's own nodes, with the domains they belong to; the rest of the graph is context
+const GT = { plan: [0.6, 4.4], run: [4.9, 10.9], reset: [11.8, 12.7] };
+function prepareGif(which) {
+  const raw = [];
+  const take = (s, id = s.id, deps = s.dependsOn) => { if (s.node != null) raw.push({ id, node: s.node, deps, label: s.label }); };
+  if (which === 'flood') {
+    D.flood.steps.forEach((s) => take(s));
+    G = { title: D.flood.title, sub: D.flood.question };
+  } else {
+    const q1 = D.plans.find((p) => p.id === 'q1'), q3 = D.plans.find((p) => p.id === 'q3');
+    q1.steps.forEach((s) => take(s));
+    // the synthesis compares what each bay produced
+    const feeds = q1.steps.filter((s) => SYNTH_FEEDS.includes(s.cap)).map((s) => s.id);
+    q3.steps.forEach((s) => take(s, `q3.${s.id}`, feeds));
+    G = { title: 'Compound flooding at three Gulf estuaries', sub: q3.text };
+  }
+  const ids = new Set(raw.map((s) => s.id));
+  const byId = Object.fromEntries(raw.map((s) => [s.id, s]));
+  const level = (s) => (s.lv ??= s.deps.filter((d) => ids.has(d)).reduce((m, d) => Math.max(m, level(byId[d]) + 1), 0));
+  const merged = new Map();
+  for (const s of raw) {
+    const tails = [...new Set(s.deps.filter((d) => ids.has(d)).map((d) => byId[d].node))].filter((n) => n !== s.node).sort((a, b) => a - b);
+    const key = `${s.node}|${tails.join(',')}`;
+    const m = merged.get(key) || { node: s.node, tails, label: s.label, count: 0, level: level(s) };
+    m.count++; merged.set(key, m);
+  }
+  G.steps = [...merged.values()];
+  G.levels = Math.max(...G.steps.map((s) => s.level)) + 1;
+  const px = G.steps.map((s) => D.nodes[s.node].x), py = G.steps.map((s) => D.nodes[s.node].y);
+  const minX = Math.min(...px), maxX = Math.max(...px), minY = Math.min(...py), maxY = Math.max(...py);
+  G.cam = { s: Math.min(AREA.w / (maxX - minX + 60), AREA.h / (maxY - minY + 60), BASE.s * 6), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+  // planning resolves from the goal back to data; the run goes forward
+  const dl = (GT.plan[1] - GT.plan[0]) / G.levels, dr = (GT.run[1] - GT.run[0]) / G.levels;
+  for (const s of G.steps) { s.tp = GT.plan[0] + (G.levels - 1 - s.level) * dl; s.tr = GT.run[0] + s.level * dr; s.dr = dr; }
+}
+const SYNTH_FEEDS = ['extremes.block_maxima.return_levels', 'dependence.copula', 'stats.seasonality', 'events.storm_match'];
+
+function drawGif(t) {
+  cam = G.cam;
+  drawGraph(t, 1);
+  const over = 1 - seg(t, GT.reset[0] - 0.2, GT.reset[0] + 0.6);
+  const k = Math.sqrt(cam.s / BASE.s), r = 6.5 * k;
+  const active = [];
+  if (over > 0) {
+    // hyperedges first, nodes on top
+    for (const s of G.steps) {
+      if (t < s.tp) continue;
+      const pa = eo(seg(t, s.tp, s.tp + 0.4)) * over;
+      drawHyper(s.tails, s.node, C.cap, 1.6, 0.55 * pa, 1);
+      if (t >= s.tr && s.tails.length) {
+        const u = ease(seg(t, s.tr, s.tr + s.dr * 0.7));
+        const ends = drawHyper(s.tails, s.node, C.accent, 2.4, over, u);
+        if (u < 1) for (const e of ends) if (e) circle(e[0], e[1], 4.5, C.accent, over);
+      }
+    }
+    for (const s of G.steps) {
+      if (t < s.tp) continue;
+      const pa = eo(seg(t, s.tp, s.tp + 0.4)) * over;
+      const [x, y] = P(s.node);
+      const done = t >= s.tr + (s.tails.length ? s.dr * 0.7 : 0.1);
+      circle(x, y, r, '#fff', pa); ring(x, y, r, done ? C.accent : C.cap, 2.2, pa); circle(x, y, r * 0.45, done ? C.accent : C.cap, pa);
+      if (t < GT.run[0]) { const pu = seg(t, s.tp, s.tp + 0.8); ring(x, y, r + 14 * pu, C.cap, 1.5, (1 - pu) * over); }
+      const fire = s.tr + (s.tails.length ? s.dr * 0.7 : 0);
+      const fu = seg(t, fire, fire + 0.7); if (fu > 0 && fu < 1) ring(x, y, r + 20 * fu, C.accent, 2, (1 - fu) * over);
+      if (s.count > 1) {
+        ctx.save(); ctx.globalAlpha = pa; ctx.font = `600 13px ${F.body}`; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.strokeText(`×${s.count}`, x + r + 5, y - r); ctx.fillStyle = C.muted; ctx.fillText(`×${s.count}`, x + r + 5, y - r); ctx.restore();
+      }
+      const slot = t < GT.run[0] ? [s.tp, s.tp + (GT.plan[1] - GT.plan[0]) / G.levels] : [s.tr, s.tr + s.dr];
+      if (t >= slot[0] && t < slot[1]) active.push(s.count > 1 ? `${s.label} ×${s.count}` : s.label);
+    }
+  }
+  domainNames(1, 1);
+  // bands keep the text clear of the graph
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, WIDTH, AREA.y - 8); ctx.fillRect(0, HEIGHT - 62, WIDTH, 62);
+  text(G.title, 24, 44, { size: 26, font: F.head, weight: 600 });
+  text(G.sub, 24, 74, { size: 17, color: C.muted });
+  text('HydroClaw · method hypergraph', WIDTH - 24, 44, { size: 15, font: F.head, weight: 600, spacing: 2, color: C.muted, align: 'right' });
+  const phase = t < GT.plan[0] ? 'Capabilities are hyperedges between typed data'
+    : t < GT.plan[1] ? 'Resolving the question back to data'
+    : t < GT.run[0] ? `Plan resolved: ${G.steps.reduce((n, s) => n + s.count, 0)} steps`
+    : t < GT.run[1] ? 'Running, each step once all its inputs exist'
+    : 'Every run recorded';
+  const lw = measure(phase, 18, F.body, 600);
+  text(phase, 24, HEIGHT - 26, { size: 18, weight: 600 });
+  if (active.length) text(fit(`·  ${active.join('  ·  ')}`, WIDTH - 48 - lw - 290, 17), 24 + lw + 12, HEIGHT - 26, { size: 17, color: C.muted });
+  // legend
+  const lx = WIDTH - 270, ly = HEIGHT - 32;
+  circle(lx, ly, 6, '#fff'); ring(lx, ly, 6, C.cap, 2); circle(lx, ly, 2.7, C.cap);
+  text('planned', lx + 13, ly + 6, { size: 15, color: C.muted });
+  circle(lx + 100, ly, 6, '#fff'); ring(lx + 100, ly, 6, C.accent, 2); circle(lx + 100, ly, 2.7, C.accent);
+  text('ran', lx + 113, ly + 6, { size: 15, color: C.muted });
+  ctx.save(); ctx.fillStyle = C.cap; ctx.translate(lx + 160, ly); ctx.rotate(Math.PI / 4); ctx.fillRect(-4, -4, 8, 8); ctx.restore();
+  text('hyperedge', lx + 172, ly + 6, { size: 15, color: C.muted });
+}
+
+window.renderFrame = async function (t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1; ctx.fillStyle = C.bg; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  if (SOCIAL) { await drawSocial(t); drawTitle(t); drawEnd(t); return; }
+  if (GIF) { drawGif(t); return; }
+  cam = camAt(t);
+  if (t < T.results[1]) {
+    const focus = seg(t, T.plan[0] - 0.4, T.plan[0] + 1.2) * (1 - seg(t, T.run[1], T.run[1] + 0.8));
+    drawGraph(t, focus);
+    const st = drawPlanAndRun(t);
+    leftPanel(t, st);
+    header(t, t < T.hyper[0] + 0.5 ? 'The method hypergraph' : t < T.plan[0] ? 'Hyperedges: capabilities with typed inputs' : t < T.run[0] ? 'Planning by hypergraph resolution' : 'Running the plan, question by question', T.build[0] + 0.6, T.run[1] + 0.3);
+    caption(t, 'Data types are nodes; every analysis capability is a hyperedge from its inputs to its outputs, with established methods behind it.', T.build[0] + 1.6, T.hyper[0] + 1.2);
+    caption(t, 'A capability needs all its typed inputs at once, so links between capabilities are hyperedges, not simple edges.', T.hyper[0] + 1.4, T.plan[0] + 0.2);
+    caption(t, 'The agent states the question; the planner resolves it back to available data, choosing methods and the checks their assumptions need.', T.plan[0] + 0.5, T.plan[0] + (T.plan[1] - T.plan[0]) * 0.5);
+    caption(t, 'The next bays reuse the resolved plan on new gauges; a synthesis step joins the three.', T.plan[0] + (T.plan[1] - T.plan[0]) * 0.5 + 0.3, T.plan[1]);
+    caption(t, 'HydroClaw runs each step once its inputs exist, node to node, and records every run.', T.run[0] + 0.4, T.run[1]);
+  }
+  drawAnywhere(t);
+  drawResults(t);
+  drawTitle(t);
+  drawEnd(t);
+};
+
+(async () => {
+  D = await (await fetch('out/data.json')).json();
+  const files = GIF ? [] : ['logo.svg', ...D.figures.map((f) => f.file)];
+  await Promise.all(files.map(async (f) => { IMG[f] = await load(`out/${f}`); }));
+  IMG.logo = IMG['logo.svg'];
+  await document.fonts.ready;
+  prepare();
+  if (SOCIAL) await prepareSocial();
+  if (GIF) prepareGif(Q.get('study') || 'gulf');
+  await window.renderFrame(Number(Q.get('t') || 0));
+  window.READY = true;
+})();
+</script></body></html>

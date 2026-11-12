@@ -2,7 +2,6 @@ import fs from 'fs/promises';
 import path from 'path';
 import { spawn } from 'child_process';
 import os from 'os';
-import pty from 'node-pty';
 import crypto from 'crypto';
 
 const CONFIG_DIR = path.join(os.homedir(), '.hydroclaw');
@@ -14,6 +13,41 @@ function generateId(hint) {
   const base = hint.replace(/[^a-zA-Z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase();
   const short = base.slice(0, 20) || 'node';
   return `${short}-${crypto.randomBytes(3).toString('hex')}`;
+}
+
+// ─── Validation ───
+// Host, user, port and folder end up in ssh arguments and remote shell commands; only plain
+// values are stored, so none of them can carry a second command.
+const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+const HOST = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$|^\[?[0-9A-Fa-f:]{2,39}\]?$/;
+const USER = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$/;
+const WORKDIR = /^~?[A-Za-z0-9._\/ -]{0,255}$/;
+
+export async function validateNodeFields({ host, user, port, workDir, type, slurm }) {
+  if (host !== undefined && !HOST.test(host)) throw new Error(`'${String(host).slice(0, 60)}' is not a host name or IP address`);
+  if (user !== undefined && !USER.test(user)) throw new Error(`'${String(user).slice(0, 40)}' is not a plain user name`);
+  if (port !== undefined && !(Number.isInteger(Number(port)) && port >= 1 && port <= 65535)) throw new Error('Port must be between 1 and 65535');
+  if (workDir !== undefined && (!WORKDIR.test(workDir) || workDir.split('/').includes('..'))) throw new Error('The work folder may hold letters, digits, spaces and . _ - / (and ~ at the start), and no ..');
+  if (type !== undefined && !['direct', 'slurm'].includes(type)) throw new Error(`Unknown node type '${type}'`);
+  if (slurm) {
+    const { checkSlurmValues } = await import('./utils/remoteRun.js');
+    checkSlurmValues({ partition: slurm.defaultPartition, time: slurm.defaultTime, gpus: slurm.defaultGpus, account: slurm.defaultAccount });
+  }
+}
+
+// How HydroClaw reaches the node. No password and no private key is ever stored:
+//   agent    the key sits (passphrase-protected) in the SSH agent; nothing is on disk here
+//   keyfile  the path of a key file the user keeps (ideally passphrase-free only for this node)
+//   none     the terminal only: ssh asks the user for the password
+export async function authFields({ authType, keyPath }) {
+  if (authType === 'agent') return { auth: 'agent' };
+  if (authType === 'none') return { auth: 'none' };
+  if (authType !== 'keyfile') throw new Error(`Unknown authentication '${authType}'`);
+  const p = String(keyPath || '').trim();
+  if (!p || p.includes('BEGIN') || /[\r\n]/.test(p)) throw new Error('Give the path of the key file (keys are not pasted or stored by HydroClaw)');
+  const st = await fs.stat(p).catch(() => null);
+  if (!st?.isFile()) throw new Error(`No key file at ${p}`);
+  return { auth: 'keyfile', keyPath: path.resolve(p) };
 }
 
 // ─── Config storage (multi-node) ───
@@ -28,6 +62,11 @@ async function loadRawConfig() {
 }
 
 async function migrateIfNeeded(data) {
+  // Passwords are no longer stored; drop any an earlier version saved.
+  if (Array.isArray(data.nodes) && data.nodes.some((n) => n.password)) {
+    data.nodes = data.nodes.map(({ password, ...n }) => n);
+    await saveRawConfig(data);
+  }
   if (data.host && !data.nodes) {
     // Old single-node format → migrate
     const id = generateId(data.host);
@@ -40,7 +79,6 @@ async function migrateIfNeeded(data) {
       type: 'direct',
     };
     if (data.keyPath) node.keyPath = data.keyPath;
-    if (data.password) node.password = data.password;
     const migrated = { nodes: [node], activeNodeId: id };
     await saveRawConfig(migrated);
     return migrated;
@@ -115,7 +153,7 @@ export async function loadConfig() {
 export async function isComputeConfigured() {
   try {
     const node = await getActiveNode();
-    return !!(node && node.host && node.user && (node.keyPath || node.password));
+    return !!(node && node.host && node.user && (node.keyPath || node.auth === 'agent'));
   } catch {
     return false;
   }
@@ -123,120 +161,13 @@ export async function isComputeConfigured() {
 
 // ─── Shell execution helpers ───
 
-function execLocal(command, args, options = {}) {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(command, args, { ...options, shell: true });
-    let stdout = '';
-    let stderr = '';
-
-    proc.stdout.on('data', (data) => { stdout += data.toString(); });
-    proc.stderr.on('data', (data) => { stderr += data.toString(); });
-
-    proc.on('close', (code) => {
-      if (code === 0) resolve(stdout.trim());
-      else reject(new Error(`Command failed (code ${code}): ${stderr || stdout}`));
-    });
-  });
-}
-
-function execWithPassword(command, password, timeoutMs = 60000) {
-  return new Promise((resolve, reject) => {
-    let output = '';
-    let passwordSent = false;
-    let finished = false;
-
-    const proc = pty.spawn('bash', ['-c', command], {
-      name: 'xterm',
-      cols: 200,
-      rows: 50,
-      cwd: os.homedir(),
-      env: { ...process.env, TERM: 'xterm' }
-    });
-
-    const timer = setTimeout(() => {
-      if (!finished) {
-        finished = true;
-        proc.kill();
-        reject(new Error('Command timed out'));
-      }
-    }, timeoutMs);
-
-    proc.onData((data) => {
-      const text = data.toString();
-      output += text;
-
-      if (!passwordSent && /[Pp]assword[:\s]*$/.test(output.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, ''))) {
-        passwordSent = true;
-        proc.write(password + '\n');
-      }
-    });
-
-    proc.onExit(({ exitCode }) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-
-      let cleanOutput = output
-        .replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '')
-        .replace(/\r\n/g, '\n')
-        .replace(/\r/g, '\n');
-
-      const lines = cleanOutput.split('\n');
-      const filtered = lines.filter(line => {
-        const trimmed = line.trim();
-        return trimmed &&
-          !/^[Pp]assword[:\s]*$/.test(trimmed) &&
-          trimmed !== password;
-      });
-
-      const resultLines = filtered.slice(1);
-      const result = resultLines.join('\n').trim();
-
-      if (exitCode === 0) {
-        resolve(result);
-      } else {
-        reject(new Error(`Command failed (code ${exitCode}): ${result}`));
-      }
-    });
-  });
-}
-
-// Execute SSH command on a specific node
+// Execute an SSH command on a node: ssh without a local shell, BatchMode, and the host key
+// pinned on first use (remoteRun.ssh). A node without a key is reachable only from the terminal,
+// where the user types the password into ssh itself.
 async function execSsh(nodeConfig, remoteCmd) {
-  const port = nodeConfig.port || 22;
-  const sshBase = `ssh -o StrictHostKeyChecking=no -o ConnectTimeout=15 -p ${port}`;
-
-  if (nodeConfig.keyPath) {
-    const cmd = `${sshBase} -i ${nodeConfig.keyPath} ${nodeConfig.user}@${nodeConfig.host} ${JSON.stringify(remoteCmd)}`;
-    return await execLocal(cmd);
-  } else if (nodeConfig.password) {
-    const cmd = `${sshBase} ${nodeConfig.user}@${nodeConfig.host} ${JSON.stringify(remoteCmd)}`;
-    return await execWithPassword(cmd, nodeConfig.password);
-  } else {
-    throw new Error('No authentication method configured (need SSH key or password)');
-  }
-}
-
-// Execute rsync on a specific node
-async function execRsync(nodeConfig, src, dst, excludes = '') {
-  const port = nodeConfig.port || 22;
-  const sshCmd = nodeConfig.keyPath
-    ? `ssh -o StrictHostKeyChecking=no -p ${port} -i ${nodeConfig.keyPath}`
-    : `ssh -o StrictHostKeyChecking=no -p ${port}`;
-
-  const cmd = `rsync -avz ${excludes} -e "${sshCmd}" ${src} ${dst}`;
-
-  if (nodeConfig.keyPath) {
-    return await execLocal(cmd);
-  } else if (nodeConfig.password) {
-    return await execWithPassword(cmd, nodeConfig.password, 120000);
-  } else {
-    throw new Error('No authentication method configured');
-  }
-}
-
-function getProjectName(cwd) {
-  return path.basename(cwd);
+  const { ssh, unattended } = await import('./utils/remoteRun.js');
+  if (!unattended(nodeConfig)) throw new Error('This node has no key: use the SSH agent or a key file, or the terminal, where ssh asks for the password');
+  return (await ssh(nodeConfig, remoteCmd, { timeoutMs: 120000 })).trim();
 }
 
 // ─── Helper: resolve node config from optional nodeId ───
@@ -254,7 +185,8 @@ async function resolveNode(nodeId) {
 
 export const ComputeNode = {
   // Configure / save a node
-  async configure({ id, name, host, user, key, password, workDir = '~', type = 'direct', slurm, port }) {
+  async configure({ id, name, host, user, authType = 'agent', keyPath, workDir = '~', type = 'direct', slurm, port, allowAgents = false, allowAgentCode = false }) {
+    await validateNodeFields({ host, user, port: port || 22, workDir, type, slurm: type === 'slurm' ? slurm : undefined });
     const nodeId = id || generateId(host);
     const node = {
       id: nodeId,
@@ -264,20 +196,10 @@ export const ComputeNode = {
       port: port || 22,
       workDir,
       type,
+      allowAgents: !!allowAgents,
+      allowAgentCode: !!allowAgentCode,
+      ...(await authFields({ authType, keyPath })),
     };
-
-    if (key) {
-      if (key.includes('BEGIN')) {
-        const keyPath = path.join(os.homedir(), '.ssh', `compute_${nodeId}_key`);
-        await fs.mkdir(path.dirname(keyPath), { recursive: true });
-        await fs.writeFile(keyPath, key + '\n', { mode: 0o600 });
-        node.keyPath = keyPath;
-      } else {
-        node.keyPath = key;
-      }
-    } else if (password) {
-      node.password = password;
-    }
 
     if (type === 'slurm' && slurm) {
       node.slurm = slurm;
@@ -287,28 +209,13 @@ export const ComputeNode = {
     return `Configuration saved for ${node.user}@${node.host} (${nodeId})`;
   },
 
-  // Sync code up/down
+  // Sync a study with its folder on the node: tar over ssh, keeping newer files on either side
+  // (server/utils/remoteRun.js). Needs an SSH key.
   async sync({ nodeId, direction = 'up', files = [], cwd }) {
     const config = await resolveNode(nodeId);
-
-    const projectName = getProjectName(cwd);
-    // With a key: tar over ssh into the study's own folder on the node, keeping newer files on
-    // either side (server/utils/remoteRun.js). A password still needs rsync and a prompt.
-    if (config.keyPath) {
-      const { syncStudy } = await import('./utils/remoteRun.js');
-      return syncStudy({ nodeId: config.id, cwd, direction, files });
-    }
-    const remoteBase = config.workDir.endsWith('/') ? config.workDir : config.workDir + '/';
-    const remotePath = `${remoteBase}${projectName}/`;
-
-    if (direction === 'up') {
-      await execSsh(config, `mkdir -p ${remotePath}`);
-      const excludes = "--exclude '.git' --exclude 'node_modules' --exclude '__pycache__' --exclude '*.pyc' --exclude '.DS_Store'";
-      return await execRsync(config, `${cwd}/`, `${config.user}@${config.host}:${remotePath}`, excludes);
-    } else {
-      const filesToSync = files.length > 0 ? files.join(' ') : 'logs/ checkpoints/ results/';
-      return await execRsync(config, `${config.user}@${config.host}:${remotePath}{${filesToSync}}`, `${cwd}/`);
-    }
+    const { syncStudy, unattended } = await import('./utils/remoteRun.js');
+    if (!unattended(config)) throw new Error("Sync needs the SSH agent or a key file for the node (Settings → Compute)");
+    return syncStudy({ nodeId: config.id, cwd, direction, files });
   },
 
   // Run a command on a node
@@ -316,12 +223,9 @@ export const ComputeNode = {
     const config = await resolveNode(nodeId);
 
     if (cwd && !skipSync) {
-      const projectName = getProjectName(cwd);
-      const remoteBase = config.workDir.endsWith('/') ? config.workDir : config.workDir + '/';
-      const remotePath = `${remoteBase}${projectName}/`;
-
       await this.sync({ nodeId: config.id, direction: 'up', cwd });
-      return await execSsh(config, `cd ${remotePath} && ${command}`);
+      const { studyDir } = await import('./utils/remoteRun.js');
+      return await execSsh(config, `cd ${shq(await studyDir(config, cwd))} && ${command}`);
     } else {
       return await execSsh(config, command);
     }
@@ -355,7 +259,7 @@ export const ComputeNode = {
   async squeue({ nodeId }) {
     const config = await resolveNode(nodeId);
     if (config.type !== 'slurm') throw new Error('Node is not a Slurm cluster');
-    const output = await execSsh(config, `squeue -u ${config.user} --format="%i %j %P %T %M %l %D %R" --noheader`);
+    const output = await execSsh(config, `squeue -u ${shq(config.user)} --format="%i %j %P %T %M %l %D %R" --noheader`);
     if (!output.trim()) return [];
     const jobs = output.split('\n').filter(Boolean).map(line => {
       const parts = line.trim().split(/\s+/);
@@ -383,6 +287,8 @@ export const ComputeNode = {
     const t = time || defaults.defaultTime || '00:30:00';
     const g = gpus ?? defaults.defaultGpus ?? 1;
     const a = account || defaults.defaultAccount;
+    const { checkSlurmValues } = await import('./utils/remoteRun.js');
+    checkSlurmValues({ partition: p, time: t, gpus: g, account: a });
 
     let sallocCmd = 'salloc';
     if (p) sallocCmd += ` --partition=${p}`;
@@ -415,6 +321,9 @@ export const ComputeNode = {
       const g = gpus ?? defaults.defaultGpus ?? 1;
       const a = account || defaults.defaultAccount;
       const name = jobName || 'hydroclaw-job';
+      const { checkSlurmValues } = await import('./utils/remoteRun.js');
+      checkSlurmValues({ partition: p, time: t, gpus: g, account: a });
+      if (!/^[A-Za-z0-9_.-]{1,64}$/.test(name)) throw new Error('The job name may hold letters, digits and . _ -');
 
       sbatchScript = '#!/bin/bash\n';
       sbatchScript += `#SBATCH --job-name=${name}\n`;
@@ -429,8 +338,9 @@ export const ComputeNode = {
     }
 
     // Write script to remote via base64 to preserve newlines and special chars
-    const workDir = config.workDir || '~';
-    const scriptPath = `${workDir}/.hydroclaw-sbatch-${Date.now()}.sh`;
+    let dir = null;
+    if (config.keyPath) { const { remoteHome } = await import('./utils/remoteRun.js'); dir = await remoteHome(config); }
+    const scriptPath = shq(`${dir ? `${dir}/` : ''}.hydroclaw-sbatch-${Date.now()}.sh`);
     const b64 = Buffer.from(sbatchScript).toString('base64');
     const remoteCmd = `echo '${b64}' | base64 -d > ${scriptPath} && chmod +x ${scriptPath} && sbatch ${scriptPath} && rm -f ${scriptPath}`;
     return await execSsh(config, remoteCmd);
@@ -440,6 +350,7 @@ export const ComputeNode = {
   async scancel({ nodeId, jobId }) {
     const config = await resolveNode(nodeId);
     if (config.type !== 'slurm') throw new Error('Node is not a Slurm cluster');
+    if (!/^\d+(_\d+)?$/.test(String(jobId))) throw new Error(`'${String(jobId).slice(0, 20)}' is not a Slurm job id`);
     return await execSsh(config, `scancel ${jobId}`);
   },
 };

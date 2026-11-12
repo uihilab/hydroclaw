@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 // Direct client for the HydroClaw server's compute executors. The calling
@@ -7,7 +8,12 @@ import * as path from 'path';
 // per step just to classify intent, ~20-30K tokens each).
 
 const SERVER_URL = process.env.HYDROCLAW_SERVER_URL || 'http://localhost:3100';
-const INTERNAL_TOKEN = process.env.HYDROCLAW_INTERNAL_TOKEN || '';
+// The agent token: the server re-mints it daily into ~/.hydroclaw/agent-token (7-day expiry), so it
+// is read from there on each call; the environment copy only serves a session the server started.
+const TOKEN_FILE = process.env.HYDROCLAW_TOKEN_FILE || path.join(os.homedir(), '.hydroclaw', 'agent-token');
+function agentToken(): string {
+  try { return fs.readFileSync(TOKEN_FILE, 'utf8').trim(); } catch { return process.env.HYDROCLAW_INTERNAL_TOKEN || ''; }
+}
 // Tool output is paid for on every later turn of the conversation, so results
 // come back as compact summaries that point to the full run record on disk.
 const RESULT_CHARS = 1800;
@@ -15,9 +21,10 @@ const PIPELINE_TASK_CHARS = 500;
 const STDERR_TAIL_CHARS = 800;
 
 function headers(): Record<string, string> {
+  const token = agentToken();
   return {
     'Content-Type': 'application/json',
-    ...(INTERNAL_TOKEN ? { Authorization: `Bearer ${INTERNAL_TOKEN}` } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 

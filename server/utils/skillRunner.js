@@ -323,7 +323,8 @@ export async function checkRuntime(runtime) {
         : { ok: false, error: `Runtime '${runtime}' (${bin}) not found or failed: ${out.trim()}` });
     });
     proc.on('error', (err) => resolve({ ok: false, error: err.message }));
-    setTimeout(() => { proc.kill(); resolve({ ok: false, error: 'Runtime check timed out' }); }, 5000);
+    // unref: a finished check must not keep the Node process alive until the timer fires.
+    setTimeout(() => { proc.kill(); resolve({ ok: false, error: 'Runtime check timed out' }); }, 5000).unref();
   });
 }
 
@@ -345,7 +346,7 @@ export async function checkPythonPackages(bin, packages) {
       });
     });
     proc.on('error', (err) => resolve({ ok: false, error: err.message }));
-    setTimeout(() => { proc.kill(); resolve({ ok: false, error: 'Package check timed out' }); }, 180000); // cold imports can be slow (py3dep compiles numba code at import: 15-160 s)
+    setTimeout(() => { proc.kill(); resolve({ ok: false, error: 'Package check timed out' }); }, 180000).unref(); // cold imports can be slow (py3dep compiles numba code at import: 15-160 s)
   });
 }
 
@@ -434,9 +435,11 @@ export async function prepareSkill(baseManifest, payload, ctx = {}) {
  * unconditionally — harmless for skills that don't read it, required for
  * the ones that do — plus SKILL_PAYLOAD/SKILL_PROJECT for back-compat.
  */
-export function buildSkillEnv(payload, projectPath, runtime) {
+export function buildSkillEnv(payload, projectPath, runtime, skillId = null) {
   const env = runtime === 'r' ? rEnv() : { ...process.env };
   env.HYDROCLAW_SHARED = SHARED_DIR;
+  // Saved figures record which step made them (compute/skills/_shared/figure_data.py).
+  if (skillId) env.HYDROCLAW_SKILL_ID = skillId;
   // Machine-wide PROJ/GDAL data paths (often a PostGIS install's) break the pyproj/rasterio/terra
   // wheels, which carry their own data; skills use those.
   delete env.PROJ_LIB; delete env.PROJ_DATA; delete env.GDAL_DATA;
@@ -465,7 +468,7 @@ export async function runSkillOnce({ skillId, payload = {}, projectPath, via = '
   const startedAt = new Date().toISOString();
   return new Promise((resolve) => {
     const proc = spawn(prep.bin, buildSpawnArgs(manifest, payload), {
-      cwd: projectPath || manifest._dir, env: buildSkillEnv(payload, projectPath, manifest.runtime),
+      cwd: projectPath || manifest._dir, env: buildSkillEnv(payload, projectPath, manifest.runtime, manifest.id),
     });
     let out = '';
     let err = '';

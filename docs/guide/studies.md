@@ -22,12 +22,12 @@ A study is the work behind one paper, and a paper usually asks more than one que
 
 ## 1. Scope
 
-1. Choose **USGS gage**, **Point**, or **Region**.
-2. For a gage, enter the **USGS site number** (for example `01646500`); its name, location, and drainage area come from the USGS monitoring-location record. For a point, enter **Latitude** and **Longitude** or click the map. For a region, click one corner on the map and then the opposite corner (Esc cancels; dragging still pans the map), or enter north, south, west, and east.
+1. Choose **Point** or **Region**.
+2. For a point, enter **Latitude** and **Longitude** or click the map. For a region, click one corner on the map and then the opposite corner (Esc cancels; dragging still pans the map), or enter north, south, west, and east.
 3. Set **Start** and **End**.
 4. Select **Save** to keep a draft, or **Confirm scope** to confirm it. Once confirmed, the button reads **Update and keep confirmed**.
 
-The agent can also record the scope with `set_scope`, including datasets and their roles, extra domains, variables, and strata (season, decade, water year).
+The agent records richer scopes with `set_scope`: stations of any network (stream gages, tide gauges, wells, buoys, found with `find_sites`), several domains, datasets and their roles, variables, and strata (season, decade, water year). Each question then names the places it uses. A study scoped to a single gage earlier shows as its point.
 
 ## 2. Data
 

@@ -141,6 +141,9 @@ export function formatType(t) {
 const isVar = (x) => typeof x === 'string' && x.startsWith('$');
 const isParam = (x) => typeof x === 'string' && /^\{\w+\}$/.test(x);
 const isOpen = (x) => x == null || x === '*' || isVar(x) || isParam(x);
+// '!static' in a port's time: any time axis except that one (an animation needs frames).
+const isNot = (x) => typeof x === 'string' && x.startsWith('!');
+const notMatch = (not, have) => have == null || have === '*' || isVar(have) || isParam(have) || isNot(have) || have !== not.slice(1);
 
 /** Port spec → { type, optional }. */
 function portOf(spec, aliases) {
@@ -159,6 +162,11 @@ export function matchPort(goal, port, seed = {}) {
   const b = { vars: { ...(seed.vars || {}) }, params: { ...(seed.params || {}) } };
   const part = (g, p) => {
     if (g == null || g === '*' || p === '*') return true;
+    if (isNot(g)) {
+      // carry the constraint into a type variable, so the producer's own inputs keep it
+      if (isVar(p)) { if (b.vars[p] === undefined) b.vars[p] = g; return b.vars[p] === g || notMatch(g, b.vars[p]); }
+      return notMatch(g, p);
+    }
     if (isParam(p)) {
       if (!isOpen(g)) b.params[p.slice(1, -1)] = g;
       return true;
@@ -226,6 +234,10 @@ export function substitute(t, b) {
 // time-step term (0.5 + 0.4 < 1), so a dataset record (with its coverage check
 // and citation) is chosen over a source skill that reads the same data by cost,
 // not by the order producers are listed in.
+// Runtimes HydroClaw has a runner for. A container is a published model image run through
+// the Python runner's run_container() (compute/skills/_shared/hydroclaw.py).
+export const RUNTIMES = ['python', 'r', 'node', 'container'];
+
 const DATASET_COST = { registered: 0, open: 0.5, credential: 4, unavailable: 50 };
 
 function datasetCost(ds, infra) {
@@ -684,7 +696,17 @@ export function connectivity(graph, { auth = 'any' } = {}) {
   for (let round = 0; round < 12; round++) {
     let grew = false;
     for (const cap of Object.values(graph.capabilities)) {
-      if (isWildcardSource(cap, A)) { if (usedFetch.has(cap.id)) fired.add(cap.id); continue; }
+      if (isWildcardSource(cap, A)) {
+        if (usedFetch.has(cap.id)) fired.add(cap.id);
+        else if (!fired.has(cap.id) && Object.keys(cap.in || {}).length) {
+          // A loader with inputs (stac.load: items in, any variable out) is reachable when its
+          // required inputs are; it adds no types, since its variables come from the plan.
+          const req = Object.values(cap.in).map((s) => portOf(s, A)).filter((p) => !p.optional);
+          const types = [...reach.values()];
+          if (req.length && req.every((p) => p.type && types.some((t) => matchPortReverse(t, p.type, { vars: {}, params: {} })))) { fired.add(cap.id); grew = true; }
+        }
+        continue;
+      }
       const ins = Object.values(cap.in || {}).map((s) => portOf(s, A)).filter((p) => !p.optional);
       if (ins.some((p) => !p.type)) continue;
       // Consistent bindings over all required ports (depth-first, bounded),
@@ -724,6 +746,7 @@ function matchPortReverse(t, p, seed) {
   const b = { vars: { ...seed.vars }, params: { ...seed.params } };
   const part = (have, want) => {
     if (want === '*' || isParam(want) || have === '*') return true;
+    if (isNot(want)) return notMatch(want, have);
     if (isVar(want)) {
       if (b.vars[want] === undefined) { b.vars[want] = have; return true; }
       return b.vars[want] === have;
@@ -786,7 +809,7 @@ export function lintGraph(graph, { domain } = {}) {
     const sig = spec && typeof spec === 'object' ? spec.type : spec;
     const t = parseType(sig, graph.aliases);
     if (!t) return errors.push({ where, error: `unparseable type '${sig}'` });
-    const okPart = (x, set) => x === '*' || isVar(x) || isParam(x) || set.has(x);
+    const okPart = (x, set) => x === '*' || isVar(x) || isParam(x) || set.has(x) || (isNot(x) && set.has(x.slice(1)));
     if (!okPart(t.kind, kinds)) errors.push({ where, error: `unknown kind '${t.kind}' in ${sig}` });
     if (!okPart(t.time, times)) errors.push({ where, error: `unknown time '${t.time}' in ${sig}` });
     if (!okPart(t.space, spaces)) errors.push({ where, error: `unknown space '${t.space}' in ${sig}` });
@@ -810,10 +833,13 @@ export function lintGraph(graph, { domain } = {}) {
     for (const r of m.references || []) if (!refOk(r)) errors.push({ where: w, error: `unknown reference '${r}'` });
     for (const a of m.assumptions || []) if (!graph.assumptions[a]) errors.push({ where: w, error: `unknown assumption '${a}'` });
     for (const i of m.implementations || []) {
-      if (!['python', 'r', 'node', 'julia', 'matlab'].includes(i.runtime)) errors.push({ where: w, error: `unknown runtime '${i.runtime}'` });
+      if (!RUNTIMES.includes(i.runtime)) errors.push({ where: w, error: `unknown runtime '${i.runtime}' (HydroClaw runs ${RUNTIMES.join(', ')})` });
       if (!i.package || !i.function) errors.push({ where: w, error: 'implementation needs package and function' });
+      if (i.runtime === 'container' && !/^[\w.\-/:]+(@sha256:[0-9a-f]{64})?$/.test(i.image || '')) errors.push({ where: w, error: 'a container implementation needs image: the published image as repository:tag, pinned with @sha256:<digest> when known' });
     }
-    if (!(m.implementations || []).length) warnings.push({ where: w, warning: 'hole: no implementation' });
+    // A method may be implemented by a HydroClaw skill instead of a package function.
+    if (m.skill && !fs.existsSync(path.join(CORE_GRAPH_DIR, '..', 'skills', m.skill, 'skill.json'))) errors.push({ where: w, error: `unknown skill '${m.skill}'` });
+    if (!(m.implementations || []).length && !m.skill) warnings.push({ where: w, warning: 'hole: no implementation' });
   }
   for (const ds of Object.values(graph.datasets).filter(inScope)) {
     const w = `dataset ${ds.id}`;
@@ -913,7 +939,7 @@ export function checkContribution(graph, { capabilities = [], methods = [], vari
       if (!VALIDATION_KINDS.includes(v.kind)) err(w, `validation kind '${v.kind}' is not one of ${VALIDATION_KINDS.join(', ')}`);
       if (!v.source) err(w, 'each validation entry needs a source');
     }
-    if (!(m.implementations || []).length) warnings.push({ where: w, warning: 'no implementation: a hole until a package function or skill is added' });
+    if (!(m.implementations || []).length && !m.skill) warnings.push({ where: w, warning: 'no implementation: a hole until a package function or skill is added' });
   }
   for (const id of variables) {
     const v = graph.variables[id];
@@ -936,8 +962,8 @@ export function graphStats(graph) {
     const r = row(m.domain);
     r.methods++;
     const impls = m.implementations || [];
-    r.implementations += impls.length;
-    if (!impls.length) r.holes++;
+    r.implementations += impls.length + (m.skill ? 1 : 0);
+    if (!impls.length && !m.skill) r.holes++;
     for (const i of impls) { r.runtimes.add(i.runtime); r.packages.add(`${i.runtime}:${i.package}`); }
   }
   for (const d of Object.values(graph.datasets)) row(d.domain).datasets++;
@@ -985,14 +1011,23 @@ export function describeCapability(graph, id) {
     in: Object.fromEntries(Object.entries(cap.in || {}).map(([k, v]) => [k, sig(v)])),
     out: Object.fromEntries(Object.entries(cap.out || {}).map(([k, v]) => [k, sig(v)])),
     params: cap.params || {},
+    // how to use it: choosing a method, checks, what to report, pitfalls, methods not in the graph yet
+    guidance: cap.guidance || null,
     assumptions,
     methods: (graph.methodsByCapability[id] || []).map((m) => ({
       id: m.id, label: m.label, procedure: m.procedure, references: m.references || [],
+      // when to choose this method over the capability's other methods
+      when: m.when || null,
+      // assumptions of this method beyond the capability's, with the diagnostics that test them
+      assumptions: (m.assumptions || []).map((a) => ({ id: a, label: graph.assumptions[a]?.label || null, tests: graph.assumptions[a]?.tests || [] })),
       citations: citationsOf(graph, m.references),
-      implementations: (m.implementations || []).map((i) => `${i.runtime}:${i.function}`),
+      // a method run by a skill (e.g. FluxCell through hydro-flood-simulation) is implemented by it
+      implementations: [...(m.implementations || []).map((i) => `${i.runtime}:${i.function}`), ...(m.skill ? [`skill:${m.skill}`] : [])],
       validation: (m.validation || []).map((v) => `${v.kind}: ${v.source}`),
     })),
     feeds,
+    /** Every specific use, for the map (feeds stops at 15). */
+    feedsAll: ids(specific),
     feedsGeneric,
     fedBy,
     /** Labels of the capabilities named above. */
@@ -1013,6 +1048,8 @@ export function describeDataset(graph, id) {
     id, label: d.label, provider: d.provider || null, produces: d.produces || {}, coverage: d.coverage || null,
     access: d.access ? { protocol: d.access.protocol, url: d.access.url } : null, license: d.license || null,
     fetch: d.fetch || null, citations: citationsOf(graph, d.references),
+    // caveats an agent must know before using the data (units, timing, credentials, known breaks)
+    notes: d.notes || [],
   };
 }
 
@@ -1052,8 +1089,8 @@ export function graphIndex(graph) {
       id: c.id, label: c.label, family: c.family, familyLabel: graph.families[`${c.domain}/${c.family}`]?.label || c.family,
       layer: c.layer, status: c.status || null,
       methods: ms.length,
-      implementations: ms.reduce((n, m) => n + (m.implementations || []).length, 0),
-      holes: ms.filter((m) => !(m.implementations || []).length).length,
+      implementations: ms.reduce((n, m) => n + (m.implementations || []).length + (m.skill ? 1 : 0), 0),
+      holes: ms.filter((m) => !(m.implementations || []).length && !m.skill).length,
       validated: ms.filter((m) => (m.validation || []).length).length,
     });
   }
@@ -1078,7 +1115,7 @@ export function listGraphDatasets(graph, { detail = false } = {}) {
       .map(({ c }) => ({ id: c.id, label: c.label }));
     return {
       id: d.id, label: d.label, provider: d.provider, domain: d.domain, produces: d.produces, scope: d.scope || [],
-      coverage: d.coverage || null, license: d.license || null, auth: d.access?.auth || 'none', url: d.access?.url || null,
+      coverage: d.coverage || null, license: d.license || null, auth: d.access?.auth || 'none', url: d.access?.url || null, notes: d.notes || [],
       fetch: d.fetch, feeds: feeds.slice(0, 12), feedsCount: feeds.length,
     };
   });

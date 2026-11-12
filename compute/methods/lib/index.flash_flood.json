@@ -1,0 +1,390 @@
+{
+  "$comment": "Library entries for the flash_flood domain (compute/graph/domains/flash_flood.json): scripts in python/ and r/ and call specs for the generic callers. 'tested' records the real data each entry ran on through scripts/run-library-method.mjs and what the result was checked against.",
+  "fetch.nwis_instantaneous@python:dataretrieval": [
+    {
+      "file": "python/fetch.nwis_instantaneous.py",
+      "capability": "fetch.streamflow.instantaneous",
+      "needs": [
+        "site",
+        "start",
+        "end"
+      ],
+      "packages": [
+        "dataretrieval"
+      ],
+      "tested": "2026-11-12, runner (rerun after site coordinates were added): USGS 08165500 Guadalupe River at Hunt TX, 00060 2025-07-03T12Z..07-05T12Z, 365 values at 5 min, peak 6626 m3/s at 2025-07-04T10:10Z, lat/lon 30.0699,-99.3217 from the monitoring-location record; earlier 00065 run: crest 11.436 m = 37.52 ft at 10:10Z, equal to the NWPS historic crest for HNTT2"
+    },
+    {
+      "file": "python/fetch.nwis_instantaneous.py",
+      "capability": "fetch.streamflow.instantaneous",
+      "needs": [
+        "sites",
+        "start",
+        "end"
+      ],
+      "packages": [
+        "dataretrieval"
+      ],
+      "tested": "2026-11-12, runner: 11 USGS rain gauges (00045) in the Texas Hill Country, 2025-07-04T03Z..12Z, 493 values, all sites with coordinates; 9-h totals 191.5 mm at 08165500 and 142.7 mm at 08166000, 1-6 mm east of the storm"
+    }
+  ],
+  "fetch.iem_asos_precip@python:pandas": {
+    "file": "python/fetch.precip_hourly.py",
+    "capability": "fetch.precipitation.hourly",
+    "needs": [
+      "stations",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "mode": "iem_asos",
+    "tested": "2026-11-12, runner: ASOS ERV and AUS 2025-07-03..05, 72 routine hours each (ERV 101.6 mm, AUS 48.0 mm); AUS agrees with GHCNh USW00013904 over 72 common hours within 0.55 mm/h"
+  },
+  "fetch.ghcnh_precip@python:pandas": {
+    "file": "python/fetch.precip_hourly.py",
+    "capability": "fetch.precipitation.hourly",
+    "needs": [
+      "stations",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "mode": "ghcnh",
+    "tested": "2026-11-12, runner: GHCNh USW00013904 (Austin-Bergstrom) 2025-07-03..05, 72 routine (FM-15) hours, 49.3 mm; matches IEM ASOS AUS within 0.55 mm/h per hour"
+  },
+  "fetch.hpd_v2@python:pandas": {
+    "file": "python/fetch.precip_hourly.py",
+    "capability": "fetch.precipitation.hourly",
+    "needs": [
+      "stations",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "mode": "hpd",
+    "tested": "2026-11-12, runner: COOP HPD v2 USC00411920 (Comfort 2, TX), 2025-07-03..05, 72 hours converted from local standard time with the inventory's -6 h offset (inventory c20261110), 26.16 mm; hourly sums per local day equal the file's DlySum (10.922 mm on 3 July, 13.716 mm on 4 July)"
+  },
+  "qpe.accumulate.rate_to_depth@python:wradlib": {
+    "file": "python/radar.accumulate.wradlib.py",
+    "capability": "radar.qpe.accumulate",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "wradlib",
+      "xarray"
+    ],
+    "tested": "2026-11-12, runner: MRMS PrecipRate every 2 min (61 frames) 2025-07-04T08Z..10Z over the Hunt bbox, fixed 1-h windows: against MRMS RadarOnly_QPE_01H at 09Z and 10Z, r = 1.000, box-mean ratio 1.000, mean absolute difference 0.03 mm (max 91.2 mm in both)"
+  },
+  "adjust.mean_field_bias@python:wradlib": {
+    "file": "python/radar.gauge_adjust.wradlib.py",
+    "capability": "radar.qpe.gauge_adjustment",
+    "needs": [
+      "path",
+      "gauges"
+    ],
+    "packages": [
+      "wradlib",
+      "xarray",
+      "pyproj"
+    ],
+    "mode": "mean_field_bias",
+    "tested": "2026-11-12, runner: MRMS RadarOnly_QPE_01H 2025-07-04T04Z..12Z, bbox -100.3,29.4,-98.3,30.7 (130 x 200 cells) with 19 real gauges (11 USGS 00045, 7 IEM ASOS, HPD Comfort 2); AdjustMFB linregr on all 9 hours; leave-one-out on the same 132 gauge-hours: raw bias +1.44 mm, RMSE 3.53 mm, totals x1.33; adjusted bias +1.50 mm, RMSE 4.46 mm (regression factor not robust in this convective event)"
+  },
+  "adjust.spatial_idw@python:wradlib": {
+    "file": "python/radar.gauge_adjust.wradlib.py",
+    "capability": "radar.qpe.gauge_adjustment",
+    "needs": [
+      "path",
+      "gauges"
+    ],
+    "packages": [
+      "wradlib",
+      "xarray",
+      "pyproj"
+    ],
+    "mode": "multiplicative",
+    "tested": "2026-11-12, runner: same radar and 19 gauges, method mixed (AdjustMixed): leave-one-out on 132 gauge-hours, bias +1.44 -> +0.02 mm, totals x1.33 -> x1.00, RMSE 3.53 -> 4.57 mm (hourly convective ratios are noisy); multiplicative and additive gave RMSE 4.81 and 4.56 mm in the harness run of the same script"
+  },
+  "fetch.mrms_aws@python:rasterio": {
+    "file": "python/fetch.radar_grids.py",
+    "capability": "fetch.radar.grids",
+    "needs": [
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "rasterio",
+      "xarray",
+      "netCDF4"
+    ],
+    "mode": "mrms",
+    "tested": "2026-11-12, runner: bbox -99.6,29.9,-99.0,30.3 (upper Guadalupe, TX): MultiSensor_QPE_01H_Pass2 2025-07-03T18Z..07-04T12Z 19 frames x 40 x 60, max 102.3 mm/h; PrecipRate 08:00..09:40Z step 10 min (11 frames, max 154.6 mm/h); SeamlessHSR 7 frames (max 58.3 dBZ); FLASH_QPE_ARIMAX 3 frames (cap 200 yr); 18-h box-mean total 87.3 mm against Stage IV 88.6 mm"
+  },
+  "fetch.stage4_iem@python:rasterio": {
+    "file": "python/fetch.radar_grids.py",
+    "capability": "fetch.radar.grids",
+    "needs": [
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "rasterio",
+      "xarray",
+      "netCDF4",
+      "pyproj"
+    ],
+    "mode": "stage4",
+    "tested": "2026-11-12, runner: Stage IV 01h, same bbox and period as the MRMS test, 19 frames x 13 x 16 HRAP cells; hourly totals at Hunt (13.8, 39.1, 62.5, 47.2, 37.9 mm, 06-10Z) track MRMS Pass2 (13.0, 31.1, 40.2, 54.5, 35.4 mm)"
+  },
+  "fetch.ffg_grid_iem@python:rasterio": {
+    "file": "python/fetch.radar_grids.py",
+    "capability": "fetch.flash_flood_guidance",
+    "needs": [
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "rasterio",
+      "xarray",
+      "netCDF4",
+      "pyproj"
+    ],
+    "mode": "ffg",
+    "tested": "2026-11-12, runner: 5-km FFG mosaic 2025-07-04 00Z and 06Z over the Hunt bbox, 5 durations (12 h and 24 h missing for WGRFC); the cell holding the IEM ffg_bypoint values (56, 75, 99 mm) is one row south of the cell whose GDAL-computed centre is nearest the point (58, 77, 103 mm)"
+  },
+  "fetch.ffg_iem_point@python:requests": {
+    "capability": "fetch.flash_flood_guidance",
+    "needs": [
+      "lat",
+      "lon"
+    ],
+    "packages": [
+      "requests",
+      "pandas"
+    ],
+    "call": {
+      "function": "requests.get",
+      "args": [
+        "https://mesonet.agron.iastate.edu/api/1/ffg_bypoint.json"
+      ],
+      "kwargs": {
+        "params": {
+          "lat": "$param:lat",
+          "lon": "$param:lon",
+          "valid": "$param:valid"
+        },
+        "timeout": 60
+      },
+      "then": [
+        {
+          "method": "json"
+        },
+        {
+          "attr": "ffg"
+        },
+        {
+          "function": "pandas.DataFrame",
+          "args": [
+            "$prev"
+          ]
+        }
+      ],
+      "result": "frame",
+      "columns": [
+        "step_range",
+        "duration_hours",
+        "flash_flood_guidance_mm"
+      ],
+      "name": "flash_flood_guidance"
+    },
+    "tested": "2026-11-12, generic caller through the runner: Hunt TX 30.0699,-99.3217, valid 2025-07-04T00Z: 1/3/6 h guidance 56/75/99 mm, 12 and 24 h missing; equal to a cell of the archived GRIB2 mosaic named in grib_source"
+  },
+  "fetch.atlas14_pfds@python:pandas": {
+    "file": "python/fetch.http.pandas.py",
+    "capability": "fetch.precipitation.frequency",
+    "needs": [
+      "url",
+      "lat",
+      "lon"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "2026-11-12, runner (shared script python/fetch.http.pandas.py): Hunt TX 30.0699,-99.3217, PDS depth metric, NOAA Atlas 14 Volume 11 Version 2 (Texas), 190 rows with 90% bounds; 100-yr 1-h depth 104 mm, 3-h 165 mm"
+  },
+  "fetch.storm_events_ncei@python:pandas": {
+    "file": "python/fetch.storm_events.py",
+    "capability": "fetch.storm_reports",
+    "needs": [
+      "start",
+      "end"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "2026-11-12, runner: TEXAS Flash Flood 2025-07-03..05 from StormEvents_details d2025_c20260819: 88 reports in 7 episodes, 123 direct deaths, times converted from CST-6 to UTC"
+  },
+  "fetch.nwps_flood_categories@python:requests": {
+    "file": "python/fetch.nwps_flood_categories.py",
+    "capability": "fetch.flood.thresholds",
+    "needs": [
+      "lid"
+    ],
+    "packages": [
+      "requests",
+      "pandas"
+    ],
+    "tested": "2026-11-12, runner: HNTT2 (USGS 08165500): action and minor 3.048 m (10 ft), moderate 3.658 m (12 ft), major 6.706 m (22 ft), as on the NWPS gauge page"
+  },
+  "zr.power_law@python:wradlib": {
+    "file": "python/radar.zr.wradlib.py",
+    "capability": "radar.zr",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "wradlib",
+      "xarray"
+    ],
+    "tested": "2026-11-12, runner: MRMS SeamlessHSR 08:00..09:00Z 2025-07-04 over the Hunt bbox (7 x 40 x 60): 269 cells at the 53 dBZ cap, cap rate 103.8 mm/h for (300, 1.4) and 262.0 mm/h for (250, 1.2); check values 40 dBZ -> 11.53, 12.24, 21.63 mm/h reproduced; identical to pysteps.utils.conversion.to_rainrate on the same grid (max difference 0)"
+  },
+  "ari.atlas14_interpolation@python:numpy": {
+    "file": "python/precip.exceedance.py",
+    "capability": "precip.ari.observed",
+    "needs": [
+      "file",
+      "frequency"
+    ],
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "mode": "ari",
+    "tested": "2026-11-12, runner: USGS 08165500 rain gauge (00045, 5 min, record ends 09:35Z) against the Atlas 14 PDS table at the gage: 3-h max 168.7 mm ending 09:25Z -> ARI 111 yr (ratio 1.02 to the 100-yr depth), 1-h 74.2 mm -> 14 yr; sliding maxima checked against pandas rolling sums; MRMS FLASH ARIMAX at the gage cell 38-67 yr (09-11Z), 106-168 yr within 5 km"
+  },
+  "ffg.ratio@python:pandas": {
+    "file": "python/precip.exceedance.py",
+    "capability": "flashflood.ffg_exceedance",
+    "needs": [
+      "file",
+      "ffg"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "mode": "ffg",
+    "tested": "2026-11-12, runner: same gauge series against IEM FFG at Hunt (00Z issuance): 1/3/6 h ratios 1.32/2.25/1.93, 12 and 24 h left out (no guidance)"
+  },
+  "flashiness.richards_baker@python:pandas": {
+    "file": "python/flashiness.richards_baker.py",
+    "capability": "streamflow.flashiness",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "pandas",
+      "numpy"
+    ],
+    "tested": "2026-11-12, runner: USGS 08165500 daily mean discharge, water years 2016-2024 (2 missing days): R-B 0.2946 over the period against 0.2947 from TOSSH's formula as written (sum(abs(diff(Q)))/sum(Q), the difference is the 2 missing days); water year 2019 0.6089 in both; annual median 0.075"
+  },
+  "events.hydrograph_metrics@r:hydroEvents": {
+    "file": "r/flashflood.event_metrics.R",
+    "capability": "flashflood.event_metrics",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "hydroEvents"
+    ],
+    "tested": "2026-11-12, runner: USGS 08165500 5-min discharge 2025-07-03T12Z..07-05T12Z with the gage's own rain gauge, area 745.9 km2 (288 mi2): peak 6626 m3/s at 10:10Z, rise from 08:20Z (5% rule) 1.83 h, rate 3460 m3/s/h, unit peak 8.88 m3/s/km2, lag from rainfall centroid 2.58 h; the gap after the peak (gage lost) is flagged"
+  },
+  "stage_exceedance.pot@r:hydroEvents": {
+    "file": "r/flashflood.stage_exceedance.R",
+    "capability": "flashflood.stage_exceedance",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "hydroEvents"
+    ],
+    "tested": "2026-11-12, runner: USGS 08165500 5-min stage with the HNTT2 categories: action/minor exceeded 08:00Z, moderate 08:15Z, major 09:10Z, crest 11.44 m at 10:10Z (record ends at the crest)"
+  },
+  "reports.match.space_time@python:geopandas": {
+    "file": "python/flashflood.reports_match.py",
+    "capability": "flashflood.reports.match",
+    "needs": [
+      "file",
+      "reports"
+    ],
+    "packages": [
+      "geopandas",
+      "pandas"
+    ],
+    "tested": "2026-11-12, runner: the two 08165500 events against the 88 Texas Flash Flood reports, 25 km radius, 6 h window: 8 reports in the area, all matched, both events with reports"
+  },
+  "nowcast.lk_extrapolation@python:pysteps": {
+    "file": "python/nowcast.pysteps.py",
+    "capability": "nowcast.extrapolation",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "pysteps",
+      "opencv-python-headless",
+      "xarray"
+    ],
+    "mode": "extrapolation",
+    "tested": "2026-11-12, runner: MRMS PrecipRate 08:00..08:50Z 2025-07-04 (10-min frames, Hunt bbox), 5 leads to 09:40Z; FSS against the observed frames at 5-cell scale 0.99/0.93/0.88 at 1/10/50 mm/h for +10 min, 0.95/0.53/0.00 for +50 min"
+  },
+  "nowcast.sprog@python:pysteps": {
+    "file": "python/nowcast.pysteps.py",
+    "capability": "nowcast.extrapolation",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "pysteps",
+      "opencv-python-headless",
+      "xarray"
+    ],
+    "mode": "sprog",
+    "tested": "2026-11-12, runner: same frames and leads as the extrapolation test; 5 leads, max 128.6 mm/h"
+  },
+  "nowcast.steps@python:pysteps": {
+    "file": "python/nowcast.pysteps.py",
+    "capability": "nowcast.ensemble",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "pysteps",
+      "opencv-python-headless",
+      "xarray"
+    ],
+    "mode": "steps",
+    "tested": "2026-11-12, runner: same frames, 10 members x 5 leads, seed 24; ensemble-mean FSS at 50 mm/h falls from 0.88 (+10 min, 5 cells) to 0.24 averaged over leads, as expected for a smoothed mean"
+  },
+  "fss.roberts_lean@python:pysteps": {
+    "file": "python/verify.fss.pysteps.py",
+    "capability": "nowcast.verification.fss",
+    "needs": [
+      "file",
+      "obs"
+    ],
+    "packages": [
+      "pysteps",
+      "xarray"
+    ],
+    "tested": "2026-11-12, runner: extrapolation and STEPS nowcasts against MRMS PrecipRate 09:00..09:40Z, thresholds 1/10/50 mm/h, scales 1/5/11 cells; FSS rises with scale and falls with threshold and lead as expected"
+  }
+}

@@ -19,8 +19,13 @@ if df is None or len(df)==0: fail(f'No SNOTEL data for {station} between {start.
 df=pd.DataFrame(df.reset_index().drop(columns='geometry',errors='ignore'))
 # NRCS daily values are stamped at local midnight; keep the calendar date
 res=pd.DataFrame({'date':pd.to_datetime(df['datetime']).dt.tz_convert('Etc/GMT+8').dt.normalize().dt.tz_localize(None)})
+absent=[]
 for e in el:
-    name=cols[e][0].name; v=pd.to_numeric(df[name],errors='coerce'); u=df.get(name+'_units',pd.Series(['']*len(df))).astype(str)
+    name=cols[e][0].name
+    if name not in df:
+        # The station reported nothing for this element in the period (e.g. no temperature sensor yet)
+        res[cols[e][1]]=float('nan'); absent.append(e); continue
+    v=pd.to_numeric(df[name],errors='coerce'); u=df.get(name+'_units',pd.Series(['']*len(df))).astype(str)[v.notna().to_numpy()]  # units of reported values only (years without a sensor have none)
     if (u=='degF').all(): v=(v-32)*5/9
     elif (u=='in').all(): v=v*25.4
     elif not u.isin(['degC','mm']).all(): fail(f'Unexpected units for {name}: {sorted(u.unique())}')
@@ -37,6 +42,6 @@ path=out('snotel_daily.csv'); res.to_csv(path,index=False)
 g=pt.metadata
 complete({'output_file':str(path),'station':station,'rows':len(res),'start':res.date.iloc[0],'end':res.date.iloc[-1],
           'requested_start':str(start.date()),'requested_end':str(end.date()),'missing_days':int((end-start).days+1-len(res)),
-          'lat':float(g.y),'lon':float(g.x),'elevation_m':round(float(g.z)*0.3048,1) if g.has_z else None,'elements':el,
+          'lat':float(g.y),'lon':float(g.x),'elevation_m':round(float(g.z)*0.3048,1) if g.has_z else None,'elements':el,'elements_not_reported':absent,
           'units':{'swe_mm':'mm','precipitation_mm':'mm/day','precipitation_cumulative_mm':'mm','tavg_c':'degC','snow_depth_mm':'mm'},
           'source':'NRCS SNOTEL daily data (metloom.pointdata.SnotelPointData.get_daily_data)'})

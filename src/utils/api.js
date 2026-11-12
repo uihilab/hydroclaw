@@ -1,7 +1,22 @@
 import { IS_PLATFORM } from "../constants/config";
 
 // Utility function for authenticated API calls
-export const authenticatedFetch = (url, options = {}) => {
+// Sessions expire after 12 hours; on a 401 a local install takes a new local session once and
+// repeats the request (server/routes/auth.js /local-session).
+export const authenticatedFetch = async (url, options = {}) => {
+  const res = await authenticatedFetchOnce(url, options);
+  if (res.status !== 401 || IS_PLATFORM || options._renewed) return res;
+  try {
+    const s = await fetch('/api/auth/local-session', { method: 'POST' });
+    if (!s.ok) return res;
+    const { token } = await s.json();
+    if (!token) return res;
+    localStorage.setItem('auth-token', token);
+  } catch { return res; }
+  return authenticatedFetchOnce(url, { ...options, _renewed: true });
+};
+
+const authenticatedFetchOnce = (url, { _renewed, ...options } = {}) => {
   const token = localStorage.getItem('auth-token');
 
   const defaultHeaders = {};

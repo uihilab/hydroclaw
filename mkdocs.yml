@@ -1,7 +1,7 @@
 # Documentation site, built by .github/workflows/docs.yml and published to GitHub Pages.
 # Preview: pip install -r docs/requirements.txt, then mkdocs serve.
 site_name: HydroClaw
-site_description: Water research, computed and recorded.
+site_description: Agentic hydrology and environmental workflows, with provenance and reliability.
 site_url: https://uihilab.github.io/hydroclaw/
 repo_url: https://github.com/uihilab/hydroclaw
 repo_name: uihilab/hydroclaw
@@ -59,6 +59,8 @@ nav:
       - Data: guide/data.md
       - Agents: guide/agents.md
       - Messaging: guide/messaging.md
+      - Compute nodes: guide/compute.md
+      - Security: guide/security.md
       - Tips: guide/tips.md
   - Example study: example-study.md
   - Reference:

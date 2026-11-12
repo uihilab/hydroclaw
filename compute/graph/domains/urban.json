@@ -1,0 +1,1828 @@
+{
+  "$comment": "Urban hydrology and stormwater: impervious cover (total and effective) per basin, design-storm hyetographs from precipitation-frequency tables, event runoff by curve number and the rational method, flow paths, time of concentration, synthetic unit hydrographs and convolution, detention (level-pool) routing and pond sizing, EPA SWMM simulation with node flooding, outfall loads, CSO events and LID performance, and the urban stream syndrome (flow-regime response to imperviousness across gages). Percent impervious rasters come from NLCD (fetch.geo.landcover, layer impervious); precipitation-frequency tables from precip.idf or NOAA Atlas 14 PFDS; basin polygons, DEMs and land cover from the geospatial and hydrology domains; rainfall-runoff events from hydrology's events.rainfall_runoff; per-gage signatures from streamflow.signatures. Sub-daily rainfall exceedance, flash-flood guidance and flashiness from instantaneous discharge belong to the flash_flood domain.",
+  "domain": "urban",
+  "label": "Urban hydrology and stormwater: imperviousness, design storms, event runoff, detention, SWMM, urban stream syndrome",
+  "families": {
+    "urban_fetch": "SWMM model files from published archives",
+    "imperviousness": "Total and effective impervious area per basin",
+    "design_storms": "Design-storm hyetographs from precipitation-frequency estimates",
+    "event_runoff": "Event runoff depth and peak discharge (curve number, rational method)",
+    "basin_response": "Flow paths, time of concentration, synthetic unit hydrographs and convolution",
+    "storage": "Detention storage routing and pond sizing",
+    "swmm": "EPA SWMM simulation: node flooding, outfall loads, CSO events, LID performance",
+    "urban_streams": "Urban stream syndrome: flow-regime response to imperviousness across gages"
+  },
+  "variables": {
+    "impervious_cover": {
+      "label": "Impervious surface cover (percent of area; total impervious area, TIA)",
+      "units": "%",
+      "aliases": [
+        "impervious",
+        "imperviousness",
+        "tia",
+        "pct_impervious"
+      ]
+    },
+    "effective_impervious_cover": {
+      "label": "Effective (directly connected) impervious area, percent of basin area (EIA, DCIA)",
+      "units": "%",
+      "aliases": [
+        "eia",
+        "dcia"
+      ]
+    },
+    "curve_number": {
+      "label": "NRCS runoff curve number (antecedent runoff condition II unless stated)",
+      "units": "1",
+      "aliases": [
+        "cn"
+      ]
+    },
+    "hydrologic_soil_group": {
+      "label": "NRCS hydrologic soil group code (1-4 for A-D; dual groups coded by the source)",
+      "units": "1",
+      "aliases": [
+        "hsg"
+      ]
+    },
+    "time_of_concentration": {
+      "label": "Time of concentration",
+      "units": "h",
+      "aliases": [
+        "tc"
+      ]
+    },
+    "flow_path_length": {
+      "label": "Length of the longest (hydraulically most distant) flow path",
+      "units": "m",
+      "aliases": [
+        "longest_flowpath"
+      ]
+    },
+    "flow_path_slope": {
+      "label": "Mean slope along the longest flow path",
+      "units": "1"
+    },
+    "unit_hydrograph_ordinate": {
+      "label": "Unit-hydrograph ordinate: direct-runoff discharge per mm of excess rainfall in one time step",
+      "units": "m3 s-1 mm-1",
+      "aliases": [
+        "uh"
+      ]
+    },
+    "storage_volume": {
+      "label": "Stored water volume (pond, tank or storage node)",
+      "units": "m3"
+    },
+    "flooding_volume": {
+      "label": "Volume overflowing a drainage-network node (surcharge flooding)",
+      "units": "m3"
+    },
+    "flooding_duration": {
+      "label": "Time a drainage-network node is flooded",
+      "units": "h"
+    },
+    "constituent_mass": {
+      "label": "Constituent mass delivered over a period (pollutant load total)",
+      "units": "kg"
+    }
+  },
+  "assumptions": {
+    "arc_ii": {
+      "label": "Antecedent runoff condition II (average) for tabulated curve numbers; dry (I) or wet (III) conditions need converted CNs",
+      "tests": []
+    },
+    "rational_small_basin": {
+      "label": "Basin small (typically under about 0.8 km2 / 200 acres) and rainfall intensity uniform in space and over the time of concentration",
+      "tests": []
+    },
+    "linear_response": {
+      "label": "Direct runoff responds linearly and time-invariantly to excess rainfall (unit-hydrograph theory)",
+      "tests": []
+    },
+    "level_pool": {
+      "label": "Horizontal water surface in the storage; outflow a single-valued function of stage",
+      "tests": []
+    }
+  },
+  "capabilities": {
+    "fetch.urban.swmm_model": {
+      "label": "SWMM input file (.inp) from a published model archive",
+      "family": "urban_fetch",
+      "in": {},
+      "out": {
+        "file": "model<static,basin>[precipitation,runoff,discharge]:parameters"
+      },
+      "params": {
+        "url": {
+          "type": "string",
+          "description": "URL of a .inp file or of a zip archive holding one"
+        },
+        "member": {
+          "type": "string",
+          "description": "Name of the .inp inside the archive when it holds several"
+        },
+        "known_hash": {
+          "type": "string",
+          "description": "Optional SHA256 of the download, checked by pooch"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Keep the files the .inp references (rain-gage files, hotstart, external inflows) in the same folder; SWMM resolves them relative to the .inp."
+        ],
+        "report": [
+          "Archive, its DOI or URL and licence, the .inp file name, and the SWMM version the model was built for."
+        ]
+      }
+    },
+    "urban.impervious.basin": {
+      "label": "Total impervious area (TIA) per basin from a percent-impervious raster",
+      "family": "imperviousness",
+      "in": {
+        "path": "grid<static,grid>[impervious_cover]",
+        "zones": "geometry<static,$s>[]"
+      },
+      "out": {
+        "file": "table<static,$s>[impervious_cover]:attributes"
+      },
+      "params": {
+        "weighting": {
+          "type": "string",
+          "enum": [
+            "coverage",
+            "centroid"
+          ],
+          "default": "coverage",
+          "description": "coverage: cells weighted by the fraction inside the polygon; centroid: cells whose centre falls inside"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "NLCD percent impervious is 0-100 per 30 m cell; mask the no-data value (127 in the MRLC GeoTIFFs) before averaging, or TIA comes out too high.",
+          "Reproject the polygons to the raster's CRS (NLCD CONUS is EPSG:5070) before zonal statistics (geo.reproject.vector); neither exactextract nor rasterstats reprojects them."
+        ],
+        "report": [
+          "NLCD release and year, TIA in percent per basin with basin area, and the weighting used."
+        ],
+        "pitfalls": [
+          "Compare impervious cover across years only within one NLCD release (the 2021 release re-mapped all epochs 2001-2021); mixing releases creates spurious change.",
+          "Total impervious area is not effective impervious area: disconnected roofs and driveways draining to lawns add little storm runoff (urban.impervious.effective)."
+        ]
+      }
+    },
+    "urban.impervious.effective": {
+      "label": "Effective impervious area (EIA) from total impervious area by empirical relations",
+      "family": "imperviousness",
+      "in": {
+        "file": "table<static,$s>[impervious_cover]:attributes"
+      },
+      "out": {
+        "file": "table<static,$s>[effective_impervious_cover]:attributes"
+      },
+      "guidance": {
+        "pitfalls": [
+          "Empirical TIA-EIA relations are regional (Alley and Veenhuis fitted Denver basins); outside their calibration range prefer EIA from rainfall-runoff data (urban.impervious.effective_events)."
+        ]
+      }
+    },
+    "urban.impervious.effective_events": {
+      "label": "Effective impervious area from small-event rainfall-runoff data",
+      "family": "imperviousness",
+      "in": {
+        "file": "events<event,$s>[discharge,precipitation]",
+        "site": {
+          "type": "table<static,$s>[drainage_area]:attributes",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[effective_impervious_cover]:parameters"
+      },
+      "params": {
+        "max_event_rain_mm": {
+          "type": "number",
+          "default": 15,
+          "description": "Upper rainfall depth of the small events in which only impervious surfaces are taken to contribute runoff"
+        },
+        "min_events": {
+          "type": "integer",
+          "default": 10
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Plot event runoff depth against rainfall depth: the small-event points should fall on a straight line; a break in slope marks where pervious runoff begins, so keep only the events below it."
+        ],
+        "report": [
+          "Number of events, rainfall range used, EIA (slope times 100) with its standard error, and the initial loss (x-intercept) in mm."
+        ],
+        "pitfalls": [
+          "Events separated from daily discharge and rainfall smear storm runoff over days and mix baseflow into it; use sub-daily discharge and rainfall for small urban basins where they exist."
+        ]
+      }
+    },
+    "urban.design_storm.hyetograph": {
+      "label": "Design-storm hyetograph from precipitation-frequency depths",
+      "family": "design_storms",
+      "in": {
+        "file": "table<static,$s>[precipitation]:return_levels"
+      },
+      "out": {
+        "file": "series<subdaily,$s>[precipitation]:prediction"
+      },
+      "params": {
+        "return_period": {
+          "type": "number",
+          "default": 100,
+          "description": "Average recurrence interval in years"
+        },
+        "duration_h": {
+          "type": "number",
+          "default": 24
+        },
+        "time_step_min": {
+          "type": "number",
+          "default": 6,
+          "description": "Output step; a multiple of 6 minutes for the NEH 630.0407 distribution"
+        },
+        "distribution": {
+          "type": "string",
+          "enum": [
+            "nrcs_type_i",
+            "nrcs_type_ia",
+            "nrcs_type_ii",
+            "nrcs_type_iii",
+            "atlas14_quartile"
+          ],
+          "description": "Temporal pattern for the NRCS and Atlas 14 methods"
+        },
+        "peak_position": {
+          "type": "number",
+          "default": 0.5,
+          "description": "Fraction of the duration before the peak (alternating block and Chicago storms)"
+        },
+        "start": {
+          "type": "string",
+          "description": "Nominal start time of the storm (default 2000-01-01 00:00)"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "The hyetograph's total depth must equal the frequency depth for the chosen duration and return period, and no sub-duration maximum may exceed its own frequency depth (nested methods match them exactly)."
+        ],
+        "report": [
+          "Source of the depths (NOAA Atlas 14 volume and PFDS point, or the at-site IDF), series type (partial-duration or annual maximum), return period, duration, time step and temporal pattern."
+        ],
+        "pitfalls": [
+          "Atlas 14 partial-duration and annual-maximum depths differ for frequent events (2-10 yr); state which series the design standard asks for.",
+          "Nested storms (alternating block, Chicago, NRCS) put every duration's frequency depth into one event, which no observed storm does; peaks routed from them are conservative.",
+          "Point depths overstate basin-average rainfall over large areas; apply an areal reduction factor for basins of more than a few km2."
+        ]
+      }
+    },
+    "urban.curve_number.composite": {
+      "label": "Area-weighted curve number per basin from land cover and hydrologic soil group",
+      "family": "event_runoff",
+      "in": {
+        "path": "grid<static,grid>[land_cover]",
+        "soils": "grid<static,grid>[hydrologic_soil_group]",
+        "zones": "geometry<static,$s>[]"
+      },
+      "out": {
+        "file": "table<static,$s>[curve_number]:attributes"
+      },
+      "params": {
+        "table": {
+          "type": "string",
+          "default": "tr55",
+          "description": "Land-cover by soil-group curve-number lookup table"
+        }
+      },
+      "assumptions": [
+        "arc_ii"
+      ],
+      "guidance": {
+        "pitfalls": [
+          "Averaging curve numbers is not averaging runoff: for basins with very different CNs, compute runoff per sub-area and sum it, as TR-55 advises."
+        ]
+      }
+    },
+    "urban.runoff.curve_number": {
+      "label": "Excess rainfall (direct runoff depth) by the NRCS curve-number method",
+      "family": "event_runoff",
+      "in": {
+        "file": "series<$t,$s>[precipitation]",
+        "cn": {
+          "type": "table<static,*>[curve_number]:attributes",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "series<$t,$s>[runoff]:simulated"
+      },
+      "params": {
+        "curve_number": {
+          "type": "number",
+          "description": "Curve number of the pervious area (ARC II), or the basin CN when impervious_percent is 0"
+        },
+        "impervious_percent": {
+          "type": "number",
+          "default": 0,
+          "description": "Directly connected impervious area in percent, given CN 98 (TR-55 composite)"
+        },
+        "ia_ratio": {
+          "type": "number",
+          "default": 0.2,
+          "description": "Initial abstraction ratio Ia/S"
+        }
+      },
+      "assumptions": [
+        "arc_ii"
+      ],
+      "guidance": {
+        "checks": [
+          "Cumulative excess must never exceed cumulative rainfall, and runoff starts only after cumulative rainfall passes Ia = 0.2 S (S = 25400/CN - 254 mm).",
+          "Check the event total against TR-55 Table 2-1 for the same rainfall depth and CN."
+        ],
+        "report": [
+          "CN and its source (TR-55 table, composite of land cover and soil groups, or calibration), connected impervious percent, Ia ratio, antecedent condition, rainfall depth and runoff depth per event."
+        ],
+        "pitfalls": [
+          "The CN method is an event method: cumulative rainfall must restart with each storm; run it on one event at a time, not on a continuous multi-day record.",
+          "Below about 12 mm (0.5 in) of rainfall, runoff is very sensitive to CN and Ia; TR-55 cautions against CN runoff for such small storms and for CN below 40.",
+          "Moving from Ia = 0.2S to Ia = 0.05S needs the Hawkins/Woodward CN conversion; keeping the same CN with 0.05 overstates runoff."
+        ]
+      }
+    },
+    "urban.runoff.rational": {
+      "label": "Peak discharge by the rational method (Q = C i A)",
+      "family": "event_runoff",
+      "in": {
+        "file": "table<static,$s>[precipitation]:return_levels",
+        "site": "table<static,$s>[drainage_area]:attributes",
+        "tc": "table<static,$s>[time_of_concentration]:attributes"
+      },
+      "out": {
+        "file": "table<static,$s>[discharge]:return_levels"
+      },
+      "params": {
+        "runoff_coefficient": {
+          "type": "number",
+          "description": "Rational C (area-weighted for mixed cover)"
+        },
+        "frequency_factor": {
+          "type": "boolean",
+          "default": true,
+          "description": "Raise C by 1.1, 1.2, 1.25 for 25, 50, 100-yr events, capped at 1"
+        },
+        "return_periods": {
+          "type": "number[]",
+          "description": "Return periods to compute; default all in the table"
+        }
+      },
+      "assumptions": [
+        "rational_small_basin"
+      ],
+      "guidance": {
+        "checks": [
+          "Intensity i is the frequency depth for a duration equal to Tc, divided by Tc; read it from the IDF at Tc, not at a fixed 1 h."
+        ],
+        "report": [
+          "C and how it was chosen, Tc and its method, i for each return period, drainage area and the peak discharge per return period."
+        ],
+        "pitfalls": [
+          "The rational method gives a peak only, no volume; do not size storage with it. Use it only for small basins (commonly under 80 ha)."
+        ]
+      }
+    },
+    "urban.flowpath.longest": {
+      "label": "Longest flow path per basin from a DEM: length and slope",
+      "family": "basin_response",
+      "in": {
+        "path": "grid<static,grid>[elevation]",
+        "basins": "geometry<static,$s>[]"
+      },
+      "out": {
+        "file": "table<static,$s>[flow_path_length,flow_path_slope]:attributes",
+        "lines": "geometry<static,$s>[]"
+      },
+      "guidance": {
+        "checks": [
+          "Condition the DEM (geo.dem.condition) first; pits truncate the flow path. Compare the path with the mapped stream network."
+        ],
+        "report": [
+          "DEM source and resolution, longest flow path length (m) and mean slope (m/m) per basin."
+        ],
+        "pitfalls": [
+          "Storm sewers re-route urban runoff across DEM divides; a DEM flow path in a sewered basin can miss the hydraulically most distant point."
+        ]
+      }
+    },
+    "urban.time_of_concentration": {
+      "label": "Time of concentration from basin flow-path length and slope",
+      "family": "basin_response",
+      "in": {
+        "file": "table<static,$s>[flow_path_length,flow_path_slope]:attributes",
+        "cn": {
+          "type": "table<static,$s>[curve_number]:attributes",
+          "optional": true
+        },
+        "basin": {
+          "type": "table<static,$s>[slope]:attributes",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[time_of_concentration]:attributes"
+      },
+      "params": {
+        "formula": {
+          "type": "string",
+          "enum": [
+            "kirpich",
+            "nrcs_lag",
+            "tr55_velocity"
+          ],
+          "default": "nrcs_lag"
+        },
+        "curve_number": {
+          "type": "number",
+          "description": "Basin CN when no cn table is given (NRCS lag)"
+        },
+        "watershed_slope_pct": {
+          "type": "number",
+          "description": "Average watershed land slope in percent (NRCS lag); otherwise from the basin table's slope in degrees"
+        },
+        "segments": {
+          "type": "object[]",
+          "description": "TR-55 velocity method: [{type: sheet|shallow|channel, length, slope, n, surface, area, wetted_perimeter, velocity}]"
+        },
+        "p2": {
+          "type": "number",
+          "description": "2-year 24-hour rainfall depth (mm; inches when units = us) for sheet flow"
+        },
+        "units": {
+          "type": "string",
+          "enum": [
+            "si",
+            "us"
+          ],
+          "default": "si"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Compare two or more formulas; they routinely differ by a factor of two or more, so report the spread, not one value."
+        ],
+        "report": [
+          "Formula, its inputs (length, slope, CN or roughness) and Tc in hours per basin."
+        ],
+        "pitfalls": [
+          "Each formula holds only in the range it was fitted: Kirpich on small, steep agricultural Tennessee basins (about 0.4-45 ha), the NRCS lag equation on agricultural basins under about 8 km2; adjust or avoid them for paved urban basins.",
+          "Sheet flow is limited to 100 ft (30 m) in NEH 630 chapter 15 (2010); TR-55 (1986) allowed up to 300 ft. Longer sheet-flow lengths overstate Tc.",
+          "Time.R 1.0.0 (CRAN) was checked and is not used: its Kirpich value carries a 0.4 paved-surface factor for every basin and its NRCS-lag Tc is a factor of 10 low. HydroClaw's urban.tc script codes NEH eq. 15-4b (constant 1140, length in ft, slope in percent) and TR-55 eq. 3-3/3-4 as printed and reproduces the NEH 630 chapter 15 and TR-55 example 3-1 values."
+        ]
+      }
+    },
+    "urban.unit_hydrograph.synthetic": {
+      "label": "Synthetic unit hydrograph from drainage area and time of concentration",
+      "family": "basin_response",
+      "in": {
+        "site": "table<static,$s>[drainage_area]:attributes",
+        "tc": "table<static,$s>[time_of_concentration]:attributes"
+      },
+      "out": {
+        "file": "table<static,$s>[unit_hydrograph_ordinate]:parameters"
+      },
+      "params": {
+        "time_step_min": {
+          "type": "number",
+          "description": "Unit duration D; NRCS recommends D of about 0.133 Tc (at most 0.29 Tc)"
+        },
+        "peak_rate_factor": {
+          "type": "number",
+          "default": 484,
+          "description": "NRCS peak rate factor (484 standard; lower for flat or swampy basins)"
+        },
+        "snyder_ct": {
+          "type": "number"
+        },
+        "snyder_cp": {
+          "type": "number"
+        },
+        "clark_storage_h": {
+          "type": "number",
+          "description": "Clark storage coefficient R in hours"
+        },
+        "unit_duration_h": {
+          "type": "number",
+          "description": "Unit duration dD in hours (default 0.133 Tc); time_step_min sets the ordinate spacing, default dD"
+        }
+      },
+      "assumptions": [
+        "linear_response"
+      ],
+      "guidance": {
+        "checks": [
+          "The unit hydrograph's volume must equal 1 mm over the drainage area (sum of ordinates times the time step equals area times 1 mm)."
+        ],
+        "report": [
+          "Method, unit duration, lag or Tc, peak rate factor or Snyder/Clark coefficients, peak ordinate and time to peak."
+        ],
+        "pitfalls": [
+          "RHMS::transform (CRAN 1.7) was checked and is not used: it takes the SCS and Snyder unit duration as the whole rainfall record rather than one time step and rescales the hydrograph to the excess volume. HydroClaw's urban.unit_hydrograph script uses Tp = dD/2 + 0.6 Tc with dD one unit duration, does not rescale, and reports the volume ratio instead."
+        ]
+      }
+    },
+    "urban.hydrograph.convolution": {
+      "label": "Direct-runoff hydrograph by convolving excess rainfall with a unit hydrograph",
+      "family": "basin_response",
+      "in": {
+        "file": "series<$t,$s>[runoff]",
+        "uh": "table<static,$s>[unit_hydrograph_ordinate]:parameters"
+      },
+      "out": {
+        "file": "series<$t,$s>[discharge]:simulated"
+      },
+      "assumptions": [
+        "linear_response"
+      ],
+      "guidance": {
+        "checks": [
+          "Excess-rainfall and unit-hydrograph time steps must be equal; the direct-runoff volume must equal the excess depth times the area."
+        ],
+        "pitfalls": [
+          "Add baseflow separately before comparing with observed total streamflow."
+        ]
+      }
+    },
+    "urban.detention.routing": {
+      "label": "Level-pool (storage-indication) routing of an inflow hydrograph through a detention pond",
+      "family": "storage",
+      "in": {
+        "file": "series<$t,$s>[discharge]",
+        "pond": "table<static,*>[stage,storage_volume,discharge]:attributes"
+      },
+      "out": {
+        "file": "series<$t,$s>[discharge]:simulated",
+        "summary": "table<static,$s>[discharge,storage_volume]:metrics"
+      },
+      "needs_data": "Pond elevation-storage-outflow table from design plans, a survey or DEM of the basin, or a SWMM storage curve with its outlet rating",
+      "params": {
+        "initial_storage_m3": {
+          "type": "number",
+          "default": 0
+        }
+      },
+      "assumptions": [
+        "level_pool"
+      ],
+      "guidance": {
+        "checks": [
+          "Peak outflow must be lower and later than peak inflow, and fall on the receding limb of the inflow (where storage peaks)."
+        ],
+        "report": [
+          "Stage-storage-discharge table source, outlet structures, time step, peak inflow and outflow, attenuation and lag, maximum stage and storage, and freeboard left."
+        ],
+        "pitfalls": [
+          "A time step longer than about a fifth of the inflow rise time distorts the storage-indication solution; route at the inflow's native step or finer."
+        ]
+      }
+    },
+    "urban.detention.sizing": {
+      "label": "Detention storage volume needed to hold peak outflow to an allowable release",
+      "family": "storage",
+      "in": {
+        "file": "series<$t,$s>[discharge]"
+      },
+      "out": {
+        "file": "table<static,$s>[storage_volume]:attributes"
+      },
+      "params": {
+        "allowable_release": {
+          "type": "number",
+          "description": "Allowable peak outflow in m3 s-1, often the pre-development peak"
+        },
+        "distribution": {
+          "type": "string",
+          "enum": [
+            "I",
+            "IA",
+            "II",
+            "III"
+          ],
+          "default": "II",
+          "description": "Rainfall distribution type for TR-55 figure 6-1"
+        },
+        "peak_inflow": {
+          "type": "number",
+          "description": "Peak inflow qi (m3 s-1) when no inflow hydrograph is given"
+        },
+        "runoff_volume_m3": {
+          "type": "number",
+          "description": "Runoff volume Vr (m3) when no inflow hydrograph is given"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Confirm a preliminary volume by routing the design hydrograph through the resulting pond (urban.detention.routing)."
+        ],
+        "report": [
+          "Design storm, inflow peak and volume, allowable release, storage volume and the method."
+        ],
+        "pitfalls": [
+          "TR-55 chapter 6 storage curves are for preliminary sizing of single-stage outlets; multi-stage outlets need routing for each design storm."
+        ]
+      }
+    },
+    "urban.swmm.simulate": {
+      "label": "EPA SWMM simulation of a stormwater or combined-sewer model: node flooding, outfall loads and flows, storage",
+      "family": "swmm",
+      "in": {
+        "model": "model<static,$s>[precipitation,runoff,discharge]:parameters"
+      },
+      "out": {
+        "file": "table<static,stations>[flooding_volume,flooding_duration,discharge]:metrics",
+        "outfalls": "table<static,stations>[discharge,constituent_mass]:loads",
+        "series": "series<subdaily,stations>[discharge]:simulated",
+        "storage": "table<static,stations>[storage_volume]:metrics"
+      },
+      "params": {
+        "elements": {
+          "type": "string[]",
+          "description": "Node ids whose total inflow is written as series; default all outfalls"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Runoff-quantity and flow-routing continuity errors in the report must be small (within about 1-2%); larger errors mean the time steps are too long or the network is unstable.",
+          "Calibrate against observed flows or levels at network sensors before reporting absolute flooding or overflow volumes."
+        ],
+        "report": [
+          "Model and its source, SWMM engine version, simulation period, routing method and step, rainfall input, continuity errors, flooded nodes with volume and hours, and outfall volumes and loads."
+        ],
+        "pitfalls": [
+          "Node flooding in SWMM is water leaving the network at a node, not a surface inundation depth; with ALLOW_PONDING it is stored and returned, without it it is lost.",
+          "Results are only as good as the rainfall input: one gage under a convective storm misrepresents the event over a whole town."
+        ]
+      }
+    },
+    "urban.cso.events": {
+      "label": "Overflow (CSO) events from an outfall or overflow-structure flow series",
+      "family": "swmm",
+      "in": {
+        "file": "series<$t,$s>[discharge]"
+      },
+      "out": {
+        "file": "events<event,$s>[discharge]:events"
+      },
+      "params": {
+        "threshold": {
+          "type": "number",
+          "default": 0,
+          "description": "Flow above which the structure counts as overflowing (m3 s-1)"
+        },
+        "min_interevent_steps": {
+          "type": "integer",
+          "default": 720,
+          "description": "Steps at or below the threshold that separate two overflow events (720 one-minute steps = 12 h)"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Count events per year and compare with the permit's or long-term control plan's definition; the count depends strongly on the inter-event time."
+        ],
+        "report": [
+          "Structure, series source (simulated or monitored), threshold, inter-event time, number of events, overflow volume per event (sum times the time step) and duration."
+        ],
+        "pitfalls": [
+          "Give the series of one structure at a time; events from several outfalls in one long-format file are merged.",
+          "hydroEvents::eventPOT reports event start and end as row numbers of the series; map them back to its dates."
+        ]
+      }
+    },
+    "urban.lid.performance": {
+      "label": "Low-impact development (LID) control water balance from a SWMM simulation",
+      "family": "swmm",
+      "in": {
+        "model": "model<static,$s>[precipitation,runoff,discharge]:parameters"
+      },
+      "out": {
+        "file": "table<static,stations>[runoff,evapotranspiration,recharge]:metrics"
+      },
+      "guidance": {
+        "checks": [
+          "Each LID unit's continuity error in the LID performance summary must be small; compare runoff volume and peak with a run of the same model without the LID controls."
+        ],
+        "report": [
+          "LID type, area and parameters per subcatchment, inflow, evaporation, infiltration (exfiltration), surface outflow, drain outflow and storage change in mm."
+        ]
+      }
+    },
+    "urban.flow_regime.impervious_response": {
+      "label": "Urban stream syndrome: response of flow-regime signatures to impervious cover across gages",
+      "family": "urban_streams",
+      "in": {
+        "file": "table<static,stations>[discharge]:signatures",
+        "impervious": "table<static,stations>[impervious_cover]:attributes"
+      },
+      "out": {
+        "file": "table<static,region>[discharge,impervious_cover]:parameters"
+      },
+      "params": {
+        "signature": {
+          "type": "string",
+          "description": "Signature column to regress (e.g. baseflow index, high-flow frequency, Q90, TQmean, flashiness)"
+        },
+        "log_response": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "assumptions": [
+        "min_length_10"
+      ],
+      "guidance": {
+        "checks": [
+          "Gages should share climate and physiography, or carry them as covariates; impervious cover is confounded with basin size and region."
+        ],
+        "report": [
+          "Number of gages, impervious-cover source and year, signature, slope per percent impervious with its interval, and any threshold with its confidence interval."
+        ],
+        "pitfalls": [
+          "Nested gages are not independent; drop or account for upstream-downstream pairs.",
+          "Flashiness and rate-of-rise from instantaneous discharge come from the flash_flood domain; daily-flow signatures understate the urban signal in small basins."
+        ]
+      }
+    }
+  },
+  "methods": {
+    "fetch.swmm_model.pooch": {
+      "capability": "fetch.urban.swmm_model",
+      "label": "SWMM input file downloaded and unpacked with pooch",
+      "procedure": "Download the archive or .inp file from its published URL with pooch, checking the SHA256 hash when one is given; unpack a zip archive next to it; return the .inp named by member, or the only .inp in the archive, with the other files of the archive (rain-gage files, external inflows) left beside it so the model's relative paths resolve.",
+      "references": [
+        "Uieda2020pooch"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pooch",
+          "function": "pooch.retrieve"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "pooch test suite (download, hash check and Unzip processor)",
+          "url": "https://github.com/fatiando/pooch"
+        }
+      ],
+      "when": "A SWMM model published as a file or zip archive (Bellinge, EPA examples, a project's own model on a server)."
+    },
+    "urban.tia.coverage_weighted": {
+      "capability": "urban.impervious.basin",
+      "label": "Coverage-weighted mean of NLCD percent impervious over each basin",
+      "procedure": "Mask the raster's no-data cells; for each basin polygon compute the fraction of every 30 m cell that lies inside it; TIA is the mean percent impervious of the cells weighted by those coverage fractions, which equals the impervious area divided by the basin area times 100.",
+      "references": [
+        "ArnoldGibbons1996",
+        "Homer2020"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "exactextract",
+          "function": "exactextract.exact_extract",
+          "call": "exact_extract(raster, polygons, 'mean', output='pandas')"
+        },
+        {
+          "runtime": "r",
+          "package": "exactextractr",
+          "function": "exactextractr::exact_extract",
+          "call": "exact_extract(r, polys, 'mean')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "exactextract (Python) versus exactextractr (R) on the same raster and polygons"
+        },
+        {
+          "kind": "published",
+          "source": "NHDPlus V2 select basin characteristics: total upstream percent impervious from NLCD (Wieczorek et al., USGS data release)",
+          "url": "https://www.sciencebase.gov/catalog/item/5669a79ee4b08895842a1d47"
+        }
+      ],
+      "when": "Default: exact area weighting, correct for small and irregular basins."
+    },
+    "urban.tia.cell_centroid": {
+      "capability": "urban.impervious.basin",
+      "label": "Mean of NLCD percent impervious over cells whose centres fall in each basin",
+      "procedure": "Mask the raster's no-data cells; select the cells whose centres fall inside each basin polygon; TIA is the unweighted mean percent impervious of those cells. Edge cells are counted wholly or not at all, so the error grows as basins shrink to a few hundred cells.",
+      "references": [
+        "ArnoldGibbons1996",
+        "Homer2020"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "rasterstats",
+          "function": "rasterstats.zonal_stats",
+          "call": "zonal_stats(polygons, raster, stats=['mean'])"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "rasterstats cell-centre mean versus exactextract coverage-weighted mean (differences should vanish for large basins)"
+        }
+      ],
+      "when": "Large basins (thousands of cells), where edge cells do not matter."
+    },
+    "urban.eia.alley_veenhuis": {
+      "capability": "urban.impervious.effective",
+      "label": "EIA from TIA by the Alley-Veenhuis power law",
+      "procedure": "Compute effective impervious area as EIA = 0.15 TIA^1.41, both in percent of basin area, the power law Alley and Veenhuis fitted to urban basins in the Denver metropolitan area; cap EIA at TIA and flag basins whose TIA lies outside the range of the fitted basins.",
+      "references": [
+        "AlleyVeenhuis1983"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Alley and Veenhuis (1983) total and effective impervious areas of the Denver basins they fitted"
+        }
+      ],
+      "note": "Hole: the Denver data table of Alley and Veenhuis (1983) was not available here (ASCE paywall) to check an implementation against."
+    },
+    "urban.eia.rainfall_runoff_regression": {
+      "capability": "urban.impervious.effective_events",
+      "label": "EIA as the slope of event runoff depth on rainfall depth for small events",
+      "procedure": "Convert each event's quickflow volume to a runoff depth over the drainage area; keep the small events in which only directly connected impervious surfaces produce runoff (rainfall below the break in the runoff-rainfall plot); regress runoff depth on rainfall depth by least squares; EIA is the slope times 100 and the initial loss is the rainfall intercept.",
+      "references": [
+        "Boyd1993",
+        "Ebrahimian2016"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.formula.api.ols",
+          "call": "ols('runoff_mm ~ rain_mm', small_events).fit()"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::lm",
+          "call": "lm(runoff_mm ~ rain_mm, small_events)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Ebrahimian et al. (2016) EIA estimates for Minneapolis-St. Paul catchments from rainfall-runoff data"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels OLS versus R stats::lm"
+        }
+      ]
+    },
+    "urban.storm.nrcs_24h": {
+      "capability": "urban.design_storm.hyetograph",
+      "label": "NRCS 24-hour rainfall distributions (Types I, IA, II, III)",
+      "procedure": "Take the 24-hour frequency depth for the return period; multiply it by the NRCS cumulative dimensionless rainfall distribution of the region's type (I, IA, II or III, tabulated at 0.1 h or finer) to get cumulative depth at each time step; difference the cumulative depths to get the incremental hyetograph.",
+      "references": [
+        "TR55"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "TR-55 Appendix B tabulated cumulative 24-hour rainfall distributions",
+          "url": "https://www.govinfo.gov/content/pkg/CZIC-gb980-u73-1986/html/CZIC-gb980-u73-1986.htm"
+        }
+      ],
+      "when": "U.S. design practice tied to TR-55/TR-20 and local criteria that name an NRCS type.",
+      "note": "Hole: the 0.1-hour ordinates of the Type I, IA, II and III curves are not printed in TR-55 (appendix B shows them only as figure B-1) or in NEH 630 chapter 4 (figure 4-36 gives Type II at hourly steps only); they are distributed with WinTR-20. Use urban.storm.nrcs_atlas14 where Atlas 14 depths exist."
+    },
+    "urban.storm.alternating_block": {
+      "capability": "urban.design_storm.hyetograph",
+      "label": "Alternating block method",
+      "procedure": "From the frequency depths for durations of one, two, three and more time steps up to the storm duration, take the increments between successive durations as blocks; place the largest block at the peak position and the next largest alternately after and before it, so that every sub-duration centred on the peak holds its own frequency depth.",
+      "references": [
+        "NaYoo2018"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Na and Yoo (2018) evaluation of the alternating block method against annual maximum storms in Seoul"
+        }
+      ],
+      "note": "Hole: no published worked example with stated numbers was found to check an implementation against (Chow, Maidment and Mays 1988 is not available here)."
+    },
+    "urban.storm.chicago": {
+      "capability": "urban.design_storm.hyetograph",
+      "label": "Chicago design storm (Keifer and Chu)",
+      "procedure": "Fit the IDF relation i = a/(t + b)^c to the frequency intensities; build the instantaneous intensity before and after the peak from its derivative, i(t) = a[(1 - c) t/r + b]/(t/r + b)^(1 + c) before the peak and the same with (1 - r) after it, where r is the peak position; integrate over each time step so that the average intensity over any duration centred on the peak equals the IDF intensity.",
+      "references": [
+        "KeiferChu1957",
+        "NaYoo2018"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Keifer and Chu (1957) storm pattern for Chicago sewer design"
+        }
+      ],
+      "note": "Hole: Keifer and Chu (1957) and its textbook examples were not available here to check an implementation against."
+    },
+    "urban.storm.huff_quartile": {
+      "capability": "urban.design_storm.hyetograph",
+      "label": "Huff quartile / NOAA Atlas 14 temporal distributions",
+      "procedure": "Classify the design storm by the quartile in which most of its rain falls; take the median (or chosen probability) cumulative curve of that quartile from the regional temporal distribution (Huff 1967, or the NOAA Atlas 14 tables for 6-, 12-, 24- and 96-hour storms); multiply by the frequency depth and difference to the time step.",
+      "references": [
+        "Huff1967",
+        "Bonnin2011atlas14"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA Atlas 14 temporal distributions of heavy precipitation (PFDS supplementary tables)",
+          "url": "https://hdsc.nws.noaa.gov/pfds/pfds_temporal.html"
+        }
+      ],
+      "when": "Storm shapes from regional observed heavy storms instead of a nested pattern.",
+      "note": "Hole: Huff (1967) gives the quartile curves as figures; the Atlas 14 temporal-distribution tables are data to fetch, and no fetcher or worked example is in place yet."
+    },
+    "urban.cn.tr55_lookup": {
+      "capability": "urban.curve_number.composite",
+      "label": "TR-55 curve-number lookup by land cover and hydrologic soil group, area-weighted",
+      "procedure": "Map each land-cover class to its TR-55 cover type; read the ARC II curve number for each cell's cover type and hydrologic soil group from TR-55 Table 2-2; treat dual groups (A/D, B/D, C/D) as drained or undrained as stated; average the cell CNs over each basin by area.",
+      "references": [
+        "TR55",
+        "Ross2018hysogs",
+        "Jaafar2019gcn250"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "GCN250 global gridded curve numbers built the same way from land cover and HYSOGs250m (Jaafar et al., 2019)",
+          "url": "https://doi.org/10.6084/m9.figshare.7756202"
+        }
+      ],
+      "note": "Hole: TR-55 table 2-2 is keyed to TR-55 cover types; no published crosswalk from NLCD classes to those cover types was found (GCN250 uses ESA CCI classes)."
+    },
+    "urban.cn.nrcs_excess": {
+      "capability": "urban.runoff.curve_number",
+      "label": "NRCS curve-number excess rainfall (Ia = 0.2 S) with directly connected impervious area",
+      "procedure": "Raise the pervious CN to a composite CNc = CN + (Imp/100)(98 - CN) for directly connected impervious percent Imp; compute S = 25400/CNc - 254 mm and Ia = 0.2 S; for cumulative rainfall P above Ia the cumulative runoff is Q = (P - Ia)^2/(P - Ia + S), zero below; incremental excess is the difference of cumulative Q between time steps.",
+      "assumptions": [
+        "arc_ii"
+      ],
+      "references": [
+        "TR55",
+        "Hawkins2009cn"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "RHMS",
+          "function": "RHMS::loss",
+          "call": "loss(precipitation, lossMethod = 'SCS', lossParams = list(CN = cn, imperviousness = imp))"
+        },
+        {
+          "runtime": "python",
+          "package": "tr55",
+          "function": "tr55.model.runoff_nrcs",
+          "call": "runoff_nrcs(precip_in, evaptrans_in, soil_type, land_use)",
+          "note": "Event total in inches from the TR-55 land-use and soil-group lookup; no per-step excess and no CN argument"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "TR-55 Table 2-1 runoff depths for selected curve numbers and rainfall amounts",
+          "url": "https://www.govinfo.gov/content/pkg/CZIC-gb980-u73-1986/html/CZIC-gb980-u73-1986.htm"
+        }
+      ],
+      "when": "Default event runoff for design storms and single observed events."
+    },
+    "urban.cn.ia_005": {
+      "capability": "urban.runoff.curve_number",
+      "label": "Curve-number runoff with initial abstraction ratio 0.05",
+      "procedure": "Convert the tabulated CN (Ia = 0.2 S) to CN0.05 = 100/(1.879 (100/CN0.2 - 1)^1.15 + 1); compute S0.05 = 25400/CN0.05 - 254 mm and Ia = 0.05 S0.05; cumulative runoff is Q = (P - Ia)^2/(P - Ia + S0.05) above Ia; incremental excess is the difference between steps.",
+      "assumptions": [
+        "arc_ii"
+      ],
+      "references": [
+        "Woodward2003",
+        "Hawkins2009cn"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Woodward et al. (2003) event rainfall-runoff analysis of U.S. watersheds supporting Ia/S near 0.05"
+        }
+      ],
+      "when": "Small storms and urban basins, where Ia = 0.2 S underestimates runoff.",
+      "note": "Hole: the published CN conversion tables (Woodward et al. 2003; Hawkins et al. 2009) were not available here to check an implementation against."
+    },
+    "urban.rational.peak": {
+      "capability": "urban.runoff.rational",
+      "label": "Rational method peak discharge",
+      "procedure": "Interpolate the frequency depth at a duration equal to the time of concentration (log-log between tabulated durations) and divide by Tc to get i; take the runoff coefficient C, multiplied by the frequency factor (1.1, 1.2, 1.25 for 25, 50, 100 years) and capped at 1; peak discharge Q = Cf C i A / 3.6 with i in mm/h, A in km2 and Q in m3/s.",
+      "assumptions": [
+        "rational_small_basin"
+      ],
+      "references": [
+        "Kuichling1889",
+        "Chin2019rational",
+        "HayesYoung2006"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.interp",
+          "call": "exp(interp(log(tc), log(durations), log(depths))) / tc * C * A / 3.6",
+          "script": "python/urban.rational.py"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Hayes and Young (2006), table 3, p. 12: Virginia DOT 10-year design discharges for eight central Virginia basins from A, C, Tc and i (e.g. 2.5 acres, C 0.80, i 5.9 in/h, 11.8 ft3/s)",
+          "url": "https://pubs.usgs.gov/sir/2005/5254/sir05_5254.pdf"
+        },
+        {
+          "kind": "published",
+          "source": "Hayes and Young (2006) comparison of rational-method peaks with observed peaks for small basins in central Virginia"
+        }
+      ]
+    },
+    "urban.flowpath.whitebox": {
+      "capability": "urban.flowpath.longest",
+      "label": "Longest flow path by D8 flow distance (WhiteboxTools LongestFlowpath)",
+      "procedure": "Compute D8 flow directions on the conditioned DEM; within each basin raster, find the cell with the greatest downstream flow distance to the basin outlet; trace the D8 path from that cell to the outlet; its length is the longest flow path and its mean slope is the elevation drop divided by the length.",
+      "references": [
+        "Lindsay2016gat"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "whitebox",
+          "function": "whitebox.WhiteboxTools.longest_flowpath",
+          "call": "wbt.longest_flowpath(dem, basins_raster, output_shp)"
+        },
+        {
+          "runtime": "python",
+          "package": "pysheds",
+          "function": "pysheds.grid.Grid.distance_to_outlet",
+          "call": "grid.distance_to_outlet(x, y, fdir).max()"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "WhiteboxTools LongestFlowpath length versus the maximum of pysheds distance_to_outlet on the same D8 grid"
+        }
+      ]
+    },
+    "urban.tc.kirpich": {
+      "capability": "urban.time_of_concentration",
+      "label": "Kirpich formula",
+      "procedure": "Compute Tc = 0.0663 L^0.77 S^-0.385 hours with L the longest flow-path length in km and S its slope in m/m (Tc = 0.0078 L^0.77 S^-0.385 minutes with L in ft); multiply by 0.4 for overland flow on concrete or asphalt and by 0.2 for concrete channels only where the surface is of that kind.",
+      "references": [
+        "Fang2008tc",
+        "Grimaldi2012tc"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Fang et al. (2008) Tc from observed rainfall and runoff for 96 Texas watersheds compared with Kirpich estimates"
+        }
+      ],
+      "note": "Hole: NEH 630 chapter 15 appendix 15A gives the Kirpich equation without a worked example, and Kirpich (1940) and the textbook examples were not available here to check against."
+    },
+    "urban.tc.nrcs_lag": {
+      "capability": "urban.time_of_concentration",
+      "label": "NRCS watershed lag equation",
+      "procedure": "Compute S = 1000/CN - 10 inches from the basin curve number and Tc = l^0.8 (S + 1)^0.7 / (1140 Y^0.5) hours (NEH 630 eq. 15-4b, the watershed lag L = 0.6 Tc with constant 1900), with l the longest flow length in feet and Y the average watershed land slope in percent; flag CN outside 50-95.",
+      "references": [
+        "NEH630ch15",
+        "TR55",
+        "Fang2008tc"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.power",
+          "call": "l**0.8 * (1000/cn - 9)**0.7 / (1140 * y**0.5)",
+          "script": "python/urban.tc.py (mode nrcs_lag)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "NEH 630 chapter 15 (2010), 630.1504(a), p. 15-12: Mawney Brook, Kent County, RI, l = 3,865 ft, CN 63, Y = 4.79 percent, Tc = 1.14 h",
+          "url": "https://directives.nrcs.usda.gov/sites/default/files2/1712930617/14081.pdf"
+        },
+        {
+          "kind": "published",
+          "source": "Fang et al. (2008) observed Tc for 96 Texas watersheds compared with the NRCS lag equation"
+        }
+      ]
+    },
+    "urban.tc.tr55_velocity": {
+      "capability": "urban.time_of_concentration",
+      "label": "TR-55 segmental velocity method (sheet, shallow concentrated and channel flow)",
+      "procedure": "Split the flow path into sheet flow (at most 100 ft, Tt = 0.007 (n L)^0.8/(P2^0.5 s^0.4) hours with Manning n, length in ft, 2-yr 24-h rainfall P2 in inches and slope in ft/ft), shallow concentrated flow (velocity 16.1345 s^0.5 ft/s unpaved or 20.3282 s^0.5 paved) and channel flow (Manning velocity at bankfull); Tc is the sum of the segment travel times L/V.",
+      "references": [
+        "TR55",
+        "NEH630ch15"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.power",
+          "call": "0.007*(n*L)**0.8/(P2**0.5*s**0.4); L/(3600*16.1345*s**0.5); L/(3600*1.49/n*r**(2/3)*s**0.5)",
+          "script": "python/urban.tc.py (mode tr55_velocity)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "TR-55 (1986) example 3-1 and worksheet 3 (figure 3-2), pp. 3-4 to 3-5: Dyer County, TN, sheet flow 100 ft (n 0.24, s 0.01, P2 3.6 in), shallow unpaved 1,400 ft (s 0.01), channel 7,300 ft (n 0.05, a 27 ft2, pw 28.2 ft, s 0.005); Tc = 1.53 h",
+          "url": "https://www.govinfo.gov/content/pkg/CZIC-gb980-u73-1986/html/CZIC-gb980-u73-1986.htm"
+        }
+      ],
+      "when": "Urban basins where the flow path can be split into surveyed segments."
+    },
+    "urban.uh.nrcs_dimensionless": {
+      "capability": "urban.unit_hydrograph.synthetic",
+      "label": "NRCS dimensionless unit hydrograph",
+      "procedure": "Set the unit duration D (about 0.133 Tc), the lag tL = 0.6 Tc and the time to peak tp = D/2 + tL; the peak qp = 0.208 A/tp m3/s per mm of excess for A in km2 and tp in hours (peak rate factor 484 in U.S. units); scale the tabulated NRCS dimensionless ordinates q/qp against t/tp to these values and interpolate to the time step.",
+      "assumptions": [
+        "linear_response"
+      ],
+      "references": [
+        "NEH630ch16"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.interp",
+          "call": "qp * interp(t/Tp, table16_1_t, table16_1_q)",
+          "script": "python/urban.unit_hydrograph.py (mode nrcs_duh)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "NEH 630 chapter 16 (2007), example 16-1 and table 16-2, pp. 16-7 to 16-9: A = 4.6 mi2, Tc = 2.3 h, dD = 0.3 h, Tp = 1.53 h, qp = 1,455 ft3/s per inch, ordinates at t/Tp steps of 0.1",
+          "url": "https://directives.nrcs.usda.gov/sites/default/files2/1720461096/Chapter%2016%20-%20Hydrographs.pdf"
+        }
+      ]
+    },
+    "urban.uh.snyder": {
+      "capability": "urban.unit_hydrograph.synthetic",
+      "label": "Snyder synthetic unit hydrograph",
+      "procedure": "Compute the basin lag tp = Ct (L Lc)^0.3 with L the main-stream length and Lc the length to the centroid; the standard duration is tr = tp/5.5 and, for another duration tR, the lag is tpR = tp + 0.25 (tR - tr); the peak is qp = Cp A/tpR (with the unit constant of the system used); widths at 50 and 75 percent of the peak and the base time shape the hydrograph, whose volume is adjusted to unit depth.",
+      "assumptions": [
+        "linear_response"
+      ],
+      "references": [
+        "Snyder1938"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Snyder (1938) coefficients Ct and Cp for Appalachian basins"
+        }
+      ],
+      "note": "Hole: no published worked example with stated numbers was available here to check an implementation against."
+    },
+    "urban.uh.clark": {
+      "capability": "urban.unit_hydrograph.synthetic",
+      "label": "Clark unit hydrograph (time-area translation and linear reservoir)",
+      "procedure": "Translate one unit of excess over the basin with a time-area histogram of travel time to the outlet up to Tc; route the translated inflow through a single linear reservoir with storage coefficient R, O2 = c I + (1 - c) O1 with c = 2 dt/(2R + dt); average the instantaneous unit hydrograph over the unit duration to get the D-hour unit hydrograph.",
+      "assumptions": [
+        "linear_response"
+      ],
+      "references": [
+        "Clark1945"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Clark (1945) derivation and examples of storage and the unit hydrograph"
+        }
+      ],
+      "note": "Hole: no published worked example with stated numbers was available here to check an implementation against."
+    },
+    "urban.conv.discrete": {
+      "capability": "urban.hydrograph.convolution",
+      "label": "Discrete convolution of excess rainfall with unit-hydrograph ordinates",
+      "procedure": "With excess depths P_m (mm per step) and unit-hydrograph ordinates U_k (m3/s per mm) at the same time step, the direct-runoff discharge at step n is Q_n = sum over m of P_m U_(n-m+1); the output is N + K - 1 steps long, so it extends past the end of rainfall by the unit hydrograph's length.",
+      "assumptions": [
+        "linear_response"
+      ],
+      "references": [
+        "NEH630ch16"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.convolve",
+          "call": "np.convolve(excess_mm, uh_m3s_per_mm, mode='full')"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::convolve",
+          "call": "convolve(excess, rev(uh), type = 'open')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "numpy.convolve versus R stats::convolve(type = 'open') on the same excess and unit hydrograph"
+        }
+      ]
+    },
+    "urban.route.modified_puls": {
+      "capability": "urban.detention.routing",
+      "label": "Modified Puls (storage-indication) level-pool routing",
+      "procedure": "Build the storage-indication curve 2S/dt + O against outflow O from the pond's stage-storage and stage-outflow tables; at each step compute 2S2/dt + O2 = (I1 + I2) + (2S1/dt - O1) from the average inflow and the previous state; read O2 from the curve and continue, so that storage and outflow satisfy continuity with outflow a function of stage only.",
+      "assumptions": [
+        "level_pool"
+      ],
+      "references": [
+        "Fenton1992"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "RHMS",
+          "function": "RHMS::reservoirRouting",
+          "call": "reservoirRouting(inflow, geometry = list(storageElevationCurve = cbind(storage_Mm3, stage), dischargeElevationCurve = cbind(outflow, stage), capacity = Mm3_at_lowest_outlet), initialStorage = Mm3_at_lowest_outlet, simulation = list(start, end, by = dt_s))",
+          "note": "Storage in million m3; storage below 'capacity' fills before any outflow, so set capacity to the storage at the lowest outlet invert"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "RHMS::reservoirRouting versus a SWMM storage unit with the same curves (urban.swmm.simulate)"
+        }
+      ]
+    },
+    "urban.size.tr55_storage": {
+      "capability": "urban.detention.sizing",
+      "label": "TR-55 chapter 6 storage-volume estimate",
+      "procedure": "Compute qo/qi from the allowable peak outflow and the peak inflow; Vs/Vr = C0 + C1 (qo/qi) + C2 (qo/qi)^2 + C3 (qo/qi)^3 with TR-55 table F-2 coefficients (types I and IA: 0.660, -1.76, 1.96, -0.730; types II and III: 0.682, -1.43, 1.64, -0.804); Vs = Vr (Vs/Vr), with Vr the runoff volume; flag qo/qi outside the 0.1-0.8 range of figure 6-1.",
+      "references": [
+        "TR55"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.power",
+          "call": "vr * (c0 + c1*r + c2*r**2 + c3*r**3)",
+          "script": "python/urban.detention.py (mode tr55_storage)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "TR-55 (1986) example 6-1 and worksheet 6a (figure 6-2), p. 6-4: type II, A = 0.117 mi2, Q = 3.4 in, qi = 360 ft3/s, qo = 180 ft3/s, Vs = 5.9 acre-ft",
+          "url": "https://www.govinfo.gov/content/pkg/CZIC-gb980-u73-1986/html/CZIC-gb980-u73-1986.htm"
+        }
+      ]
+    },
+    "urban.size.hydrograph_excess": {
+      "capability": "urban.detention.sizing",
+      "label": "Storage as the inflow volume above the allowable release",
+      "procedure": "Integrate over the design inflow hydrograph the positive difference between inflow and the allowable release, with the outflow taken to rise along the inflow's rising limb to the allowable release and to stay there while inflow exceeds it; the integral is the required storage, which is then checked by routing.",
+      "references": [
+        "TR55",
+        "Fenton1992"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "Volume from the hydrograph difference versus maximum storage from modified Puls routing of the same hydrograph"
+        }
+      ],
+      "note": "Hole: no published worked example with stated numbers was found to check an implementation against."
+    },
+    "urban.swmm.epa_swmm5": {
+      "capability": "urban.swmm.simulate",
+      "label": "EPA SWMM 5 simulation (OWA/EPA engine) with report and output parsing",
+      "procedure": "Run the EPA SWMM 5 engine on the input file (runoff from subcatchments with the model's infiltration method, routing by the model's kinematic or dynamic wave option, water quality and LID as defined in it); read the node flooding, outfall loading and storage volume summaries and the continuity errors from the report; read the total inflow to the chosen nodes from the binary output; convert flows, volumes and masses to m3/s, m3 and kg.",
+      "references": [
+        "Gironas2010swmm",
+        "McDonnell2020pyswmm",
+        "Rossman2022swmm"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "swmm-toolkit",
+          "import": "swmm.toolkit",
+          "function": "swmm.toolkit.solver.swmm_run"
+        },
+        {
+          "runtime": "python",
+          "package": "swmm-api",
+          "function": "swmm_api.read_rpt_file"
+        },
+        {
+          "runtime": "python",
+          "package": "pyswmm",
+          "function": "pyswmm.Simulation"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "swmm-python (swmm-toolkit) and pyswmm test suites with EPA example models",
+          "url": "https://github.com/pyswmm/swmm-python"
+        },
+        {
+          "kind": "published",
+          "source": "Bellinge open urban drainage data set: SWMM model with monitored levels and flows for comparison (Nedergaard Pedersen et al., 2021)",
+          "url": "https://doi.org/10.11583/DTU.12513428.v2"
+        }
+      ]
+    },
+    "urban.cso.interevent": {
+      "capability": "urban.cso.events",
+      "label": "Overflow events by threshold and minimum inter-event time",
+      "procedure": "Mark the steps whose flow exceeds the threshold; join marked steps into one event when they are separated by no more than the minimum inter-event number of steps; for each event report its first and last step, the step and value of the peak, and the sum of flows (times the time step, the overflow volume).",
+      "references": [
+        "WaskoGuo2022",
+        "RestrepoPosada1982",
+        "EPA_CSO"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "hydroEvents",
+          "function": "hydroEvents::eventPOT",
+          "call": "eventPOT(flow, threshold = 0, min.diff = 720)"
+        },
+        {
+          "runtime": "python",
+          "package": "swmm-api",
+          "function": "swmm_api.output_file.get_event_table",
+          "call": "get_event_table(flow > threshold, delta_separation=pd.Timedelta(hours=12))"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "hydroEvents::eventPOT versus swmm_api get_event_table on the same outfall series and separation"
+        }
+      ]
+    },
+    "urban.lid.swmm_lid": {
+      "capability": "urban.lid.performance",
+      "label": "SWMM LID module water balance (bioretention, permeable pavement, green roof, infiltration trench, rain barrel)",
+      "procedure": "Run SWMM with LID controls placed in subcatchments; each LID unit is modelled as vertical surface, soil, storage and drain layers with layer moisture balances; read each unit's LID performance summary (total inflow, evaporation, infiltration, surface outflow, drain outflow and storage change, in mm over the unit area) from the report.",
+      "references": [
+        "Rossman2022swmm",
+        "Davis2009bioretention",
+        "Fletcher2015terminology"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "swmm-api",
+          "function": "swmm_api.report_file.SwmmReport.lid_performance_summary"
+        },
+        {
+          "runtime": "python",
+          "package": "pyswmm",
+          "function": "pyswmm.LidGroups"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "pyswmm tests/test_lid.py on the LID example model shipped with pyswmm",
+          "url": "https://github.com/pyswmm/pyswmm"
+        }
+      ]
+    },
+    "urban.syndrome.loglinear": {
+      "capability": "urban.flow_regime.impervious_response",
+      "label": "Regression of a flow-regime signature on percent impervious across gages",
+      "procedure": "Join each gage's signature with its basin's percent impervious; regress the signature (log-transformed when it is a ratio or strictly positive flow quantity) on impervious cover by least squares, optionally with drainage area and climate covariates; report the slope per percent impervious, its confidence interval and R2.",
+      "references": [
+        "Walsh2005",
+        "Shuster2005",
+        "Jacobson2011",
+        "Hollis1975",
+        "Konrad2005"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "statsmodels",
+          "function": "statsmodels.formula.api.ols",
+          "call": "ols('np.log(sig) ~ impervious_cover', d).fit()"
+        },
+        {
+          "runtime": "r",
+          "package": "stats",
+          "function": "stats::lm",
+          "call": "lm(log(sig) ~ impervious_cover, d)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Konrad et al. (2005) high-flow frequency and duration against urban development for Puget Lowland streams"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "statsmodels OLS versus R stats::lm"
+        }
+      ]
+    },
+    "urban.syndrome.segmented": {
+      "capability": "urban.flow_regime.impervious_response",
+      "label": "Segmented regression with an imperviousness threshold",
+      "procedure": "Fit the signature against percent impervious as two straight segments joined at an unknown breakpoint, estimated by Muggeo's iterative method; report the breakpoint with its confidence interval and the slopes on either side, and test the breakpoint against a single line (Davies test).",
+      "references": [
+        "BoothJackson1997",
+        "Muggeo2003",
+        "Cuffney2010"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "segmented",
+          "function": "segmented::segmented",
+          "call": "segmented(lm(sig ~ impervious_cover, d), seg.Z = ~impervious_cover)"
+        },
+        {
+          "runtime": "python",
+          "package": "piecewise-regression",
+          "function": "piecewise_regression.Fit",
+          "call": "Fit(imp, sig, n_breakpoints=1)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Booth and Jackson (1997) degradation threshold near 10 percent effective impervious area"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "segmented::segmented versus piecewise_regression.Fit (both Muggeo's algorithm)"
+        }
+      ],
+      "when": "Testing for a threshold in the response (e.g. about 10 percent impervious)."
+    },
+    "urban.storm.nrcs_atlas14": {
+      "capability": "urban.design_storm.hyetograph",
+      "label": "NRCS 24-hour nested distribution from NOAA Atlas 14 depths (NEH 630.0407, WinTR-20)",
+      "procedure": "Divide the 5-, 10-, 15-, 30-, 60-minute and 2-, 3-, 6-, 12- and 24-hour depths of one recurrence interval by the 24-hour depth; place each duration's ratio symmetrically about hour 12 (cumulative ratio 0.5 - r/2 at 12 - D/2); fill 0-9 h with CRR = a t^2 + b t through the 6- and 9-hour points, 9-10.5 h with a second quadratic through 9 and 10.5 h, 10.5-11.5 h with a quadratic through 10.5, 11 and 11.5 h, 11.6 and 11.7 h with the handbook's intensity-dependent factors (capped at 0.399 and 0.799) and 11.8-11.9 h by linear interpolation toward the 15- and 10-minute points; mirror the curve about hour 12 for 12.1-24 h; set hour 12.0 so that the largest 0.1-hour increment equals the 6-minute ratio interpolated from the 5- and 10-minute ratios; multiply by the 24-hour depth and difference at 0.1 h.",
+      "references": [
+        "NEH630ch04"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.arange",
+          "call": "NEH 630.0407 steps 1-8 on a 0.1-hour grid",
+          "script": "python/urban.storm.nrcs_atlas14.py"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "NEH 630 chapter 4 (Amend. 88, 2019), section 630.0407, figures 4-63 to 4-69 and step 8 (pp. 4.52-4.57): Columbus, OH, WSO Airport 25-year Atlas 14 depths and the resulting 0.1-hour cumulative rain ratios (e.g. 0.0608 at 6 h, 0.2657 at 11.6 h, 0.46081 at 12.0 h)",
+          "url": "https://directives.nrcs.usda.gov/sites/default/files2/1712930592/29495.pdf"
+        }
+      ],
+      "when": "Default U.S. design storm from site-specific NOAA Atlas 14 depths; replaces the fixed Type I-III curves where Atlas 14 applies.",
+      "note": "The printed step-5 constant 'c3 = 11 - 121a3 - 11b3' is a typo for c3 = CRR(11) - 121a3 - 11b3; the handbook's own figure 4-67 values follow the corrected form, which the script uses."
+    }
+  },
+  "datasets": {
+    "nlcd-impervious": {
+      "label": "National Land Cover Database percent developed imperviousness",
+      "provider": "USGS / Multi-Resolution Land Characteristics Consortium",
+      "produces": {
+        "impervious": "grid<static,grid>[impervious_cover]"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "Conterminous United States",
+        "time": "2001-2021 epochs (NLCD 2021 release)",
+        "resolution": "30 m"
+      },
+      "access": {
+        "protocol": "wms",
+        "url": "https://www.mrlc.gov/geoserver/ows",
+        "auth": "none"
+      },
+      "fetch": "fetch.geo.landcover",
+      "fetchParams": {
+        "layer": "impervious"
+      },
+      "references": [
+        "Homer2020"
+      ],
+      "license": "Public domain",
+      "notes": [
+        "Values are percent impervious (0-100) per 30 m cell. The 1985-2023 Annual NLCD fractional impervious product (https://www.mrlc.gov/data/project/annual-nlcd) is a separate release; do not mix its values with the 2021 release."
+      ]
+    },
+    "bellinge-swmm-model": {
+      "label": "Bellinge (Odense, Denmark) urban drainage SWMM model with its rain-gage file",
+      "provider": "DTU and VCS Denmark (Bellinge open data set)",
+      "produces": {
+        "model": "model<static,basin>[precipitation,runoff,discharge]:parameters"
+      },
+      "scope": [],
+      "coverage": {
+        "space": "Bellinge suburb of Odense, Denmark (combined and separate sewers, 9 outfalls)",
+        "time": "Rain-gage file June 2010 - August 2021; model period as set in [OPTIONS]"
+      },
+      "access": {
+        "protocol": "download",
+        "url": "https://doi.org/10.11583/DTU.12513428.v2",
+        "auth": "none"
+      },
+      "fetch": "fetch.urban.swmm_model",
+      "fetchParams": {
+        "url": "https://ndownloader.figshare.com/files/30592830",
+        "member": "BellingeSWMM_v021_nopervious.inp"
+      },
+      "references": [
+        "Pedersen2021bellinge"
+      ],
+      "license": "CC BY 4.0"
+    },
+    "epa-swmm-applications-examples": {
+      "label": "EPA SWMM 5 Applications Manual example models",
+      "provider": "U.S. Environmental Protection Agency",
+      "produces": {
+        "model": "model<static,basin>[precipitation,runoff,discharge]:parameters"
+      },
+      "scope": [],
+      "coverage": {
+        "space": "Example development sites of the SWMM Applications Manual (site drainage, detention, LID, water quality, combined sewers)",
+        "time": "Design storms and continuous rainfall shipped with each example"
+      },
+      "access": {
+        "protocol": "download",
+        "url": "https://www.epa.gov/sites/default/files/2014-05/epaswmm5_apps_manual.zip",
+        "auth": "none"
+      },
+      "fetch": "fetch.urban.swmm_model",
+      "fetchParams": {
+        "url": "https://www.epa.gov/sites/default/files/2014-05/epaswmm5_apps_manual.zip"
+      },
+      "references": [
+        "Gironas2010swmm"
+      ],
+      "license": "Public domain (U.S. Government)",
+      "notes": [
+        "Teaching examples for hypothetical sites, not models of real systems; use them to learn the workflow, not as evidence about a place."
+      ]
+    },
+    "hysogs250m": {
+      "label": "HYSOGs250m global hydrologic soil groups",
+      "provider": "NASA ORNL DAAC",
+      "produces": {
+        "soils": "grid<static,grid>[hydrologic_soil_group]"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "Global",
+        "time": "static",
+        "resolution": "250 m"
+      },
+      "access": {
+        "protocol": "cmr",
+        "url": "https://daac.ornl.gov/cgi-bin/dsviewer.pl?ds_id=1566",
+        "auth": "earthdata"
+      },
+      "fetch": "fetch.geo.earthdata",
+      "fetchParams": {
+        "short_name": "Global_Hydrologic_Soil_Group_1566",
+        "version": "1"
+      },
+      "references": [
+        "Ross2018hysogs"
+      ],
+      "license": "NASA open data",
+      "notes": [
+        "Classes 1-4 are groups A-D; 11-14 are the dual groups A/D, B/D, C/D and D/D (drained/undrained); state how dual groups were treated."
+      ]
+    }
+  },
+  "references": {
+    "Walsh2005": {
+      "doi": "10.1899/04-028.1",
+      "cite": "Walsh, C. J., Roy, A. H., Feminella, J. W., Cottingham, P. D., Groffman, P. M., & Morgan, R. P. (2005). The urban stream syndrome: Current knowledge and the search for a cure. Journal of the North American Benthological Society, 24(3), 706-723."
+    },
+    "BoothJackson1997": {
+      "doi": "10.1111/j.1752-1688.1997.tb04126.x",
+      "cite": "Booth, D. B., & Jackson, C. R. (1997). Urbanization of aquatic systems: Degradation thresholds, stormwater detection, and the limits of mitigation. Journal of the American Water Resources Association, 33(5), 1077-1090."
+    },
+    "Shuster2005": {
+      "doi": "10.1080/15730620500386529",
+      "cite": "Shuster, W. D., Bonta, J., Thurston, H., Warnemuende, E., & Smith, D. R. (2005). Impacts of impervious surface on watershed hydrology: A review. Urban Water Journal, 2(4), 263-275."
+    },
+    "Jacobson2011": {
+      "doi": "10.1016/j.jenvman.2011.01.018",
+      "cite": "Jacobson, C. R. (2011). Identification and quantification of the hydrological impacts of imperviousness in urban catchments: A review. Journal of Environmental Management, 92(6), 1438-1448."
+    },
+    "Hollis1975": {
+      "doi": "10.1029/WR011i003p00431",
+      "cite": "Hollis, G. E. (1975). The effect of urbanization on floods of different recurrence interval. Water Resources Research, 11(3), 431-435."
+    },
+    "Konrad2005": {
+      "doi": "10.1029/2005WR004097",
+      "cite": "Konrad, C. P., Booth, D. B., & Burges, S. J. (2005). Effects of urban development in the Puget Lowland, Washington, on interannual streamflow patterns: Consequences for channel form and streambed disturbance. Water Resources Research, 41(7), W07009."
+    },
+    "Cuffney2010": {
+      "doi": "10.1890/08-1311.1",
+      "cite": "Cuffney, T. F., Brightbill, R. A., May, J. T., & Waite, I. R. (2010). Responses of benthic macroinvertebrates to environmental changes associated with urbanization in nine metropolitan areas. Ecological Applications, 20(5), 1384-1401."
+    },
+    "ArnoldGibbons1996": {
+      "doi": "10.1080/01944369608975688",
+      "cite": "Arnold, C. L., & Gibbons, C. J. (1996). Impervious surface coverage: The emergence of a key environmental indicator. Journal of the American Planning Association, 62(2), 243-258."
+    },
+    "AlleyVeenhuis1983": {
+      "doi": "10.1061/(ASCE)0733-9429(1983)109:2(313)",
+      "cite": "Alley, W. M., & Veenhuis, J. E. (1983). Effective impervious area in urban runoff modeling. Journal of Hydraulic Engineering, 109(2), 313-319."
+    },
+    "Boyd1993": {
+      "doi": "10.1080/02626669309492699",
+      "cite": "Boyd, M. J., Bufill, M. C., & Knee, R. M. (1993). Pervious and impervious runoff in urban catchments. Hydrological Sciences Journal, 38(6), 463-478."
+    },
+    "Ebrahimian2016": {
+      "doi": "10.1016/j.jhydrol.2016.02.023",
+      "cite": "Ebrahimian, A., Wilson, B. N., & Gulliver, J. S. (2016). Improved methods to estimate the effective impervious area in urban catchments using rainfall-runoff data. Journal of Hydrology, 536, 109-118."
+    },
+    "TR55": {
+      "url": "https://www.govinfo.gov/content/pkg/CZIC-gb980-u73-1986/html/CZIC-gb980-u73-1986.htm",
+      "cite": "U.S. Department of Agriculture, Soil Conservation Service. (1986). Urban hydrology for small watersheds (Technical Release 55, 2nd ed.). Washington, DC."
+    },
+    "NEH630ch16": {
+      "url": "https://directives.nrcs.usda.gov/sites/default/files2/1720461096/Chapter%2016%20-%20Hydrographs.pdf",
+      "cite": "U.S. Department of Agriculture, Natural Resources Conservation Service. (2007). Chapter 16: Hydrographs. In National Engineering Handbook, Part 630 Hydrology (210-VI-NEH). Washington, DC."
+    },
+    "Hawkins2009cn": {
+      "doi": "10.1061/9780784410042",
+      "cite": "Hawkins, R. H., Ward, T. J., Woodward, D. E., & Van Mullem, J. A. (2009). Curve number hydrology: State of the practice. American Society of Civil Engineers."
+    },
+    "Woodward2003": {
+      "doi": "10.1061/40685(2003)308",
+      "cite": "Woodward, D. E., Hawkins, R. H., Jiang, R., Hjelmfelt, A. T., Jr., Van Mullem, J. A., & Quan, Q. D. (2003). Runoff curve number method: Examination of the initial abstraction ratio. In World Water & Environmental Resources Congress 2003 (pp. 1-10). American Society of Civil Engineers."
+    },
+    "Ross2018hysogs": {
+      "doi": "10.1038/sdata.2018.91",
+      "cite": "Ross, C. W., Prihodko, L., Anchang, J., Kumar, S., Ji, W., & Hanan, N. P. (2018). HYSOGs250m, global gridded hydrologic soil groups for curve-number-based runoff modeling. Scientific Data, 5, 180091."
+    },
+    "Jaafar2019gcn250": {
+      "doi": "10.1038/s41597-019-0155-x",
+      "cite": "Jaafar, H. H., Ahmad, F. A., & El Beyrouthy, N. (2019). GCN250, new global gridded curve numbers for hydrologic modeling and design. Scientific Data, 6, 145."
+    },
+    "Kuichling1889": {
+      "doi": "10.1061/TACEAT.0000694",
+      "cite": "Kuichling, E. (1889). The relation between the rainfall and the discharge of sewers in populous districts. Transactions of the American Society of Civil Engineers, 20(1), 1-56."
+    },
+    "Chin2019rational": {
+      "doi": "10.1061/(ASCE)IR.1943-4774.0001387",
+      "cite": "Chin, D. A. (2019). Estimating peak runoff rates using the rational method. Journal of Irrigation and Drainage Engineering, 145(6), 04019006."
+    },
+    "HayesYoung2006": {
+      "doi": "10.3133/sir20055254",
+      "cite": "Hayes, D. C., & Young, R. L. (2006). Comparison of peak discharge and runoff characteristic estimates from the rational method to field observations for small basins in central Virginia (Scientific Investigations Report 2005-5254). U.S. Geological Survey."
+    },
+    "Fang2008tc": {
+      "doi": "10.1061/(ASCE)0733-9437(2008)134:2(202)",
+      "cite": "Fang, X., Thompson, D. B., Cleveland, T. G., Pradhan, P., & Malla, R. (2008). Time of concentration estimated using watershed parameters determined by automated and manual methods. Journal of Irrigation and Drainage Engineering, 134(2), 202-211."
+    },
+    "Grimaldi2012tc": {
+      "doi": "10.1080/02626667.2011.644244",
+      "cite": "Grimaldi, S., Petroselli, A., Tauro, F., & Porfiri, M. (2012). Time of concentration: A paradox in modern hydrology. Hydrological Sciences Journal, 57(2), 217-228."
+    },
+    "Snyder1938": {
+      "doi": "10.1029/TR019i001p00447",
+      "cite": "Snyder, F. F. (1938). Synthetic unit-graphs. Transactions, American Geophysical Union, 19(1), 447-454."
+    },
+    "Clark1945": {
+      "doi": "10.1061/TACEAT.0005800",
+      "cite": "Clark, C. O. (1945). Storage and the unit hydrograph. Transactions of the American Society of Civil Engineers, 110(1), 1419-1446."
+    },
+    "KeiferChu1957": {
+      "doi": "10.1061/JYCEAJ.0000104",
+      "cite": "Keifer, C. J., & Chu, H. H. (1957). Synthetic storm pattern for drainage design. Journal of the Hydraulics Division, 83(4), 1-25."
+    },
+    "Huff1967": {
+      "doi": "10.1029/WR003i004p01007",
+      "cite": "Huff, F. A. (1967). Time distribution of rainfall in heavy storms. Water Resources Research, 3(4), 1007-1019."
+    },
+    "NaYoo2018": {
+      "doi": "10.3390/w10101468",
+      "cite": "Na, W., & Yoo, C. (2018). Evaluation of rainfall temporal distribution models with annual maximum rainfall events in Seoul, Korea. Water, 10(10), 1468."
+    },
+    "Fenton1992": {
+      "doi": "10.1080/02626669209492584",
+      "cite": "Fenton, J. D. (1992). Reservoir routing. Hydrological Sciences Journal, 37(3), 233-246."
+    },
+    "Lindsay2016gat": {
+      "doi": "10.1016/j.cageo.2016.07.003",
+      "cite": "Lindsay, J. B. (2016). Whitebox GAT: A case study in geomorphometric analysis. Computers & Geosciences, 95, 75-84."
+    },
+    "Gironas2010swmm": {
+      "doi": "10.1016/j.envsoft.2009.11.009",
+      "cite": "Gironás, J., Roesner, L. A., Rossman, L. A., & Davis, J. (2010). A new applications manual for the Storm Water Management Model (SWMM). Environmental Modelling & Software, 25(6), 813-814."
+    },
+    "McDonnell2020pyswmm": {
+      "doi": "10.21105/joss.02292",
+      "cite": "McDonnell, B. E., Ratliff, K., Tryby, M. E., Wu, J. J. X., & Mullapudi, A. (2020). PySWMM: The Python interface to Stormwater Management Model (SWMM). Journal of Open Source Software, 5(52), 2292."
+    },
+    "Rossman2022swmm": {
+      "url": "https://www.epa.gov/system/files/documents/2022-04/swmm-users-manual-version-5.2.pdf",
+      "cite": "Rossman, L. A., & Simon, M. A. (2022). Storm Water Management Model user's manual, version 5.2 (EPA/600/R-22/030). U.S. Environmental Protection Agency."
+    },
+    "Pedersen2021bellinge": {
+      "doi": "10.5194/essd-13-4779-2021",
+      "cite": "Nedergaard Pedersen, A., Wied Pedersen, J., Vigueras-Rodriguez, A., Brink-Kjær, A., Borup, M., & Steen Mikkelsen, P. (2021). The Bellinge data set: Open data and models for community-wide urban drainage systems research. Earth System Science Data, 13(10), 4779-4798."
+    },
+    "Uieda2020pooch": {
+      "doi": "10.21105/joss.01943",
+      "cite": "Uieda, L., Soler, S. R., Rampin, R., van Kemenade, H., Turk, M., Shapero, D., Banihirwe, A., & Leeman, J. (2020). Pooch: A friend to fetch your data files. Journal of Open Source Software, 5(45), 1943."
+    },
+    "RestrepoPosada1982": {
+      "doi": "10.1016/0022-1694(82)90136-6",
+      "cite": "Restrepo-Posada, P. J., & Eagleson, P. S. (1982). Identification of independent rainstorms. Journal of Hydrology, 55(1-4), 303-319."
+    },
+    "EPA_CSO": {
+      "url": "https://www.epa.gov/npdes/combined-sewer-overflows-csos",
+      "cite": "U.S. Environmental Protection Agency. (1994). Combined Sewer Overflow (CSO) Control Policy, 59 Federal Register 18688. https://www.epa.gov/npdes/combined-sewer-overflows-csos"
+    },
+    "Davis2009bioretention": {
+      "doi": "10.1061/(ASCE)0733-9372(2009)135:3(109)",
+      "cite": "Davis, A. P., Hunt, W. F., Traver, R. G., & Clar, M. (2009). Bioretention technology: Overview of current practice and future needs. Journal of Environmental Engineering, 135(3), 109-117."
+    },
+    "Fletcher2015terminology": {
+      "doi": "10.1080/1573062X.2014.916314",
+      "cite": "Fletcher, T. D., Shuster, W., Hunt, W. F., Ashley, R., Butler, D., Arthur, S., et al. (2015). SUDS, LID, BMPs, WSUD and more: The evolution and application of terminology surrounding urban drainage. Urban Water Journal, 12(7), 525-542."
+    },
+    "NEH630ch04": {
+      "url": "https://directives.nrcs.usda.gov/sites/default/files2/1712930592/29495.pdf",
+      "cite": "U.S. Department of Agriculture, Natural Resources Conservation Service. (2019). Chapter 4: Storm rainfall depth and distribution. In National Engineering Handbook, Part 630 Hydrology (210-630-H, Amend. 88). Washington, DC."
+    },
+    "NEH630ch15": {
+      "url": "https://directives.nrcs.usda.gov/sites/default/files2/1712930617/14081.pdf",
+      "cite": "U.S. Department of Agriculture, Natural Resources Conservation Service. (2010). Chapter 15: Time of concentration. In National Engineering Handbook, Part 630 Hydrology (210-VI-NEH). Washington, DC."
+    }
+  },
+  "familyGuidance": {
+    "*": [
+      "State units at every hand-off: SWMM and TR-55 inputs are often in U.S. units (in, ft, cfs, acres); the graph's ports carry mm, m, m3 s-1 and km2, so convert at the boundary and say so.",
+      "For every design calculation report the design storm (source, return period, duration, temporal pattern), the loss method and its parameters, the transform or routing method, and the time step; a peak without these cannot be checked.",
+      "Design-storm results are not observations: compare simulated peaks with observed event peaks or a flood-frequency estimate (frequency.flood.annual) at a gage wherever one exists."
+    ],
+    "imperviousness": [
+      "Percent impervious per basin is the urbanization metric most urban-stream studies use; name the product and year (NLCD 2021 release, Annual NLCD), the basin source, and whether TIA or EIA is meant."
+    ],
+    "urban_streams": [
+      "Collect one table keyed by gage with signatures (streamflow.signatures), impervious cover (urban.impervious.basin, one NLCD year matched to the flow period), drainage area and climate before fitting the response."
+    ],
+    "swmm": [
+      "A SWMM model is data: cite its source and version, and keep its rain-gage and inflow files beside the .inp so the run is reproducible."
+    ]
+  }
+}

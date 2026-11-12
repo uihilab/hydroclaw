@@ -11,6 +11,8 @@
  * An entry may give `call` (a call spec) instead of `file`: the generic caller of its
  * runtime (compute/methods/lib/call/) then reads the inputs, calls the one named
  * package function and writes the result, so most methods need no script of their own.
+ * A container method's entry gives `image` (the published image, pinned by digest) and `file`, a
+ * Python adapter that writes the model's inputs and calls run_container(__IMAGE__, ...).
  * A method may list several such entries (variants); a step takes the first whose
  * `needs` it gives. A script reads inputs(): the step's data files by the keys in
  * `needs`, the capability's parameters by name (with the graph's defaults), and fails
@@ -63,7 +65,8 @@ export async function libraryScript(methodId, capability, stepInputs = {}) {
     return { script, packages: entry.packages || null, file: `${caller} (${entry.call.function})` };
   }
   // A script shared by several methods reads which one it runs from __MODE__ (the entry's mode).
-  const script = lf(await fs.readFile(path.join(LIB, entry.file), 'utf8')).replace('__MODE__', () => JSON.stringify(entry.mode || ''));
+  const script = lf(await fs.readFile(path.join(LIB, entry.file), 'utf8')).replace('__MODE__', () => JSON.stringify(entry.mode || ''))
+    .replace('__IMAGE__', () => JSON.stringify(entry.image || ''));
   return { script, packages: entry.packages || null, file: entry.file };
 }
 
@@ -75,6 +78,11 @@ function runtimeOf(methodId, entry) {
   if (entry.runtime) return entry.runtime;
   const m = /@(\w+):/.exec(methodId || '');
   return m ? m[1].toLowerCase() : null;
+}
+
+/** Every library entry, as { method id, runtime, entry } (variants listed one by one). */
+export async function libraryEntries() {
+  return Object.entries(await index()).flatMap(([id, v]) => [].concat(v).map((e) => ({ id, runtime: runtimeOf(id, e), ...e })));
 }
 
 export async function libraryMethods() {

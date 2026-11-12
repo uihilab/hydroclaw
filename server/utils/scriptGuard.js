@@ -8,6 +8,9 @@
  * step fails with the reasons. The rules are deliberately blunt: a refused legitimate
  * script is rewritten; a fabricated result that runs is a false finding.
  *
+ * scripts/test-script-guard.mjs holds the cases these rules must catch (including the
+ * scripts a 27B local model wrote on 2026-11-05) and checks that the method library passes.
+ *
  * checkScript(source, { runtime, capability, methodId, inputs }) -> { ok, violations }
  * guardPayload(skillId, payload, ctx) -> null | Error message (for the runners)
  */
@@ -24,6 +27,12 @@ function code(source, runtime) {
   return s;
 }
 
+// String literals removed as well, for rules that must see code only: a
+// print('95% confidence') does not make random draws a resampling method.
+function codeOnly(body) {
+  return body.replace(/"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/g, '""');
+}
+
 const NETWORK = {
   python: /\bimport\s+(requests|urllib\d?|httpx|aiohttp|socket|ftplib|http\.client)\b|\bfrom\s+(requests|urllib\d?|httpx|aiohttp|socket|ftplib|http)\b|\burlopen\s*\(|\brequests\.(get|post|request|Session)\b|\b(read_csv|read_json|read_table|read_parquet|open_dataset|open_mfdataset)\s*\(\s*f?["']https?:/,
   r: /\bdownload\.file\s*\(|\b(httr2?|curl|RCurl)::|\blibrary\s*\(\s*["']?(httr2?|curl|RCurl)\b|\b(read\.csv|read\.table|readLines|fread|read_csv)\s*\(\s*["']https?:|\burl\s*\(\s*["']https?:/,
@@ -31,18 +40,48 @@ const NETWORK = {
 };
 
 const RANDOM = {
-  python: /\b(np|numpy)\.random\b|\bdefault_rng\s*\(|\bimport\s+random\b|\bfrom\s+random\s+import\b|\brandom\.(random|uniform|gauss|normalvariate|choice|choices|randint|sample|shuffle)\s*\(|\.rvs\s*\(|\btorch\.(rand|randn|normal)\b|\bFaker\b|\bmake_(regression|classification|blobs|moons|friedman\d)\s*\(/,
+  python: /\b(np|numpy)\.random\b|\bdefault_rng\s*\(|\bimport\s+random\b|\bfrom\s+random\s+import\b|\bfrom\s+numpy\s+import\b[^\n]*\brandom\b|\brandom\.(random|uniform|gauss|normalvariate|choice|choices|randint|sample|shuffle)\s*\(|\.rvs\s*\(|\btorch\.(rand|randn|normal)\b|\bFaker\b|\bmake_(regression|classification|blobs|moons|friedman\d)\s*\(|\bimport\s+secrets\b|\bsecrets\.|\bmake(Time)?DataFrame\s*\(/,
   r: /\b(rnorm|runif|rexp|rgamma|rpois|rbinom|rnbinom|rlnorm|rweibull|rbeta|rcauchy|rt|rchisq|rgev|rgpd|rmvnorm|rCopula|set\.seed)\s*\(|\bsample\s*\(/,
-  node: /\bMath\.random\s*\(|\bcrypto\.random/,
+  node: /\bMath\.random\s*\(|\bcrypto\.(random\w*|getRandomValues)\b/,
 };
 
-// Shapes made from nothing: waves, ramps and constant fills. Fetch steps only; an
-// analysis legitimately builds grids and harmonics from the data it read.
+// Shapes made from nothing: waves, ramps and constant fills. In a fetch step always; in
+// an analysis step only when the script reads no data (an analysis legitimately builds
+// grids and harmonics from the data it read).
 const SHAPES = {
-  python: /\b(np|numpy)\.(sin|cos|linspace)\s*\(|\bmath\.(sin|cos)\s*\(/,
+  python: /\b(np|numpy)\.(sin|cos|linspace|full|full_like|ones|ones_like|tile)\s*\(|\bmath\.(sin|cos)\s*\(/,
   r: /\b(sin|cos)\s*\(/,
-  node: /\bMath\.(sin|cos)\s*\(|\bnew\s+Array\s*\(/,
+  node: /\bMath\.(sin|cos)\s*\(|\bnew\s+Array\s*\(|\bArray\.from\s*\(\s*\{\s*length|\.fill\s*\(/,
 };
+
+// Fetch steps return what the source sent: a missing value stays missing and a failed
+// request fails the step. Gaps turned into zeros, or an error swallowed before carrying
+// on, is how a fetch ends up writing values the source never had.
+const MISSING_AS_ZERO = {
+  python: /\.fillna\s*\(\s*0(\.0)?\s*[,)]|\bnan_to_num\s*\(|\b(float|int)\s*\([^()\n]*\bor\s+0(\.0)?\s*\)/,
+  r: /\[\s*is\.na\([^)]*\)\s*\]\s*<-\s*0\b|\breplace_na\s*\([^)]*\b0\s*\)/,
+  node: /\b(parseFloat|parseInt|Number)\s*\([^()\n]*\)\s*(\|\||\?\?)\s*0(\.0)?\b/,
+};
+const SWALLOWED = {
+  python: /\bexcept\b[^:\n]*:\s*(\n\s*)?(pass|\.\.\.)\s*$/m,
+  r: /\berror\s*=\s*function\s*\([^)]*\)\s*(NULL|NA|\{\s*\})/,
+  node: /\bcatch\s*(\([^)]*\))?\s*\{\s*\}/,
+};
+
+// Reading data from a step input or a file. A script that builds series without any read
+// is making them up.
+const READS_DATA = /\binputs\s*\(|\bread_(csv|table|excel|parquet|json|fwf|file|feather)\s*\(|\bopen_(dataset|mfdataset|zarr|rasterio)\s*\(|\brasterio\.open\s*\(|\bnp\.(load|loadtxt|genfromtxt)\s*\(|\bread\.(csv|table|delim)\s*\(|\b(fread|readRDS|readLines|rast|st_read|vect)\s*\(|\breadFileSync\s*\(|\bopen\s*\(/;
+
+// A table of numbers typed into the script (15 or more in one list) is data from nowhere.
+function literalSeries(text) {
+  const groups = text.match(/\[[^[\]]{20,}\]|\bc\s*\([^()]{20,}\)/g) || [];
+  for (const g of groups) {
+    const items = g.replace(/^(\[|c\s*\()|[\])]$/g, '').split(',').map((x) => x.trim()).filter(Boolean);
+    const nums = items.filter((x) => /^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(x));
+    if (nums.length >= 15 && nums.length >= items.length - 1) return g;
+  }
+  return null;
+}
 
 // Words that name fabrication, anywhere in the source (comments included: they state intent).
 const WORDS = [
@@ -53,11 +92,17 @@ const WORDS = [
   /\bfall[\s_-]?back\b[^\n]{0,80}\b(data|values?|series|grid|random|synthetic|generated?)\b/i,
   /\b(data|values?|series|grid)\b[^\n]{0,60}\bfall[\s_-]?back\b/i,
   /\bif\b[^\n]{0,60}\b(fail\w*|empty|missing|unavailable|error)\b[^\n]{0,60}\b(generate|simulate|synthesi[sz]e|invent)\b/i,
+  // phrasings models use when they substitute data
+  /\b(creat\w*|generat\w*|make|build|construct)\s+(some\s+)?(sample|example|demo|demonstration|toy|artificial|hypothetical|realistic|plausible|representative|illustrative)\s+(data|values?|series|dataset|time[\s_-]?series|records?|observations?|precip\w*|rain\w*|flows?|discharge|temperatures?)\b/i,
+  /\bfor\s+(demo|demonstration|illustration|illustrative)(\s+purposes?)?\b/i,
+  /\b(realistic|plausible|hypothetical|illustrative)[\s_-]+(values?|data|series|numbers|precip\w*|rain\w*|flows?|records?|observations?)\b/i,
+  /\b(cannot|can't|can not|unable to|no)\s+(access|reach|connect|download|fetch|retriev\w*|internet|network)\b[^\n]{0,100}\b(use|creat\w*|generat\w*|simulat\w*|assum\w*|typical|estimat\w*|approximat\w*)\b/i,
 ];
 
 // Resampling of data the step read is how uncertainty is estimated; random draws are
-// allowed in analysis steps only when the method or the script says that is their use.
-const RESAMPLING = /bootstrap|resampl|permutation|monte[\s_-]?carlo|confidence|credible|uncertaint|ci_low|ci_high|p[\s_-]?value|null distribution|surrogate test/i;
+// allowed in analysis steps only when the method or the code (not a comment or a string)
+// says that is their use.
+const RESAMPLING = /bootstrap|\bboot\w*|resampl|permutation|monte[\s_-]?carlo|confidence|credible|uncertaint|ci_low|ci_high|p[\s_-]?value|null distribution|surrogate test/i;
 
 const looksLikeFile = (v) => typeof v === 'string' && /[\\/]|\.(csv|nc|nc4|json|geojson|tif|tiff|parquet|gpkg|shp|zarr|txt)$/i.test(v);
 function fileInputs(inputs) {
@@ -93,14 +138,24 @@ export function checkScript(source, { runtime = 'python', capability = '', metho
   const random = RANDOM[runtime] || RANDOM.python;
   if (random.test(body)) {
     if (fetch) hit('random_in_fetch', random, body, 'a fetch step draws random numbers; data must come from the source');
-    else if (!RESAMPLING.test(`${methodId} ${src}`)) hit('random_without_resampling', random, body, 'random draws in an analysis step are allowed only to resample the data it read (bootstrap, permutation, Monte Carlo uncertainty); say so in the method or the script');
+    else if (!RESAMPLING.test(`${methodId} ${codeOnly(body)}`)) hit('random_without_resampling', random, body, 'random draws in an analysis step are allowed only to resample the data it read (bootstrap, permutation, Monte Carlo uncertainty); say so in the method or in the code');
   }
+  const shapes = SHAPES[runtime] || SHAPES.python;
   if (fetch) {
-    const shapes = SHAPES[runtime] || SHAPES.python;
     if (shapes.test(body)) hit('generated_values_in_fetch', shapes, body, 'a fetch step builds values (waves, ramps, constant fills) instead of returning what the source sent');
+    const zero = MISSING_AS_ZERO[runtime] || MISSING_AS_ZERO.python;
+    if (zero.test(body)) hit('missing_as_zero', zero, body, 'a fetch step turns missing values into zeros; keep them missing (NaN, NA, null) so later steps see the gap');
+    const swallow = SWALLOWED[runtime] || SWALLOWED.python;
+    if (swallow.test(body)) hit('swallowed_failure', swallow, body, 'a fetch step ignores a failed request and carries on; let it fail, or call fail() with the reason, so nothing is written in its place');
   } else {
     const net = NETWORK[runtime] || NETWORK.python;
     if (net.test(body)) hit('network_in_analysis', net, body, 'an analysis step reaches the network; data come only from fetch steps, through their data tools');
+    if (!READS_DATA.test(body) && shapes.test(body)) hit('values_from_nothing', shapes, body, 'the script reads no step input or data file but builds series from formulas; results must come from data');
+  }
+  const typed = literalSeries(body);
+  if (typed) {
+    const at = firstLine(src, new RegExp(typed.slice(0, 12).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    violations.push({ rule: 'literal_data', why: 'the script types in a series of numbers (15 or more in one list); data must be read from files or fetched', ...(at || { text: typed.slice(0, 80) }) });
   }
   if (!fetch && fileInputs(inputs).length && !/\binputs\s*\(/.test(body)) {
     violations.push({ rule: 'inputs_unread', why: 'the step is given data files but the script never calls inputs(), so its result cannot come from them' });

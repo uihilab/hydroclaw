@@ -45,6 +45,11 @@
         "start": { "type": "string" },
         "end": { "type": "string" },
         "service": { "type": "string", "enum": ["wqp", "usgs_samples"], "default": "wqp" }
+      },
+      "guidance": {
+        "checks": [
+          "Concentrations are in mg L-1 (canonical unit)."
+        ]
       }
     },
     "fetch.waterquality.continuous": {
@@ -103,7 +108,12 @@
       },
       "out": { "file": "events<event,$s>[$v]:index" },
       "params": { "intervals": { "type": "integer", "default": 50, "description": "Number of normalized-discharge intervals" }, "min_event_rise": { "type": "number", "description": "Minimum discharge rise defining an event when events are not given" } },
-      "assumptions": ["equally_spaced"]
+      "assumptions": ["equally_spaced"],
+      "guidance": {
+        "pitfalls": [
+          "Daily-mean discharge hides storm hysteresis; C-Q loops need subdaily pairs."
+        ]
+      }
     },
     "waterquality.loads": {
       "label": "Daily and annual constituent loads from samples and daily discharge",
@@ -122,7 +132,18 @@
         "year_start_month": { "type": "integer", "default": 10, "description": "10 for U.S. water years" },
         "model_number": { "type": "integer", "description": "LOADEST predefined model 1-9; omit for automatic selection by AIC" }
       },
-      "assumptions": ["positive_values", "min_samples_wrtds"]
+      "assumptions": ["positive_values", "min_samples_wrtds"],
+      "guidance": {
+        "checks": [
+          "Run `waterquality.loads.diagnostics` after every WRTDS fit."
+        ],
+        "report": [
+          "Loads per water year (daily loads in kg d-1) with the flux bias statistic."
+        ],
+        "pitfalls": [
+          "Annual loads from WRTDS track discharge; report trends on flow-normalized values, not on annual loads."
+        ]
+      }
     },
     "waterquality.flow_normalized": {
       "label": "Annual flow-normalized concentration and flux (stationary or generalized flow normalization)",
@@ -157,7 +178,12 @@
         "window_side": { "type": "integer", "default": 7 },
         "n_boot": { "type": "integer", "default": 100 }
       },
-      "assumptions": ["min_samples_wrtds"]
+      "assumptions": ["min_samples_wrtds"],
+      "guidance": {
+        "report": [
+          "Flow-normalized change in percent and in mg L-1 or kg yr-1, its C-Q and discharge components, and bootstrap intervals or likelihood."
+        ]
+      }
     },
     "waterquality.flow_adjust": {
       "label": "Flow-adjusted concentrations (residuals from a concentration-discharge fit), for trend tests",
@@ -200,7 +226,15 @@
         "model": "model<static,$s>[suspended_sediment_concentration]:parameters"
       },
       "params": { "by_season": { "type": "boolean", "default": false } },
-      "assumptions": ["positive_values", "min_length_20"]
+      "assumptions": ["positive_values", "min_length_20"],
+      "guidance": {
+        "report": [
+          "Model and smearing or bias-correction factor, with R2 and standard error."
+        ],
+        "pitfalls": [
+          "Retransforming log regressions without smearing or a bias correction underestimates loads."
+        ]
+      }
     },
     "waterquality.surrogate_regression": {
       "label": "Continuous concentration from a sensor surrogate (turbidity, specific conductance) by regression on samples",
@@ -212,7 +246,15 @@
       },
       "out": { "file": "series<subdaily,$s>[$v]:prediction", "model": "model<static,$s>[$v]:parameters" },
       "params": { "max_time_offset_min": { "type": "integer", "default": 30, "description": "Maximum time between sample and sensor value when pairing" } },
-      "assumptions": ["positive_values", "normal_residuals", "min_length_20"]
+      "assumptions": ["positive_values", "normal_residuals", "min_length_20"],
+      "guidance": {
+        "report": [
+          "Model and smearing or bias-correction factor, with R2 and standard error."
+        ],
+        "pitfalls": [
+          "Retransforming log regressions without smearing or a bias correction underestimates concentrations and loads."
+        ]
+      }
     },
     "metabolism.stream": {
       "label": "Daily stream metabolism (GPP, ER, K600) from diel dissolved oxygen",
@@ -230,7 +272,12 @@
         "mean_depth_m": { "type": "number", "description": "Used when discharge is not given" },
         "model": { "type": "string", "enum": ["mle", "bayes", "night"], "default": "mle" }
       },
-      "assumptions": ["equally_spaced", "complete"]
+      "assumptions": ["equally_spaced", "complete"],
+      "guidance": {
+        "report": [
+          "Daily GPP and ER (g O2 m-2 d-1), K600, model and depth source."
+        ]
+      }
     },
     "waterquality.do_saturation": {
       "label": "Dissolved-oxygen saturation concentration from water temperature, pressure and salinity",
@@ -265,6 +312,11 @@
         "averaging_period": { "type": "string", "description": "e.g. '1h', '4D', '30D'; for 7DADM aggregate daily maxima first with transform.resample(agg=max)" },
         "allowed_exceedance_fraction": { "type": "number", "default": 0.1 },
         "allowed_frequency_years": { "type": "integer", "default": 3, "description": "Once in this many years on average" }
+      },
+      "guidance": {
+        "report": [
+          "Criterion, averaging period, exceedance count, n and decision rule."
+        ]
       }
     },
     "figure.waterquality": {
@@ -318,7 +370,8 @@
         { "runtime": "python", "package": "statsmodels", "function": "statsmodels.formula.api.ols", "call": "ols('np.log(conc) ~ np.log(q)', d).fit()" },
         { "runtime": "r", "package": "stats", "function": "stats::lm", "call": "lm(log(conc) ~ log(q), d)" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "statsmodels OLS versus R stats::lm" }]
+      "validation": [{ "kind": "cross_implementation", "source": "statsmodels OLS versus R stats::lm" }],
+      "when": "Chemostatic, dilution or enrichment behaviour from the C-Q slope."
     },
     "wq.cq.cv_ratio": {
       "capability": "waterquality.cq.relationship", "label": "Coefficient-of-variation ratio CVc/CVq with the C-Q slope",
@@ -328,7 +381,8 @@
         { "runtime": "python", "package": "scipy", "function": "scipy.stats.variation" },
         { "runtime": "r", "package": "stats", "function": "stats::sd" }
       ],
-      "validation": []
+      "validation": [],
+      "when": "With the C-Q slope, to separate chemostatic from chemodynamic export."
     },
     "wq.cq.segmented": {
       "capability": "waterquality.cq.relationship", "label": "Segmented (broken-stick) log-log C-Q regression",
@@ -338,7 +392,8 @@
         { "runtime": "r", "package": "segmented", "function": "segmented::segmented" },
         { "runtime": "python", "package": "piecewise-regression", "function": "piecewise_regression.Fit", "call": "Fit(np.log(q), np.log(conc), n_breakpoints=1)" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "R segmented versus piecewise-regression (both implement Muggeo's iterative method)" }]
+      "validation": [{ "kind": "cross_implementation", "source": "R segmented versus piecewise-regression (both implement Muggeo's iterative method)" }],
+      "when": "The C-Q slope changes between low and high flows."
     },
     "wq.hyst.lloyd": {
       "capability": "waterquality.cq.hysteresis", "label": "Hysteresis index of Lloyd et al. (normalized, interval-based)",
@@ -369,7 +424,8 @@
       "implementations": [
         { "runtime": "r", "package": "EGRET", "function": "EGRET::modelEstimation", "call": "eList <- mergeReport(INFO, Daily, Sample); eList <- modelEstimation(eList, windowY=7, windowQ=2, windowS=0.5)" }
       ],
-      "validation": [{ "kind": "published", "source": "EGRET user guide worked example (Choptank River nitrate, Choptank_eList) in Hirsch and De Cicco (2015)", "url": "https://doi-usgs.github.io/EGRET/" }]
+      "validation": [{ "kind": "published", "source": "EGRET user guide worked example (Choptank River nitrate, Choptank_eList) in Hirsch and De Cicco (2015)", "url": "https://doi-usgs.github.io/EGRET/" }],
+      "when": "Default for loads and trends; about 100+ samples over decades."
     },
     "wq.load.wrtds_kalman": {
       "capability": "waterquality.loads", "label": "WRTDS-Kalman (WRTDS with AR(1) residual interpolation)",
@@ -379,7 +435,8 @@
       "implementations": [
         { "runtime": "r", "package": "EGRET", "function": "EGRET::WRTDSKalman", "call": "eList <- WRTDSKalman(modelEstimation(eList), rho=0.9, niter=200)" }
       ],
-      "validation": [{ "kind": "package_tests", "source": "EGRET WRTDSKalman vignette on the Choptank example data", "url": "https://doi-usgs.github.io/EGRET/articles/WRTDSK.html" }]
+      "validation": [{ "kind": "package_tests", "source": "EGRET WRTDSKalman vignette on the Choptank example data", "url": "https://doi-usgs.github.io/EGRET/articles/WRTDSK.html" }],
+      "when": "Best daily and annual loads for specific years (not trends)."
     },
     "wq.load.loadest_amle": {
       "capability": "waterquality.loads", "label": "LOADEST rating-curve regression (AMLE)",
@@ -389,7 +446,8 @@
       "implementations": [
         { "runtime": "r", "package": "rloadest", "function": "rloadest::loadReg", "call": "fit <- loadReg(Buffer(conc, 'conc') ~ model(9), data=samples, flow='q', dates='date', conc.units='mg/L'); predLoad(fit, daily, by='water year')" }
       ],
-      "validation": [{ "kind": "published", "source": "rloadest vignettes reproducing the LOADEST user-guide applications (Runkel et al. 2004); rloadest installs from the USGS-R GitHub repository, not CRAN", "url": "https://github.com/USGS-R/rloadest" }]
+      "validation": [{ "kind": "published", "source": "rloadest vignettes reproducing the LOADEST user-guide applications (Runkel et al. 2004); rloadest installs from the USGS-R GitHub repository, not CRAN", "url": "https://github.com/USGS-R/rloadest" }],
+      "when": "Shorter records; comparison with published LOADEST loads."
     },
     "wq.load.beale_ratio": {
       "capability": "waterquality.loads", "label": "Beale ratio estimator (stratified, bias-corrected)",
@@ -412,7 +470,8 @@
       "implementations": [
         { "runtime": "r", "package": "EGRET", "function": "EGRET::tableResults", "call": "tableResults(modelEstimation(eList))" }
       ],
-      "validation": [{ "kind": "published", "source": "EGRET user guide flow-normalized results for the Choptank example", "url": "https://doi-usgs.github.io/EGRET/" }]
+      "validation": [{ "kind": "published", "source": "EGRET user guide flow-normalized results for the Choptank example", "url": "https://doi-usgs.github.io/EGRET/" }],
+      "when": "Discharge itself has no trend."
     },
     "wq.fn.generalized": {
       "capability": "waterquality.flow_normalized", "label": "WRTDS generalized flow normalization (non-stationary discharge)",
@@ -421,7 +480,8 @@
       "implementations": [
         { "runtime": "r", "package": "EGRET", "function": "EGRET::runSeries", "call": "runSeries(eList, windowSide=7)" }
       ],
-      "validation": [{ "kind": "package_tests", "source": "EGRET examples for runSeries", "url": "https://doi-usgs.github.io/EGRET/reference/runSeries.html" }]
+      "validation": [{ "kind": "package_tests", "source": "EGRET examples for runSeries", "url": "https://doi-usgs.github.io/EGRET/reference/runSeries.html" }],
+      "when": "Discharge itself trends."
     },
     "wq.fn.ci_bootstrap": {
       "capability": "waterquality.flow_normalized.uncertainty", "label": "Block-bootstrap confidence bands (EGRETci)",
@@ -439,7 +499,8 @@
       "implementations": [
         { "runtime": "r", "package": "EGRET", "function": "EGRET::runPairs", "call": "runPairs(eList, year1, year2, windowSide=7)" }
       ],
-      "validation": [{ "kind": "package_tests", "source": "EGRET runPairs examples", "url": "https://doi-usgs.github.io/EGRET/reference/runPairs.html" }]
+      "validation": [{ "kind": "package_tests", "source": "EGRET runPairs examples", "url": "https://doi-usgs.github.io/EGRET/reference/runPairs.html" }],
+      "when": "Change between two years."
     },
     "wq.trend.wrtds_groups": {
       "capability": "waterquality.trend", "label": "WRTDS change between two groups of years (runGroups)",
@@ -448,7 +509,8 @@
       "implementations": [
         { "runtime": "r", "package": "EGRET", "function": "EGRET::runGroups" }
       ],
-      "validation": [{ "kind": "package_tests", "source": "EGRET runGroups examples", "url": "https://doi-usgs.github.io/EGRET/reference/runGroups.html" }]
+      "validation": [{ "kind": "package_tests", "source": "EGRET runGroups examples", "url": "https://doi-usgs.github.io/EGRET/reference/runGroups.html" }],
+      "when": "Change between two groups of years."
     },
     "wq.trend.wrtds_bootstrap": {
       "capability": "waterquality.trend", "label": "WRTDS bootstrap trend test (EGRETci)",
@@ -458,7 +520,8 @@
         { "runtime": "r", "package": "EGRETci", "function": "EGRETci::runPairsBoot", "call": "runPairsBoot(eList, runPairs(eList, year1, year2, windowSide=7), nBoot=100)" },
         { "runtime": "r", "package": "EGRETci", "function": "EGRETci::wBT" }
       ],
-      "validation": [{ "kind": "package_tests", "source": "EGRETci vignette examples", "url": "https://doi-usgs.github.io/EGRETci/" }]
+      "validation": [{ "kind": "package_tests", "source": "EGRETci vignette examples", "url": "https://doi-usgs.github.io/EGRETci/" }],
+      "when": "Intervals, p-values and trend likelihoods for a WRTDS change."
     },
     "wq.flow_adjust.lowess": {
       "capability": "waterquality.flow_adjust", "label": "LOWESS flow adjustment",
@@ -488,7 +551,8 @@
       "implementations": [
         { "runtime": "r", "package": "NADA2", "function": "NADA2::ATS", "call": "ATS(y.var=conc, y.cen=conc_cen, x.var=dectime)" }
       ],
-      "validation": [{ "kind": "package_tests", "source": "NADA2 examples for ATS", "url": "https://cran.r-project.org/package=NADA2" }]
+      "validation": [{ "kind": "package_tests", "source": "NADA2 examples for ATS", "url": "https://cran.r-project.org/package=NADA2" }],
+      "when": "Nondetects with one or more detection limits."
     },
     "wq.trend.seasonal_kendall_censored": {
       "capability": "trend.monotonic", "label": "Seasonal Kendall test and ATS slope for censored data",
@@ -497,7 +561,8 @@
       "implementations": [
         { "runtime": "r", "package": "NADA2", "function": "NADA2::censeaken" }
       ],
-      "validation": [{ "kind": "package_tests", "source": "NADA2 examples for censeaken", "url": "https://cran.r-project.org/package=NADA2" }]
+      "validation": [{ "kind": "package_tests", "source": "NADA2 examples for censeaken", "url": "https://cran.r-project.org/package=NADA2" }],
+      "when": "Seasonal data with nondetects at one or more detection limits."
     },
     "wq.censored.kaplan_meier": {
       "capability": "waterquality.censored.summary", "label": "Kaplan-Meier estimates for left-censored data",
@@ -507,7 +572,8 @@
         { "runtime": "r", "package": "NADA2", "function": "NADA2::cfit" },
         { "runtime": "r", "package": "EnvStats", "function": "EnvStats::enparCensored" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "NADA2::cfit versus EnvStats::enparCensored" }]
+      "validation": [{ "kind": "cross_implementation", "source": "NADA2::cfit versus EnvStats::enparCensored" }],
+      "when": "Default for nondetect statistics."
     },
     "wq.censored.ros": {
       "capability": "waterquality.censored.summary", "label": "Regression on order statistics (ROS)",
@@ -516,7 +582,8 @@
       "implementations": [
         { "runtime": "r", "package": "NADA2", "function": "NADA2::cenros" }
       ],
-      "validation": [{ "kind": "package_tests", "source": "NADA2 examples for cenros", "url": "https://cran.r-project.org/package=NADA2" }]
+      "validation": [{ "kind": "package_tests", "source": "NADA2 examples for cenros", "url": "https://cran.r-project.org/package=NADA2" }],
+      "when": "Small n."
     },
     "wq.censored.mle": {
       "capability": "waterquality.censored.summary", "label": "Maximum-likelihood lognormal fit to censored data",
@@ -527,7 +594,8 @@
         { "runtime": "r", "package": "EnvStats", "function": "EnvStats::elnormCensored", "call": "elnormCensored(x, censored, method='mle')" },
         { "runtime": "python", "package": "scipy", "function": "scipy.stats.CensoredData", "call": "stats.lognorm.fit(stats.CensoredData(uncensored=det, left=dl), floc=0)" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "EnvStats::elnormCensored versus scipy.stats lognorm fit on CensoredData" }]
+      "validation": [{ "kind": "cross_implementation", "source": "EnvStats::elnormCensored versus scipy.stats lognorm fit on CensoredData" }],
+      "when": "A lognormal distribution fits."
     },
     "wq.diag.flux_bias": {
       "capability": "waterquality.loads.diagnostics", "label": "WRTDS flux bias statistic and residual diagnostics",
@@ -555,7 +623,8 @@
         { "runtime": "python", "package": "statsmodels", "function": "statsmodels.formula.api.ols" },
         { "runtime": "r", "package": "stats", "function": "stats::lm" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "statsmodels versus R stats::lm" }]
+      "validation": [{ "kind": "cross_implementation", "source": "statsmodels versus R stats::lm" }],
+      "when": "Default sediment rating curve."
     },
     "wq.sed.ferguson": {
       "capability": "sediment.rating_curve", "label": "Log-log rating curve with Ferguson parametric bias correction",
@@ -566,7 +635,8 @@
         { "runtime": "python", "package": "statsmodels", "function": "statsmodels.formula.api.ols" },
         { "runtime": "r", "package": "stats", "function": "stats::lm" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "statsmodels versus R stats::lm" }]
+      "validation": [{ "kind": "cross_implementation", "source": "statsmodels versus R stats::lm" }],
+      "when": "Log residuals are normal."
     },
     "wq.sed.nls_power": {
       "capability": "sediment.rating_curve", "label": "Power-law rating curve by nonlinear least squares",
@@ -576,7 +646,8 @@
         { "runtime": "python", "package": "scipy", "function": "scipy.optimize.curve_fit" },
         { "runtime": "r", "package": "stats", "function": "stats::nls" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "scipy curve_fit versus R stats::nls" }]
+      "validation": [{ "kind": "cross_implementation", "source": "scipy curve_fit versus R stats::nls" }],
+      "when": "Avoiding retransformation by fitting in arithmetic space."
     },
     "wq.surrogate.ols_log": {
       "capability": "waterquality.surrogate_regression", "label": "Turbidity (or conductance) surrogate regression with smearing",
@@ -616,7 +687,8 @@
       "implementations": [
         { "runtime": "r", "package": "streamMetabolizer", "function": "streamMetabolizer::metab", "call": "metab(specs(mm_name('bayes', pool_K600='binned')), data=d)" }
       ],
-      "validation": [{ "kind": "published", "source": "Powell Center daily metabolism estimates (Appling et al. 2018)", "url": "https://doi.org/10.1038/sdata.2018.292" }]
+      "validation": [{ "kind": "published", "source": "Powell Center daily metabolism estimates (Appling et al. 2018)", "url": "https://doi.org/10.1038/sdata.2018.292" }],
+      "when": "MLE shows K600–ER equifinality; K600 is pooled on discharge."
     },
     "wq.metab.night_regression": {
       "capability": "metabolism.stream", "label": "Night-time regression for reaeration",
@@ -636,7 +708,8 @@
         { "runtime": "r", "package": "streamMetabolizer", "function": "streamMetabolizer::calc_DO_sat" },
         { "runtime": "python", "package": "gsw", "function": "gsw.O2sol_SP_pt", "call": "O2sol_SP_pt(SP=0, pt=t) in umol kg-1 at 1 atm; scale by pressure and convert to mg L-1" }
       ],
-      "validation": [{ "kind": "published", "source": "USGS DOTABLES dissolved-oxygen solubility tables", "url": "https://water.usgs.gov/water-resources/software/DOTABLES/" }]
+      "validation": [{ "kind": "published", "source": "USGS DOTABLES dissolved-oxygen solubility tables", "url": "https://water.usgs.gov/water-resources/software/DOTABLES/" }],
+      "when": "Default (Garcia–Gordon fit to Benson–Krause data)."
     },
     "wq.dosat.weiss": {
       "capability": "waterquality.do_saturation", "label": "Oxygen solubility from Weiss (1970)",
@@ -645,7 +718,8 @@
       "implementations": [
         { "runtime": "r", "package": "LakeMetabolizer", "function": "LakeMetabolizer::o2.at.sat.base", "call": "o2.at.sat.base(temp, baro, salinity=0, model='weiss')" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "Weiss versus Garcia-Benson solubility and USGS DOTABLES" }]
+      "validation": [{ "kind": "cross_implementation", "source": "Weiss versus Garcia-Benson solubility and USGS DOTABLES" }],
+      "when": "Comparison with older studies."
     },
     "wq.temp.linear": {
       "capability": "temperature.air_water", "label": "Linear air-water temperature regression (thermal sensitivity)",
@@ -655,7 +729,8 @@
         { "runtime": "python", "package": "statsmodels", "function": "statsmodels.formula.api.ols" },
         { "runtime": "r", "package": "stats", "function": "stats::lm" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "statsmodels versus R stats::lm" }]
+      "validation": [{ "kind": "cross_implementation", "source": "statsmodels versus R stats::lm" }],
+      "when": "Thermal sensitivity."
     },
     "wq.temp.logistic": {
       "capability": "temperature.air_water", "label": "Logistic (Mohseni) air-water temperature model",
@@ -665,7 +740,8 @@
         { "runtime": "python", "package": "scipy", "function": "scipy.optimize.curve_fit" },
         { "runtime": "r", "package": "stats", "function": "stats::nls" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "scipy curve_fit versus R stats::nls" }]
+      "validation": [{ "kind": "cross_implementation", "source": "scipy curve_fit versus R stats::nls" }],
+      "when": "Water temperature flattens in warm weeks (Mohseni curve)."
     },
     "wq.temp.air2stream": {
       "capability": "temperature.air_water", "label": "air2stream hybrid model (air temperature and discharge)",
@@ -679,7 +755,8 @@
       "procedure": "Count samples (or averaging-period values) beyond the criterion and divide by the number of values; the water is listed as not meeting the standard when the fraction exceeds the allowed fraction (commonly 10 percent).",
       "references": ["Smith2001"],
       "implementations": [{ "runtime": "python", "package": "pandas", "function": "pandas.Series.gt" }],
-      "validation": []
+      "validation": [],
+      "when": "The 10 % rule."
     },
     "wq.criteria.binomial": {
       "capability": "waterquality.criteria_exceedance", "label": "Binomial test of the exceedance rate",
@@ -689,14 +766,16 @@
         { "runtime": "python", "package": "scipy", "function": "scipy.stats.binomtest", "call": "binomtest(k, n, p=0.1, alternative='greater')" },
         { "runtime": "r", "package": "stats", "function": "stats::binom.test" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "scipy binomtest versus R stats::binom.test" }]
+      "validation": [{ "kind": "cross_implementation", "source": "scipy binomtest versus R stats::binom.test" }],
+      "when": "A binomial test of the exceedance rate."
     },
     "wq.criteria.duration_frequency": {
       "capability": "waterquality.criteria_exceedance", "label": "Magnitude-duration-frequency exceedance (EPA aquatic-life criteria)",
       "procedure": "Average the series over the criterion's duration (e.g. 1 hour acute, 4 days chronic); count excursions of the averaged series beyond the criterion magnitude; compare the excursion rate with the allowed frequency (once in 3 years on average).",
       "references": ["Stephan1985"],
       "implementations": [{ "runtime": "python", "package": "pandas", "function": "pandas.Series.rolling" }],
-      "validation": []
+      "validation": [],
+      "when": "Acute and chronic aquatic-life criteria."
     },
     "wq.fig.wrtds_contours": {
       "capability": "figure.waterquality", "label": "WRTDS concentration surface contour plot",
@@ -795,7 +874,10 @@
       "access": { "protocol": "rest", "url": "https://api.epa.gov/attains", "auth": "token" },
       "fetch": "fetch.attains",
       "references": ["EPA_ATTAINS"],
-      "license": "Public domain"
+      "license": "Public domain",
+      "notes": [
+        "Decisions follow each state's methods and cycles; do not compare impairment counts across states as measurements."
+      ]
     },
     "usgs-sparrow": {
       "label": "USGS SPARROW modelled nutrient and sediment loads and yields by reach catchment (regional models)",
@@ -852,5 +934,12 @@
     "Stephan1985": { "url": "https://www.epa.gov/sites/default/files/2016-02/documents/guidelines-water-quality-criteria.pdf", "cite": "Stephan, C. E., Mount, D. I., Hansen, D. J., Gentile, J. H., Chapman, G. A., & Brungs, W. A. (1985). Guidelines for deriving numerical national water quality criteria for the protection of aquatic organisms and their uses (PB85-227049). U.S. Environmental Protection Agency." },
     "Smith1997": { "doi": "10.1029/97WR02171", "cite": "Smith, R. A., Schwarz, G. E., & Alexander, R. B. (1997). Regional interpretation of water-quality monitoring data. Water Resources Research, 33(12), 2781-2798." },
     "Schwarz2006": { "doi": "10.3133/tm6B3", "cite": "Schwarz, G. E., Hoos, A. B., Alexander, R. B., & Smith, R. A. (2006). The SPARROW surface water-quality model: Theory, application and user documentation. U.S. Geological Survey Techniques and Methods, book 6, chap. B3." }
+  },
+  "familyGuidance": {
+    "*": [
+      "Pair each sample with the daily discharge of the same date before C-Q, load, flow-normalization, trend and rating analyses.",
+      "Keep nondetects as censored values with their detection limit, never as zero or half the limit; substitution biases means and trends, worst with changing detection limits.",
+      "Report for every analysis: site, constituent and parameter code, sample count and censored fraction, period, water year and discharge source."
+    ]
   }
 }

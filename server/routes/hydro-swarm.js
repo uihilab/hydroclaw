@@ -19,7 +19,8 @@ import path from 'path';
 import crypto from 'crypto';
 import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs, fingerprintFile } from '../utils/skillRunner.js';
 import { snapshotDataset, recordDatasetVersion } from '../utils/layout.js';
-import { runOnNode, ensureLocal } from '../utils/remoteRun.js';
+import { runOnNode, ensureLocal, isAgentCode } from '../utils/remoteRun.js';
+import { loadNodeConfig } from '../compute-node.js';
 import { guardPayload } from '../utils/scriptGuard.js';
 
 const RUNNERS = new Set(['hydro-run-python', 'hydro-run-r', 'hydro-run-node']);
@@ -193,8 +194,20 @@ async function runSkillTask(task, projectPath, params, run = null) {
   const snapshot = datasetDir ? await snapshotDataset(projectPath, datasetDir).catch(() => null) : null;
 
   if (task.node && projectPath) {
+    // The node's own switches (Settings → Compute), both off by default: agents may place steps
+    // on it, and steps may run code an agent wrote or registered (runner scripts, induced skills).
+    const node = await loadNodeConfig(task.node);
+    const nodeName = node.name || node.host;
+    if (run?.startedBy === 'agent' && !node.allowAgents) {
+      throw new Error(`Agents may not place steps on ${nodeName}. The user can allow it in Settings → Compute, or run the plan from the Study page.`);
+    }
+    if (isAgentCode(manifest) && !node.allowAgentCode) {
+      throw new Error(`This step runs code an agent wrote or registered (${manifest.id}); ${nodeName} accepts it only when the user allows agent code in Settings → Compute.`);
+    }
     const startedAt = new Date().toISOString();
-    const remote = await runOnNode({ nodeId: task.node, manifest, payload: params || {}, projectPath, stepId: task.id, options: task.nodeOptions || {} });
+    // Figures from agent-written scripts pass the figure rules on a node too.
+    const remote = await runOnNode({ nodeId: task.node, manifest, payload: params || {}, projectPath, stepId: task.id, options: task.nodeOptions || {},
+      extraEnv: RUNNERS.has(task.skill) ? { HYDROCLAW_FIGURE_CHECKS: 'strict' } : {} });
     const result = remote.result;
     const ok = !!result && result.type !== 'error';
     task.nodeRun = remote.node;
@@ -218,7 +231,7 @@ async function runSkillTask(task, projectPath, params, run = null) {
   if (!prep.ok) throw new Error(`Skill '${task.skill}': ${prep.error}${prep.hint ? ` (${prep.hint})` : ''}`);
   const bin = prep.bin;
   const payload = params || {};
-  const env = buildSkillEnv(payload, projectPath, manifest.runtime);
+  const env = buildSkillEnv(payload, projectPath, manifest.runtime, manifest.id);
   // Figures from agent-written scripts must pass the figure rules (_shared/figure_checks.py).
   if (RUNNERS.has(task.skill)) env.HYDROCLAW_FIGURE_CHECKS = 'strict';
   const startedAt = new Date().toISOString();
@@ -420,7 +433,7 @@ async function executeSwarm(swarmId) {
         throw new Error(`Unresolved references ${bound.unresolved.join(', ')}: the upstream step did not report that field`);
       }
       task.resolvedParams = bound.value;
-      const result = await runSkillTask(task, projectPath, bound.value, { swarmId, step: task.id, questionId: swarm.questionId || null });
+      const result = await runSkillTask(task, projectPath, bound.value, { swarmId, step: task.id, questionId: swarm.questionId || null, startedBy: swarm.startedBy || null });
       task.output = result;
       task.status = 'complete';
       task.completedAt = new Date().toISOString();
@@ -557,7 +570,8 @@ export async function launchSwarm({ objective, projectPath, budget, tasks, planF
  */
 router.post('/launch', async (req, res) => {
   try {
-    res.json(await launchSwarm(req.body || {}));
+    const body = req.body || {};
+    res.json(await launchSwarm({ ...body, startedBy: req.tokenScope === 'agent' || body.startedBy === 'agent' ? 'agent' : (body.startedBy || null) }));
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }

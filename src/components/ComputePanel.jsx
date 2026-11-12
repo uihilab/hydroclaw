@@ -59,7 +59,7 @@ const NodeCard = ({ node, isActive, onSelect, onEdit, onDelete }) => (
       {node.type === 'slurm' ? 'Slurm HPC' : 'Direct GPU'}
     </div>
     <div className="text-xs text-gray-400 dark:text-gray-500 truncate">{node.user}@{node.host}{node.port && node.port !== 22 ? `:${node.port}` : ''}</div>
-    <div className="flex gap-1 mt-2">
+    {onEdit && onDelete && <div className="flex gap-1 mt-2">
       <button onClick={(e) => { e.stopPropagation(); onEdit(node); }}
         className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
         <Edit3 className="w-3.5 h-3.5" />
@@ -68,7 +68,7 @@ const NodeCard = ({ node, isActive, onSelect, onEdit, onDelete }) => (
         className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 text-gray-400 hover:text-red-500">
         <Trash2 className="w-3.5 h-3.5" />
       </button>
-    </div>
+    </div>}
   </div>
 );
 
@@ -82,9 +82,10 @@ const NodeFormDialog = ({ node, onSave, onClose }) => {
     port: node?.port || 22,
     user: node?.user || '',
     workDir: node?.workDir || '~',
-    authType: node?.keyPath ? 'key' : (node?.hasPassword ? 'password' : 'password'),
-    key: '',
-    password: '',
+    authType: node?.auth || (node?.keyPath ? 'keyfile' : 'agent'),
+    keyPath: node?.keyPath || '',
+    allowAgents: !!node?.allowAgents,
+    allowAgentCode: !!node?.allowAgentCode,
     type: node?.type || 'direct',
     slurmPartition: node?.slurm?.defaultPartition || '',
     slurmTime: node?.slurm?.defaultTime || '00:30:00',
@@ -112,8 +113,9 @@ const NodeFormDialog = ({ node, onSave, onClose }) => {
         user: form.user.trim(),
         workDir: form.workDir.trim() || '~',
         authType: form.authType,
-        key: form.authType === 'key' ? form.key : undefined,
-        password: form.authType === 'password' ? form.password : undefined,
+        keyPath: form.authType === 'keyfile' ? form.keyPath.trim() : undefined,
+        allowAgents: form.allowAgents,
+        allowAgentCode: form.allowAgentCode,
         type: form.type,
         slurm: form.type === 'slurm' ? {
           defaultPartition: form.slurmPartition || undefined,
@@ -179,17 +181,29 @@ const NodeFormDialog = ({ node, onSave, onClose }) => {
           <div>
             <Label>Authentication</Label>
             <div className="flex bg-gray-100 dark:bg-gray-700 p-0.5 rounded-md mb-2">
-              <button type="button" className={`flex-1 py-1.5 text-xs font-medium rounded-sm transition-colors ${form.authType === 'password' ? 'bg-white dark:bg-gray-600 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500'}`}
-                onClick={() => setForm({...form, authType: 'password'})}>Password</button>
-              <button type="button" className={`flex-1 py-1.5 text-xs font-medium rounded-sm transition-colors ${form.authType === 'key' ? 'bg-white dark:bg-gray-600 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500'}`}
-                onClick={() => setForm({...form, authType: 'key'})}>SSH Key</button>
+              {[['agent', 'SSH agent'], ['keyfile', 'Key file'], ['none', 'Terminal only']].map(([k, label]) => (
+                <button key={k} type="button" className={`flex-1 py-1.5 text-xs font-medium rounded-sm transition-colors ${form.authType === k ? 'bg-white dark:bg-gray-600 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500'}`}
+                  onClick={() => setForm({...form, authType: k})}>{label}</button>
+              ))}
             </div>
-            {form.authType === 'password' ? (
-              <Input type="password" placeholder={isEdit ? '(unchanged)' : 'Password'} value={form.password} onChange={e => setForm({...form, password: e.target.value})} />
-            ) : (
-              <textarea className="flex w-full rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-gray-100 px-3 py-2 text-xs font-mono h-20 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" value={form.key} onChange={e => setForm({...form, key: e.target.value})} />
+            {form.authType === 'keyfile' && (
+              <Input placeholder="C:\Users\you\.ssh\hydroclaw_node" value={form.keyPath} onChange={e => setForm({...form, keyPath: e.target.value})} />
             )}
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
+              {form.authType === 'agent' && 'Recommended. The key, with a passphrase, is loaded in the SSH agent (ssh-add); HydroClaw stores no key, and the key file stays encrypted by its passphrase.'}
+              {form.authType === 'keyfile' && 'The path of a key file you keep. HydroClaw stores the path only. Any program running as you can read the file, agents included.'}
+              {form.authType === 'none' && 'Only the terminal works; ssh asks for the password there. Plans and Sync need the SSH agent or a key file.'}
+            </p>
+          </div>
+          <div className="border-t border-gray-200 dark:border-gray-700 pt-3 space-y-2">
+            <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+              <input type="checkbox" className="mt-0.5" checked={form.allowAgents} onChange={e => setForm({...form, allowAgents: e.target.checked})} />
+              <span>Agents may place plan steps on this node<span className="block text-xs text-gray-500 dark:text-gray-400">Off: steps run here only when you start the plan yourself.</span></span>
+            </label>
+            <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+              <input type="checkbox" className="mt-0.5" checked={form.allowAgentCode} onChange={e => setForm({...form, allowAgentCode: e.target.checked})} />
+              <span>Steps may run code an agent wrote or registered<span className="block text-xs text-gray-500 dark:text-gray-400">Runner scripts and induced skills. It runs under your account on the node, with your account's access.</span></span>
+            </label>
           </div>
           {form.type === 'slurm' && (
             <div className="border-t border-gray-200 dark:border-gray-700 pt-3 space-y-3">
@@ -423,7 +437,11 @@ echo "Job started on $(hostname)"
 
 // ─── Main Component ───
 
-const ComputePanel = ({ selectedProject }) => {
+// Nodes are registered in Settings → Compute (mode 'settings': add, edit, delete, test). A study's
+// Workbench → Compute (mode 'workbench') uses those nodes for Sync, commands, the terminal and Slurm;
+// it offers Add Node only while none is registered, and the node it adds is saved to Settings.
+const ComputePanel = ({ selectedProject, mode = 'workbench' }) => {
+  const inSettings = mode === 'settings';
   const [nodes, setNodes] = useState([]);
   const [activeNodeId, setActiveNodeId] = useState(null);
   const [showForm, setShowForm] = useState(false);
@@ -526,22 +544,30 @@ const ComputePanel = ({ selectedProject }) => {
   };
 
   return (
-    <div className="h-full flex flex-col p-4 overflow-y-auto bg-gray-50 dark:bg-gray-900">
-      <div className="max-w-5xl mx-auto w-full space-y-4">
+    <div className={inSettings ? 'max-w-3xl space-y-4' : 'h-full flex flex-col p-4 overflow-y-auto bg-gray-50 dark:bg-gray-900'}>
+      <div className={inSettings ? 'space-y-4' : 'max-w-5xl mx-auto w-full space-y-4'}>
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
-              <Server className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-            </div>
+            {!inSettings && (
+              <div className="p-2.5 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
+                <Server className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+              </div>
+            )}
             <div>
-              <h1 className="text-xl font-bold text-gray-900 dark:text-white">Compute Nodes</h1>
-              <p className="text-sm text-gray-500 dark:text-gray-400">{nodes.length} node{nodes.length !== 1 ? 's' : ''} configured</p>
+              <h1 className={inSettings ? 'text-base font-semibold text-foreground' : 'text-xl font-bold text-gray-900 dark:text-white'}>{inSettings ? 'Compute nodes' : 'Compute'}</h1>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                {inSettings
+                  ? 'SSH machines and Slurm clusters that plan steps can run on. Every study uses them from Workbench → Compute.'
+                  : nodes.length ? 'Nodes registered in Settings → Compute, where they are added, edited and removed.' : 'No compute node is registered yet.'}
+              </p>
             </div>
           </div>
-          <Button size="sm" onClick={() => { setEditNode(null); setShowForm(true); }}>
-            <Plus className="w-4 h-4 mr-1.5" /> Add Node
-          </Button>
+          {(inSettings || nodes.length === 0) && (
+            <Button size="sm" onClick={() => { setEditNode(null); setShowForm(true); }}>
+              <Plus className="w-4 h-4 mr-1.5" /> Add Node
+            </Button>
+          )}
         </div>
 
         {/* Node Cards */}
@@ -553,8 +579,8 @@ const ComputePanel = ({ selectedProject }) => {
                 node={node}
                 isActive={node.id === activeNodeId}
                 onSelect={handleSelectNode}
-                onEdit={(n) => { setEditNode(n); setShowForm(true); }}
-                onDelete={handleDeleteNode}
+                onEdit={inSettings ? (n) => { setEditNode(n); setShowForm(true); } : undefined}
+                onDelete={inSettings ? handleDeleteNode : undefined}
               />
             ))}
           </div>
@@ -562,12 +588,23 @@ const ComputePanel = ({ selectedProject }) => {
           <div className="text-center py-8 text-gray-400">
             <Server className="w-10 h-10 mx-auto mb-2 opacity-50" />
             <p className="text-sm">No compute nodes configured</p>
-            <p className="text-xs mt-1">Click "Add Node" to get started</p>
+            <p className="text-xs mt-1">{inSettings ? 'Select "Add Node" to register one.' : 'Select "Add Node" to register one; it is saved in Settings → Compute for every study.'}</p>
+          </div>
+        )}
+
+        {/* Settings: the selected node's connection test only */}
+        {inSettings && activeNode && (
+          <div className="space-y-2">
+            <Button variant="outline" size="sm" onClick={handleTest} disabled={isTesting}>
+              {isTesting ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5 mr-2" />}
+              {isTesting ? 'Testing...' : `Test connection to ${activeNode.name}`}
+            </Button>
+            <ResultBlock result={testResult} />
           </div>
         )}
 
         {/* Active Node Details */}
-        {activeNode && (
+        {!inSettings && activeNode && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Connection / Actions */}
             <div className="rounded-lg border bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-sm">
@@ -639,7 +676,7 @@ const ComputePanel = ({ selectedProject }) => {
         )}
 
         {/* SSH Terminal */}
-        {showTerminal && activeNode && (
+        {!inSettings && showTerminal && activeNode && (
           <div className="rounded-lg border bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
             <div className="p-2.5 border-b border-gray-200 dark:border-gray-700 flex items-center gap-2">
               <Terminal className="w-4 h-4 text-green-500" />

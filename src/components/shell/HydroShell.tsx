@@ -68,7 +68,6 @@ export function TopBar({ selectedProject, activeTab, onSection, onSettings }: {
           <BrandMark size={34} className="h-7 w-7 text-[#0B2A4A] dark:text-slate-100 md:h-[34px] md:w-[34px]" />
           <span className="hc-wordmark text-[22px] md:text-[30px]">HydroClaw</span>
         </button>
-        <span className="hidden truncate text-muted-foreground xl:inline">Water research, computed and recorded</span>
       </div>
       <nav className="hidden items-center gap-5 whitespace-nowrap md:flex lg:gap-6">
         {SECTION_GROUPS.map((group, i) => (

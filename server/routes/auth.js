@@ -18,8 +18,15 @@ router.get('/status', async (req, res) => {
 // nobody needs). Not available in hosted platform mode or from other hosts.
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 router.post('/local-session', async (req, res) => {
-  if (process.env.VITE_IS_PLATFORM === 'true' || !LOOPBACK.has(req.socket.remoteAddress)) {
+  // The Host header too: the Vite dev proxy forwards other machines' requests from loopback.
+  const hostName = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
+  if (process.env.VITE_IS_PLATFORM === 'true' || !LOOPBACK.has(req.socket.remoteAddress) || !['localhost', '127.0.0.1', '[::1]'].includes(hostName)) {
     return res.status(403).json({ error: 'Local sessions are only available on this machine' });
+  }
+  // Browsers always send Origin on a POST; originGuard has already checked it is HydroClaw's own
+  // page. A request without one is a program on this machine, which gets no user session here.
+  if (!req.headers.origin) {
+    return res.status(403).json({ error: "Local sessions are for HydroClaw's own pages" });
   }
   try {
     let user = userDb.getFirstUser();
@@ -37,6 +44,11 @@ router.post('/local-session', async (req, res) => {
 // User registration (setup)
 router.post('/register', async (req, res) => {
   try {
+    // Registration only sets up the first account. Afterwards, anyone who can reach the server
+    // could otherwise create an account and receive a token.
+    if (userDb.hasUsers()) {
+      return res.status(403).json({ error: 'HydroClaw already has its account; registration is closed' });
+    }
     const { username, password, notificationEmail } = req.body;
 
     // Validate input

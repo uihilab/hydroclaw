@@ -13,7 +13,7 @@ type Tab = 'graph' | 'add' | 'runnable' | 'procedures';
 const TABS: [Tab, string, string][] = [
   ['graph', 'Method graph', 'What HydroClaw can compute: capabilities, their methods and implementations, and how data reaches them.'],
   ['add', 'Add a capability', 'Add what the graph lacks, on this instance or in one study, by hand or with the agent.'],
-  ['runnable', 'Runnable skills', 'Implementations wrapped so a plan step runs them directly.'],
+  ['runnable', 'Runnable methods', 'What a plan step runs without agent-written code: package calls, library scripts and skills, with what each was tested on.'],
   ['procedures', 'Agent procedures', 'Instructions the agent reads to choose methods, check assumptions and report; they compute nothing.'],
 ];
 

@@ -17,7 +17,7 @@ Datasets are source nodes of the [method graph](method-graph.md). Each one state
 Inside a study, open **Data sources**.
 
 - The top line shows what is **In this study** (registered datasets) and the **Sign-ins** HydroClaw detected, with counts of datasets and open datasets.
-- Filter by domain (**All**, **Hydrology**, **Hydroclimate**, **Ocean and coastal**, **Water quality**, **Geospatial**), tick **Open data only**, or type in **Search datasets or variables**.
+- Filter by domain (**All**, **Hydrology**, **Snow and ice**, **Flash floods**, **Urban**, **Hydroclimate**, **Ocean and coastal**, **Water quality**, **Geospatial**), tick **Open data only**, or type in **Search datasets or variables**.
 - Each row shows the dataset, provider, coverage, resolution, and access: **Open**, **Signed in (…)**, or **Needs …**.
 - Select a row for what it **Produces**, what it **Needs from the scope**, its licence and service URL, and the methods it feeds.
 - **Ask the agent to fetch it** puts a request in the agent's message box: fetch the dataset for the study's scope with HydroClaw's tools, register it, and report coverage and gaps. Choose a model and send. The button is disabled for a dataset whose credential is missing.

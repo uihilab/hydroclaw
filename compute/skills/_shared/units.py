@@ -57,6 +57,8 @@ def _rescale(values, quantity, si):
     base = QUANTITIES[quantity][0]
     if si is None or si == base:
         return values
+    if quantity == 'temperature' and si in ('K', 'kelvin'):
+        return values - 273.15   # absolute temperatures only; a difference in K equals one in °C
     if SCALE.get(si) is None or SCALE.get(base) is None:
         raise ValueError(f"cannot convert {si} to {base} for {quantity}; give values in {base}")
     return values * (SCALE[si] / SCALE[base])

@@ -80,8 +80,9 @@ import openaiCompatRoutes from './routes/openai-compatible-routes.js';
 import { registerHydroclawMcpGlobalServers } from './mcp-registration.js';
 import { agentCliHealth } from './utils/agent-clis.js';
 import { initializeDatabase, userDb } from './database/db.js';
-import { validateApiKey, authenticateToken, authenticateWebSocket, generateToken } from './middleware/auth.js';
+import { validateApiKey, authenticateToken, authenticateWebSocket, generateToken, refuseAgentToken } from './middleware/auth.js';
 import { IS_PLATFORM } from './constants/config.js';
+import { originGuard, originAllowed, upgradeAllowed } from './utils/originGuard.js';
 import { resolveCursorCliCommand, isCursorLoginCommand, isGeminiLoginCommand, normalizeCursorLoginCommand } from './utils/cursorCommand.js';
 import { claudeShellInvocation, withClaudeCli } from './utils/claudeCli.js';
 
@@ -356,6 +357,10 @@ function shouldAutoOpenUrlFromOutput(value = '') {
 const wss = new WebSocketServer({
     server,
     verifyClient: (info) => {
+        if (!upgradeAllowed(info.req)) {
+            console.log('[WARN] WebSocket from another site or host name refused');
+            return false;
+        }
         const authHeader = info.req.headers.authorization || '';
         const tokenFromHeader = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
         const requestUrl = new URL(info.req.url || '/', 'http://localhost');
@@ -373,12 +378,15 @@ const wss = new WebSocketServer({
 // Make WebSocket server available to routes
 app.locals.wss = wss;
 
-app.use(cors());
+// Cross-origin reads only for HydroClaw's own pages (server/utils/originGuard.js).
+app.use(cors((req, cb) => cb(null, { origin: originAllowed(req.headers.origin, req.headers.host) })));
 // WhatsApp's webhook is called by Meta, without a HydroClaw sign-in; each call
 // is checked against Meta's signature over the raw body, so it comes before
 // the JSON parser. It answers 404 while WhatsApp is off in Settings → Messaging.
 app.get('/api/bridge/whatsapp/webhook', verifyWhatsApp);
 app.post('/api/bridge/whatsapp/webhook', express.raw({ type: '*/*', limit: '2mb' }), receiveWhatsApp);
+// Every other API call must come from HydroClaw's own pages or a non-browser client.
+app.use('/api', originGuard);
 app.use(express.json({
   limit: '50mb',
   type: (req) => {
@@ -443,7 +451,7 @@ app.use('/api/bridge', authenticateToken, bridgeRoutes);
 
 
 // Compute API Routes (protected)
-app.use('/api/compute', authenticateToken, computeRoutes);
+app.use('/api/compute', authenticateToken, refuseAgentToken, computeRoutes);
 
 // Hydro Data API Routes (protected)
 app.use('/api/hydro-data', authenticateToken, hydroDataRoutes);
@@ -1129,7 +1137,7 @@ app.get('/api/projects/:projectName/files', authenticateToken, async (req, res) 
 // WebSocket connection handler that routes based on URL path
 wss.on('connection', (ws, request) => {
     const url = request.url;
-    console.log('[INFO] Client connected to:', url);
+    console.log('[INFO] Client connected to:', String(url).replace(/([?&]token=)[^&]+/, '$1[redacted]'));
 
     // Parse URL to get pathname without query parameters
     const urlObj = new URL(url, 'http://localhost');
@@ -1805,7 +1813,7 @@ function handleComputeShellConnection(ws, urlNodeId) {
                 }
 
                 const spawnCmd = 'ssh';
-                const sshArgs = ['-o', 'StrictHostKeyChecking=no', '-tt'];
+                const sshArgs = ['-o', 'StrictHostKeyChecking=accept-new', '-tt'];
 
                 const sshPort = config.port || 22;
                 if (sshPort !== 22) {
@@ -2665,7 +2673,8 @@ async function getFileTree(dirPath, maxDepth = 3, currentDepth = 0, showHidden =
 }
 
 const PORT = process.env.PORT || 3100;
-const HOST = process.env.HOST || '0.0.0.0';
+// This machine only unless HOST says otherwise (see SECURITY.md before exposing HydroClaw).
+const HOST = process.env.HOST || '127.0.0.1';
 // Show localhost when binding to all interfaces; 0.0.0.0 is not directly connectable.
 const DISPLAY_HOST = HOST === '0.0.0.0' ? 'localhost' : HOST;
 
@@ -2688,7 +2697,20 @@ async function startServer() {
         try {
             const firstUser = userDb.getFirstUser();
             if (firstUser) {
-                process.env.HYDROCLAW_INTERNAL_TOKEN = generateToken(firstUser);
+                // The agent token (scope 'agent', 7 days) is re-minted daily and written to
+                // ~/.hydroclaw/agent-token, where the MCP server reads it on every call; agent
+                // configs never hold a copy that outlives it.
+                const mint = () => {
+                    const t = generateToken(firstUser, { scope: 'agent' });
+                    process.env.HYDROCLAW_INTERNAL_TOKEN = t;
+                    try {
+                        const f = path.join(os.homedir(), '.hydroclaw', 'agent-token');
+                        fs.mkdirSync(path.dirname(f), { recursive: true });
+                        fs.writeFileSync(f, t, { mode: 0o600 });
+                    } catch (e) { console.warn('[auth] Could not write the agent token file:', e.message); }
+                };
+                mint();
+                setInterval(mint, 24 * 3600 * 1000).unref();
             } else {
                 console.warn(`${c.warn('[WARN]')} No user found yet — HydroClaw MCP tool calls will be unauthenticated until one is created and the server restarts.`);
             }

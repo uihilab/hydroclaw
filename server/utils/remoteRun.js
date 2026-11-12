@@ -64,16 +64,28 @@ const posix = (p) => p.split(path.sep).join('/');
 const safeRel = (rel) => !!rel && !path.posix.isAbsolute(rel) && !rel.split('/').includes('..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** A node plans and Sync can reach without anyone typing: a key in the SSH agent, or a key file. */
+export const unattended = (node) => node.auth === 'agent' || !!node.keyPath;
+
 export async function loadRunnableNode(nodeId) {
   const node = await loadNodeConfig(nodeId);
-  if (!node.keyPath) {
-    throw new Error(`Compute node '${node.name || node.id}' uses a password; plans and Sync need an SSH key (Settings → Compute) because no one is there to type the password`);
+  if (!unattended(node)) {
+    throw new Error(`Compute node '${node.name || node.host}' has no key; plans and Sync need the SSH agent or a key file (Settings → Compute)`);
   }
   return node;
 }
 
+// Code an agent wrote (runner skills) or registered (skills outside compute/skills: the user's
+// and the study's own, induced from repositories) rather than HydroClaw's reviewed skills.
+export function isAgentCode(manifest) {
+  if (/^hydro-run-/.test(manifest.id || '')) return true;
+  const rel = path.relative(path.resolve(SKILLS_DIR), path.resolve(manifest._dir || ''));
+  return rel.startsWith('..') || path.isAbsolute(rel);
+}
+
 function sshArgs(node) {
-  return ['-p', String(node.port || 22), '-i', node.keyPath, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new',
+  return ['-p', String(node.port || 22), ...(node.keyPath ? ['-i', node.keyPath, '-o', 'IdentitiesOnly=yes'] : []),
+    '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new',
     '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=30', `${node.user}@${node.host}`];
 }
 
@@ -344,7 +356,12 @@ async function ensureBundle(node, manifest, home) {
 async function ensureRuntime(node, manifest, payload, home) {
   const { entry } = await ensureBundle(node, manifest, home);
   if (manifest.runtime === 'python') {
-    const pkgs = [...new Set([...(manifest.requiredRuntimePackages || []), ...(Array.isArray(payload?.packages) ? payload.packages : [])])].sort();
+    // pip names (installPackages: pillow, not PIL). A payload adds packages only for runner skills
+    // (dynamicPackages), and only plain names, as on this computer (skillRunner.withPayloadPackages).
+    const extra = manifest.dynamicPackages && Array.isArray(payload?.packages) ? payload.packages.map(String) : [];
+    const bad = extra.filter((p) => !/^[A-Za-z][A-Za-z0-9._-]{0,63}$/.test(p));
+    if (bad.length) throw new Error(`Invalid package name(s): ${bad.join(', ')}`);
+    const pkgs = [...new Set([...(manifest.installPackages || manifest.requiredRuntimePackages || []), ...extra])].sort();
     const rt = `${home}/.hydroclaw/runtime`;
     const venv = `${rt}/venv`;
     const marker = `${venv}/.hydroclaw-packages`;
@@ -364,16 +381,38 @@ done`, { timeoutMs: 1800000 });
   throw new Error(`${manifest.runtime} skills run on this computer only; place a Python or R step on the node`);
 }
 
+// Slurm settings come from the node's defaults and from run_plan's node_options (written by the
+// agent). Each value lands on a #SBATCH line of a bash script, so only plain values are accepted:
+// a newline or a shell character would add commands to the job.
+const SLURM_VALUE = {
+  partition: /^[A-Za-z0-9_.,-]{1,64}$/,
+  time: /^(\d{1,3}-)?\d{1,3}(:\d{2}){0,2}$/,
+  gpus: /^([A-Za-z0-9_-]{1,32}:)?\d{1,2}$/,
+  cpus: /^\d{1,4}$/,
+  mem: /^\d{1,7}[KMGT]?$/i,
+  account: /^[A-Za-z0-9_.-]{1,64}$/,
+};
+export function checkSlurmValues(values) {
+  for (const [k, v] of Object.entries(values)) {
+    if (v === undefined || v === null || v === '') continue;
+    if (!SLURM_VALUE[k] || !SLURM_VALUE[k].test(String(v))) throw new Error(`Slurm ${k} '${String(v).slice(0, 40)}' is not a plain ${k} value`);
+  }
+}
+
 function slurmHeader({ name, options, defaults, jobsDir }) {
-  const o = { ...defaults, ...options };
+  const m = { ...defaults, ...options };
+  const o = {
+    partition: m.partition || m.defaultPartition, time: m.time || m.defaultTime || '02:00:00', gpus: m.gpus ?? m.defaultGpus,
+    cpus: m.cpus, mem: m.mem, account: m.account || m.defaultAccount,
+  };
+  checkSlurmValues(o);
   const lines = ['#!/bin/bash', `#SBATCH --job-name=${name}`, `#SBATCH --output=${jobsDir}/${name}-%j.out`, `#SBATCH --error=${jobsDir}/${name}-%j.err`,
-    `#SBATCH --time=${o.time || o.defaultTime || '02:00:00'}`];
-  if (o.partition || o.defaultPartition) lines.push(`#SBATCH --partition=${o.partition || o.defaultPartition}`);
-  const gpus = o.gpus ?? o.defaultGpus;
-  if (gpus) lines.push(`#SBATCH --gres=gpu:${gpus}`);
+    `#SBATCH --time=${o.time}`];
+  if (o.partition) lines.push(`#SBATCH --partition=${o.partition}`);
+  if (o.gpus) lines.push(`#SBATCH --gres=gpu:${o.gpus}`);
   if (o.cpus) lines.push(`#SBATCH --cpus-per-task=${o.cpus}`);
   if (o.mem) lines.push(`#SBATCH --mem=${o.mem}`);
-  if (o.account || o.defaultAccount) lines.push(`#SBATCH -A ${o.account || o.defaultAccount}`);
+  if (o.account) lines.push(`#SBATCH -A ${o.account}`);
   return lines.join('\n');
 }
 
@@ -392,7 +431,7 @@ function unstage(value, stageRel, dir) {
  * Run one step on a node. Returns { result, stdout, node, pushed, pulled, remoteOnly, wroteOutside }.
  * options: Slurm settings for the step (partition, time, gpus, cpus, mem, account) and pullLimitMb.
  */
-export async function runOnNode({ nodeId, manifest, payload, projectPath, stepId, options = {}, onLine }) {
+export async function runOnNode({ nodeId, manifest, payload, projectPath, stepId, options = {}, onLine, extraEnv = {} }) {
   const node = await loadRunnableNode(nodeId);
   const home = await remoteHome(node);
   const dir = await studyDir(node, projectPath);
@@ -431,7 +470,7 @@ export async function runOnNode({ nodeId, manifest, payload, projectPath, stepId
   if (origOut && safeRel(posix(origOut)) && (declared.includes('output_dir') || params.output_dir)) {
     params.output_dir = `${stageRel}/${posix(origOut)}`;
   }
-  const env = { HYDROCLAW_SHARED: `${path.posix.dirname(path.posix.dirname(entry))}/_shared`, SKILL_PROJECT: dir, SKILL_PROJECT_PATH: dir, SKILL_PAYLOAD: JSON.stringify(params) };
+  const env = { ...extraEnv, HYDROCLAW_SHARED: `${path.posix.dirname(path.posix.dirname(entry))}/_shared`, SKILL_PROJECT: dir, SKILL_PROJECT_PATH: dir, SKILL_PAYLOAD: JSON.stringify(params) };
   for (const [k, v] of Object.entries(params)) env[`SKILL_PARAM_${k.toUpperCase()}`] = typeof v === 'object' ? JSON.stringify(v) : String(v);
   const argv = manifest.runtime === 'python' && manifest.payloadMode !== 'stdin' && manifest.payloadMode !== 'env' ? [entry, JSON.stringify(params)] : [entry];
   const body = [
@@ -453,7 +492,9 @@ export async function runOnNode({ nodeId, manifest, payload, projectPath, stepId
     const name = `hc-${runId}`.slice(0, 60);
     const script = `${slurmHeader({ name, options, defaults: node.slurm || {}, jobsDir })}\n\n${body}\n`;
     const scriptPath = `${jobsDir}/${runId}.sh`;
-    jobId = (await bash(node, `mkdir -p ${shq(jobsDir)} && cat > ${shq(scriptPath)} <<'HYDROCLAW_JOB'\n${script}HYDROCLAW_JOB\nsbatch --parsable ${shq(scriptPath)}`)).trim().split(/[;\s]/)[0];
+    // The job script travels base64-encoded, so no parameter value can end a here-document early.
+    const b64 = Buffer.from(script).toString('base64');
+    jobId = (await bash(node, `mkdir -p ${shq(jobsDir)} && printf '%s' ${shq(b64)} | base64 -d > ${shq(scriptPath)} && sbatch --parsable ${shq(scriptPath)}`)).trim().split(/[;\s]/)[0];
     if (!/^\d+$/.test(jobId)) throw new Error(`sbatch did not return a job id: ${jobId}`);
     onLine?.(JSON.stringify({ type: 'progress', message: `Slurm job ${jobId} submitted on ${node.name || node.host}` }));
     const started = Date.now();
@@ -590,7 +631,8 @@ async function walk(dir) {
 export async function describeNodes(all) {
   return (all.nodes || []).map((n) => ({
     id: n.id, name: n.name || n.host, type: n.type || 'direct', host: n.host, workDir: n.workDir || '~',
-    usableByPlans: !!n.keyPath, active: n.id === all.activeNodeId,
+    usableByPlans: unattended(n), active: n.id === all.activeNodeId,
+    agentsAllowed: !!n.allowAgents, agentCodeAllowed: !!n.allowAgentCode,
     slurm: n.type === 'slurm' ? { partition: n.slurm?.defaultPartition || null, time: n.slurm?.defaultTime || null, gpus: n.slurm?.defaultGpus ?? null } : undefined,
     pullLimitMb: n.pullLimitMb || PULL_LIMIT_MB,
   }));

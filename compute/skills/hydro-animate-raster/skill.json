@@ -1,0 +1,30 @@
+{
+  "id": "hydro-animate-raster",
+  "name": "Raster Animation",
+  "description": "Animation of a gridded field over time, with one colour scale for all frames: flood depth frames from hydro-flood-simulation, snow cover, NDVI or water-index composites, or land cover across survey years. Reads a multi-band GeoTIFF (one band per time), a NetCDF/Zarr with a time dimension, or several GeoTIFFs. Modes: values, change from the first frame (diverging scale), or classes (categorical; NLCD codes get the NLCD legend). Optional hillshade basemap from a DEM. Writes a GIF (and MP4 when ffmpeg is available), a static panel of key frames for print, and per-frame statistics.",
+  "version": "1.0.0",
+  "runtime": "python",
+  "entrypoint": "run.py",
+  "requiredRuntimePackages": ["numpy", "pandas", "rasterio", "matplotlib", "PIL"],
+  "installPackages": ["numpy", "pandas", "rasterio", "matplotlib", "pillow"],
+  "singleton": false,
+  "timeoutMs": 900000,
+  "params": {
+    "required": [],
+    "optional": ["file", "path", "files", "variable", "labels", "mode", "quantity", "si_unit", "name", "basemap", "mask_below", "cmap", "vmin", "vmax", "fps", "max_frames", "class_names", "output_dir"],
+    "defaults": {"mode": "values", "fps": 6, "max_frames": 150, "output_dir": "Analysis/outputs/animation"}
+  },
+  "outputs": {
+    "animation.gif": "The animation (one frame per time in the data)",
+    "animation.mp4": "The same animation as MP4, when ffmpeg is available",
+    "key_frames.png": "Up to four evenly spaced frames with a shared colour scale, for print",
+    "frames.csv": "Per frame: cells drawn, mean, minimum and maximum in the displayed units (classes: share of each class)"
+  },
+  "capabilities": ["figure.animation"],
+  "method": "matplotlib FuncAnimation (Pillow GIF writer; ffmpeg for MP4) over frames read with rasterio or xarray and placed on the first frame's grid; colour limits fixed across frames (2nd-98th percentiles, or symmetric for change)",
+  "methodsText": "Animations of the gridded fields were drawn with one colour scale for all frames, so frames can be compared; each frame is a time in the data, with no interpolation between frames.",
+  "estimatedSeconds": 30,
+  "tags": ["animation", "gif", "video", "map", "change", "land cover", "flood", "snow", "remote sensing"],
+  "domain": "hydrology",
+  "intent": "visualization"
+}

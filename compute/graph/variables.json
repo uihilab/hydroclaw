@@ -381,6 +381,10 @@
    "units": "m",
    "cf": "depth"
   },
+  "water_depth": {
+   "label": "Water depth above the ground surface (flooding, inundation)",
+   "units": "m"
+  },
   "sea_water_density": {
    "label": "Sea-water density (in situ or potential)",
    "units": "kg m-3",

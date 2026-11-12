@@ -39,7 +39,8 @@ function mcpCommand() {
 function hydroclawEnv() {
   return {
     HYDROCLAW_SERVER_URL: process.env.HYDROCLAW_SERVER_URL || `http://localhost:${process.env.PORT || 3100}`,
-    HYDROCLAW_INTERNAL_TOKEN: process.env.HYDROCLAW_INTERNAL_TOKEN || '',
+    // No token here: these entries are written into the agents' own config files. The MCP server
+    // reads the current agent token from ~/.hydroclaw/agent-token on each call (core/src/HydroClient.ts).
   };
 }
 

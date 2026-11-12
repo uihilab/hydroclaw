@@ -94,6 +94,18 @@ function insideProject(projectPath, rel) {
   return target;
 }
 
+// write_file is for notes, plans and scripts. Data files come from fetch steps and results
+// from run steps, which record where they came from; a model must not type a table of
+// values into the project (a 27B model fabricated whole datasets, 2026-11-05).
+const DATA_EXT = /\.(csv|tsv|txt|dat|nc|nc4|cdf|h5|hdf5?|zarr|grib2?|tif|tiff|asc|parquet|feather|xlsx?|json|geojson|gpkg|shp|dbf|rds|rdata|npy|npz|pkl|pickle)$/i;
+const RESULT_DIRS = /^(Data|Analysis[\\/]outputs|\.hydroclaw)([\\/]|$)/i;
+export function dataWriteRefusal(projectPath, file) {
+  const rel = path.relative(path.resolve(projectPath), file);
+  if (RESULT_DIRS.test(rel)) return `write_file cannot write under ${rel.split(/[\\/]/)[0]}/: data come from fetch steps and results from run steps (plan_study, run_hydro_skill, run_method), which record their provenance.`;
+  if (DATA_EXT.test(rel)) return `write_file writes notes (.md) and scripts, not data files (${path.extname(rel)}). Fetch data with plan_study or the fetch tools; results are written by the step that computes them. If the data cannot be fetched, report that instead.`;
+  return null;
+}
+
 async function runFileTool(name, args, projectPath) {
   if (name === 'list_files') {
     const dir = insideProject(projectPath, args.path);
@@ -112,6 +124,8 @@ async function runFileTool(name, args, projectPath) {
   }
   if (name === 'write_file') {
     const file = insideProject(projectPath, args.path);
+    const refused = dataWriteRefusal(projectPath, file);
+    if (refused) throw new Error(refused);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, String(args.content ?? ''), 'utf8');
     return `Wrote ${path.relative(projectPath, file)} (${String(args.content ?? '').length} characters)`;

@@ -51,6 +51,18 @@ col_of <- function(key, col = "") {
   list(v = d[[num]], name = num)
 }
 
+# Start (year, month) of a monthly ts; fails unless the table has dates about a month apart.
+monthly_start <- function(d, key) {
+  dc <- attr(d, "date_col")
+  if (is.null(dc)) fail(sprintf("input '%s' has no date column; this method needs monthly values with dates", key))
+  dd <- d[[dc]]
+  if (length(dd) > 2) {
+    step <- stats::median(as.numeric(diff(dd)), na.rm = TRUE)
+    if (is.na(step) || step < 27 || step > 32) fail(sprintf("input '%s' is not monthly (median step %.1f days); aggregate it to months first", key, step))
+  }
+  c(as.integer(format(dd[1], "%Y")), as.integer(format(dd[1], "%m")))
+}
+
 MISSING <- structure(list(), class = "hc_missing")
 STATE <- new.env()
 resolve <- function(ref) {
@@ -72,9 +84,9 @@ resolve <- function(ref) {
   if (kind == "datecol") return(attr(tbl(key), "date_col"))
   if (kind == "colname") return(col_of(key, col)$name)
   if (kind == "tsdiff") {   # monthly ts of column a minus column b (e.g. precipitation - PET for SPEI)
-    d <- tbl(key); d0 <- d[[attr(d, "date_col")]][1]; b <- if (length(bits) > 3) bits[4] else fail("tsdiff needs two columns")
+    d <- tbl(key); b <- if (length(bits) > 3) bits[4] else fail("tsdiff needs two columns")
     v <- col_of(key, col)$v - col_of(key, b)$v
-    return(stats::ts(v, start = c(as.integer(format(d0, "%Y")), as.integer(format(d0, "%m"))), frequency = 12))
+    return(stats::ts(v, start = monthly_start(d, key), frequency = 12))
   }
   if (kind == "dates") { d <- tbl(key); return(d[[attr(d, "date_col")]]) }
   other <- ""
@@ -96,8 +108,8 @@ resolve <- function(ref) {
   }
   if (kind == "series") return(s$v)
   if (kind == "values") { v <- s$v[is.finite(s$v)]; if (!length(v)) fail(sprintf("input '%s' has no values", key)); return(v) }
-  if (kind == "ts") { d <- tbl(key); d0 <- d[[attr(d, "date_col")]][1]
-    return(stats::ts(s$v, start = c(as.integer(format(d0, "%Y")), as.integer(format(d0, "%m"))), frequency = 12)) }
+  if (kind == "ts") { d <- tbl(key)
+    return(stats::ts(s$v, start = monthly_start(d, key), frequency = 12)) }
   fail(sprintf("unknown reference %s", ref))
 }
 

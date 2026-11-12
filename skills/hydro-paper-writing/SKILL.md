@@ -11,7 +11,7 @@ HydroClaw writes the factual sections of the paper from the run records. The age
 1. **Check the stage.** `get_study` must show completed runs. If `Reporting/paper/manuscript.qmd` does not exist, run `hydro run_hydro_skill` with `skill_id: "hydro-assemble-manuscript"` and `params {title, authors, journal}` (`journal`: `generic`, `agu` for WRR and GRL, `copernicus` for HESS and NHESS).
 2. **Read what was assembled.** The skill writes Study Area and Data, Methods (each run's methods text and parameters, with citations), Results (tables, key numbers, figures), Data Availability, Software and Code Availability, and `references.bib`. Read the Results section and the decisions in `get_study`; do not re-read run records unless a number is missing.
 3. **Write the slots.** Replace the placeholder (it starts with `*[`) between `<!-- SLOT:name -->` and `<!-- /SLOT:name -->` for `abstract`, `introduction`, `discussion` and `conclusions`. Leave the markers in place; slot text survives re-assembly.
-4. **Cite.** Use `[@Key]` or `@Key`. Keys in `compute/references.bib` are pulled in automatically. For any other paper, verify it first (DOI resolves; authors, year and title match; see inno-reference-audit), then add the BibTeX entry to `Reporting/paper/references.bib`. Never cite a paper you have not verified.
+4. **Cite.** Use `[@Key]` or `@Key`. Keys in `compute/references.bib` are pulled in automatically. For any other paper, verify it first (DOI resolves; authors, year, title and venue match), then add the BibTeX entry to `Reporting/paper/references.bib`. Never cite a paper you have not verified.
 5. **Re-assemble.** Run `hydro-assemble-manuscript` again. The result must show empty `unresolved_citations` and `slots_to_write`, and the claim checks `all_citations_resolved`, `has_results` and `narrative_complete` must pass.
 6. **Review.** Follow hydro-paper-reviewer.
 
@@ -24,10 +24,7 @@ HydroClaw writes the factual sections of the paper from the run records. The age
 | Conclusions | Numbered findings, one per objective, each with its number; one sentence on future work | 300–500 words |
 
 ## Checks
-- Every number in a slot appears in the Results section or a run record. Quote it with the same units and rounding.
-- Limitations name the assumption diagnostics that failed or were not run (stationarity, independence, record length, goodness of fit) as reported in the plan.
-- Statistical language matches the test: "increased by 4.1 % per decade (Hamed–Rao MK, p = 0.03)" rather than "increased significantly".
-- Datasets carry their citation keys: ERA5 `Hersbach2020`, CHIRPS `Funk2015`, PRISM `Daly2008`, AORC `Fall2023`, USGS NWIS `USGS_NWIS`. Methods carry theirs, e.g. SPI `McKee1993`, NSE `NashSutcliffe1970`, KGE `Gupta2009`.
+- Before step 5, check the slots you wrote as hydro-paper-reviewer steps 3–6 do (citations, numbers, claims, limitations, and statistical wording).
 
 ## Rules
 - Do not edit the generated sections. If Methods or Results are wrong, fix the cause (re-run the step, `record_decision`, update the scope) and re-assemble.
@@ -41,4 +38,3 @@ HydroClaw writes the factual sections of the paper from the run records. The age
 - Introductions that cite review papers only, without the studies that define the gap.
 - Discussion that repeats Results instead of interpreting them.
 - Abstract numbers that drift from the Results after a re-run; rewrite the abstract after every re-assembly that changes results.
-- Placeholder text left in a slot keeps `narrative_complete` false.

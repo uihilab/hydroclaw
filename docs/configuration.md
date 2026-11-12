@@ -28,7 +28,7 @@ HydroClaw reads environment variables from a `.env` file at the repository root.
 | `API_KEY` | not set | When set, every request must send it in an `X-Api-Key` header. |
 | `VITE_IS_PLATFORM` | `false` | Hosted mode: token checks are skipped and the first database user serves every request. Use only behind your own authentication. |
 
-There is no sign-in page. A browser on the same machine as the server gets a session for a local user automatically (`POST /api/auth/local-session` accepts loopback requests only). Requests from other machines need a token from `POST /api/auth/login`, so to use HydroClaw remotely, put it behind your own authentication (a reverse proxy with sign-in, an SSH tunnel, or a VPN) and set `JWT_SECRET` and `API_KEY`.
+There is no sign-in page. A browser on the same machine as the server gets a 12-hour session for the local user automatically (`POST /api/auth/local-session` accepts only loopback requests from HydroClaw's own page). HydroClaw binds to `127.0.0.1` unless `HOST` is set; it is served only under `localhost`, an IP address, or a name in `HYDROCLAW_ALLOWED_HOSTS`. Requests from other machines need a token from `POST /api/auth/login`, so to use HydroClaw remotely, put it behind your own authentication and TLS (a reverse proxy with sign-in, an SSH tunnel, or a VPN) and set `JWT_SECRET` and `API_KEY`. See [Security](guide/security.md).
 
 ## Agents
 

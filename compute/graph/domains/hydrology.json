@@ -293,6 +293,14 @@
           "type": "number",
           "default": 500
         }
+      },
+      "guidance": {
+        "checks": [
+          "Compare the delineated drainage area with the NWIS value (`fetch.site.metadata`); a difference above about 10% usually means the outlet snapped to the wrong flowline."
+        ],
+        "report": [
+          "Outlet coordinates, drainage area, and its difference from the NWIS value."
+        ]
       }
     },
     "qaqc.streamflow": {
@@ -317,6 +325,18 @@
           "type": "number",
           "default": 6
         }
+      },
+      "guidance": {
+        "checks": [
+          "Decide whether to keep values USGS flags as provisional, ice-affected or estimated (`drop_provisional`) and record the decision with `record_decision`.",
+          "Outliers are flagged, not removed."
+        ],
+        "report": [
+          "Per gage: period of record and missing fraction."
+        ],
+        "pitfalls": [
+          "Interpolating long gaps fabricates recessions and biases low-flow statistics; leave gaps longer than `max_gap_days` missing."
+        ]
       }
     },
     "frequency.flood.annual": {
@@ -386,7 +406,21 @@
         "stationary",
         "independent",
         "min_length_10"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "The skills read the column `flow_cfs` by default; set `flow_col` and state the units, since quantiles come out in input units.",
+          "Peaks are taken by water year (October–September); daily input is reduced to water-year maxima from years with at least 330 days."
+        ],
+        "report": [
+          "Table of return period, annual exceedance probability, quantile and confidence limits with their level.",
+          "Fitted parameters (log10 mean, standard deviation and skew, or L-moments and GEV location, scale and shape), record length and period, flagged low outliers, the goodness-of-fit p-value, and the trend and change-point results that support stationarity.",
+          "Call the distribution fit adequate (e.g. \"the LP3 fit was adequate\") only when the claim check `distribution_fit_pass` is true."
+        ],
+        "pitfalls": [
+          "`hydro-flood-frequency` reports Grubbs–Beck low outliers but does not censor them; with zero flows or many small peaks use the multiple Grubbs–Beck test (`ffa.mgbt`) and say so."
+        ]
+      }
     },
     "frequency.flood.low_outliers": {
       "label": "Potentially influential low floods (low-outlier test)",
@@ -499,8 +533,9 @@
         }
       },
       "out": {
-        "path": "grid<static,grid>[depth]:maximum",
-        "file": "series<instant,grid>[depth]"
+        "path": "grid<static,grid>[water_depth]:simulated",
+        "file": "series<instant,grid>[water_depth]:simulated",
+        "depth_frames": "grid<subdaily,grid>[water_depth]:simulated"
       },
       "params": {
         "inflow_lon": {
@@ -537,6 +572,26 @@
           ],
           "default": "outflow"
         }
+      },
+      "guidance": {
+        "choose": "Keep the skill's default `scheme: muscl`; `rusanov` is more diffusive and serves only as a quick check.",
+        "checks": [
+          "Justify Manning's n for the land cover or test a range of values.",
+          "Force with instantaneous discharge for the event when available, and state whether daily means or instantaneous values were used.",
+          "The mass balance in the flooded-volume series (inflow, boundary outflow, stored volume) must close; report the closure error.",
+          "`boundary: outflow` lets water leave every edge and `wall` stores it; choose the domain so that the edges do not control the result."
+        ],
+        "report": [
+          "Domain, DEM source and resulting cell size, inflow point and gage, hydrograph period and time step, rainfall, Manning's n, boundary, scheme, and backend (GPU through WebGPU or the CPU reference).",
+          "Maximum flooded area and volume, maximum depth, arrival time at named places, and the mass-balance error.",
+          "Comparison with any observed extent (`rs.water.extent`) or surveyed high-water marks, with the metric used; without observations, state that the simulation is not validated for this event."
+        ],
+        "pitfalls": [
+          "Narrow channels and levees disappear when the DEM is averaged to `max_cells` cells.",
+          "Without channel bathymetry the DEM underestimates channel conveyance, so floodplain inundation starts too early.",
+          "A simulated extent is not a flood-hazard map: one event, one roughness, no infrastructure, no channel bathymetry.",
+          "Compressing the hydrograph (`time_scale`) changes the dynamics; use real time for any reported timing."
+        ]
       }
     },
     "lowflow.statistics": {
@@ -620,7 +675,12 @@
       },
       "assumptions": [
         "complete"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Q5, Q50, Q95 and the FDC slope; plot the FDC on a probability axis."
+        ]
+      }
     },
     "streamflow.signatures": {
       "label": "Hydrologic signatures (CAMELS / TOSSH sets) per gage",
@@ -683,7 +743,12 @@
       },
       "assumptions": [
         "complete"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Centre of timing per water year."
+        ]
+      }
     },
     "baseflow.separation": {
       "label": "Baseflow separation and BFI",
@@ -727,7 +792,18 @@
       },
       "assumptions": [
         "complete"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Call the BFI plausible only when the claim check `bfi_in_range` is true.",
+          "BFI with the filter and its parameters (α, number of passes).",
+          "Figure: hydrograph with baseflow (`figure.timeseries`)."
+        ],
+        "pitfalls": [
+          "BFI depends on the filter, α and number of passes; compare only BFIs computed with the same settings.",
+          "A filter BFI is not a measured groundwater flux."
+        ]
+      }
     },
     "recession.analysis": {
       "label": "Recession analysis (recession constant, -dQ/dt = aQ^b, master recession curve)",
@@ -756,6 +832,11 @@
           ],
           "default": "lower_envelope"
         }
+      },
+      "guidance": {
+        "pitfalls": [
+          "Zero-flow days break log transforms and recession fits; report the zero-flow fraction for intermittent streams."
+        ]
       }
     },
     "events.rainfall_runoff": {
@@ -879,7 +960,29 @@
       "assumptions": [
         "complete",
         "stationary"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "Forcing: daily precipitation and ET0 in mm d-1, with temperature for snow models.",
+          "Keep `calibration_period` and `validation_period` separate, after at least one warm-up year.",
+          "For `rr.lstm`, split train, validation and test sets in time and, for claims about ungauged basins, by basin.",
+          "A physics-informed water-balance loss needs P, actual ET and storage change in consistent units; reference ET is not actual ET, so P − ET0 − Q does not close."
+        ],
+        "report": [
+          "Skill per period (calibration, validation and, for `rr.lstm`, test) from `stats.model_skill`.",
+          "Calibrated parameters with the objective and the algorithm; ensemble spread or parameter intervals when parameters are sampled.",
+          "Figures: observed and simulated hydrographs for the validation period, flow-duration curves of both, and skill by lead time for forecasts."
+        ],
+        "pitfalls": [
+          "Simulation with observed forcing is not a forecast; a forecast uses forcing available at issue time. State which one was run.",
+          "Leakage: normalization statistics, gap filling or feature selection computed on the full record inflate test skill; fit them on the training period only.",
+          "Several parameter sets reach the same KGE (equifinality); report parameter uncertainty, not one set as truth.",
+          "Parameters calibrated in wet years may fail in dry years; test on a contrasting validation period."
+        ],
+        "gaps": [
+          "Physics-informed or hybrid neural networks (water-balance penalty in the loss, mass-conserving LSTMs); the procedure proposed no method id."
+        ]
+      }
     },
     "routing.channel": {
       "label": "Channel flood routing of an inflow hydrograph",
@@ -940,6 +1043,19 @@
         "period": {
           "type": "string[]"
         }
+      },
+      "guidance": {
+        "choose": "NSE weights high flows; when low flows matter, use the KGE components or a log-flow metric.",
+        "report": [
+          "KGE with its components r, α and β, NSE and PBIAS for each period.",
+          "A benchmark: mean flow gives NSE 0 and KGE about −0.41; seasonal climatology is stricter."
+        ],
+        "pitfalls": [
+          "NSE and KGE values are not comparable with each other; compare models on the same metric and period."
+        ],
+        "gaps": [
+          "Log-flow metrics (e.g. NSE of log-transformed flows); the procedure proposed no method id."
+        ]
       }
     },
     "balance.catchment": {
@@ -975,7 +1091,16 @@
       },
       "assumptions": [
         "complete"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "Runoff ratios above 1 indicate unit errors in drainage area (mi2 vs km2) or flow (ft3 s-1 vs m3 s-1)."
+        ],
+        "report": [
+          "Per gage: drainage area, mean flow, runoff (mm yr-1) and runoff ratio.",
+          "Mean annual P, Q and ET (or P − Q) and the closure residual by water year."
+        ]
+      }
     },
     "balance.budyko": {
       "label": "Budyko analysis: aridity and evaporative indices with a fitted curve parameter",
@@ -1119,6 +1244,17 @@
           "type": "integer",
           "default": 10
         }
+      },
+      "guidance": {
+        "checks": [
+          "Daily levels with few gaps; check with `qaqc.completeness`."
+        ],
+        "report": [
+          "Method, specific yield and its source, and recharge in mm yr-1 per water year."
+        ],
+        "pitfalls": [
+          "Specific yield is the dominant uncertainty of water-table-fluctuation recharge (`rch.wtf`); report the range it implies."
+        ]
       }
     },
     "storage.groundwater.grace": {
@@ -1364,7 +1500,12 @@
       "assumptions": [
         "min_length_10",
         "complete"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Method, base period and the drought threshold used."
+        ]
+      }
     },
     "groundwater.barometric_efficiency": {
       "label": "Barometric efficiency and barometric-response correction of water levels",
@@ -1392,7 +1533,15 @@
       },
       "assumptions": [
         "equally_spaced"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "Hourly levels and `air_pressure` with few gaps; check with `qaqc.completeness`."
+        ],
+        "pitfalls": [
+          "Barometric efficiency from a short or pumping-affected record is unstable; check the lag response before correcting."
+        ]
+      }
     },
     "groundwater.aquifer_test": {
       "label": "Aquifer (pumping) test analysis: transmissivity and storativity from drawdown",
@@ -1433,7 +1582,18 @@
       },
       "assumptions": [
         "homogeneous"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "Drawdown since pumping began, the pumping rate, and the radial distance to the observation well are required."
+        ],
+        "report": [
+          "Method, transmissivity and storativity, the fitted time window, and fit statistics."
+        ],
+        "pitfalls": [
+          "Cooper-Jacob is valid only for late time; fitting early drawdown underestimates transmissivity."
+        ]
+      }
     },
     "groundwater.stream_depletion": {
       "label": "Stream depletion by a pumping well (analytical solutions)",
@@ -1479,6 +1639,17 @@
           ],
           "default": "glover_balmer"
         }
+      },
+      "guidance": {
+        "checks": [
+          "Aquifer parameters come from an aquifer test (`groundwater.aquifer_test`) or a cited source, not defaults."
+        ],
+        "report": [
+          "Method, parameters with their sources, and the depletion fraction at the stated days."
+        ],
+        "pitfalls": [
+          "Glover-Balmer ignores streambed resistance and so gives the largest depletion; state which solution was used."
+        ]
       }
     },
     "groundwater.well_trends": {
@@ -1511,7 +1682,12 @@
       "assumptions": [
         "independent",
         "min_length_10"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Wells tested, wells kept by `min_years`, slopes per decade, the false-discovery rate, and the number of significant wells."
+        ]
+      }
     },
     "groundwater.storage_change": {
       "label": "Groundwater storage change from mapped head change and storage coefficient",
@@ -1886,7 +2062,8 @@
           "kind": "cross_implementation",
           "source": "hydro-flood-frequency versus an independent scipy LP3 on USGS 01646500 (identical to 0.1 cfs)"
         }
-      ]
+      ],
+      "when": "US gaged floods, weighting the station skew with a regional skew (`regional_skew`, `regional_skew_mse`)."
     },
     "ffa.b17c_ema": {
       "capability": "frequency.flood.annual",
@@ -1914,7 +2091,8 @@
           "source": "USGS PeakFQ program output for the same peak file",
           "url": "https://www.usgs.gov/tools/peakfq"
         }
-      ]
+      ],
+      "when": "Historical floods, perception thresholds or censored low floods."
     },
     "ffa.lmoments": {
       "capability": "frequency.flood.annual",
@@ -1947,7 +2125,8 @@
           "kind": "cross_implementation",
           "source": "hydro-r-lmom-ffa (lmomco) versus lmoments3 on USGS 01646500 (identical Q100)"
         }
-      ]
+      ],
+      "when": "Short or skewed records, non-US practice, or regional work."
     },
     "ffa.mgbt": {
       "capability": "frequency.flood.low_outliers",
@@ -2170,7 +2349,8 @@
           "kind": "cross_implementation",
           "source": "hydroTSM::fdc versus numpy Weibull quantiles"
         }
-      ]
+      ],
+      "when": "Q5, Q50, Q95 and the FDC slope of the whole record."
     },
     "fdc.median_annual": {
       "capability": "streamflow.fdc",
@@ -2204,7 +2384,8 @@
           "source": "CAMELS-US hydrological signatures file (camels_hydro) for the same gauges and period",
           "url": "https://ral.ucar.edu/solutions/products/camels"
         }
-      ]
+      ],
+      "when": "Cross-basin comparison and large-sample studies."
     },
     "sig.tossh": {
       "capability": "streamflow.signatures",
@@ -2263,7 +2444,8 @@
           "source": "fasstr examples",
           "url": "https://cran.r-project.org/package=fasstr"
         }
-      ]
+      ],
+      "when": "Shifts in snowmelt timing."
     },
     "timing.spring_pulse": {
       "capability": "streamflow.timing",
@@ -2303,7 +2485,8 @@
           "kind": "cross_implementation",
           "source": "hydro-baseflow-separation versus baseflow (PyPI) LH filter on USGS 01646500 (max difference 2e-11 cfs)"
         }
-      ]
+      ],
+      "when": "Default BFI, comparable with CAMELS and most of the literature."
     },
     "bf.eckhardt": {
       "capability": "baseflow.separation",
@@ -2330,7 +2513,8 @@
           "kind": "cross_implementation",
           "source": "baseflow (PyPI) versus FlowScreen::bf_eckhardt with the same a and BFImax"
         }
-      ]
+      ],
+      "when": "BFImax by aquifer type is known or can be estimated."
     },
     "bf.ukih": {
       "capability": "baseflow.separation",
@@ -2357,7 +2541,8 @@
           "kind": "cross_implementation",
           "source": "lfstat::baseflow versus baseflow (PyPI) UKIH"
         }
-      ]
+      ],
+      "when": "European low-flow practice (lfstat)."
     },
     "bf.chapman_maxwell": {
       "capability": "baseflow.separation",
@@ -2380,7 +2565,8 @@
           "source": "baseflow (PyPI) example data set",
           "url": "https://github.com/xiejx5/baseflow"
         }
-      ]
+      ],
+      "when": "Comparison with older USGS studies."
     },
     "bf.hysep": {
       "capability": "baseflow.separation",
@@ -2403,7 +2589,8 @@
           "source": "baseflow (PyPI) versus USGS HYSEP program output",
           "url": "https://doi.org/10.3133/wri964040"
         }
-      ]
+      ],
+      "when": "Comparison with older USGS studies."
     },
     "rec.brutsaert_nieber": {
       "capability": "recession.analysis",
@@ -2441,7 +2628,8 @@
           "kind": "cross_implementation",
           "source": "lfstat::recession versus hydrosignatures (TOSSH port)"
         }
-      ]
+      ],
+      "when": "A recession constant k is needed."
     },
     "rec.groundwater_mrc": {
       "capability": "recession.analysis",
@@ -2596,7 +2784,8 @@
           "source": "airGR examples on catchment L0123001",
           "url": "https://cran.r-project.org/package=airGR"
         }
-      ]
+      ],
+      "when": "Daily lumped benchmark with four parameters for rain-dominated basins."
     },
     "rr.gr4j_cemaneige": {
       "capability": "model.rainfall_runoff",
@@ -2623,7 +2812,8 @@
           "source": "airGR examples (catchment L0123002 with snow)",
           "url": "https://cran.r-project.org/package=airGR"
         }
-      ]
+      ],
+      "when": "Snow-affected basins; needs air temperature."
     },
     "rr.hbv_tuw": {
       "capability": "model.rainfall_runoff",
@@ -2655,7 +2845,8 @@
           "source": "TUWmodel example data",
           "url": "https://cran.r-project.org/package=TUWmodel"
         }
-      ]
+      ],
+      "when": "When snow and soil-moisture routines with a global calibration by differential evolution are wanted."
     },
     "rr.sacsma": {
       "capability": "model.rainfall_runoff",
@@ -2693,7 +2884,8 @@
           "source": "CAMELS-US benchmark scores in Kratzert et al. (2019)",
           "url": "https://doi.org/10.5194/hess-23-5089-2019"
         }
-      ]
+      ],
+      "when": "Many basins with attributes (e.g. CAMELS), including prediction in ungauged basins."
     },
     "route.muskingum": {
       "capability": "routing.channel",
@@ -2948,8 +3140,23 @@
       "references": [
         "Anderson2006"
       ],
-      "implementations": [],
-      "validation": []
+      "implementations": [
+        {
+          "runtime": "container",
+          "package": "awiciroh/ciroh-ngen-image",
+          "function": "ngen + libsnow17bmi (NOAA-OWP/snow17 BMI)",
+          "image": "awiciroh/ciroh-ngen-image:latest@sha256:b5533a50fe3079662145480ff40dbbe9196f29e33e38fcf2157f1c723ba929df",
+          "size_gb": 4.7,
+          "publisher": "CIROH / Alabama Water Institute"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "NOAA-OWP/snow17 test case ex1 (South Fork Flathead River, MT, daily 1970-2015): expected output test_cases/ex1/output/output.snow17bmi.HHWM8IL.txt for elevation band HHWM8IL",
+          "url": "https://github.com/NOAA-OWP/snow17"
+        }
+      ]
     },
     "swe.water_year_metrics": {
       "capability": "snow.metrics",
@@ -3010,7 +3217,8 @@
           "call": "master recession from binned dh/dt against h; rises above the predicted recession times specific yield"
         }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Unconfined aquifer with a shallow water table and rises from discrete events."
     },
     "rch.pastas_nonlinear": {
       "capability": "groundwater.recharge",
@@ -3033,7 +3241,8 @@
           "source": "Lysimeter comparison in Collenteur et al. (2021)",
           "url": "https://doi.org/10.5194/hess-25-2931-2021"
         }
-      ]
+      ],
+      "when": "Recharge from precipitation and evaporation stresses, with long daily records."
     },
     "gws.grace_minus_lsm": {
       "capability": "storage.groundwater.grace",
@@ -3290,7 +3499,8 @@
           "function": "numpy.linalg.lstsq"
         }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Removing the pressure signal when the aquifer responds to pressure without lag."
     },
     "brf.rasmussen_crawford": {
       "capability": "groundwater.barometric_efficiency",
@@ -3306,7 +3516,8 @@
           "function": "numpy.linalg.lstsq"
         }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Removing the pressure signal when the aquifer responds with a lag."
     },
     "at.theis": {
       "capability": "groundwater.aquifer_test",
@@ -3334,7 +3545,8 @@
           "source": "Kruseman and de Ridder (1990), Oude Korendijk pumping test",
           "reference": "KrusemanDeRidder1990"
         }
-      ]
+      ],
+      "when": "Confined-aquifer drawdown."
     },
     "at.cooper_jacob": {
       "capability": "groundwater.aquifer_test",
@@ -3356,7 +3568,8 @@
           "source": "Kruseman and de Ridder (1990), Oude Korendijk pumping test",
           "reference": "KrusemanDeRidder1990"
         }
-      ]
+      ],
+      "when": "Confined-aquifer drawdown at late time (small u)."
     },
     "at.hantush_jacob": {
       "capability": "groundwater.aquifer_test",
@@ -3373,7 +3586,8 @@
           "function": "ttim.Calibrate"
         }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Confined-aquifer drawdown when leakage bends the drawdown curve."
     },
     "sd.glover_balmer": {
       "capability": "groundwater.stream_depletion",
@@ -3394,7 +3608,8 @@
           "function": "streamDepletr::glover"
         }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Depletion of a stream by a pumping well when the streambed does not resist flow."
     },
     "sd.hunt1999": {
       "capability": "groundwater.stream_depletion",
@@ -3416,7 +3631,8 @@
           "function": "streamDepletr::hunt"
         }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Depletion of a stream by a pumping well when the streambed resists flow."
     },
     "trend.wells_mk_fdr": {
       "capability": "groundwater.well_trends",
@@ -3473,6 +3689,18 @@
         }
       ],
       "validation": []
+    },
+    "flood.swe2d_godunov": {
+      "capability": "flood.inundation.simulation",
+      "label": "2-D shallow-water equations, finite-volume Godunov scheme (FluxCell)",
+      "procedure": "Resample the DEM to at most max_cells cells; solve the 2-D shallow-water equations with MUSCL-Hancock reconstruction, HLLC Riemann fluxes, hydrostatic reconstruction for wetting and drying, and Manning friction; force with the observed hydrograph at the inflow point and/or uniform rainfall; write the maximum depth, depth frames every frame_minutes and the inundated-area series.",
+      "references": [
+        "Toro2009",
+        "Toro1994hllc",
+        "Audusse2004"
+      ],
+      "skill": "hydro-flood-simulation",
+      "implementations": []
     }
   },
   "datasets": {
@@ -3504,7 +3732,14 @@
       "references": [
         "USGS_NWIS"
       ],
-      "license": "Public domain (U.S. Government)"
+      "license": "Public domain (U.S. Government)",
+      "notes": [
+        "Units are ft3 s-1 (canonical discharge is m3 s-1, x0.0283168); state the unit in every table and figure.",
+        "Separate approved (A) from provisional (P) values; publication analyses use approved data or say otherwise. Ice-affected days carry estimated values (qualifier e or Ice).",
+        "Daily means understate instantaneous peaks: use the annual peak file for flood frequency, not maxima of daily means, unless the study says so.",
+        "Water years run October to September. Regulation, diversions and urbanization violate stationarity; check site remarks.",
+        "The underestimate of instantaneous peaks by daily-mean maxima is largest in small basins."
+      ]
     },
     "usgs-nwis-daily-stage": {
       "label": "USGS daily mean gage height",
@@ -3559,7 +3794,10 @@
       "references": [
         "USGS_NWIS"
       ],
-      "license": "Public domain (U.S. Government)"
+      "license": "Public domain (U.S. Government)",
+      "notes": [
+        "Peak qualification codes mark estimates, regulation, dam failure and historic peaks; review them before frequency analysis. At least 20 annual peaks for flood frequency."
+      ]
     },
     "usgs-nwis-field-measurements": {
       "label": "USGS field measurements (gage height and discharge)",
@@ -3665,7 +3903,10 @@
       "references": [
         "USGS_NWIS"
       ],
-      "license": "Public domain (U.S. Government)"
+      "license": "Public domain (U.S. Government)",
+      "notes": [
+        "Field readings are irregular and sparse, unlike the daily values from continuous recorders."
+      ]
     },
     "camels-us-attributes": {
       "label": "CAMELS-US catchment attributes (671 basins)",
@@ -3850,6 +4091,9 @@
       "references": [
         "Watkins2015",
         "Wiese2016"
+      ],
+      "notes": [
+        "Mascons are coarse (hundreds of km) and give storage anomalies relative to the product's baseline period; they do not resolve single wells, so compare them with well trends only at aquifer scale."
       ]
     },
     "gldas-noah-monthly": {
@@ -3937,7 +4181,10 @@
       "references": [
         "USGS_NWIS"
       ],
-      "license": "Public domain (U.S. Government)"
+      "license": "Public domain (U.S. Government)",
+      "notes": [
+        "Field readings are irregular and sparse, unlike the daily values from continuous recorders."
+      ]
     },
     "usgs-groundwater-daily-area": {
       "label": "USGS daily groundwater levels of the continuously recorded wells in an area",
@@ -4116,7 +4363,10 @@
       "references": [
         "Save2016"
       ],
-      "license": "Free for use with citation (UT CSR)"
+      "license": "Free for use with citation (UT CSR)",
+      "notes": [
+        "Mascons are coarse (hundreds of km) and give storage anomalies relative to the product's baseline period; they do not resolve single wells, so compare them with well trends only at aquifer scale."
+      ]
     },
     "usgs-principal-aquifers": {
       "label": "Principal aquifers of the United States",
@@ -4486,5 +4736,15 @@
       "url": "https://www.usgs.gov/mission-areas/water-resources/science/principal-aquifers-united-states",
       "cite": "U.S. Geological Survey. (2003). Principal aquifers of the 48 conterminous United States, Hawaii, Puerto Rico, and the U.S. Virgin Islands [Data set]."
     }
+  },
+  "familyGuidance": {
+    "groundwater": [
+      "`groundwater_level` is in m (or ft, stated) with its reference: depth below land surface or head above a datum. Set `orientation` when levels are depth to water, so the analyses invert depth to head; mixing the two in one analysis reverses trends.",
+      "Pumping and nearby withdrawals dominate many hydrographs; `groundwater.signatures`, `groundwater.sgi` and `groundwater.well_trends` then describe the well, not natural recharge, unless the well is known to be unaffected.",
+      "For every well analysed, report the site id, aquifer, well depth, period, number of readings, level reference and units."
+    ],
+    "streamflow": [
+      "Collect per-gage results in one site table keyed by gage id, with drainage area and period."
+    ]
   }
 }

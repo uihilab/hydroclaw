@@ -27,7 +27,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COMPUTE_DIR = path.join(__dirname, '..', '..', 'compute');
 const TOP_N = 4;
 
-const RUNNER_BY_RUNTIME = { python: 'hydro-run-python', r: 'hydro-run-r', node: 'hydro-run-node' };
+const RUNNER_BY_RUNTIME = { python: 'hydro-run-python', r: 'hydro-run-r', node: 'hydro-run-node', container: 'hydro-run-python' };
 
 // Established packages: the hand-written catalog plus every implementation in
 // the method graph (compute/graph), one entry per method × implementation.
@@ -49,7 +49,8 @@ function loadMethods(projectPath) {
         graphMethod: m.id,
         capability: m.capability,
         runtime: impl.runtime,
-        packages: [pkg],
+        ...(impl.runtime === 'container' ? { image: impl.image, sizeGB: impl.size_gb ?? null, publisher: impl.publisher || null } : {}),
+        packages: impl.runtime === 'container' ? [] : [pkg],
         imports: impl.runtime === 'python' ? [impl.import || PY_IMPORT[pkg.toLowerCase()] || pkg.replace(/-/g, '_').toLowerCase()] : undefined,
         function: impl.function,
         citation: (m.references || [])[0],
@@ -115,6 +116,7 @@ function missingPackages(skill) {
 // An established package from compute/methods/catalog.json, run through the
 // runtime's generic runner with a short script the agent writes from `snippet`.
 function describeMethod(m, infra) {
+  if (m.runtime === 'container') return describeContainer(m, infra);
   const status = runtimeStatus(infra, m.runtime);
   const imports = m.imports || m.packages || [];
   const missing = status.runnable ? missingPackages({ runtime: m.runtime, requiredRuntimePackages: imports }) : [];
@@ -145,6 +147,36 @@ function describeMethod(m, infra) {
     reasons,
     // Below any runnable HydroClaw skill (which needs no script), above nothing.
     score: 40 + (availability === 'ready' ? 50 : availability === 'installs_on_first_use' ? 40 : 0) - 0.5,
+  };
+}
+
+// Whether an image reference is already on this machine: by digest when the graph pins one, else by repository:tag.
+function imagePresent(infra, image) {
+  const have = infra.runtimes.container?.images || [];
+  const [ref, digest] = String(image || '').split('@');
+  return have.some((h) => (digest ? h.digest === digest : h.ref === ref || h.ref === `${ref}:latest`));
+}
+
+// A published model image. It ranks below every installable package (a container is the
+// heavier environment) and is pulled only when a chosen step runs it.
+function describeContainer(m, infra) {
+  const status = runtimeStatus(infra, 'container');
+  const present = status.runnable && imagePresent(infra, m.image);
+  const availability = !status.runnable ? 'unavailable' : present ? 'ready' : 'pulls_on_first_use';
+  const size = m.sizeGB ? ` (about ${m.sizeGB} GB)` : '';
+  const reasons = [`published image ${m.image.split('@')[0]}${m.publisher ? ` from ${m.publisher}` : ''}: ${m.function}${m.citation ? ` [${m.citation}]` : ''}`];
+  if (!status.runnable) reasons.push(`${status.reason}${status.install ? ` — ${status.install}` : ''}`);
+  else if (!present) reasons.push(`first run pulls the image${size}; later runs use the local copy`);
+  reasons.push('runs in a container with only the step folder mounted; the image digest is recorded');
+  return {
+    ...describeMethod({ ...m, runtime: 'python', packages: [], imports: [] }, infra),
+    runtime: 'container',
+    image: m.image,
+    sizeGB: m.sizeGB ?? null,
+    availability,
+    reasons,
+    // Below every runnable package (ready 89.5, installs on first use 79.5).
+    score: 40 + (availability === 'ready' ? 35 : availability === 'pulls_on_first_use' ? 20 : 0) - 0.5,
   };
 }
 

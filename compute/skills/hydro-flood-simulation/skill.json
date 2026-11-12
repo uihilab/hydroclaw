@@ -65,7 +65,8 @@
     "arrival_time_h.tif": "Time the depth first exceeds the threshold (h from the start)",
     "flood_timeseries.csv": "Per frame: stored volume, flooded area, maximum depth and speed, inflow and boundary outflow volumes",
     "max_depth.png": "Maximum depth over a hillshade",
-    "flood_animation.gif": "Depth frames over a hillshade"
+    "flood_animation.gif": "Depth frames over a hillshade",
+    "depth_frames_m.tif": "Depth at each saved time, one band per frame with the time as its description (m)"
   },
   "capabilities": [
     "flood.inundation.simulation"

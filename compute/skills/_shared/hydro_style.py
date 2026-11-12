@@ -27,6 +27,7 @@ Usage:
 """
 from pathlib import Path
 
+import sys
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
@@ -171,6 +172,14 @@ def finalize_figure(fig, out_path, formats=None, dpi: int = 300, pad: float = 2.
         p = out_path.with_suffix(f'.{ext}')
         fig.savefig(str(p), **save_kw)
         written.append(str(p))
+    # data and source beside the image, for the interactive viewer and re-runs (skills that
+    # import hydroclaw.py get this from its savefig wrapper already)
+    if not getattr(type(fig).savefig, '_hc_checked', False):
+        try:
+            import figure_data
+            figure_data.export(fig, out_path)
+        except Exception as e:
+            print(f'[hydro_style] figure data not written: {e}', file=sys.stderr)
     if close:
         plt.close(fig)
     return written

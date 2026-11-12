@@ -145,7 +145,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "list_compute_nodes",
-    description: "Compute nodes the user set up (Settings → Compute): id, name, type (direct SSH machine or Slurm cluster), whether plans can use it (SSH key), Slurm defaults, and the size above which outputs stay on the node. Place plan steps on one with run_plan node or placement.",
+    description: "Compute nodes the user registered (Settings → Compute): id, name, type (direct SSH machine or Slurm cluster), whether plans can reach it (usableByPlans), whether the user lets agents place steps on it (agentsAllowed) and run agent-written or registered code there (agentCodeAllowed), Slurm defaults, and the size above which outputs stay on the node. Place steps only on a node with agentsAllowed, and only when the user asked for it.",
     shape: {},
     handler: () => listComputeNodes(),
   },

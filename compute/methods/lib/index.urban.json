@@ -1,0 +1,193 @@
+{
+  "$comment": "Urban-domain library entries (compute/graph/domains/urban.json): SWMM model fetch and simulation scripts and one-call specs for the generic callers. 'tested' records the real data each entry ran on through scripts/run-library-method.mjs and the check made.",
+  "fetch.swmm_model.pooch@python:pooch": {
+    "file": "python/fetch.swmm_model.pooch.py",
+    "capability": "fetch.urban.swmm_model",
+    "needs": [
+      "url"
+    ],
+    "packages": [
+      "pooch"
+    ],
+    "tested": "2026-11-12, through the runner: Bellinge SWMM archive (figshare file 30592830, DTU data set 10.11583/DTU.12513428.v2), member BellingeSWMM_v021_nopervious.inp: 2.5 MB zip unpacked, .inp (17,706 lines) returned with its rain-gage file rg_bellinge_Jun2010_Aug2021.dat beside it, 8 s"
+  },
+  "urban.swmm.epa_swmm5@python:swmm-toolkit": {
+    "file": "python/urban.swmm.epa_swmm5.py",
+    "capability": "urban.swmm.simulate",
+    "needs": [
+      "model"
+    ],
+    "packages": [
+      "swmm-toolkit",
+      "swmm-api"
+    ],
+    "tested": "2026-11-12, through the runner: Bellinge model (Odense, DK; real network, rain gage rg5425/rg5427 record), 2012-06-29/30 event, CMS units, dynamic wave: 468 flooded nodes, 958 m3 flood volume (report flooding loss 0.977 x 10^6 L), 9 outfalls, 5+ storage units, continuity errors -0.136 % (runoff) and 0.345 % (routing) as printed in the report; outfall G71U10F series 2640 one-minute values summing to 3168 m3 against the report's 3166 m3 total volume; about 2.5 min"
+  },
+  "urban.cn.nrcs_excess@r:RHMS": {
+    "capability": "urban.runoff.curve_number",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "RHMS"
+    ],
+    "call": {
+      "function": "RHMS::loss",
+      "args": [
+        "$values:file:precipitation"
+      ],
+      "kwargs": {
+        "lossMethod": "SCS",
+        "lossParams": {
+          "CN": "$param:curve_number",
+          "imperviousness": "$param:impervious_percent"
+        }
+      },
+      "then": [
+        {
+          "attr": "operation"
+        },
+        {
+          "attr": "ExcessRainfall"
+        }
+      ],
+      "result": "series",
+      "name": "runoff"
+    },
+    "tested": "2026-11-12, generic caller through the runner: Bellinge rain gage rg5425, 2012-06-29/30 (319 one-minute records, 29.0 mm; from the data set's gage file), CN 80 with 30 % connected impervious (composite CN 85.4): cumulative excess 6.4755 mm, equal to the TR-55 runoff equation Q = (P - 0.2S)^2/(P + 0.8S) evaluated by hand on the event total"
+  },
+  "urban.cso.interevent@r:hydroEvents": {
+    "capability": "urban.cso.events",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "hydroEvents"
+    ],
+    "call": {
+      "function": "hydroEvents::eventPOT",
+      "kwargs": {
+        "data": "$series:file:discharge",
+        "threshold": "$param:threshold",
+        "min.diff": "$param:min_interevent_steps",
+        "out.style": "summary"
+      },
+      "result": "frame",
+      "name": "cso_events"
+    },
+    "tested": "2026-11-12, generic caller through the runner: simulated total inflow to Bellinge outfall G71U10F (from urban.swmm.epa_swmm5 above), threshold 0.001 m3 s-1, 720-step (12 h) separation: 2 events; the first (rows 109-843, peak 1.576 m3 s-1, 3133 m3) holds 99 % of the 3168 m3 series volume"
+  },
+  "urban.tia.coverage_weighted@python:exactextract": {
+    "capability": "urban.impervious.basin",
+    "needs": [
+      "path",
+      "zones"
+    ],
+    "packages": [
+      "exactextract",
+      "geopandas"
+    ],
+    "call": {
+      "function": "geopandas.read_file",
+      "args": [
+        "$path:zones"
+      ],
+      "then": [
+        {
+          "function": "exactextract.exact_extract",
+          "args": [
+            "$path:path",
+            "$prev",
+            "mean"
+          ],
+          "kwargs": {
+            "output": "pandas",
+            "include_cols": "$param:id_column"
+          }
+        }
+      ],
+      "result": "frame",
+      "name": "impervious_cover"
+    },
+    "tested": "2026-11-12, generic caller through the runner: NLCD 2011 percent impervious (geo.fetch.nlcd@python:pygeohydro, 22,924 cells) over the NLDI basin of USGS 01589330 Dead Run at Franklintown, MD: TIA 38.93 %, against 38.94 % for the unweighted mean of the cells clipped to the basin"
+  },
+  "urban.storm.nrcs_atlas14@python:numpy": {
+    "file": "python/urban.storm.nrcs_atlas14.py",
+    "capability": "urban.design_storm.hyetograph",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "tested": "NEH 630 ch. 4 (Amend. 88, 2019) 630.0407 example, published inputs: Columbus, OH, WSO Airport 25-yr Atlas 14 depths of figure 4-63 (0.65-4.44 in). All 240 printed cumulative rain ratios of figures 4-65 to 4-69 reproduced within 5e-5 (largest at 15.9 h, last-digit rounding); 6 h 0.0608, 9 h 0.1216, 11.6 h 0.2657, 11.9 h 0.3770, 12.0 h 0.46081 (published 0.46081), 12.1 h 0.6230 (run 2026-11-12 through the runner, scripts/run-library-method.mjs)"
+  },
+  "urban.tc.nrcs_lag@python:numpy": {
+    "file": "python/urban.tc.py",
+    "capability": "urban.time_of_concentration",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "mode": "nrcs_lag",
+    "tested": "NEH 630 ch. 15 (2010) 630.1504(a), p. 15-12, published inputs: Mawney Brook, RI, l = 3,865 ft, CN 63, Y = 4.79 %: Tc 1.1446 h, published 1.14 h (run 2026-11-12 through the runner, scripts/run-library-method.mjs)"
+  },
+  "urban.tc.tr55_velocity@python:numpy": {
+    "file": "python/urban.tc.py",
+    "capability": "urban.time_of_concentration",
+    "needs": [
+      "segments"
+    ],
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "mode": "tr55_velocity",
+    "tested": "TR-55 (1986) example 3-1, worksheet 3 (figure 3-2), published inputs (Dyer County, TN): sheet 0.2959 h, shallow 0.2410 h, channel 0.9906 h (r 0.957 ft, V 2.05 ft/s), Tc 1.528 h; published 0.30, 0.24, 0.99 and 1.53 h (run 2026-11-12 through the runner, scripts/run-library-method.mjs)"
+  },
+  "urban.uh.nrcs_dimensionless@python:numpy": {
+    "file": "python/urban.unit_hydrograph.py",
+    "capability": "urban.unit_hydrograph.synthetic",
+    "needs": [
+      "site",
+      "tc"
+    ],
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "mode": "nrcs_duh",
+    "tested": "NEH 630 ch. 16 (2007) example 16-1 and table 16-2, published inputs: A 4.6 mi2 (11.914 km2), Tc 2.3 h, dD 0.3 h, ordinates every 0.1 Tp: Tp 1.53 h, qp 1.6223 m3/s per mm = 1,455.2 ft3/s per in (published 1,455); all 16 compared ordinates within 0.6 ft3/s of table 16-2 (e.g. 1,353.3 vs 1,353 at 1.224 h); unit volume 1.002 x 1 mm (run 2026-11-12 through the runner, scripts/run-library-method.mjs)"
+  },
+  "urban.size.tr55_storage@python:numpy": {
+    "file": "python/urban.detention.py",
+    "capability": "urban.detention.sizing",
+    "needs": [
+      "allowable_release"
+    ],
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "mode": "tr55_storage",
+    "tested": "TR-55 (1986) example 6-1, worksheet 6a (figure 6-2), published inputs: type II, qi 360 ft3/s, qo 180 ft3/s, Q 3.4 in over 0.117 mi2 (Vr 26,170 m3): qo/qi 0.50, Vs/Vr 0.2765, Vs 7,236 m3 = 5.87 acre-ft, published 5.9 acre-ft (run 2026-11-12 through the runner, scripts/run-library-method.mjs)"
+  },
+  "urban.rational.peak@python:numpy": {
+    "file": "python/urban.rational.py",
+    "capability": "urban.runoff.rational",
+    "needs": [
+      "file",
+      "site",
+      "tc"
+    ],
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "tested": "Hayes and Young (2006) table 3, p. 12, published inputs for 8 central Virginia basins (A, C, Tc, 10-yr i entered as the depth at duration Tc): Q within +0.6 to +2.1 % of the VDOT design discharges (e.g. 11.90 vs 11.8 ft3/s, 107.1 vs 106 ft3/s); +0.83 % is the 1.0083 acre-in/h to ft3/s factor VDOT omits, the rest is rounding of the printed i (run 2026-11-12 through the runner, scripts/run-library-method.mjs)"
+  }
+}

@@ -101,7 +101,15 @@
       "assumptions": [
         "tidal_record_length",
         "equally_spaced"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Constituent, amplitude and Greenwich phase with intervals and signal-to-noise ratio, record period, latitude and nodal setting."
+        ],
+        "pitfalls": [
+          "Greenwich phase is time-zone dependent; compare phases only with input in UTC (GMT) and the same convention as the published constants."
+        ]
+      }
     },
     "tide.prediction": {
       "label": "Astronomical tide prediction from harmonic constituents",
@@ -304,6 +312,14 @@
       },
       "out": {
         "file": "table<static,$s>[sea_level]:trend"
+      },
+      "guidance": {
+        "report": [
+          "State whether a rate is relative or geocentric, with the land-motion source and its uncertainty."
+        ],
+        "pitfalls": [
+          "Gauge rates are relative; adding land motion gives a geocentric rate but does not remove ocean dynamic signals."
+        ]
       }
     },
     "sealevel.inverse_barometer": {
@@ -365,7 +381,12 @@
         "independent",
         "min_length_20",
         "fitted_distribution"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Epoch year and reference datum with every exceedance-probability level."
+        ]
+      }
     },
     "sealevel.extremes.joint_tide_surge": {
       "label": "Extreme sea levels by joint probability of tide and surge",
@@ -429,7 +450,12 @@
       },
       "assumptions": [
         "complete"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "The flood threshold and how it was set."
+        ]
+      }
     },
     "sealevel.scenarios.local": {
       "label": "Local sea-level rise scenario trajectories at a site",
@@ -469,6 +495,11 @@
           "type": "integer",
           "default": 2100
         }
+      },
+      "guidance": {
+        "report": [
+          "Scenario name, quantile, baseline (year 2000) and any offset to observed mean sea level."
+        ]
       }
     },
     "seawater.pressure_from_depth": {
@@ -489,6 +520,11 @@
       },
       "out": {
         "file": "$k<$t,$s>[sea_water_absolute_salinity,sea_water_practical_salinity,sea_water_pressure,$v]"
+      },
+      "guidance": {
+        "checks": [
+          "Each profile needs longitude and latitude for the Absolute Salinity anomaly."
+        ]
       }
     },
     "seawater.conservative_temperature": {
@@ -515,6 +551,11 @@
           "type": "number",
           "default": 0
         }
+      },
+      "guidance": {
+        "report": [
+          "Reference pressure for potential density."
+        ]
       }
     },
     "seawater.buoyancy_frequency": {
@@ -609,6 +650,14 @@
           "type": "number",
           "default": 10
         }
+      },
+      "guidance": {
+        "report": [
+          "Criterion and threshold."
+        ],
+        "pitfalls": [
+          "Mixed-layer depths from different criteria can differ by tens of metres; compare only within one criterion."
+        ]
       }
     },
     "ocean.heat_content": {
@@ -629,6 +678,14 @@
           "type": "number",
           "default": 700
         }
+      },
+      "guidance": {
+        "report": [
+          "Layer limits and reference (0 °C or climatology)."
+        ],
+        "pitfalls": [
+          "Heat content relative to 0 °C has no physical meaning on its own; report changes or anomalies over a fixed layer."
+        ]
       }
     },
     "ocean.steric_sea_level": {
@@ -649,6 +706,11 @@
           "type": "number",
           "default": 2000
         }
+      },
+      "guidance": {
+        "report": [
+          "Steric reference period."
+        ]
       }
     },
     "sst.marine_heatwaves": {
@@ -695,7 +757,15 @@
       "assumptions": [
         "min_length_30",
         "complete"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Base period, percentile, minimum duration and gap rule."
+        ],
+        "pitfalls": [
+          "A fixed base period under warming increases heatwave counts over time; state the base period with every count."
+        ]
+      }
     },
     "waves.spectral_parameters": {
       "label": "Sea-state parameters from wave spectra (Hm0, Tp, Te, Tm02, energy flux, direction)",
@@ -717,6 +787,11 @@
         "fmax": {
           "type": "number"
         }
+      },
+      "guidance": {
+        "report": [
+          "Frequency band (`fmin`, `fmax`) and water depth."
+        ]
       }
     },
     "waves.environmental_contours": {
@@ -749,7 +824,15 @@
       "assumptions": [
         "stationary",
         "fitted_distribution"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "`sea_state_hours` matches the record step (1 h for NDBC)."
+        ],
+        "report": [
+          "Contour method, return period and sea-state duration."
+        ]
+      }
     },
     "waves.scatter_diagram": {
       "label": "Wave climate scatter diagram (joint occurrence of Hs and period)",
@@ -790,6 +873,11 @@
           "type": "number",
           "description": "Rotation angle counterclockwise from east; principal axis when omitted"
         }
+      },
+      "guidance": {
+        "report": [
+          "Rotation angle and variance on each axis."
+        ]
       }
     },
     "currents.tidal_ellipses": {
@@ -812,7 +900,12 @@
       "assumptions": [
         "tidal_record_length",
         "equally_spaced"
-      ]
+      ],
+      "guidance": {
+        "report": [
+          "Ellipse axes, inclination and phase with intervals."
+        ]
+      }
     },
     "fetch.coops": {
       "label": "NOAA CO-OPS Data and Metadata APIs (water levels, predictions, datums, harmonic constituents, sea level trends)",
@@ -1118,7 +1211,8 @@
           "source": "NOAA CO-OPS published harmonic constituents for the same station",
           "url": "https://tidesandcurrents.noaa.gov/api/"
         }
-      ]
+      ],
+      "when": "Default; gappy or irregular records, robust fit, Monte Carlo intervals."
     },
     "harmonic.t_tide": {
       "capability": "tide.harmonic_analysis",
@@ -1144,7 +1238,8 @@
           "source": "NOAA CO-OPS published harmonic constituents for the same station",
           "url": "https://tidesandcurrents.noaa.gov/api/"
         }
-      ]
+      ],
+      "when": "R workflows; records up to about a year with inferred constituents."
     },
     "harmonic.tideharmonics": {
       "capability": "tide.harmonic_analysis",
@@ -1169,7 +1264,8 @@
           "source": "TideHarmonics examples (Bristol Channel data)",
           "url": "https://cran.r-project.org/package=TideHarmonics"
         }
-      ]
+      ],
+      "when": "Multi-year records, many constituents, nodal corrections through time."
     },
     "harmonic.hatyan": {
       "capability": "tide.harmonic_analysis",
@@ -1196,7 +1292,8 @@
           "source": "hatyan test suite against Rijkswaterstaat reference analyses",
           "url": "https://github.com/Deltares/hatyan"
         }
-      ]
+      ],
+      "when": "Fixed constituent set analysed per year (Dutch practice)."
     },
     "prediction.utide": {
       "capability": "tide.prediction",
@@ -1219,7 +1316,8 @@
           "source": "NOAA CO-OPS harmonic predictions (product=predictions)",
           "url": "https://tidesandcurrents.noaa.gov/api/"
         }
-      ]
+      ],
+      "when": "Default; prediction from a UTide analysis."
     },
     "prediction.t_tide": {
       "capability": "tide.prediction",
@@ -1242,7 +1340,8 @@
           "kind": "cross_implementation",
           "source": "oce::predict.tidem versus utide.reconstruct on the same constituents"
         }
-      ]
+      ],
+      "when": "Prediction from a T_TIDE-style analysis in R."
     },
     "prediction.tideharmonics": {
       "capability": "tide.prediction",
@@ -1264,7 +1363,8 @@
           "kind": "cross_implementation",
           "source": "TideHarmonics versus utide.reconstruct"
         }
-      ]
+      ],
+      "when": "Prediction from a TideHarmonics fit of a multi-year record."
     },
     "prediction.noaa_harmonic": {
       "capability": "tide.prediction",
@@ -1287,7 +1387,8 @@
           "source": "NOAA CO-OPS harmonic predictions (product=predictions)",
           "url": "https://tidesandcurrents.noaa.gov/api/"
         }
-      ]
+      ],
+      "when": "Prediction at a CO-OPS station from `noaa-coops-harmonic-constituents`."
     },
     "lowpass.godin": {
       "capability": "tide.lowpass",
@@ -1309,7 +1410,8 @@
           "kind": "cross_implementation",
           "source": "Godin filter versus Lanczos 40-hour low-pass on the same record"
         }
-      ]
+      ],
+      "when": "Sub-tidal level when a sharp cutoff is not needed."
     },
     "lowpass.lanczos": {
       "capability": "tide.lowpass",
@@ -1331,7 +1433,8 @@
           "kind": "cross_implementation",
           "source": "Lanczos versus Godin filter response"
         }
-      ]
+      ],
+      "when": "Sub-tidal level when a sharp cutoff (about 40 h) matters."
     },
     "lowpass.doodson_x0": {
       "capability": "tide.lowpass",
@@ -1379,7 +1482,8 @@
           "source": "NOAA CO-OPS published datums for the station (product=datums)",
           "url": "https://tidesandcurrents.noaa.gov/api/"
         }
-      ]
+      ],
+      "when": "MHHW to MLLW from a 19-year record over the 1983–2001 epoch."
     },
     "datums.simultaneous_comparison": {
       "capability": "tide.datums",
@@ -1473,7 +1577,8 @@
           "kind": "cross_implementation",
           "source": "statsmodels GLSAR versus R nlme::gls with corAR1"
         }
-      ]
+      ],
+      "when": "Acceleration from monthly means."
     },
     "acceleration.quadratic_ols": {
       "capability": "sealevel.acceleration",
@@ -1505,7 +1610,8 @@
           "kind": "cross_implementation",
           "source": "numpy.polyfit versus R stats::lm"
         }
-      ]
+      ],
+      "when": "Acceleration from annual means."
     },
     "vlm.tg_minus_altimetry": {
       "capability": "sealevel.vlm.estimate",
@@ -1530,7 +1636,8 @@
           "kind": "cross_implementation",
           "source": "Comparison with nearby GNSS MIDAS vertical velocities"
         }
-      ]
+      ],
+      "when": "No GNSS station within the radius; uses altimetry since 1993."
     },
     "vlm.gnss_midas": {
       "capability": "sealevel.vlm.estimate",
@@ -1554,7 +1661,8 @@
           "source": "Nevada Geodetic Laboratory MIDAS velocity tables",
           "url": "https://geodesy.unr.edu/velocities/"
         }
-      ]
+      ],
+      "when": "A GNSS station lies within the search radius of the gauge."
     },
     "vlm_adjust.geocentric": {
       "capability": "sealevel.vlm.adjust",
@@ -1640,7 +1748,8 @@
           "source": "NOAA CO-OPS extreme water levels (exceedance probability levels) per station",
           "url": "https://tidesandcurrents.noaa.gov/est/"
         }
-      ]
+      ],
+      "when": "U.S. gauges and comparison with NOAA exceedance levels."
     },
     "still_water.r_largest": {
       "capability": "sealevel.extremes.still_water",
@@ -1667,7 +1776,8 @@
           "kind": "cross_implementation",
           "source": "r = 1 reduces to the annual-maxima GEV (extRemes::fevd)"
         }
-      ]
+      ],
+      "when": "Short records."
     },
     "joint.jpm": {
       "capability": "sealevel.extremes.joint_tide_surge",
@@ -1718,7 +1828,8 @@
           "source": "NOAA annual high tide flooding outlook (observed annual flood days per station)",
           "url": "https://tidesandcurrents.noaa.gov/high-tide-flooding/annual-outlook.html"
         }
-      ]
+      ],
+      "when": "No local threshold; derived threshold 0.04 GT + 0.50 m above MHHW."
     },
     "htf.local_threshold": {
       "capability": "sealevel.htf_days",
@@ -1734,7 +1845,8 @@
           "function": "pandas.DataFrame.groupby"
         }
       ],
-      "validation": []
+      "validation": [],
+      "when": "A local NWS minor flood threshold is available."
     },
     "scenarios.sweet2022": {
       "capability": "sealevel.scenarios.local",
@@ -1756,7 +1868,8 @@
           "source": "Interagency 2022 Sea Level Rise Technical Report scenario tables",
           "url": "https://earth.gov/sealevel/us/resources/2022-sea-level-rise-technical-report/"
         }
-      ]
+      ],
+      "when": "Interagency scenarios at a gauge."
     },
     "scenarios.observation_extrapolation": {
       "capability": "sealevel.scenarios.local",
@@ -1784,7 +1897,8 @@
           "source": "Interagency 2022 report observation-based extrapolations at tide gauges",
           "url": "https://earth.gov/sealevel/us/resources/2022-sea-level-rise-technical-report/"
         }
-      ]
+      ],
+      "when": "Observation-based path to 2050."
     },
     "pressure.teos10": {
       "capability": "seawater.pressure_from_depth",
@@ -1813,7 +1927,8 @@
           "source": "TEOS-10 GSW check values used by the GSW-Python tests",
           "url": "https://github.com/TEOS-10/GSW-Python/tree/main/gsw/tests"
         }
-      ]
+      ],
+      "when": "Default for new work and the open ocean (TEOS-10)."
     },
     "pressure.saunders1981": {
       "capability": "seawater.pressure_from_depth",
@@ -1834,7 +1949,8 @@
           "kind": "cross_implementation",
           "source": "seawater.eos80.pres versus gsw.p_from_z (differences below 0.1 dbar in the upper 2000 m)"
         }
-      ]
+      ],
+      "when": "Reproducing pre-2010 results (EOS-80)."
     },
     "absolute_salinity.teos10_saar": {
       "capability": "seawater.absolute_salinity",
@@ -1864,7 +1980,8 @@
           "source": "TEOS-10 GSW check values used by the GSW-Python tests",
           "url": "https://github.com/TEOS-10/GSW-Python/tree/main/gsw/tests"
         }
-      ]
+      ],
+      "when": "Default for new work and the open ocean (TEOS-10)."
     },
     "absolute_salinity.reference": {
       "capability": "seawater.absolute_salinity",
@@ -1891,7 +2008,8 @@
           "source": "TEOS-10 GSW check values used by the GSW-Python tests",
           "url": "https://github.com/TEOS-10/GSW-Python/tree/main/gsw/tests"
         }
-      ]
+      ],
+      "when": "Estuaries and coastal water of unknown composition."
     },
     "ct.teos10": {
       "capability": "seawater.conservative_temperature",
@@ -1920,7 +2038,8 @@
           "source": "TEOS-10 GSW check values used by the GSW-Python tests",
           "url": "https://github.com/TEOS-10/GSW-Python/tree/main/gsw/tests"
         }
-      ]
+      ],
+      "when": "Default for new work and the open ocean (TEOS-10)."
     },
     "density.teos10": {
       "capability": "seawater.density",
@@ -1949,7 +2068,8 @@
           "source": "TEOS-10 GSW check values used by the GSW-Python tests",
           "url": "https://github.com/TEOS-10/GSW-Python/tree/main/gsw/tests"
         }
-      ]
+      ],
+      "when": "Default for new work and the open ocean (TEOS-10)."
     },
     "density.eos80": {
       "capability": "seawater.density",
@@ -1977,7 +2097,8 @@
           "kind": "cross_implementation",
           "source": "python-seawater versus oce::swRho(eos='unesco')"
         }
-      ]
+      ],
+      "when": "Reproducing pre-2010 results (EOS-80)."
     },
     "n2.teos10": {
       "capability": "seawater.buoyancy_frequency",
@@ -2005,7 +2126,8 @@
           "source": "TEOS-10 GSW check values used by the GSW-Python tests",
           "url": "https://github.com/TEOS-10/GSW-Python/tree/main/gsw/tests"
         }
-      ]
+      ],
+      "when": "Bottle or Argo levels."
     },
     "n2.eos80": {
       "capability": "seawater.buoyancy_frequency",
@@ -2027,7 +2149,8 @@
           "kind": "cross_implementation",
           "source": "seawater.bfrq versus gsw.Nsquared"
         }
-      ]
+      ],
+      "when": "Reproducing pre-2010 results (EOS-80)."
     },
     "n2.smoothed": {
       "capability": "seawater.buoyancy_frequency",
@@ -2049,7 +2172,8 @@
           "kind": "cross_implementation",
           "source": "oce::swN2 with df=NA versus gsw.Nsquared"
         }
-      ]
+      ],
+      "when": "Noisy high-resolution CTD profiles."
     },
     "sound.teos10": {
       "capability": "seawater.sound_speed",
@@ -2076,7 +2200,8 @@
           "source": "TEOS-10 GSW check values used by the GSW-Python tests",
           "url": "https://github.com/TEOS-10/GSW-Python/tree/main/gsw/tests"
         }
-      ]
+      ],
+      "when": "Default for new work and the open ocean (TEOS-10)."
     },
     "sound.chen_millero": {
       "capability": "seawater.sound_speed",
@@ -2103,7 +2228,8 @@
           "kind": "cross_implementation",
           "source": "python-seawater versus oce::swSoundSpeed(eos='unesco')"
         }
-      ]
+      ],
+      "when": "Reproducing pre-2010 results (EOS-80)."
     },
     "spice.mcdougall_krzysik": {
       "capability": "seawater.spiciness",
@@ -2130,7 +2256,8 @@
           "source": "TEOS-10 GSW check values used by the GSW-Python tests",
           "url": "https://github.com/TEOS-10/GSW-Python/tree/main/gsw/tests"
         }
-      ]
+      ],
+      "when": "Default for separating water masses at equal density."
     },
     "spice.flament": {
       "capability": "seawater.spiciness",
@@ -2147,7 +2274,8 @@
           "call": "swSpice(S, t, p, eos='unesco')"
         }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Comparison with older studies that used Flament spice."
     },
     "profile_extract.xarray": {
       "capability": "ocean.profile_extract",
@@ -2204,7 +2332,8 @@
           "source": "Argo mixed layer climatology and per-profile MLDs (Holte et al.)",
           "url": "http://mixedlayer.ucsd.edu/"
         }
-      ]
+      ],
+      "when": "Argo profiles."
     },
     "mld.levitus_threshold": {
       "capability": "ocean.mixed_layer_depth",
@@ -2226,7 +2355,8 @@
           "kind": "cross_implementation",
           "source": "Fixed threshold versus Holte and Talley MLD on the same profiles"
         }
-      ]
+      ],
+      "when": "Coarse climatological profiles."
     },
     "ohc.teos10": {
       "capability": "ocean.heat_content",
@@ -2249,7 +2379,8 @@
           "kind": "cross_implementation",
           "source": "TEOS-10 versus potential-temperature heat content on the same profiles"
         }
-      ]
+      ],
+      "when": "Default: heat content from potential enthalpy."
     },
     "ohc.levitus": {
       "capability": "ocean.heat_content",
@@ -2272,7 +2403,8 @@
           "source": "NOAA NCEI global ocean heat content anomalies (0-700 m, 0-2000 m)",
           "url": "https://www.ncei.noaa.gov/access/global-ocean-heat-content/"
         }
-      ]
+      ],
+      "when": "Comparison with published 0–700 m heat-content series."
     },
     "steric.dynamic_height": {
       "capability": "ocean.steric_sea_level",
@@ -2301,7 +2433,8 @@
           "source": "TEOS-10 GSW check values used by the GSW-Python tests",
           "url": "https://github.com/TEOS-10/GSW-Python/tree/main/gsw/tests"
         }
-      ]
+      ],
+      "when": "Total steric height."
     },
     "steric.thermo_halo": {
       "capability": "ocean.steric_sea_level",
@@ -2325,7 +2458,8 @@
           "source": "NOAA NCEI thermosteric sea level change (0-700 m, 0-2000 m)",
           "url": "https://www.ncei.noaa.gov/access/global-ocean-heat-content/"
         }
-      ]
+      ],
+      "when": "Splitting steric change into thermosteric and halosteric parts."
     },
     "mhw.hobday2016": {
       "capability": "sst.marine_heatwaves",
@@ -2358,7 +2492,8 @@
           "source": "heatwaveR tests and vignettes (agreement with the Python marineHeatWaves reference code on the built-in sst_WA series)",
           "url": "https://cran.r-project.org/package=heatwaveR"
         }
-      ]
+      ],
+      "when": "Events and annual counts."
     },
     "mhw.hobday2018_categories": {
       "capability": "sst.marine_heatwaves",
@@ -2381,7 +2516,8 @@
           "source": "heatwaveR category() examples",
           "url": "https://cran.r-project.org/package=heatwaveR"
         }
-      ]
+      ],
+      "when": "Categories I–IV by peak intensity."
     },
     "waves.spectral_moments": {
       "capability": "waves.spectral_parameters",
@@ -2415,7 +2551,8 @@
           "source": "MHKiT wave resource tests",
           "url": "https://github.com/MHKiT-Software/MHKiT-Python/tree/main/mhkit/tests/wave"
         }
-      ]
+      ],
+      "when": "Hm0, Tp, Te, Tm02 and energy flux."
     },
     "waves.directional_moments": {
       "capability": "waves.spectral_parameters",
@@ -2438,7 +2575,8 @@
           "source": "NDBC standard meteorological MWD for the same buoy",
           "url": "https://www.ndbc.noaa.gov/"
         }
-      ]
+      ],
+      "when": "Mean direction and directional spread."
     },
     "contour.iform_pca": {
       "capability": "waves.environmental_contours",
@@ -2465,7 +2603,8 @@
           "source": "MHKiT contour tests (NDBC buoy 46022 reference contours)",
           "url": "https://github.com/MHKiT-Software/MHKiT-Python/tree/main/mhkit/tests/wave"
         }
-      ]
+      ],
+      "when": "Design sea states by I-FORM."
     },
     "contour.iform_copula": {
       "capability": "waves.environmental_contours",
@@ -2493,7 +2632,8 @@
           "source": "MHKiT contour tests",
           "url": "https://github.com/MHKiT-Software/MHKiT-Python/tree/main/mhkit/tests/wave"
         }
-      ]
+      ],
+      "when": "Design sea states by I-FORM."
     },
     "contour.highest_density": {
       "capability": "waves.environmental_contours",
@@ -2520,7 +2660,8 @@
           "source": "virocon test suite",
           "url": "https://github.com/virocon-organization/virocon"
         }
-      ]
+      ],
+      "when": "Design sea states from a global joint model."
     },
     "scatter.joint_occurrence": {
       "capability": "waves.scatter_diagram",
@@ -2546,7 +2687,8 @@
           "kind": "cross_implementation",
           "source": "numpy.histogram2d versus pandas.crosstab"
         }
-      ]
+      ],
+      "when": "Wave climate summary and resource assessment."
     },
     "rotation.principal_axes": {
       "capability": "currents.rotation",
@@ -2574,7 +2716,8 @@
           "kind": "cross_implementation",
           "source": "oceans.ocfis.pcaben versus numpy eigen-decomposition"
         }
-      ]
+      ],
+      "when": "Dominant flow direction."
     },
     "rotation.fixed_angle": {
       "capability": "currents.rotation",
@@ -2591,7 +2734,8 @@
           "call": "rotateAboutZ(adv_or_adp_object, angle)"
         }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Along-shore or channel axes."
     },
     "ellipses.utide_2d": {
       "capability": "currents.tidal_ellipses",
@@ -2617,7 +2761,8 @@
           "source": "UTide two-dimensional test cases",
           "url": "https://github.com/wesleybowman/UTide/tree/master/tests"
         }
-      ]
+      ],
+      "when": "Complex-velocity fit with intervals."
     },
     "ellipses.component_conversion": {
       "capability": "currents.tidal_ellipses",
@@ -2643,7 +2788,8 @@
           "kind": "cross_implementation",
           "source": "Separate-component ellipses versus UTide two-dimensional analysis"
         }
-      ]
+      ],
+      "when": "Separate u and v analyses in R."
     },
     "fetch.coops.api": {
       "capability": "fetch.coops",
@@ -2890,7 +3036,10 @@
       "references": [
         "NOAACOOPS"
       ],
-      "license": "U.S. Government work (public domain)"
+      "license": "U.S. Government work (public domain)",
+      "notes": [
+        "Hourly heights miss peaks between hours; 6-minute data (product=water_level) give higher maxima."
+      ]
     },
     "noaa-coops-msl-monthly": {
       "label": "NOAA CO-OPS monthly mean sea level and monthly extremes",
@@ -3233,7 +3382,10 @@
         "Wong2020",
         "MazeBalem2020"
       ],
-      "license": "Free and unrestricted (Argo data policy)"
+      "license": "Free and unrestricted (Argo data policy)",
+      "notes": [
+        "Delayed-mode profiles are preferred for trends."
+      ]
     },
     "woa23-temperature-salinity": {
       "label": "World Ocean Atlas 2023 temperature and salinity climatology",
@@ -3261,7 +3413,10 @@
       "references": [
         "WOA2023"
       ],
-      "license": "U.S. Government work (public domain)"
+      "license": "U.S. Government work (public domain)",
+      "notes": [
+        "A climatology, not observations; say so when using it for reference profiles."
+      ]
     },
     "noaa-oisst-v2.1-daily": {
       "label": "NOAA daily OISST v2.1 sea-surface temperature",
@@ -3385,7 +3540,10 @@
         "Lellouche2021",
         "CMEMS"
       ],
-      "license": "Copernicus Marine Service licence (free, registration required)"
+      "license": "Copernicus Marine Service licence (free, registration required)",
+      "notes": [
+        "A reanalysis, not observations; say so when using it for reference profiles."
+      ]
     },
     "cmems-altimetry-l4-sla": {
       "label": "Copernicus Marine (DUACS) global gridded sea-level anomalies, multi-mission L4",
@@ -3703,5 +3861,20 @@
       "url": "https://doi.org/10.1175/MWR-D-12-00254.1",
       "cite": "Landsea, C. W., & Franklin, J. L. (2013). Atlantic hurricane database uncertainty and presentation of a new database format. Monthly Weather Review, 141(10), 3576-3592."
     }
+  },
+  "familyGuidance": {
+    "seawater": [
+      "Use one equation of state throughout and report it: TEOS-10 (SA, CT, sigma0) or EOS-80 (SP, potential temperature, sigma-theta). Mixing them (sigma0 against sigma-theta, CT against potential temperature) gives small but systematic offsets.",
+      "Units: sea pressure in dbar (absolute minus 10.1325), practical salinity (PSS-78, unitless), in-situ temperature in °C, Absolute Salinity in g kg-1; depth is positive down."
+    ],
+    "waves": [
+      "Wave directions are \"from\" and current directions \"toward\"; NDBC follows that convention."
+    ],
+    "sealevel": [
+      "`sea_level` is in m relative to a stated datum. CO-OPS hourly levels come relative to MSL and monthly means relative to station datum (STND); convert to one datum before differencing or comparing.",
+      "Screen gauge records for spikes and datum jumps with `qaqc.range` and `changepoint.single` before rates, acceleration or extremes.",
+      "For surge, prefer `tide.skew_surge` to the detided residual from `transform.difference`: the residual carries tide-surge interaction and small timing errors near high water.",
+      "`sealevel.htf_days` and `sealevel.extremes.still_water` refer to MHHW from `noaa-coops-datums`; a datum from another epoch shifts every count."
+    ]
   }
 }

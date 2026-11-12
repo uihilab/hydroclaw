@@ -41,6 +41,8 @@ import { buildProv, lineage } from '../utils/prov.js';
 import { loadGraph, describeCapability, describeDataset, listGraphDatasets, connectivity, graphStats, lintGraph, graphIndex } from '../utils/graph.js';
 import { launchSwarm } from './hydro-swarm.js';
 import { loadAllNodes } from '../compute-node.js';
+import { libraryEntries } from '../utils/methodLibrary.js';
+import { listSkills } from '../utils/skillRunner.js';
 import { describeNodes } from '../utils/remoteRun.js';
 import { findSites } from '../utils/sites.js';
 import { readBrief, updateScope } from '../utils/scope.js';
@@ -74,11 +76,104 @@ router.get('/capabilities', async (req, res) => {
 });
 
 // Method graph: counts, connectivity, one capability, datasets.
+// Every specific link between capabilities (a producer whose output names the variables a
+// consumer's input names), for the overview map of the method graph browser. Inputs open on
+// any variable are left out: nearly every series analysis takes them. Cached per loaded graph.
+const linkCache = new WeakMap();
+function capabilityLinks(graph) {
+  if (!linkCache.has(graph)) {
+    const links = [];
+    for (const id of Object.keys(graph.capabilities)) {
+      for (const to of describeCapability(graph, id)?.feedsAll || []) links.push({ from: id, to });
+    }
+    linkCache.set(graph, links);
+  }
+  return linkCache.get(graph);
+}
+
+// The whole graph for the map in the method graph browser: capabilities, their methods with
+// the runtimes of their implementations, datasets with the capability that fetches them, and
+// the specific links between capabilities. Compact, and cached per loaded graph.
+const atlasCache = new WeakMap();
+function graphAtlas(graph) {
+  if (!atlasCache.has(graph)) {
+    const caps = Object.values(graph.capabilities).map((c) => ({ id: c.id, label: c.label, domain: c.domain, family: c.family }));
+    const methods = Object.values(graph.methods).map((m) => ({ id: m.id, label: m.label || m.id, capability: m.capability,
+      impls: [...(m.implementations || []).map((i) => `${i.runtime}:${i.package}`), ...(m.skill ? [`skill:${m.skill}`] : [])] }));
+    const datasets = Object.values(graph.datasets).map((d) => ({ id: d.id, label: d.label || d.id, fetch: d.fetch, domain: d.domain }));
+    // Links into analyses that take any series (trend tests, bias adjustment, composites) are
+    // too many to draw one by one, so they are counted per pair of domains.
+    const dom = (id) => graph.capabilities[id]?.domain;
+    const pairs = new Map();
+    for (const id of Object.keys(graph.capabilities)) {
+      for (const to of describeCapability(graph, id)?.feedsGeneric || []) {
+        const a = dom(id), b = dom(to);
+        if (!a || !b || a === b) continue;
+        const key = [a, b].sort().join("|");
+        pairs.set(key, (pairs.get(key) || 0) + 1);
+      }
+    }
+    const generic = [...pairs].map(([key, count]) => ({ a: key.split("|")[0], b: key.split("|")[1], count }));
+    atlasCache.set(graph, { capabilities: caps, methods, datasets, links: capabilityLinks(graph), generic });
+  }
+  return atlasCache.get(graph);
+}
+
+// What runs without agent-written code, per capability: library entries (a call spec through a
+// generic caller, or a reviewed script) and runnable skills, with what each was tested on, and
+// the capability's methods that have neither yet.
+router.get('/runnable', async (req, res) => {
+  try {
+    const projectPath = req.query.projectPath || undefined;
+    const graph = loadGraph({ projectPath });
+    const [lib, skills] = await Promise.all([libraryEntries(), listSkills(projectPath)]);
+    const by = new Map();
+    const add = (cap, item) => { if (graph.capabilities[cap]) (by.get(cap) || by.set(cap, []).get(cap)).push(item); };
+    for (const e of lib) {
+      const methodId = e.id.split('@')[0];
+      const m = graph.methods[e.id] || graph.methods[methodId];
+      add(e.capability || m?.capability, {
+        kind: e.call ? 'call' : 'script', id: e.id, method: m?.id || methodId, label: m?.label || methodId,
+        runtime: e.runtime, packages: e.packages || [], target: e.call ? e.call.function : e.file, needs: e.needs || [],
+        tested: e.tested || null, references: m?.references || [],
+      });
+    }
+    for (const s of skills) {
+      const v = s.validation;
+      for (const cap of s.capabilities || []) add(cap, {
+        kind: 'skill', id: s.id, method: s.method || null, label: s.name, description: s.description, runtime: s.runtime,
+        packages: s.requiredRuntimePackages || [], target: s.id, needs: s.params?.required || [], scope: s.scope || 'core',
+        tested: v ? [v.against && `against ${v.against}`, v.dataset, v.metric && v.value && `${v.metric} ${v.value}`, v.date].filter(Boolean).join('; ') : null,
+        references: s.references || [],
+      });
+    }
+    const capabilities = Object.values(graph.capabilities).map((c) => {
+      const runnable = by.get(c.id) || [];
+      const covered = new Set(runnable.map((r) => r.method).filter(Boolean));
+      const methods = graph.methodsByCapability[c.id] || [];
+      return { id: c.id, label: c.label, domain: c.domain, methods: methods.length, runnable,
+        pending: methods.filter((m) => !covered.has(m.id) && !(m.skill && runnable.some((r) => r.kind === 'skill' && r.id === m.skill)) && !runnable.some((r) => r.id.split('@')[0] === m.id)).map((m) => ({ id: m.id, label: m.label || m.id })) };
+    });
+    res.json({ domains: Object.entries(graph.domains).map(([id, d]) => ({ id, label: d.label || id })), capabilities });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/graph', async (req, res) => {
   const graph = loadGraph({ projectPath: req.query.projectPath || undefined, refresh: req.query.refresh === '1' });
   if (req.query.capability) {
     const d = describeCapability(graph, req.query.capability);
-    return d ? res.json(d) : res.status(404).json({ error: `Unknown capability '${req.query.capability}'` });
+    if (!d) return res.status(404).json({ error: `Unknown capability '${req.query.capability}'` });
+    // What a plan step runs without agent-written code (the capability procedure's "Runs" lines).
+    const [lib, skills] = await Promise.all([libraryEntries(), listSkills(req.query.projectPath || undefined)]);
+    const methodIds = new Set(d.methods.map((m) => m.id));
+    d.runs = [
+      ...lib.filter((e) => e.capability === d.id || (!e.capability && methodIds.has(e.id.split('@')[0])))
+        .map((e) => `${e.id.split('@')[0]}: ${e.call ? `package call ${e.call.function}` : `library script ${e.file}`}${e.tested ? ', tested' : ''}`),
+      ...skills.filter((x) => (x.capabilities || []).includes(d.id)).map((x) => `skill ${x.id}${x.validation ? ', validated' : ''}`),
+    ];
+    return res.json(d);
   }
   if (req.query.dataset) {
     const d = describeDataset(graph, req.query.dataset);
@@ -86,6 +181,8 @@ router.get('/graph', async (req, res) => {
   }
   if (req.query.datasets) return res.json({ datasets: listGraphDatasets(graph, { detail: req.query.datasets === 'detail' }) });
   if (req.query.index) return res.json({ totals: graphStats(graph).totals, domains: graphIndex(graph) });
+  if (req.query.links) return res.json({ links: capabilityLinks(graph) });
+  if (req.query.atlas) return res.json(graphAtlas(graph));
   const conn = connectivity(graph);
   res.json({ ...graphStats(graph), reachable: conn.reachable.length, unreachable: conn.unreachable, lint: lintGraph(graph).errors.length });
 });
@@ -251,7 +348,8 @@ router.post('/run', async (req, res) => {
       tasks: tasks.map((t) => (fresh ? { ...t, noCache: true } : t)),
       planFile: planFileOf(plan.question?.id || DEFAULT_QUESTION),
       questionId: plan.question?.id || DEFAULT_QUESTION,
-      startedBy: via === 'agent' ? 'agent' : 'page',
+      // The token says who is asking; via can only add 'agent', never remove it.
+      startedBy: req.tokenScope === 'agent' || via === 'agent' ? 'agent' : 'page',
     });
     plan.runs =[...(plan.runs || []), { swarmId: run.swarmId, startedAt: new Date().toISOString() }];
     await writePlan(projectPath, plan);

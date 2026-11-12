@@ -127,7 +127,12 @@
       "label": "Height above nearest drainage (HAND)",
       "family": "terrain",
       "in": { "path": "grid<static,grid>[elevation]", "streams": "grid<static,grid>[stream_network]:mask", "fdir": { "type": "grid<static,grid>[flow_direction]", "optional": true } },
-      "out": { "path": "grid<static,grid>[hand]" }
+      "out": { "path": "grid<static,grid>[hand]" },
+      "guidance": {
+        "checks": [
+          "Use the stream network from `geo.streams.extract` and record its threshold."
+        ]
+      }
     },
     "geo.terrain.slope": {
       "label": "Slope and aspect from a DEM",
@@ -154,7 +159,18 @@
       "family": "basin_geometry",
       "in": { "path": "grid<static,grid>[flow_direction]", "outlets": { "type": "geometry<static,stations>[]", "optional": true }, "streams": { "type": "grid<static,grid>[stream_network]:mask", "optional": true } },
       "out": { "file": "geometry<static,basin>[]" },
-      "params": { "outlet": { "type": "number[]", "description": "[lon, lat] of a single pour point when no outlets geometry is connected" },"snap_distance": { "type": "number", "description": "Maximum snapping distance of outlets to the stream network (map units)" } }
+      "params": { "outlet": { "type": "number[]", "description": "[lon, lat] of a single pour point when no outlets geometry is connected" },"snap_distance": { "type": "number", "description": "Maximum snapping distance of outlets to the stream network (map units)" } },
+      "guidance": {
+        "checks": [
+          "`snap_distance` is in map units: delineate on a DEM in a projected CRS in metres, not degrees."
+        ],
+        "report": [
+          "DEM product and resolution, outlet coordinates, and drainage area."
+        ],
+        "pitfalls": [
+          "D8 delineation fails on low-relief coastal plains and in areas with ditches or levees; for gages there prefer NLDI basins (`geo.basin.delineate`) and inspect the polygon on a map (`figure.map`)."
+        ]
+      }
     },
     "geo.basin.hypsometry": {
       "label": "Hypsometric curve and integral of areas",
@@ -173,7 +189,12 @@
       "family": "landcover",
       "in": { "path": "grid<static,grid>[land_cover]", "zones": "geometry<static,$s>[]" },
       "out": { "file": "table<static,$s>[land_cover_fraction]:attributes" },
-      "params": { "groups": { "type": "object", "description": "Optional mapping of classes to groups (e.g. NLCD 21-24 to 'developed')" } }
+      "params": { "groups": { "type": "object", "description": "Optional mapping of classes to groups (e.g. NLCD 21-24 to 'developed')" } },
+      "guidance": {
+        "report": [
+          "Product and year, class grouping and fractions per polygon."
+        ]
+      }
     },
     "geo.landcover.change": {
       "label": "Land-cover transition matrix between two dates",
@@ -224,14 +245,30 @@
       "family": "rs_products",
       "in": { "path": "grid<$t,grid>[$v]:index" },
       "out": { "path": "grid<$t,grid>[surface_water_extent]:mask" },
-      "params": { "threshold": { "type": "number", "default": 0 } }
+      "params": { "threshold": { "type": "number", "default": 0 } },
+      "guidance": {
+        "report": [
+          "Water threshold and how it was chosen."
+        ],
+        "pitfalls": [
+          "A fixed water threshold fails over turbid water, shadows and snow; inspect the mask on a map (`figure.map`)."
+        ]
+      }
     },
     "rs.snow.cover_fraction": {
       "label": "Fractional snow-covered area from NDSI",
       "family": "rs_products",
       "in": { "path": "grid<$t,grid>[ndsi]" },
       "out": { "path": "grid<$t,grid>[snow_cover_fraction]" },
-      "params": { "ndsi_threshold": { "type": "number", "default": 0.4 } }
+      "params": { "ndsi_threshold": { "type": "number", "default": 0.4 } },
+      "guidance": {
+        "report": [
+          "Snow threshold and how it was chosen."
+        ],
+        "pitfalls": [
+          "NDSI and MNDWI use the same bands, so water bodies look like snow; mask water before snow mapping."
+        ]
+      }
     },
     "rs.gapfill.cloud": {
       "label": "Fill cloud gaps in a daily raster series (temporal and combined-sensor filters)",
@@ -243,9 +280,14 @@
     "rs.composite": {
       "label": "Temporal composite of a raster time series (median, maximum value, mean, geometric median)",
       "family": "rs_products",
-      "in": { "path": "grid<$t,grid>[$v]" },
+      "in": { "path": "grid<!static,grid>[$v]" },
       "out": { "path": "grid<{period},grid>[$v]" },
-      "params": { "period": { "type": "string", "enum": ["monthly", "seasonal", "annual", "static"], "default": "monthly" }, "stat": { "type": "string", "enum": ["median", "max", "mean", "geomedian"], "default": "median" } }
+      "params": { "period": { "type": "string", "enum": ["monthly", "seasonal", "annual", "static"], "default": "monthly" }, "stat": { "type": "string", "enum": ["median", "max", "mean", "geomedian"], "default": "median" } },
+      "guidance": {
+        "report": [
+          "Composite period and statistic."
+        ]
+      }
     },
     "geo.reproject.raster": {
       "label": "Reproject (warp) a raster to another coordinate reference system",
@@ -266,7 +308,13 @@
       "family": "geoprocessing",
       "in": { "path": "grid<$t,grid>[$v]", "geometry": { "type": "geometry<static,*>[]", "optional": true } },
       "out": { "path": "grid<$t,grid>[$v]" },
-      "params": { "all_touched": { "type": "boolean", "default": false } }
+      "params": { "all_touched": { "type": "boolean", "default": false } },
+      "guidance": {
+        "pitfalls": [
+          "Longitudes in 0–360 and descending latitude axes break bbox clipping; normalise them before clipping.",
+          "Cell-centre masks drop cells that straddle the boundary; `all_touched: true` includes them and biases small basins the other way."
+        ]
+      }
     }
   },
   "methods": {
@@ -354,7 +402,8 @@
         { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.fill_depressions" },
         { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_fill_depressions" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "richdem versus pysheds versus WhiteboxTools filled DEMs on a 3DEP tile" }]
+      "validation": [{ "kind": "cross_implementation", "source": "richdem versus pysheds versus WhiteboxTools filled DEMs on a 3DEP tile" }],
+      "when": "Default DEM conditioning: fill depressions unless roads or culverts dam flow."
     },
     "geo.dem.fill_wang_liu": {
       "capability": "geo.dem.condition", "label": "Wang and Liu spill-elevation depression filling",
@@ -374,7 +423,8 @@
         { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.breach_depressions_least_cost" },
         { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_breach_depressions_least_cost" }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Where roads or culverts dam flow in the DEM."
     },
     "geo.fdir.d8": {
       "capability": "geo.flow.direction", "label": "D8 single-flow direction",
@@ -386,7 +436,8 @@
         { "runtime": "r", "package": "terra", "function": "terra::flowDir" },
         { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_d8_pointer" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "pysheds versus WhiteboxTools D8 pointers (after mapping direction codes)" }]
+      "validation": [{ "kind": "cross_implementation", "source": "pysheds versus WhiteboxTools D8 pointers (after mapping direction codes)" }],
+      "when": "For basin delineation."
     },
     "geo.fdir.dinf": {
       "capability": "geo.flow.direction", "label": "D-infinity flow direction",
@@ -396,7 +447,8 @@
         { "runtime": "python", "package": "pysheds", "function": "pysheds.grid.Grid.flowdir", "call": "grid.flowdir(dem, routing='dinf')" },
         { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.d_inf_pointer" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "pysheds versus WhiteboxTools D-infinity angles" }]
+      "validation": [{ "kind": "cross_implementation", "source": "pysheds versus WhiteboxTools D-infinity angles" }],
+      "when": "For flow dispersion on hillslopes."
     },
     "geo.facc.d8": {
       "capability": "geo.flow.accumulation", "label": "D8 flow accumulation",
@@ -547,7 +599,8 @@
         { "runtime": "r", "package": "exactextractr", "function": "exactextractr::exact_extract", "call": "exact_extract(lc, polys, 'frac')" },
         { "runtime": "python", "package": "rasterstats", "function": "rasterstats.zonal_stats", "call": "zonal_stats(polys, lc_path, categorical=True)" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "exactextractr (fractional cells) versus rasterstats (cell centres)" }]
+      "validation": [{ "kind": "cross_implementation", "source": "exactextractr (fractional cells) versus rasterstats (cell centres)" }],
+      "when": "Polygons with partial cells at basin edges."
     },
     "geo.lc.cover_statistics": {
       "capability": "geo.landcover.summary", "label": "NLCD class and category percentages",
@@ -556,7 +609,8 @@
       "implementations": [
         { "runtime": "python", "package": "pygeohydro", "function": "pygeohydro.cover_statistics" }
       ],
-      "validation": []
+      "validation": [],
+      "when": "NLCD class and category shares."
     },
     "geo.lcc.transition_matrix": {
       "capability": "geo.landcover.change", "label": "Cross-tabulation transition matrix",
@@ -576,7 +630,8 @@
         { "runtime": "r", "package": "rsi", "function": "rsi::landsat_mask_function" },
         { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.where", "call": "refl.where((qa & 0b11111) == 0)" }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Landsat Collection 2 (CFMask bits)."
     },
     "geo.cloud.s2_scl": {
       "capability": "rs.cloud_mask", "label": "Sentinel-2 scene classification (SCL) mask",
@@ -585,7 +640,8 @@
       "implementations": [
         { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.where", "call": "refl.where(~scl.isin([0, 1, 3, 8, 9, 10]))" }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Sentinel-2 L2A (Sen2Cor classes)."
     },
     "geo.index.ndvi": {
       "capability": "rs.index.ndvi", "label": "NDVI = (NIR - Red) / (NIR + Red)",
@@ -635,7 +691,8 @@
         { "runtime": "python", "package": "spyndex", "function": "spyndex.computeIndex" },
         { "runtime": "r", "package": "rsi", "function": "rsi::calculate_indices" }
       ],
-      "validation": [{ "kind": "package_tests", "source": "spyndex test suite", "url": "https://github.com/awesome-spectral-indices/spyndex" }]
+      "validation": [{ "kind": "package_tests", "source": "spyndex test suite", "url": "https://github.com/awesome-spectral-indices/spyndex" }],
+      "when": "Any other catalogue index, e.g. EVI, SAVI, NBR."
     },
     "geo.index.awei": {
       "capability": "rs.index.spectral", "label": "Automated water extraction index (AWEInsh, AWEIsh)",
@@ -645,7 +702,8 @@
         { "runtime": "python", "package": "spyndex", "function": "spyndex.computeIndex", "call": "computeIndex('AWEInsh', params={...})" },
         { "runtime": "r", "package": "rsi", "function": "rsi::calculate_indices" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "spyndex versus rsi" }]
+      "validation": [{ "kind": "cross_implementation", "source": "spyndex versus rsi" }],
+      "when": "Water with shadows (AWEIsh)."
     },
     "geo.water.fixed_threshold": {
       "capability": "rs.water.extent", "label": "Fixed water-index threshold",
@@ -654,7 +712,8 @@
       "implementations": [
         { "runtime": "python", "package": "xarray", "function": "xarray.where", "call": "xr.where(idx > 0, 1, 0).where(idx.notnull())" }
       ],
-      "validation": [{ "kind": "published", "source": "JRC Global Surface Water monthly water classification for the same scenes", "url": "https://global-surface-water.appspot.com/" }]
+      "validation": [{ "kind": "published", "source": "JRC Global Surface Water monthly water classification for the same scenes", "url": "https://global-surface-water.appspot.com/" }],
+      "when": "Default threshold of 0 for NDWI and MNDWI."
     },
     "geo.water.otsu": {
       "capability": "rs.water.extent", "label": "Otsu adaptive threshold on a water index",
@@ -663,7 +722,8 @@
       "implementations": [
         { "runtime": "python", "package": "scikit-image", "function": "skimage.filters.threshold_otsu" }
       ],
-      "validation": [{ "kind": "published", "source": "JRC Global Surface Water classification", "url": "https://global-surface-water.appspot.com/" }]
+      "validation": [{ "kind": "published", "source": "JRC Global Surface Water classification", "url": "https://global-surface-water.appspot.com/" }],
+      "when": "Per scene, when the index histogram is bimodal."
     },
     "geo.water.dswe": {
       "capability": "rs.water.extent", "label": "Dynamic Surface Water Extent (DSWE) decision rules",
@@ -679,7 +739,8 @@
       "implementations": [
         { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.clip", "call": "(-0.01 + 1.45 * ndsi).clip(0, 1)" }
       ],
-      "validation": [{ "kind": "published", "source": "Salomonson and Appel (2004) regression against Landsat-derived snow fraction" }]
+      "validation": [{ "kind": "published", "source": "Salomonson and Appel (2004) regression against Landsat-derived snow fraction" }],
+      "when": "Fractional snow cover from NDSI."
     },
     "geo.fsc.binary_ndsi": {
       "capability": "rs.snow.cover_fraction", "label": "Binary snow map by NDSI threshold",
@@ -688,7 +749,8 @@
       "implementations": [
         { "runtime": "python", "package": "xarray", "function": "xarray.where", "call": "xr.where(ndsi >= 0.4, 1.0, 0.0).where(ndsi.notnull())" }
       ],
-      "validation": []
+      "validation": [],
+      "when": "Snow or no snow at NDSI 0.4."
     },
     "geo.gapfill.temporal": {
       "capability": "rs.gapfill.cloud", "label": "Terra-Aqua combination and adjacent-day temporal filter",
@@ -698,7 +760,8 @@
         { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.combine_first" },
         { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.interpolate_na", "call": "interpolate_na('time', method='nearest', max_gap=pd.Timedelta(days=2))" }
       ],
-      "validation": [{ "kind": "published", "source": "Accuracy of filtered MODIS snow maps against station snow depth in Parajka and Bloeschl (2008)" }]
+      "validation": [{ "kind": "published", "source": "Accuracy of filtered MODIS snow maps against station snow depth in Parajka and Bloeschl (2008)" }],
+      "when": "Daily MODIS snow: Terra and Aqua, then adjacent days."
     },
     "geo.gapfill.spatial_snowline": {
       "capability": "rs.gapfill.cloud", "label": "Spatial and snow-line filters (Gafurov and Bardossy)",
@@ -715,7 +778,8 @@
         { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.resample", "call": "da.resample(time='1MS').median()" },
         { "runtime": "r", "package": "terra", "function": "terra::tapp", "call": "tapp(x, index='months', fun='median')" }
       ],
-      "validation": [{ "kind": "cross_implementation", "source": "xarray resample versus terra::tapp" }]
+      "validation": [{ "kind": "cross_implementation", "source": "xarray resample versus terra::tapp" }],
+      "when": "Reflectance composites."
     },
     "geo.composite.max_value": {
       "capability": "rs.composite", "label": "Maximum-value composite",
@@ -725,7 +789,8 @@
         { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.resample", "call": "da.resample(time='16D').max()" },
         { "runtime": "r", "package": "terra", "function": "terra::tapp", "call": "tapp(x, index, fun='max')" }
       ],
-      "validation": [{ "kind": "published", "source": "MODIS MOD13Q1 16-day composited NDVI" }]
+      "validation": [{ "kind": "published", "source": "MODIS MOD13Q1 16-day composited NDVI" }],
+      "when": "NDVI composites that suppress residual cloud."
     },
     "geo.composite.geomedian": {
       "capability": "rs.composite", "label": "Geometric-median (geomedian) composite",
@@ -778,7 +843,10 @@
       "access": { "protocol": "arcgis_image_service", "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer", "auth": "none" },
       "fetch": "fetch.geo.dem",
       "references": ["USGS_3DEP"],
-      "license": "Public domain"
+      "license": "Public domain",
+      "notes": [
+        "Elevations over rivers and lakes are the water surface at acquisition, not the channel bed."
+      ]
     },
     "copernicus-dem-glo30": {
       "label": "Copernicus DEM GLO-30 (global 30 m digital surface model)",
@@ -790,7 +858,11 @@
       "fetch": "fetch.geo.stac",
       "fetchParams": { "collection": "cop-dem-glo-30", "assets": ["data"] },
       "references": ["CopernicusDEM"],
-      "license": "Copernicus DEM licence (free, with attribution)"
+      "license": "Copernicus DEM licence (free, with attribution)",
+      "notes": [
+        "Elevations over rivers and lakes are the water surface at acquisition, not the channel bed.",
+        "A surface model including canopy and buildings: HAND and TWI on it are biased in forests and cities; prefer `usgs-3dep-dem` in the United States."
+      ]
     },
     "nlcd-landcover": {
       "label": "National Land Cover Database land cover",
@@ -813,7 +885,10 @@
       "fetch": "fetch.geo.stac",
       "fetchParams": { "collection": "esa-worldcover", "assets": ["map"] },
       "references": ["Zanaga2022"],
-      "license": "CC BY 4.0"
+      "license": "CC BY 4.0",
+      "notes": [
+        "The 2020 and 2021 maps come from different algorithm versions; differences between them are not land-cover change."
+      ]
     },
     "nhdplus-hr": {
       "label": "NHDPlus High Resolution flowlines, catchments and waterbodies",
@@ -849,7 +924,11 @@
       "fetch": "fetch.geo.stac",
       "fetchParams": { "collection": "landsat-c2-l2", "assets": ["blue", "green", "red", "nir08", "swir16", "swir22", "qa_pixel"] },
       "references": ["Crawford2023", "PlanetaryComputer"],
-      "license": "Public domain"
+      "license": "Public domain",
+      "notes": [
+        "Apply the scale and offset before any index: reflectance = DN × 0.0000275 − 0.2; check the item metadata.",
+        "Landsat 7 images after May 2003 have scan-line gaps (SLC-off); composite or exclude them."
+      ]
     },
     "sentinel-2-l2a": {
       "label": "Sentinel-2 Level-2A surface reflectance",
@@ -861,7 +940,11 @@
       "fetch": "fetch.geo.stac",
       "fetchParams": { "collection": "sentinel-2-l2a", "assets": ["B02", "B03", "B04", "B08", "B11", "B12", "SCL"] },
       "references": ["Drusch2012", "PlanetaryComputer"],
-      "license": "Copernicus Sentinel data terms (free and open)"
+      "license": "Copernicus Sentinel data terms (free and open)",
+      "notes": [
+        "From processing baseline 04.00 the reflectance carries a −1000 offset; apply it before any index and check the item metadata.",
+        "SWIR bands are at 20 m and visible and NIR bands at 10 m; state the common resolution chosen when loading."
+      ]
     },
     "modis-mod10a1-snow": {
       "label": "MODIS/Terra Snow Cover Daily L3 Global 500 m (MOD10A1, version 6.1), NDSI snow cover",
@@ -873,7 +956,10 @@
       "fetch": "fetch.geo.earthdata",
       "fetchParams": { "short_name": "MOD10A1", "version": "61" },
       "references": ["HallRiggs2021mod10a1", "earthaccess"],
-      "license": "NASA open data"
+      "license": "NASA open data",
+      "notes": [
+        "NDSI snow cover runs from 0 to 100 with flag codes above 100; scale to 0–1 and mask flags before `rs.snow.cover_fraction`."
+      ]
     },
     "modis-mod13q1-ndvi": {
       "label": "MODIS/Terra Vegetation Indices 16-day 250 m (MOD13Q1, version 6.1)",
@@ -954,5 +1040,14 @@
     "Holben1986": { "doi": "10.1080/01431168608948945", "cite": "Holben, B. N. (1986). Characteristics of maximum-value composite images from temporal AVHRR data. International Journal of Remote Sensing, 7(11), 1417-1434." },
     "Roberts2017": { "doi": "10.1109/TGRS.2017.2723896", "cite": "Roberts, D., Mueller, N., & McIntyre, A. (2017). High-dimensional pixel composites from Earth observation time series. IEEE Transactions on Geoscience and Remote Sensing, 55(11), 6254-6264." },
     "Snyder1987": { "doi": "10.3133/pp1395", "cite": "Snyder, J. P. (1987). Map projections: A working manual. U.S. Geological Survey Professional Paper 1395." }
+  },
+  "familyGuidance": {
+    "rs_products": [
+      "Report for every image product: collection, dates, cloud filter, mask flags, scale and offset, grid resolution and CRS, clear observations per pixel, and the index formula and bands.",
+      "Mixing sensors (Landsat 5/7 with 8/9, Landsat with Sentinel-2) shifts index values; check consistency on overlapping dates before trend work."
+    ],
+    "dem": [
+      "Terrain: report DEM product and resolution, conditioning, flow algorithm and stream threshold."
+    ]
   }
 }

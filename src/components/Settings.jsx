@@ -9,6 +9,7 @@ import AccountContent from './settings/AccountContent';
 import MessagingContent from './settings/MessagingContent';
 import PermissionsContent from './settings/PermissionsContent';
 import McpServersContent from './settings/McpServersContent';
+import ComputePanel from './ComputePanel';
 
 // HydroClaw settings: which model runs the agent, where studies live, what
 // this machine can compute, and the identity used for study versions.
@@ -17,6 +18,7 @@ const SECTIONS = [
   { id: 'agent', label: 'Agent', note: 'Which model plans and explains' },
   { id: 'studies', label: 'Studies', note: 'Folder, theme and language' },
   { id: 'environment', label: 'Environment', note: 'What this machine can run' },
+  { id: 'compute', label: 'Compute', note: 'SSH machines and Slurm clusters' },
   { id: 'messaging', label: 'Messaging', note: 'Discord, Telegram, Slack, WhatsApp' },
   { id: 'versions', label: 'Versions', note: 'Identity for study history' },
 ];
@@ -510,6 +512,7 @@ function Settings({ isOpen, onClose, projects = [], initialTab = 'agent' }) {
             {section === 'agent' && <AgentSection projects={projects} />}
             {section === 'studies' && <StudiesSection />}
             {section === 'environment' && <EnvironmentSection />}
+            {section === 'compute' && <ComputePanel mode="settings" />}
             {section === 'messaging' && <MessagingContent />}
             {section === 'versions' && <div className="hc-flat max-w-2xl"><GitSettings /></div>}
           </main>

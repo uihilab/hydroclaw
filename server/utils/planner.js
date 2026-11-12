@@ -203,7 +203,7 @@ async function probeAvailability(skillId, params, projectPath) {
   const payload = { ...params, check_only: true };
   return new Promise((resolve) => {
     const proc = spawn(prep.bin, buildSpawnArgs(manifest, payload), {
-      cwd: projectPath || manifest._dir, env: buildSkillEnv(payload, projectPath, manifest.runtime),
+      cwd: projectPath || manifest._dir, env: buildSkillEnv(payload, projectPath, manifest.runtime, manifest.id),
     });
     let out = '';
     proc.stdout.on('data', (d) => { out += d; });
@@ -322,6 +322,8 @@ function capabilityCost(entry) {
   const o = options.find((x) => x.availability !== 'unavailable');
   if (!o) return 10;
   if (o.kind === 'skill') return o.status === 'induced' && !o.validated ? 6 : o.validated ? 1 : 2;
+  // A container: 5 when its image is here, 7 plus up to 3 for its download size when it must be pulled.
+  if (o.runtime === 'container') return o.availability === 'ready' ? 5 : 7 + Math.min(3, o.sizeGB ?? 3);
   return o.availability === 'ready' ? 3 : 4;
 }
 
@@ -745,7 +747,7 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, goals, pre
     }
     // An agent's script is checked now, so a refused one never enters the plan.
     if (given) {
-      const chk = checkScript(given, { runtime: chosen.runtime, capability: step.capability, methodId: chosen.methodId, inputs: step.params });
+      const chk = checkScript(given, { runtime: chosen.runtime === 'container' ? 'python' : chosen.runtime, capability: step.capability, methodId: chosen.methodId, inputs: step.params });
       if (!chk.ok) {
         warnings.push(`${step.id}: the script passed for it was refused and not used:\n${describeViolations(chk.violations)}`);
         given = null;
@@ -762,7 +764,7 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, goals, pre
     // A script this study already has is checked too: one that breaks the rules is not reused.
     let kept = reused;
     if (kept?.script && !lib?.script && !given) {
-      const chk = checkScript(kept.script, { runtime: chosen.runtime, capability: step.capability, methodId: chosen.methodId, inputs: step.params });
+      const chk = checkScript(kept.script, { runtime: chosen.runtime === 'container' ? 'python' : chosen.runtime, capability: step.capability, methodId: chosen.methodId, inputs: step.params });
       if (!chk.ok) {
         warnings.push(`${step.id}: the script this study already had for it was refused and must be rewritten:
 ${describeViolations(chk.violations)}`);

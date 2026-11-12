@@ -268,9 +268,7 @@
     "title": "Skill Shortcuts",
     "useAll": "Use All",
     "categories": {
-      "data": "Data",
-      "analysis": "Analysis",
-      "spatial": "Spatial and figures",
+      "domains": "Domains",
       "writing": "Writing and review"
     },
     "promptSingle": "Please use the {{skill}} skill to help me with this task.\n\nDescribe your task here:",

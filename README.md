@@ -1,57 +1,87 @@
 <div align="center">
   <img src="public/hydroclaw-logo.svg" alt="HydroClaw" width="128" height="128">
   <h1>HydroClaw</h1>
-  <p><strong>Water research, computed and recorded.</strong></p>
+  <p><strong>Agentic hydrology and environmental workflows, with provenance and reliability.</strong></p>
 </div>
 
-HydroClaw sits between language-model agents and hydrological compute tools. The agent scopes the question, chooses methods and explains results; HydroClaw fetches the data, runs established and validated methods in private environments, records the provenance of every number, and assembles the manuscript from the run records.
+HydroClaw is a platform for computational research in hydrology and the environmental sciences in which language-model agents plan analyses but do not compute them. The agent receives a research question with its places and period and resolves an analysis plan over a typed method hypergraph. HydroClaw retrieves the data, executes established implementations in isolated Python, R, Node, and Shell environments, records the provenance of every result, and assembles a drafted manuscript from the run records.
 
-![The study page: questions with the state of their plans and runs, the next step, token use against the study's budget, and the agent docked beside the study.](docs/images/study.png)
+![The study page: research questions with the state of their plans and runs, the next step, token use against the budget, and the agent docked beside the questions.](docs/images/study.png)
 
-## How a study works
+## Research questions, plans, and runs
 
-A study is the work behind one paper: its questions, the places it covers (one study area or several domains) and their periods. Its folder (under `~/HydroClaw` by default) holds the data, the run records and the manuscript. The Study page takes it through five stages:
+Work is organized in projects (studies in the interface), each corresponding to one research scope. A project holds one or more research questions, the locations of interest, and periods. Its folder (under `~/HydroClaw` by default) holds the data, the run records, and a drafted manuscript. Each research question passes through five stages:
 
-1. **Scope.** Pick a USGS gage, a point or a region on the map, and the period. The scope drives data selection and planning.
-2. **Data.** Open datasets that cover the scope are listed with their access needs; files you already have are registered in place.
-3. **Analysis.** A plan is built over the method graph: data, transforms, the analysis method, and the diagnostics that test its assumptions. Each step lists alternative implementations. Run the plan in one call; steps are cached.
-4. **Results.** Tables, figures and assumption checks, each traced to its run record in `.hydroclaw/runs/`.
-5. **Manuscript.** `Reporting/paper/manuscript.qmd` is written from the run records (study area, data, methods with parameters and references, results, data and software availability). The agent writes only the narrative sections.
+1. **Scope.** Locations are stations of any monitoring network (stream gages, tide gauges, wells, and buoys), points, regions drawn on the map, or several domains within one project, and each question names the places it uses. The user sets the scope on the map or instructs the agent to set it. Datasets are matched to the scope by spatial and temporal coverage and by variable from the 87 open datasets registered in the method graph (station networks, reanalyses, gridded forcing, satellite products, CMIP6 projections, and elevation and land-cover data).
+2. **Data.** The datasets that cover the scope are listed with their access requirements; files the user already holds are registered in place.
+3. **Analysis.** The plan is a hyperpath over the method graph from the available data to the requested result: retrieval, transforms, the analysis method, and the diagnostics that test the method's assumptions. Each step lists its alternative implementations. The plan runs as one pipeline in dependency order, and unchanged steps reuse cached results.
+4. **Results.** Tables, figures, and assumption checks, each traced to its run record in `.hydroclaw/runs/`.
+5. **Manuscript.** `Reporting/paper/manuscript.qmd` is generated from the run records (study area, data, methods with parameters and references, results, and data and software availability). The agent writes only the narrative sections.
 
-![The plan of one question: datasets on the left, methods from the method graph in the middle, figures and checks on the right.](docs/images/plan.png)
+![The Studies page: every project on one map, with its place, its analysis, and the stage it has reached.](docs/images/studies.png)
 
-![Figures that compare the places of a study on shared axes, drawn by a skill from the recipe's figure specifications, with the study map and data coverage.](docs/images/comparison.png)
+The agent is docked beside the project and acts only on the user's request. It works through the `hydroclaw` MCP tools (`get_study`, `find_tools`, `set_scope`, `plan_study`, `run_plan`, and `hydro` for the remainder) and does not write ad-hoc analysis scripts. Example outputs from interactions throughg Antigravity and Codex are shown below:
 
-The agent is docked beside the study and is asked only when you choose to. It works through the `hydroclaw` MCP tools (`get_study`, `find_tools`, `set_scope`, `plan_study`, `run_plan`, and `hydro` for the rest), never through ad-hoc scripts.
+<p>
+  <img src="docs/images/agent-antigravity-request.png" width="32%" alt="The instruction to Antigravity: three Gulf estuaries with their tide gauges, river gages, and period; set the scope, add a question per estuary, plan each with the recipe, and stop when the plans are ready.">
+  <img src="docs/images/agent-antigravity-plan.png" width="32%" alt="Antigravity reports the confirmed scope, the datasets (NOAA CO-OPS, USGS NWIS, and HURDAT2), and the three questions with their plans ready.">
+</p>
+
+<p>
+  <img src="docs/images/agent-request.png" width="32%" alt="The instruction to Codex: the area, the period, the question, and the data, with no method named; Codex sets the scope, adds the question, and plans.">
+  <img src="docs/images/agent-plan.png" width="32%" alt="Codex reports the plan as ready: inputs, review, the 2-D flood simulation with a roughness sensitivity, and the outputs; nothing has been run.">
+  <img src="docs/images/agent-fix.png" width="32%" alt="A step that violated HydroClaw's figure rules is returned to Codex, which corrects the labels and re-plans without rerunning the simulations.">
+</p>
 
 ## The method graph
 
-Everything HydroClaw can plan with is data in `compute/graph/`: variables, typed capabilities (hyperedges between data types such as `series<daily,point>[discharge]`), methods with their procedures, implementations in established packages, validation cases and references, datasets with access and coverage, and assumptions linked to the diagnostics that test them. Planning is a hyperpath search over this graph. When a method has no implementation, the agent registers the code that implements it (a paper's repository, a package, a local folder), HydroClaw indexes it and wraps the function as a skill, and the skill is checked against published values. Until it passes, plans can use it but rank it below validated tools and mark it "Induced, not yet validated". See [compute/graph/README.md](compute/graph/README.md).
+`compute/graph/` holds the method graph as data: variables; typed capabilities, which are hyperedges between data types such as `series<daily,point>[discharge]`; methods with their procedures; implementations in established packages; validation cases and references; datasets with their access and coverage; and assumptions linked to the diagnostics that test them. Planning is a hyperpath search over this graph. When a method has no implementation, the agent registers code that implements it (a paper's repository, a package, or a local folder). HydroClaw indexes the code, wraps the function as a skill, and checks the skill against published values. Until the check passes, plans may use the skill, but it ranks below validated implementations and is marked "Induced, not yet validated". See [compute/graph/README.md](compute/graph/README.md).
+
+![The Methods page with the whole method hypergraph: capabilities grouped by domain (hydrology, hydroclimate, statistics, geospatial, water quality, and ocean and coastal), linked where one capability's output fills another's input.](docs/images/hypergraph.png)
 
 ![The Methods page: one capability of the method graph with the datasets and transforms that feed it, and the assumption checks and analyses that use it.](docs/images/method-graph.png)
 
-Compute skills (`compute/skills/<id>/`) wrap validated implementations in Python, R or Node. Agent skills (`skills/hydro-*/SKILL.md`) are short procedures the agent reads for data access, analysis choices, figures and writing; each names the graph capabilities it routes to.
+Compute skills (`compute/skills/<id>/`) wrap validated implementations in Python, R, Node, or required shell scripting. The agent procedures in `skills/` are generated from the graph: one per capability (`skills/capabilities/<domain>/<id>.md`, which gives its methods with the conditions for each, the checks, the quantities to report, and known pitfalls) and one per domain (`skills/hydro-<domain>/SKILL.md`). The writing, review, and replication procedures are written by hand. See [skills/README.md](skills/README.md).
 
-## Example study
+## Example projects
 
-[examples/gulf-compound-flooding](examples/gulf-compound-flooding) holds a complete study: storm-surge extremes and their dependence on river discharge at Galveston, Pensacola and Apalachicola bays, 1990–2023. It was run twice, by Codex and by Antigravity under the same requests, and each instance keeps its plans, scripts, tables, figures, provenance records and token use. The data are not included; each dataset record holds its request, so running the plans retrieves them again. The study is the case study of the HydroClaw paper.
+[examples/gulf-compound-flooding](examples/gulf-compound-flooding) contains a complete project: storm-surge extremes and their dependence on river discharge at Galveston, Pensacola, and Apalachicola bays, 1990–2023. Codex (GPT-6.1 Sol medium effort) and Antigravity (Gemini 4 Argon low effort) each ran it under the same instructions, and each instance retains its plans, scripts, tables, figures, provenance records, and token use. The data are not included; each dataset record holds its request, so rerunning the plans retrieves them.
 
-[examples/beaverdam-flood-inundation](examples/beaverdam-flood-inundation) holds a 2-D flood simulation: the flood of 16 May 2014 on Beaverdam Creek, Virginia, forced by the 15-minute record at USGS gage 01643880 on the USGS 3DEP DEM, with FluxCell's shallow-water solver on the GPU and two roughness cases. Codex planned it from one request that named the data but not the method.
+![The Gulf project on the method hypergraph, framed on its plan with the domains its steps belong to: the planner resolves the question back to data, then each step runs once all its inputs exist.](docs/images/hypergraph-gulf.gif)
+
+![How the plan of one bay's question connects: the tide-gauge, river-flow, and hurricane-track datasets on the left, the methods from the method graph in the middle, and figures and checks on the right.](docs/images/plan.png)
+
+![The Gulf results: the three bays compared on shared axes, drawn by a skill from the recipe's figure specifications, with the study map and data coverage.](docs/images/comparison.png)
+
+[examples/beaverdam-flood-inundation](examples/beaverdam-flood-inundation) contains a 2-D flood simulation of 16 May 2014 on Beaverdam Creek, Virginia: FluxCell's shallow-water solver on the GPU over the USGS 3DEP terrain, forced by the observed 15-minute inflow, with a baseline and two roughness cases. Codex planned it from instructions that named the data but not the method.
+
+![The Beaver Dam project on the method hypergraph, framed on its plan with the domains its steps belong to: the DEM and the gauge record, the completeness check, the FluxCell simulation for the baseline and two roughness cases, then the maps and the hydrograph.](docs/images/hypergraph-flood.gif)
+
+![How the Beaver Dam plan connects: the DEM and the 15-minute gauge record in the first wave, the three FluxCell simulations and the hydrograph in the second, and the depth map in the third.](docs/images/plan-flood.png)
+
+<p>
+  <img src="docs/images/flood-max-depth.png" width="49%" alt="Maximum flood depth over the Beaverdam Creek valley from the baseline FluxCell run (Manning n = 0.035), on the hillshaded 3DEP terrain.">
+  <img src="docs/images/flood-animation.gif" width="49%" alt="Water depth through the event, 16 May 2014, from the baseline FluxCell run, as the flood skill wrote it.">
+</p>
 
 ## Agents
 
 Settings → Agent lists the providers:
 
-- **Signed-in assistants:** Claude Code, Codex, Antigravity (Gemini).
-- **Your endpoint or key:** an OpenAI API key, or any job or OpenAI-compatible endpoint (for example a lab-hosted model); HydroClaw runs the agent loop itself.
-- **On this machine:** Ollama, LM Studio.
-- **API key in `.env`:** Groq, Together AI, Mistral, Fireworks.
+- **Signed-in assistants:** Claude Code, Codex, and Antigravity (Gemini).
+- **Endpoint or key:** an OpenAI API key, or any job or OpenAI-compatible endpoint (for example, a lab-hosted model); HydroClaw runs the agent loop itself.
+- **Local models:** Ollama and LM Studio.
+- **API key in `.env`:** Groq, Together AI, Mistral, and Fireworks.
 
-Settings → Environment shows what this machine can run (Python, R, Node, Docker, Quarto, TeX) and which data credentials exist. HydroClaw checks that credentials exist; it never asks for, reads or stores them.
+Settings → Environment shows the runtimes available on the machine (Python, R, Node, Docker, Quarto, and TeX) and which data credentials are present. HydroClaw verifies that credentials exist; it never requests, reads, or stores them.
+
+## Security constraints and risks
+
+HydroClaw runs as a single user on the researcher's computer, and everything it starts (the server, the agent tools, and the analysis code) runs under that operating-system account without a sandbox. It binds to `127.0.0.1` by default, accepts API calls only from its own pages, issues expiring sessions, and gives agents a separate token that cannot reach the compute panel or the terminals. Compute nodes are reached with keys held in the SSH agent or in a key file the user keeps; no password or private key is stored. Agents may place steps on a node, or run agent-written and induced code there, only when the user enables each on that node. Clusters that require multi-factor authentication for every connection cannot run plans, and processes of the same account, agents included, can use the account's keys and tokens. [SECURITY.md](SECURITY.md) states each control, constraint, and residual risk, and how to report a vulnerability.
 
 ## Quick start
 
-Requirements: [Node.js](https://nodejs.org/) 20 or later (22 LTS recommended), Python 3.10 or later, and optionally R, Docker and Quarto.
+Requirements: [Node.js](https://nodejs.org/) 20 or later (22 LTS recommended), Python 3.10 or later, and optionally R, Docker, and Quarto.
 
 ```bash
 git clone https://github.com/uihilab/hydroclaw.git
@@ -62,22 +92,22 @@ node scripts/setup-python-env.js
 npm run dev
 ```
 
-Open `http://localhost:5200` (or the port set in `.env`). R methods need `node scripts/setup-r-env.js` once R is installed. Packages install into `compute/.venv` and `compute/.Rlib`, never into your global environments.
+The app is served at `http://localhost:5200` (or the port set in `.env`). R methods require `node scripts/setup-r-env.js` once R is installed. Packages install into `compute/.venv` and `compute/.Rlib`, never into the user's global environments.
 
 ## Documentation
 
-The documentation is published at <https://uihilab.github.io/hydroclaw/> from `docs/` (built with MkDocs by `.github/workflows/docs.yml`). The user guide is also on the Docs page of the app: getting started, studies, the method graph, adding a capability, data, agents, and tips. Agent CLIs (Claude Code, Codex, Antigravity, Cursor) are checked for updates and retirements in Settings → Agents. Google retired Gemini CLI for individual accounts in June 2026; HydroClaw runs Antigravity CLI (`agy`) for the Gemini provider when it is installed.
+The documentation is published at <https://uihilab.github.io/hydroclaw/> from `docs/` (built with MkDocs by `.github/workflows/docs.yml`). The user guide is also available on the Docs page of the app: getting started, projects, the method graph, adding a capability, data, agents, and tips. Agent CLIs (Claude Code, Codex, Antigravity, and Cursor) are checked for updates and retirements in Settings → Agents. Google retired Gemini CLI for individual accounts in June 2026; HydroClaw runs Antigravity CLI (`agy`) for the Gemini provider when it is installed.
 
 ## Configuration
 
-`.env` holds the ports (`PORT`, `VITE_PORT`), the bind address (`HOST`), `JWT_SECRET` (required before exposing HydroClaw beyond localhost) and `WORKSPACES_ROOT`. HydroClaw's own settings live in `~/.hydroclaw/`: the study list, model endpoints, user-level skills, sources and graph layer. See [docs/configuration.md](docs/configuration.md) and [docs/faq.md](docs/faq.md).
+`.env` holds the ports (`PORT` and `VITE_PORT`), the bind address (`HOST`), `JWT_SECRET` (required before HydroClaw is exposed beyond localhost), and `WORKSPACES_ROOT`. HydroClaw's own settings are kept in `~/.hydroclaw/`: the project list, model endpoints, user-level skills, sources, and the graph layer. See [docs/configuration.md](docs/configuration.md) and [docs/faq.md](docs/faq.md).
 
 ## Development
 
 - Frontend: React and Vite (`src/`). Backend: Express (`server/`). MCP server: `core/src/mcp_server.ts`.
-- Checks: `npm run typecheck`, `cd core && npx tsc --noEmit -p .`, `node scripts/check-graph.mjs` (`--verify-refs` resolves DOIs on Crossref).
-- [AGENTS.md](AGENTS.md) describes the layout and conventions for working on HydroClaw.
-- [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose a capability, dataset or implementation.
+- Checks: `npm run typecheck`, `cd core && npx tsc --noEmit -p .`, and `node scripts/check-graph.mjs` (`--verify-refs` resolves DOIs on Crossref).
+- [AGENTS.md](AGENTS.md) describes the layout and conventions for development.
+- [CONTRIBUTING.md](CONTRIBUTING.md) describes how to propose a capability, dataset, or implementation.
 
 ## License
 
@@ -85,4 +115,7 @@ This repository contains components under the GNU General Public License v3.0 (G
 
 ## Acknowledgments
 
-HydroClaw's web interface began as a fork of [Dr. Claw](https://github.com/OpenLAIR/dr-claw) and [Claude Code UI](https://github.com/siteboon/claudecodeui); see [NOTICE](NOTICE). The app works using libraries from the [HydroSuite Framework](https://github.com/uihilab/HydroSuite) and public research code. It uses [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/), [Leaflet](https://leafletjs.com/) with [OpenFreeMap](https://openfreemap.org/) tiles, and [CodeMirror](https://codemirror.net/).
+HydroClaw's web interface began as a fork of [Dr. Claw](https://github.com/OpenLAIR/dr-claw) and [Claude Code UI](https://github.com/siteboon/claudecodeui); see [NOTICE](NOTICE). The app uses libraries from the [HydroSuite Framework](https://github.com/uihilab/HydroSuite) and public research code, together with [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/), [Leaflet](https://leafletjs.com/) with [OpenFreeMap](https://openfreemap.org/) tiles, and [CodeMirror](https://codemirror.net/).
+
+## References
+Erazo Ramirez, Carlos & Demir, Ibrahim. (2026) HydroClaw: A Method Hypergraph for Reproducible Hydrological Research with Language-Model Agents. In Development.

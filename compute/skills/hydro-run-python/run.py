@@ -6,8 +6,8 @@ Runs an agent-written method script that calls an established package
 
 The script is saved to .hydroclaw/scripts/ before it runs, so the exact code
 behind every result stays with the project; the executor's provenance
-record links to it. The script gets inputs(), out(), emit(), complete() and
-fail() from _shared/hydroclaw.py, pre-imported.
+record links to it. The script gets inputs(), out(), emit(), complete(),
+fail() and run_container() from _shared/hydroclaw.py, pre-imported.
 
 Params:
   script       Python source (or script_file: a path in the project)
@@ -49,6 +49,7 @@ stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
 saved = Path('.hydroclaw') / 'scripts' / f"{stamp}_{name}.py"
 saved.parent.mkdir(parents=True, exist_ok=True)
 saved.write_text(script, encoding='utf-8')
+os.environ['HYDROCLAW_SCRIPT_FILE'] = str(saved)   # figures record it, so they can be re-made
 
 versions = {}
 for p in packages:
@@ -58,7 +59,7 @@ for p in packages:
         versions[p] = None
 
 hydroclaw.emit(type='start', message=f"Running {name} ({', '.join(packages) or 'no extra packages'})", script=str(saved))
-env = {'__name__': '__main__', **{k: getattr(hydroclaw, k) for k in ('inputs', 'out', 'emit', 'complete', 'fail')}}
+env = {'__name__': '__main__', **{k: getattr(hydroclaw, k) for k in ('inputs', 'out', 'emit', 'complete', 'fail', 'run_container')}}
 _orig_complete = hydroclaw.complete
 
 

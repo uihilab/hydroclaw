@@ -1,0 +1,337 @@
+{
+  "$comment": "Snow domain library entries (compute/graph/domains/snow.json). Scripts with a MODE serve several methods; 'tested' records the real data each entry ran on through scripts/run-library-method.mjs and the check made.",
+  "fetch.snow_course.metloom@python:metloom": {
+    "file": "python/fetch.snow_course.metloom.py",
+    "capability": "fetch.snow.course",
+    "needs": [
+      "station",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "metloom"
+    ],
+    "tested": "2026-11-12, through the runner: NRCS course ABY:CA:SNOW Jan 2020-Jun 2021 (9 surveys) matches the AWDB REST SEMIMONTHLY values (2020-01-28 4.0 in = 101.6 mm, 2020-03-27 5.5 in = 139.7 mm); CDEC course ABY (dataset cdec-snow-courses, 10 surveys) matches the CDEC CSVDataServlet dur_code=M values and measurement dates"
+  },
+  "fetch.cdec.metloom@python:metloom": {
+    "file": "python/fetch.cdec.metloom.py",
+    "capability": "fetch.snow.cdec",
+    "needs": [
+      "station",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "metloom"
+    ],
+    "tested": "2026-11-12, through the runner: CDEC TNY (Tenaya Lake) 2022-10-01..2023-07-31, 304 days; 2023-04-01 SWE 1806.96 mm, depth 4445 mm, Tavg -5.0 degC equal the CSVDataServlet values (71.14 in, 175 in, 23 degF) after conversion"
+  },
+  "swe.sturm2010@r:nixmass": {
+    "file": "r/snow.depth_to_swe.nixmass.R",
+    "capability": "snow.depth_to_swe",
+    "mode": "st10",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "nixmass"
+    ],
+    "tested": "2026-11-12, through the runner: SNOTEL 663:CO:SNTL (Niwot) daily depth 2022-08-01..2023-07-31 (snotelr), snowclass alpine; against the pillow SWE on snow days: RMSE 39.6 mm, bias +16.9 mm (n 224)"
+  },
+  "swe.jonas2009@r:nixmass": {
+    "file": "r/snow.depth_to_swe.nixmass.R",
+    "capability": "snow.depth_to_swe",
+    "mode": "jo09",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "nixmass"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL depth WY2023 (Aug-Jul), elevation 3030 m, region 1 (Swiss calibration applied outside the Alps as an execution test): RMSE 20.9 mm, bias +2.5 mm against pillow SWE; 4 June days not computed"
+  },
+  "swe.pistocchi2016@r:nixmass": {
+    "file": "r/snow.depth_to_swe.nixmass.R",
+    "capability": "snow.depth_to_swe",
+    "mode": "pi16",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "nixmass"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL depth WY2023 (Aug-Jul), default rho_0 200, K 1 (South Tyrol calibration, execution test): RMSE 32.5 mm, bias +16.4 mm against pillow SWE"
+  },
+  "swe.guyennon2019@r:nixmass": {
+    "file": "r/snow.depth_to_swe.nixmass.R",
+    "capability": "snow.depth_to_swe",
+    "mode": "gu19",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "nixmass"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL depth WY2023 (Aug-Jul), region italy (execution test outside the Alps): RMSE 28.3 mm, bias +18.6 mm against pillow SWE; Aug-Oct days not computed"
+  },
+  "swe.delta_snow@r:nixmass": {
+    "file": "r/snow.depth_to_swe.nixmass.R",
+    "capability": "snow.depth_to_swe",
+    "mode": "delta.snow",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "nixmass"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL depth WY2023 starting snow-free 2022-08-01: RMSE 32.4 mm, bias +23.4 mm against pillow SWE (n 224)"
+  },
+  "swe.hs2swe@r:nixmass": {
+    "file": "r/snow.depth_to_swe.nixmass.R",
+    "capability": "snow.depth_to_swe",
+    "mode": "hs2swe",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "nixmass"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL depth WY2023 starting snow-free 2022-08-01: RMSE 21.1 mm, bias +11.7 mm against pillow SWE (n 224)"
+  },
+  "swe.constant_density@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.depth_to_swe",
+    "mode": "constant_density",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL depth WY2023, 312 kg m-3: RMSE 38.8 mm, bias +13.1 mm against pillow SWE; SWE equals depth x 0.312 exactly"
+  },
+  "swe.percentile_by_day@python:scipy": {
+    "file": "python/snow.swe_climatology.py",
+    "capability": "snow.swe.percentile",
+    "mode": "percentile",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot 663:CO:SNTL WTEQ WY1991-2024 (snotelr, 12,419 days), base WY1991-2020 (30 years): medians 1 Jan 124.5 mm, 1 Apr 312.4 mm, 1 May 330.2 mm against NRCS published 1991-2020 medians 4.8, 12.2, 13.0 in (121.9, 309.9, 330.2 mm)"
+  },
+  "snow_drought.warm_dry@python:scipy": {
+    "file": "python/snow.swe_climatology.py",
+    "capability": "snow.drought.classify",
+    "mode": "drought",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WY1991-2024, 1 April SWE and WYTD precipitation, base WY1991-2020 (30 years), thresholds 50/50: 18 none, 14 dry, 2 warm; percentile inputs share the code path checked against NRCS medians"
+  },
+  "phase.binary@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.precip_phase",
+    "mode": "partition:binary",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL daily precipitation and Tavg WY1991-2024: snowfall 15,982 mm, rainfall 10,909 mm; snow plus rain equals precipitation on every day"
+  },
+  "phase.linear_range@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.precip_phase",
+    "mode": "partition:brown",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WY1991-2024: snowfall 17,051 mm, rainfall 9,840 mm (more snow than binary, as the 0-2 degC ramp implies)"
+  },
+  "phase.auer@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.precip_phase",
+    "mode": "partition:auer",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WY1991-2024: snowfall 18,385 mm, rainfall 8,506 mm (0-6 degC transition)"
+  },
+  "phase.dai2008@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.precip_phase",
+    "mode": "partition:dai_annual",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WY1991-2024, dai_annual land coefficients: snowfall 16,820 mm, rainfall 9,564 mm (remainder is sleet)"
+  },
+  "snowfall_fraction.partition_sum@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.snowfall_fraction",
+    "mode": "fraction",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WY1991-2024 (34 years, none dropped), binary 0 degC: mean snowfall fraction 0.59 (WY2023 0.49, WY2024 0.70)"
+  },
+  "ros.musselman2018@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.rain_on_snow",
+    "mode": "ros:musselman2018",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WY1991-2024: 16 days with rain >= 10 mm on SWE >= 10 mm and SWE loss >= 20 % of rain plus loss"
+  },
+  "ros.freudiger2014@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.rain_on_snow",
+    "mode": "ros:freudiger2014",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WY1991-2024: 94 days with rain >= 3 mm on SWE >= 10 mm and SWE loss >= 20 % of rain plus loss"
+  },
+  "swe.metrics_xclim@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.metrics",
+    "mode": "metrics",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WTEQ WY1991-2024 (34 years): peak SWE and day equal a direct pandas maximum (WY2011 431.8 mm on day 142; WY2023 348.0 mm on day 96)"
+  },
+  "lag.xclim@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "snow.snowpack_flow_lag",
+    "mode": "lag",
+    "needs": [
+      "file",
+      "flow"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WTEQ with USGS 06725500 Middle Boulder Creek at Nederland daily flow, WY1991-1995 (the gage's overlapping record), q 0.9: median lag 53 days"
+  },
+  "swe.hill2019@python:numpy": {
+    "file": "python/snow.hill2019.py",
+    "capability": "snow.depth_to_swe",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL (663:CO:SNTL, 40.0358 N, 105.5452 W) daily depth Aug 2022-Jul 2023 with PPTWT 160 mm and TD 20.2 degC read from the authors' ClimateNA grids (communitysnowobs/snowdensity): equals the authors' Depth2SWE.py regression to 0.005 mm on all 365 days; against the pillow SWE RMSE 23.7 mm, bias -8.8 mm (n 224)"
+  },
+  "stefan.depth@python:numpy": {
+    "file": "python/frozen.stefan.py",
+    "capability": "frozen.stefan_depth",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: check value from Xie and Gough (2013) Eq. 1 with Table 1 case 1 (k 1.57, w 0.30, rho_d 1300, L 3.35e5) and index 1230 degC d: 1.598 m (hand evaluation of Eq. 1: 1.5982 m); real data: Niwot SNOTEL freezing and thawing indices WY1991-2024 from fi.xclim with k 2.0/1.5, theta 0.25, n 0.3/0.8 (an execution test: parameters are not site measurements), mean frost depth 1.08 m"
+  },
+  "swei.huning2020@python:scipy": {
+    "file": "python/snow.swei.py",
+    "capability": "snow.drought.swei",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL WTEQ WY1991-2024, 3-month integrals, base WY1991-2020: Gringorten probabilities equal scipy.stats.mstats.plotting_positions(alpha=beta=0.44) to 2e-16; months Aug-Sep left near normal (nonzero in under 75 % of years); Mar and May 2018 SWEI -0.57 (drier than normal)"
+  },
+  "snowline.krajci2014@python:numpy": {
+    "file": "python/snow.snowline_rsle.py",
+    "capability": "snow.cover.snowline",
+    "needs": [
+      "path",
+      "dem"
+    ],
+    "packages": [
+      "numpy",
+      "xarray",
+      "netCDF4"
+    ],
+    "tested": "2026-11-12, through the runner: MODIS MOD10A1 v6.1 NDSI_Snow_Cover (Planetary Computer modis-10A1-061) and Copernicus GLO-30 DEM, both 500 m EPSG:32613 over -105.8,39.9,-105.4,40.2 (Colorado Front Range), 1-20 May 2023: 2 of 20 images under 20 % cloud, RSLE 3078 m (1 May) and 3167 m (3 May); vectorized minimum equals a brute-force count over all candidate elevations"
+  },
+  "fetch.snow_gridded.subset@python:numpy": {
+    "file": "python/fetch.snodas.nsidc.py",
+    "capability": "fetch.snow.gridded",
+    "needs": [
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "numpy",
+      "xarray",
+      "netCDF4"
+    ],
+    "tested": "2026-11-12, through the runner: SNODAS masked 2023-04-01..03, bbox -105.62,39.98,-105.48,40.10 (14 x 16 cells): cell holding Niwot SNOTEL gives SWE 327, 325, 322 mm and depth 1.07, 1.04, 1.01 m against the pillow 325.1 mm and 1.09, 1.07, 1.02 m; melt 0 mm"
+  },
+  "wsf.pcr_garen1992@r:pls": {
+    "file": "r/wsf.pcr.pls.R",
+    "capability": "snow.water_supply_forecast",
+    "needs": [
+      "predictors",
+      "flow"
+    ],
+    "packages": [
+      "pls"
+    ],
+    "tested": "2026-11-12, through the runner: forecast point USGS 06614800 Michigan River near Cameron Pass (1.54 mi2) April-July volume, predictors 1 April SWE and WYTD precipitation at SNOTEL Joe Wright (551) and Lake Irene (565), WY1991-2024 (34 years): 1 component by LOO RMSE, jackknife SE 0.42 million m3 on a 2.16 million m3 mean, LOO NSE 0.39; fitted and LOO values equal scikit-learn StandardScaler+PCA+LinearRegression to 0.5 m3"
+  },
+  "fi.xclim@python:xclim": {
+    "file": "python/snow.xclim.py",
+    "capability": "frozen.degree_day_index",
+    "mode": "freezing_index",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim"
+    ],
+    "tested": "2026-11-12, through the runner: Niwot SNOTEL Tavg WY1991-2024: freezing index Jul 2021-Jun 2022 844.3 K d equals a direct sum of negative daily means; seasons with any missing day are empty (e.g. 2019-2020, 3 missing days)"
+  }
+}

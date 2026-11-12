@@ -178,7 +178,7 @@ router.post('/run', async (req, res) => {
   const payloadStr = JSON.stringify(payload);
   const spawnBin = runtimeCheck.bin;
   const spawnArgs = buildSpawnArgs(manifest, payload);
-  const spawnEnv = buildSkillEnv(payload, projectPath, manifest.runtime);
+  const spawnEnv = buildSkillEnv(payload, projectPath, manifest.runtime, manifest.id);
 
   // ── 9. Spawn ────────────────────────────────────────────────────────────────
   // cwd is the project, so relative params ('Data/raw/q.csv') and default

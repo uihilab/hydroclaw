@@ -107,7 +107,8 @@ Without them, each domain would be an island. With them, a product of one domain
 ```
 
 - **`procedure`** states the rules the implementation follows, in words. It feeds the manuscript's methods text.
-- **`implementations`** name real functions in established packages, pinned at install time. A method with no installable implementation is a *hole*. Holes are filled by induction:
+- **`implementations`** name real functions in established packages, pinned at install time. The runtime is `python`, `r`, `node` or `container`.
+- **Containers.** A `container` implementation is a model its developers publish as an image (`image`: repository:tag, pinned `@sha256:<digest>`; `size_gb`; `publisher`), for models that no package installs on this machine (NextGen modules, OGGM on Windows). Its library entry is a Python adapter that writes the model's inputs and calls `run_container()`; the step folder is the only mount, the network is off unless the model downloads its own reference data, and the image digest goes into the run record. Images come only from the developers' own registry organisation or their repository's Dockerfile. A container always ranks below an installable package (§6), and its image is pulled only when a chosen step runs. A method with no installable implementation is a *hole*. Holes are filled by induction:
   1. register the package or repository;
   2. index it;
   3. draft the input mapping from the function's signature;
@@ -154,6 +155,8 @@ Given a goal and a study scope, the planner finds the cheapest B-hyperpath: a se
 - 2: other skill
 - 3: package, ready
 - 4: package, installs on first use
+- 5: container, image on this machine
+- 7–10: container, image pulled on first use (7 plus its download size in GB, up to 3)
 - 6: induced and not yet validated
 - 20: hole
 

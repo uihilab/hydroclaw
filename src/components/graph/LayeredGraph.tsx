@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 // A small left-to-right layered graph in SVG: columns are given or follow the
 // longest path from the sources; empty columns are dropped. Nodes are flat
@@ -6,6 +6,9 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 // Used for a capability's neighbourhood in the method graph and for a study's plan.
 // The graph fits its panel: cards narrow (labels clip sooner) and gaps tighten,
 // then the drawing scales down to 80%, and only past that does it scroll.
+// Moving between graphs is animated: a card present in both glides to its new place
+// (a clicked neighbour slides into the centre), links reshape with it, cards that
+// leave fade out where they were, and new cards fade in.
 
 export type GraphNodeKind = 'data' | 'transform' | 'method' | 'focus' | 'check' | 'output' | 'hole';
 /** A step's state in a run, drawn as a line at the foot of its card. */
@@ -64,8 +67,31 @@ export const LEGEND: { kind: GraphNodeKind; label: string }[] = [
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export default function LayeredGraph({ nodes, edges, onNodeClick, maxHeight = 520, columnLabels, selected }: {
+const MOVE_MS = 560;
+const MOTION_CSS = `
+.lg-node{transition:transform ${MOVE_MS}ms cubic-bezier(.22,.8,.24,1)}
+.lg-edge{transition:d ${MOVE_MS}ms cubic-bezier(.22,.8,.24,1)}
+.lg-enter{animation:lg-in 420ms ease-out 180ms both}
+.lg-leave{animation:lg-out 280ms ease-in both;pointer-events:none}
+.lg-pulse{animation:lg-pulse 950ms ease-out both}
+@keyframes lg-in{from{opacity:0}to{opacity:1}}
+@keyframes lg-out{from{opacity:1}to{opacity:0}}
+@keyframes lg-pulse{from{opacity:.85;stroke-width:1.5}to{opacity:0;stroke-width:9}}
+@media (prefers-reduced-motion:reduce){.lg-node,.lg-edge{transition:none}.lg-enter,.lg-leave,.lg-pulse{animation:none}}
+`;
+type Pt = { x: number; y: number };
+const edgePath = (a: Pt, b: Pt, w: number, h: number) => {
+  const x1 = a.x + w, y1 = a.y + h / 2, x2 = b.x - 1, y2 = b.y + h / 2;
+  const mx = x1 + (x2 - x1) / 2;
+  return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+};
+type Ghost = { node: GraphNode; p: Pt; w: number; h: number };
+const focusOf = (nodes: GraphNode[]) => nodes.find((n) => n.kind === 'focus')?.id ?? nodes.find((n) => n.kind === 'hole' && n.column === 2)?.id ?? null;
+
+export default function LayeredGraph({ nodes, edges, onNodeClick, maxHeight = 520, columnLabels, selected, fit: fitAll = false }: {
   nodes: GraphNode[]; edges: GraphEdge[]; onNodeClick?: (id: string) => void; maxHeight?: number;
+  /** Scale the whole graph down to the width and maxHeight instead of scrolling. */
+  fit?: boolean;
   /** Header per original column index, drawn above the column. */
   columnLabels?: Record<number, string>;
   /** A node drawn as chosen, with its edges lit. */
@@ -112,22 +138,75 @@ export default function LayeredGraph({ nodes, edges, onNodeClick, maxHeight = 52
     const head = columnLabels && used.some((c) => columnLabels[c]) ? HEAD : 0;
     const tallest = Math.max(1, ...columns.map((c) => c.length));
     const body = tallest * H + (tallest - 1) * GAP_Y;
-    const pos = new Map<string, { x: number; y: number }>();
+    const pos = new Map<string, Pt>();
     columns.forEach((c, i) => {
       const top = PAD + head + (body - (c.length * H + (c.length - 1) * GAP_Y)) / 2;
       c.forEach((id, j) => pos.set(id, { x: PAD + i * (w + gap), y: top + j * (H + GAP_Y) }));
     });
     const heads = used.map((c, i) => ({ x: PAD + i * (w + gap), label: columnLabels?.[c] }));
     const width = PAD * 2 + k * w + (k - 1) * gap;
-    const scale = avail && width > avail ? Math.max(SCALE_MIN, avail / width) : 1;
-    return { pos, es, heads, head, w, h: H, width, height: PAD * 2 + head + body, scale };
-  }, [nodes, edges, columnLabels, avail]);
+    const fullH = PAD * 2 + head + body;
+    const scale = fitAll ? (avail ? Math.min(1, avail / width, maxHeight / fullH) : 1)
+      : avail && width > avail ? Math.max(SCALE_MIN, avail / width) : 1;
+    return { pos, es, heads, head, w, h: H, width, height: fullH, scale };
+  }, [nodes, edges, columnLabels, avail, fitAll, maxHeight]);
+
+  // The previous graph: its cards decide what is new (fades in), what left (fades out where it
+  // was), and whether the focus changed (a pulse once the new focus has arrived). Computed when
+  // the nodes change, so later renders (hover, the ghosts clearing) keep the same answer.
+  const before = useRef<{ ids: Set<string>; nodes: GraphNode[]; pos: Map<string, Pt>; w: number; h: number; focus: string | null } | null>(null);
+  const focusId = focusOf(nodes);
+  const change = useMemo(() => {
+    const b = before.current;
+    if (!b) return { entering: new Set<string>(), pulse: null as string | null, gone: [] as Ghost[] };
+    const now = new Set(nodes.map((n) => n.id));
+    return {
+      entering: new Set(nodes.filter((n) => !b.ids.has(n.id)).map((n) => n.id)),
+      pulse: b.focus !== focusId ? focusId : null,
+      gone: b.nodes.filter((n) => !now.has(n.id) && b.pos.has(n.id)).map((n) => ({ node: n, p: b.pos.get(n.id)!, w: b.w, h: b.h })),
+    };
+  }, [nodes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  useEffect(() => {
+    setGhosts(change.gone);
+    const t = change.gone.length ? setTimeout(() => setGhosts([]), 320) : null;
+    return () => { if (t) clearTimeout(t); };
+  }, [change]);
+  useEffect(() => {
+    before.current = { ids: new Set(nodes.map((n) => n.id)), nodes, pos: layout.pos, w: layout.w, h: layout.h, focus: focusId };
+  }, [nodes, layout, focusId]);
 
   if (!nodes.length) return null;
   const lit = (e: GraphEdge) => [hover, selected].some((id) => id != null && (e.from === id || e.to === id));
+  const card = (n: GraphNode, w: number, h: number) => {
+    const focus = n.kind === 'focus' || n.id === selected;
+    const dashed = n.kind === 'check' || n.kind === 'hole';
+    const stateStroke = n.state && STATE_STROKE[n.state.tone];
+    return (
+      <>
+        <title>{n.title || [n.label, n.sub].filter(Boolean).join('\n')}</title>
+        <rect width={w} height={h} rx={2}
+          className={`${focus ? 'fill-accent stroke-primary' : 'fill-background'} ${!focus && hover === n.id ? 'stroke-foreground/60' : !focus ? stateStroke || 'stroke-border' : ''}`}
+          strokeWidth={focus || stateStroke ? 1.5 : 1} strokeDasharray={dashed ? '3 2' : undefined} />
+        <rect width={3} height={h} rx={1} className={BAR[n.kind]} />
+        <text x={12} y={15} className="hc-caps fill-muted-foreground text-[9.5px] font-semibold">{n.tag || TAG[n.kind]}</text>
+        <text x={12} y={31} className="fill-foreground text-[12px] font-medium">{clip(n.label, Math.floor((w - 16) / 6.4))}</text>
+        {n.sub && <text x={12} y={45} className="fill-muted-foreground font-mono text-[9.5px]">{clip(n.sub, Math.floor((w - 16) / 5.5))}</text>}
+        {n.state && (
+          <g>
+            <circle cx={15} cy={58} r={3.5} className={`${STATE_FILL[n.state.tone]} ${n.state.tone === 'running' ? 'animate-pulse' : ''}`} />
+            <text x={23} y={61} className="fill-foreground text-[10px] font-medium">{clip(n.state.label, Math.floor((w - 28) / 5.6))}</text>
+          </g>
+        )}
+      </>
+    );
+  };
+  const at = (p: Pt): CSSProperties => ({ transform: `translate(${p.x}px, ${p.y}px)` });
+  const height = Math.max(layout.height, ...ghosts.map((g) => g.p.y + g.h + PAD));
   return (
-    <div ref={box} className="overflow-auto rounded-sm border border-border bg-muted/20" style={{ maxHeight }}>
-      <svg width={layout.width * layout.scale} height={layout.height * layout.scale} viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-label="Graph of data and methods" className="block">
+    <div ref={box} className={`${fitAll ? 'overflow-hidden' : 'overflow-auto'} rounded-sm border border-border bg-muted/20`} style={{ maxHeight }}>
+      <svg width={layout.width * layout.scale} height={height * layout.scale} viewBox={`0 0 ${layout.width} ${height}`} role="img" aria-label="Graph of data and methods" className="block">
+        <style>{MOTION_CSS}</style>
         <defs>
           <marker id="lg-arrow" viewBox="0 0 6 6" refX="5.5" refY="3" markerWidth="6" markerHeight="6" orient="auto">
             <path d="M0,0 L6,3 L0,6 z" className="fill-muted-foreground/70" />
@@ -140,40 +219,30 @@ export default function LayeredGraph({ nodes, edges, onNodeClick, maxHeight = 52
           </g>
         ))}
         {layout.es.map((e) => {
-          const a = layout.pos.get(e.from)!;
-          const b = layout.pos.get(e.to)!;
-          const x1 = a.x + layout.w, y1 = a.y + layout.h / 2, x2 = b.x - 1, y2 = b.y + layout.h / 2;
-          const mx = x1 + (x2 - x1) / 2;
+          const d = edgePath(layout.pos.get(e.from)!, layout.pos.get(e.to)!, layout.w, layout.h);
           const on = lit(e);
+          const entering = change.entering.has(e.from) || change.entering.has(e.to);
+          // the path is also the CSS d property, so a kept link reshapes instead of jumping
           return (
-            <path key={`${e.from}>${e.to}`} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
-              className={`fill-none ${on ? 'stroke-primary' : 'stroke-muted-foreground/45'}`} strokeWidth={on ? 1.5 : 1}
+            <path key={`${e.from}>${e.to}`} d={d} style={{ d: `path("${d}")` } as CSSProperties}
+              className={`lg-edge fill-none ${entering ? 'lg-enter' : ''} ${on ? 'stroke-primary' : 'stroke-muted-foreground/45'}`} strokeWidth={on ? 1.5 : 1}
               strokeDasharray={e.dashed ? '3 3' : undefined} markerEnd="url(#lg-arrow)" />
           );
         })}
+        {ghosts.map((g) => (
+          <g key={`ghost:${g.node.id}`} style={at(g.p)} className="lg-leave">{card(g.node, g.w, g.h)}</g>
+        ))}
         {nodes.map((n) => {
           const p = layout.pos.get(n.id);
           if (!p) return null;
-          const focus = n.kind === 'focus' || n.id === selected;
-          const dashed = n.kind === 'check' || n.kind === 'hole';
-          const stateStroke = n.state && STATE_STROKE[n.state.tone];
           return (
-            <g key={n.id} transform={`translate(${p.x},${p.y})`} onClick={onNodeClick ? () => onNodeClick(n.id) : undefined}
+            <g key={n.id} style={at(p)} onClick={onNodeClick ? () => onNodeClick(n.id) : undefined}
               onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}
-              className={onNodeClick ? 'cursor-pointer' : undefined}>
-              <title>{n.title || [n.label, n.sub].filter(Boolean).join('\n')}</title>
-              <rect width={layout.w} height={layout.h} rx={2}
-                className={`${focus ? 'fill-accent stroke-primary' : 'fill-background'} ${!focus && hover === n.id ? 'stroke-foreground/60' : !focus ? stateStroke || 'stroke-border' : ''}`}
-                strokeWidth={focus || stateStroke ? 1.5 : 1} strokeDasharray={dashed ? '3 2' : undefined} />
-              <rect width={3} height={layout.h} rx={1} className={BAR[n.kind]} />
-              <text x={12} y={15} className="hc-caps fill-muted-foreground text-[9.5px] font-semibold">{n.tag || TAG[n.kind]}</text>
-              <text x={12} y={31} className="fill-foreground text-[12px] font-medium">{clip(n.label, Math.floor((layout.w - 16) / 6.4))}</text>
-              {n.sub && <text x={12} y={45} className="fill-muted-foreground font-mono text-[9.5px]">{clip(n.sub, Math.floor((layout.w - 16) / 5.5))}</text>}
-              {n.state && (
-                <g>
-                  <circle cx={15} cy={58} r={3.5} className={`${STATE_FILL[n.state.tone]} ${n.state.tone === 'running' ? 'animate-pulse' : ''}`} />
-                  <text x={23} y={61} className="fill-foreground text-[10px] font-medium">{clip(n.state.label, Math.floor((layout.w - 28) / 5.6))}</text>
-                </g>
+              className={`lg-node ${change.entering.has(n.id) ? 'lg-enter' : ''} ${onNodeClick ? 'cursor-pointer' : ''}`}>
+              {card(n, layout.w, layout.h)}
+              {change.pulse === n.id && (
+                <rect key={`pulse:${n.id}`} width={layout.w} height={layout.h} rx={2} className="lg-pulse fill-none stroke-primary"
+                  style={{ animationDelay: `${MOVE_MS - 120}ms` }} />
               )}
             </g>
           );

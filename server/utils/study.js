@@ -26,7 +26,7 @@ import { usageSummary } from './usage.js';
 import { listDatasets, describeDatasets } from './datasets.js';
 import { listSkills } from './skillRunner.js';
 
-const FIGURE_EXT = new Set(['.png', '.svg', '.jpg', '.jpeg']);
+const FIGURE_EXT = new Set(['.png', '.svg', '.jpg', '.jpeg', '.gif']);
 const MAX_RUNS = 200;
 
 async function readJsonDir(dir) {
@@ -45,7 +45,11 @@ async function walk(dir, root, depth = 0, acc = []) {
     if (e.isDirectory()) await walk(p, root, depth + 1, acc);
     else if (FIGURE_EXT.has(path.extname(e.name).toLowerCase())) {
       const st = await fs.stat(p).catch(() => null);
-      acc.push({ path: path.relative(root, p).replace(/\\/g, '/'), modified: st?.mtime?.toISOString() || null });
+      // <name>.figure.json beside a figure holds its data and source (interactive view, re-runs)
+      const data = `${p.slice(0, -path.extname(p).length)}.figure.json`;
+      const hasData = Boolean(await fs.stat(data).catch(() => null));
+      acc.push({ path: path.relative(root, p).replace(/\\/g, '/'), modified: st?.mtime?.toISOString() || null,
+        ...(hasData ? { data: path.relative(root, data).replace(/\\/g, '/') } : {}) });
     }
   }
   return acc;

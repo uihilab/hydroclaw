@@ -375,6 +375,15 @@
      ],
      "default": "coslat"
     }
+   },
+   "guidance": {
+    "choose": "Use `weights: coslat` for lat/lon grids, `cell_area` for projected grids, and `fractional_overlap` for small basins.",
+    "checks": [
+     "Count the grid cells inside each domain; with fewer than about 10 cells, use `fractional_overlap` weights."
+    ],
+    "report": [
+     "Weights and the grid-cell count per domain."
+    ]
    }
   },
   "transform.point_extract": {
@@ -396,6 +405,11 @@
      ],
      "default": "nearest"
     }
+   },
+   "guidance": {
+    "pitfalls": [
+     "Point extraction compares a grid-cell average with a point; nearest-cell values at gauges carry a scale mismatch."
+    ]
    }
   },
   "transform.regrid": {
@@ -424,6 +438,18 @@
     "resolution": {
      "type": "number"
     }
+   },
+   "guidance": {
+    "choose": "Use `method: conservative` for fluxes (precipitation, ET), which preserves area totals, and `bilinear` for smooth state fields (temperature, humidity).",
+    "checks": [
+     "Grids compared cell by cell share one target grid: regrid the finer product to the coarser one."
+    ],
+    "report": [
+     "Regridding method and target grid."
+    ],
+    "pitfalls": [
+     "Bilinear regridding of precipitation smooths extremes and does not conserve totals."
+    ]
    }
   },
   "geo.zonal_stats": {
@@ -526,7 +552,26 @@
    },
    "assumptions": [
     "min_length_10"
-   ]
+   ],
+   "guidance": {
+    "checks": [
+     "Test annual or coarser values: `hydro-mann-kendall` flags sub-annual series and refuses very long ones, so aggregate first with `transform.resample` (`target_freq: annual`).",
+     "Test lag autocorrelation with `stats.autocorrelation` (Ljung–Box) before choosing the test variant.",
+     "Trend detection power is low below about 20–30 years of record."
+    ],
+    "report": [
+     "Per series: n, period, the Mann–Kendall statistic (S, Z or tau), the p-value of the variant used, and the Sen slope in units per decade.",
+     "Name the variant (original, Hamed–Rao, pre-whitened, seasonal) and α; do not call a trend significant without the p-value, α and variant.",
+     "`hydro-mann-kendall` gives no interval for the Sen slope; `trend::sens.slope` through `run_method` returns one."
+    ],
+    "pitfalls": [
+     "Positive autocorrelation inflates the significance of the original Mann–Kendall test.",
+     "A trend over a period that contains a step change is not monotonic; report the trend and change-point results together and do not fit a single slope across the break.",
+     "Daily or monthly values carry seasonality; test annual aggregates or use the seasonal Kendall test.",
+     "Short windows and the choice of window drive results; state the period and, where possible, test sensitivity to the start and end years.",
+     "Gridded products can carry breaks from input changes (e.g. AORC wind speed, see the `aorc` dataset notes); mask or flag affected periods before testing."
+    ]
+   }
   },
   "trend.linear_ar": {
    "label": "Linear trend with autocorrelated (AR) errors and its confidence interval",
@@ -550,7 +595,15 @@
    "assumptions": [
     "normal_residuals",
     "min_length_30"
-   ]
+   ],
+   "guidance": {
+    "report": [
+     "Sea-level rates in mm yr-1 with 95 % intervals, the period and the datum."
+    ],
+    "pitfalls": [
+     "Sea-level trends over short windows alias the 18.6-year nodal cycle and interannual variability; give the period with every rate."
+    ]
+   }
   },
   "changepoint.single": {
    "label": "Single change-point (homogeneity) test",
@@ -569,7 +622,15 @@
    },
    "assumptions": [
     "min_length_10"
-   ]
+   ],
+   "guidance": {
+    "report": [
+     "Report the change-point date with its p-value."
+    ],
+    "pitfalls": [
+     "A significant Pettitt or SNHT break in a station or product record may be an artifact of a station move or an instrument or product-version change; check the metadata before calling it a climate signal."
+    ]
+   }
   },
   "changepoint.multiple": {
    "label": "Multiple change points (segmentation)",
@@ -653,6 +714,24 @@
    },
    "out": {
     "figure": "figure<static,*>[]"
+   },
+   "guidance": {
+    "choose": "`hydro-plot-timeseries` draws hydrographs with threshold lines and dual-axis line plots; precipitation on an inverted right axis, SPI or SPEI bars coloured by sign or class (`DROUGHT_CLASS_COLORS`), and flow-duration curves on a log y-axis need `run_method` code with `figure.timeseries.matplotlib`.",
+    "checks": [
+     "Each series file has one ISO 8601 date column.",
+     "Every axis label carries units, and the time step is stated (daily mean, monthly total).",
+     "Aggregate long daily records with `transform.resample` before plotting decades."
+    ],
+    "report": [
+     "Caption: variables and units, site or domain, period, datasets, aggregation, and what the threshold lines mean.",
+     "Smoothing (rolling means) is stated with its window in the caption."
+    ],
+    "pitfalls": [
+     "Lines drawn across gaps imply data that do not exist; leave gaps as breaks and report missing fractions.",
+     "Log axes cannot show zero flow; note the number of zero days on a flow-duration curve instead of dropping them silently.",
+     "Dual axes invite false visual correlation; use them only for precipitation and flow, and label both axes.",
+     "Mixed units (ft³ s-1 from `hydro-fetch-usgs` and m³ s-1 elsewhere) on one axis are wrong; convert first."
+    ]
    }
   },
   "figure.frequency": {
@@ -669,6 +748,44 @@
     "figure": "figure<static,$s>[]"
    }
   },
+  "figure.animation": {
+   "label": "Animation of a gridded field over time (flood depth, snow cover, vegetation or water index, land cover across years)",
+   "family": "figures",
+   "in": {
+    "file": "grid<!static,*>[$v]",
+    "basemap": {
+     "type": "grid<static,grid>[elevation]",
+     "optional": true
+    }
+   },
+   "out": {
+    "figure": "figure<*,*>[]"
+   },
+   "params": {
+    "mode": {
+     "type": "string",
+     "enum": [
+      "values",
+      "change",
+      "classes"
+     ],
+     "default": "values",
+     "description": "values; change from the first frame; classes for categorical rasters such as land cover"
+    },
+    "quantity": {
+     "type": "string",
+     "description": "Unit quantity of the values (water_depth, depth, temperature, ...), shown in the study units"
+    },
+    "mask_below": {
+     "type": "number",
+     "description": "Values at or below this are not drawn (e.g. 0.05 m depth)"
+    },
+    "fps": {
+     "type": "number",
+     "default": 6
+    }
+   }
+  },
   "figure.map": {
    "label": "Map of sites, polygons or a gridded field",
    "family": "figures",
@@ -677,6 +794,28 @@
    },
    "out": {
     "figure": "figure<static,*>[]"
+   },
+   "guidance": {
+    "choose": "Fields (climatology, totals, ET0) take a sequential scale (e.g. `viridis`, `YlGnBu` for precipitation), and anomaly, bias and trend maps a diverging scale centred on zero (`RdBu`, `BrBG` for wet/dry). SPI or SPEI classes use `DROUGHT_CLASS_COLORS`, choropleths of `geo.zonal_stats` values follow the sequential or diverging rule, and site maps (gages, stations, study area) colour markers by role (`ROLE_COLORS`).",
+    "checks": [
+     "Know the data CRS: lat/lon grids plot with `transform=ccrs.PlateCarree()`; projected grids need their own CRS.",
+     "Use an equal-area projection (e.g. Albers, EPSG:5070 for CONUS) when readers compare areas.",
+     "Convert longitudes from 0–360 to −180–180 before plotting regional maps.",
+     "Mask fill values and ocean cells for land-only products (CHIRPS, AORC) before choosing colour limits.",
+     "Diverging limits are symmetric (±max |value| or a fixed percentile); sequential limits come from the data range or fixed published classes.",
+     "Outline the study area or basin from `scope.geometry`; add coastlines and borders sparingly."
+    ],
+    "report": [
+     "Caption: variable and units, statistic, dataset, period, base period for anomalies, projection, and significance test with α and correction.",
+     "Colourbar labelled with units; panels in multi-map figures share limits when compared."
+    ],
+    "pitfalls": [
+     "Rainbow (`jet`) and red–green scales mislead and fail for colour-blind readers.",
+     "Per-cell significance without a field-level correction overstates the area of significant change; apply `stats.field_significance` before stippling.",
+     "`pcolormesh` with cell centres shifts the grid by half a cell; use cell edges or `shading=\"auto\"`.",
+     "Regridding for display hides the native resolution; map at native resolution unless comparing products.",
+     "Scale bars and north arrows are wrong on global or small-scale maps; add them only for local maps in a projected CRS."
+    ]
    }
   },
   "figure.comparison": {
@@ -1131,7 +1270,8 @@
      "kind": "cross_implementation",
      "source": "pymannkendall versus R trend::mk.test and trend::sens.slope (done for hydro-mann-kendall)"
     }
-   ]
+   ],
+   "when": "Annual series without serial correlation."
   },
   "trend.mk_hamed_rao": {
    "capability": "trend.monotonic",
@@ -1157,7 +1297,8 @@
      "kind": "cross_implementation",
      "source": "pymannkendall versus R modifiedmk::mmkh"
     }
-   ]
+   ],
+   "when": "Lag autocorrelation is present; this is the variant `hydro-mann-kendall` reports by default."
   },
   "trend.mk_prewhitened": {
    "capability": "trend.monotonic",
@@ -1183,7 +1324,8 @@
      "kind": "cross_implementation",
      "source": "pymannkendall versus R modifiedmk::tfpwmk"
     }
-   ]
+   ],
+   "when": "Lag-1 autocorrelation dominates the serial dependence."
   },
   "trend.seasonal_kendall": {
    "capability": "trend.monotonic",
@@ -1209,7 +1351,8 @@
      "kind": "cross_implementation",
      "source": "pymannkendall versus R trend::smk.test"
     }
-   ]
+   ],
+   "when": "Monthly or seasonal data, testing the trend within each season."
   },
   "trend.gls_ar1": {
    "capability": "trend.linear_ar",
@@ -1262,7 +1405,8 @@
      "kind": "cross_implementation",
      "source": "R trend::pettitt.test versus pyhomogeneity"
     }
-   ]
+   ],
+   "when": "One shift in the median at an unknown date."
   },
   "changepoint.snht": {
    "capability": "changepoint.single",
@@ -1288,7 +1432,8 @@
      "kind": "cross_implementation",
      "source": "R trend::snh.test versus pyhomogeneity"
     }
-   ]
+   ],
+   "when": "Homogeneity testing of station records, especially for a shift near the ends of the series."
   },
   "changepoint.buishand": {
    "capability": "changepoint.single",
@@ -1314,7 +1459,8 @@
      "kind": "cross_implementation",
      "source": "R trend::br.test versus pyhomogeneity"
     }
-   ]
+   ],
+   "when": "Homogeneity testing of station records."
   },
   "changepoint.pelt": {
    "capability": "changepoint.multiple",
@@ -1422,7 +1568,10 @@
      "function": "matplotlib.pyplot.plot"
     }
    ],
-   "validation": []
+   "validation": [],
+   "references": [
+    "Hunter2007"
+   ]
   },
   "figure.frequency.matplotlib": {
    "capability": "figure.frequency",
@@ -1433,6 +1582,22 @@
      "runtime": "python",
      "package": "matplotlib",
      "function": "matplotlib.pyplot.plot"
+    }
+   ],
+   "validation": [],
+   "references": [
+    "Hunter2007"
+   ]
+  },
+  "figure.animation.matplotlib": {
+   "capability": "figure.animation",
+   "label": "Raster animation (HydroClaw style)",
+   "procedure": "Read the frames (bands of a GeoTIFF, times of a NetCDF, or several GeoTIFFs on the first frame's grid), fix one colour scale for all frames, draw each frame over an optional hillshade, and write a GIF, an MP4 when ffmpeg is available, a key-frame panel and per-frame statistics. No interpolation between frames.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "matplotlib.animation.FuncAnimation"
     }
    ],
    "validation": []
@@ -1461,7 +1626,10 @@
      "function": "matplotlib.pyplot.scatter"
     }
    ],
-   "validation": []
+   "validation": [],
+   "references": [
+    "Hunter2007"
+   ]
   },
   "figure.multipanel.matplotlib": {
    "capability": "figure.multipanel",
@@ -1551,5 +1719,15 @@
    },
    "fetch": "scope.geometry"
   }
+ },
+ "familyGuidance": {
+  "spatial": [
+   "Every grid and polygon carries an explicit CRS; areas are computed in a projected, equal-area CRS (metres), not in degrees.",
+   "The bbox or polygon lies inside the coverage of each product it is applied to (the dataset's `coverage`).",
+   "Resample categorical rasters (land cover, masks) with nearest neighbour only."
+  ],
+  "figures": [
+   "The reference dataset is drawn in `ROLE_COLORS['reference']` and the evaluated dataset in `ROLE_COLORS['evaluated']`."
+  ]
  }
 }

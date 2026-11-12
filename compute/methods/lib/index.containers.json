@@ -1,0 +1,73 @@
+{
+  "$comment": "Library entries for methods that run in a published model image (graph runtime 'container'). Each gives a Python adapter (file) that writes the model's inputs and calls run_container with the entry's image, pinned by digest; 'tested' records the real data each entry ran on and the check made.",
+  "snow.snow17@container:awiciroh/ciroh-ngen-image": {
+    "file": "python/snow.snow17.ngen.py",
+    "capability": "snow.melt_model",
+    "image": "awiciroh/ciroh-ngen-image:latest@sha256:b5533a50fe3079662145480ff40dbbe9196f29e33e38fcf2157f1c723ba929df",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "netCDF4",
+      "numpy",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner (container adapter in the Python runner): (1) snow17 repository test case ex1, band HHWM8IL, daily 1970-01-01..2015-12-31 (16,801 days) with the case's parameters: SWE equals output.snow17bmi.HHWM8IL.txt within 0.001 mm on every day (peak 1747.5 mm on 2011-04-30); (2) SNOTEL 663:CO:SNTL Niwot, 2022-10-01..2024-09-10 (WY2023 and WY2024; TAVG is missing on 2022-07-15 and 2024-09-11), PRCP and TAVG of day D with observed SWE = WTEQ of D+1 (NRCS start-of-day values), latitude 40.04, elevation 3030 m, ADC 1.0 (point), other parameters default (SCF 1.0, PXTEMP 0): RMSE 46.4 mm, bias -31.9 mm, NSE 0.87; peak SWE 293 vs 348 mm observed (WY2023, both on 2023-04-05) and 320 vs 381 mm (WY2024, both on 2024-03-29); melt-out (SWE <= 1 mm) 2023-05-20 vs 2023-05-26 (-6 d) and 2024-05-27 vs 2024-05-31 (-4 d); about 10 s per run"
+  },
+  "glacier_mb.oggm@container:ghcr.io/oggm/oggm": [
+    {
+      "file": "python/glacier.oggm.container.py",
+      "capability": "glacier.mass_balance",
+      "mode": "mb",
+      "image": "ghcr.io/oggm/oggm:20260811@sha256:3bb3d9da584e4fe5b0d26e419eb5b6b1dc4c0b35c76733a7b08b1fa41b9a89eb",
+      "needs": [
+        "rgi_ids"
+      ],
+      "packages": [
+        "pandas"
+      ],
+      "tested": "2026-11-12, through the runner (container adapter, OGGM 1.6.4.dev68 in ghcr.io/oggm/oggm:20260811, network on): Hintereisferner RGI60-11.00897, level-3 directories of the 2025.6 release, informed three-step recalibration to the Hugonnet et al. (2021) rate reproduces the shipped parameters (melt_f 5.0, prcp_fac 3.57, temp_bias 1.71); 2000-2019 mean -1100.3 mm w.e. equals the geodetic -1100.3 (by construction); against the WGMS glaciological balance 1980-2019 (n 40): r 0.79, RMSE 464 mm, mean -739 vs -929 mm w.e.; about 35 s"
+    },
+    {
+      "file": "python/glacier.oggm.container.py",
+      "capability": "glacier.mass_balance",
+      "mode": "mb",
+      "image": "ghcr.io/oggm/oggm:20260811@sha256:3bb3d9da584e4fe5b0d26e419eb5b6b1dc4c0b35c76733a7b08b1fa41b9a89eb",
+      "needs": [
+        "outlines"
+      ],
+      "packages": [
+        "pandas"
+      ],
+      "tested": "Same code path as the rgi_ids variant (the ids are read from the RGIId column of the outlines); not run on its own"
+    }
+  ],
+  "glacier_runoff.oggm@container:ghcr.io/oggm/oggm": [
+    {
+      "file": "python/glacier.oggm.container.py",
+      "capability": "glacier.runoff",
+      "mode": "runoff",
+      "image": "ghcr.io/oggm/oggm:20260811@sha256:3bb3d9da584e4fe5b0d26e419eb5b6b1dc4c0b35c76733a7b08b1fa41b9a89eb",
+      "needs": [
+        "rgi_ids"
+      ],
+      "packages": [
+        "pandas"
+      ],
+      "tested": "2026-11-12, through the runner (container adapter, OGGM 1.6.4.dev68, network on): Hintereisferner RGI60-11.00897, level-5 directories (dynamic spinup), run_with_hydro historical W5E5 2000-2020 and ISIMIP3b MRI-ESM2-0 SSP1-2.6 2020-2100: volume 0.579 km3 (2000) to 0.373 km3 (2020), a 0.21 km3 loss consistent with the geodetic -1.10 m w.e./yr over 8 km2 (about 0.19 km3 ice); mean runoff 32.8 million m3/yr 2000-2019; volume 0.014 km3 in 2100; peak water (11-yr mean) 2025; about 50 s"
+    },
+    {
+      "file": "python/glacier.oggm.container.py",
+      "capability": "glacier.runoff",
+      "mode": "runoff",
+      "image": "ghcr.io/oggm/oggm:20260811@sha256:3bb3d9da584e4fe5b0d26e419eb5b6b1dc4c0b35c76733a7b08b1fa41b9a89eb",
+      "needs": [
+        "outlines"
+      ],
+      "packages": [
+        "pandas"
+      ],
+      "tested": "Same code path as the rgi_ids variant (the ids are read from the RGIId column of the outlines); not run on its own"
+    }
+  ]
+}

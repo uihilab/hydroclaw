@@ -8,12 +8,16 @@ import type { GraphEdge, GraphNode } from './LayeredGraph';
 export type Citation = { id: string; cite: string | null; url: string | null };
 export type CapabilityMethod = {
   id: string; label: string; procedure?: string; references: string[]; citations?: Citation[];
+  /** When to choose it over the capability's other methods. */
+  when?: string | null;
   implementations: string[]; validation: string[];
 };
 export type CapabilityDetail = {
   id: string; label: string; domain: string; family: string; layer?: string; status?: string | null;
   in: Record<string, string>; out: Record<string, string>; params: Record<string, unknown>;
   assumptions: { id: string; label?: string | null; tests: string[] }[]; methods: CapabilityMethod[]; feeds: string[];
+  /** How to use it: choosing a method, checks, what to report, pitfalls, methods not in the graph yet. */
+  guidance?: { choose?: string; checks?: string[]; report?: string[]; pitfalls?: string[]; gaps?: string[] } | null;
   /** Analyses that take any series, listed apart from the specific uses. */
   feedsGeneric: string[];
   /** generic: input signatures open on every variable (any series fills them). */

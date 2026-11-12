@@ -1,6 +1,6 @@
 # HydroClaw
 
-**Water research, computed and recorded.**
+**Agentic hydrology and environmental workflows, with provenance and reliability.**
 
 HydroClaw sits between language-model agents and hydrological compute tools. The agent scopes the question, chooses methods and explains results; HydroClaw fetches the data, runs established and validated methods in private environments, records the provenance of every number, and assembles the manuscript from the run records.
 
@@ -10,7 +10,7 @@ HydroClaw sits between language-model agents and hydrological compute tools. The
 
 A study is the work behind one paper: its questions, the places it covers and their periods. Its folder (under `~/HydroClaw` by default) holds the data, the run records and the manuscript. The Study page takes it through five stages:
 
-1. **Scope.** Pick a USGS gage, a point or a region on the map, and the period.
+1. **Scope.** The places and the period: a point or a region on the map, or, through the agent, stations of any network (stream gages, tide gauges, wells, buoys) and several domains in one study.
 2. **Data.** Open datasets that cover the scope are listed with their access needs; files you already have are registered in place.
 3. **Analysis.** A plan is built over the method graph: data, transforms, the analysis method, and the diagnostics that test its assumptions. The plan runs in one call, and unchanged steps are served from the cache.
 4. **Results.** Tables, figures and assumption checks, each traced to its run record.

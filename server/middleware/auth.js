@@ -67,12 +67,16 @@ const authenticateToken = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, JWT_SECRET);
+    // Tokens from before sessions expired carry no exp; they are no longer accepted.
+    if (!decoded.exp) return res.status(401).json({ error: 'Session expired' });
     const user = userDb.getUserById(decoded.userId);
     if (!user) {
       return res.status(401).json({ error: 'User not found or inactive' });
     }
 
     req.user = user;
+    // 'agent' for the token the HydroClaw MCP server uses (an agent's calls); 'user' otherwise.
+    req.tokenScope = decoded.scope === 'agent' ? 'agent' : 'user';
     return next();
   } catch (error) {
     console.error('Auth middleware error:', error);
@@ -80,16 +84,25 @@ const authenticateToken = async (req, res, next) => {
   }
 };
 
-// Generate JWT token (never expires)
-const generateToken = (user) => {
+// Session tokens expire: 12 hours for the browser (it takes a new local session on 401),
+// 7 days for the agent token, which the server re-mints every day (server/index.js).
+const generateToken = (user, { scope = 'user', expiresIn = scope === 'agent' ? '7d' : '12h' } = {}) => {
   return jwt.sign(
-    { 
-      userId: user.id, 
-      username: user.username 
+    {
+      userId: user.id,
+      username: user.username,
+      scope,
     },
-    JWT_SECRET
-    // No expiration - token lasts forever
+    JWT_SECRET,
+    { expiresIn }
   );
+};
+
+// The agent's token may not open the compute panel's routes (commands, Sync, Slurm jobs) or
+// any WebSocket (terminals): what agents may do on a compute node goes through run_plan only.
+const refuseAgentToken = (req, res, next) => {
+  if (req.tokenScope === 'agent') return res.status(403).json({ error: 'Not available to agents' });
+  return next();
 };
 
 // WebSocket authentication function
@@ -105,6 +118,7 @@ const authenticateWebSocket = (token) => {
     }
 
     const decoded = jwt.verify(token, JWT_SECRET);
+    if (!decoded.exp || decoded.scope === 'agent') return null;
     const user = userDb.getUserById(decoded.userId);
     if (!user) {
       return null;
@@ -121,6 +135,7 @@ export {
   validateApiKey,
   authenticateToken,
   generateToken,
+  refuseAgentToken,
   authenticateWebSocket,
   JWT_SECRET
 };

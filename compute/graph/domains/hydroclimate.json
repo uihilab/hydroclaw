@@ -13,6 +13,12 @@
     "climate_change": "Bias adjustment, statistical downscaling and climate-change signals from model ensembles"
   },
   "variables": {
+    "snowfall_depth": {
+      "label": "Depth of new snowfall (GHCN-Daily SNOW), not its water equivalent; convert with a snow-to-liquid ratio before using it as snowfall",
+      "units": "m",
+      "cf": "thickness_of_snowfall_amount",
+      "aggregation": "sum"
+    },
     "climate_extreme_index": {
       "label": "A named ETCCDI or xclim climate-extreme index (column 'index'; the unit of each index, mm, days or degC, is recorded with it)",
       "units": "1"
@@ -303,7 +309,16 @@
         "stationary",
         "min_length_30",
         "complete"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "`hydro-spi-computation` clips SPI to ±3.09, as climate-indices does."
+        ],
+        "pitfalls": [
+          "Gamma fits by MLE and by PWM give different values for the same data; do not mix them within a comparison.",
+          "Months with many zeros in arid climates give a truncated distribution; SPI near its lower bound there is not comparable with humid sites."
+        ]
+      }
     },
     "drought.index.spei": {
       "label": "Standardized Precipitation–Evapotranspiration Index",
@@ -343,7 +358,12 @@
         "stationary",
         "min_length_30",
         "complete"
-      ]
+      ],
+      "guidance": {
+        "pitfalls": [
+          "SPEI depends on the PET method: temperature-only PET, Thornthwaite in particular, overstates drying under warming relative to FAO-56; name the method and test sensitivity when trends matter."
+        ]
+      }
     },
     "drought.index.pdsi": {
       "label": "Palmer Drought Severity Index (original or self-calibrated) with PHDI and Z-index",
@@ -369,7 +389,12 @@
       "assumptions": [
         "min_length_30",
         "complete"
-      ]
+      ],
+      "guidance": {
+        "pitfalls": [
+          "The original PDSI has a fixed, built-in timescale (roughly 9–12 months) and is not spatially comparable; prefer SPEI for cross-region work."
+        ]
+      }
     },
     "drought.index.eddi": {
       "label": "Evaporative Demand Drought Index",
@@ -431,6 +456,11 @@
           "type": "integer",
           "default": 0
         }
+      },
+      "guidance": {
+        "report": [
+          "Event table: onset, end, duration (months), severity (cumulative deficit), intensity and minimum value, with the threshold (e.g. −1.0)."
+        ]
       }
     },
     "climate.indices": {
@@ -541,7 +571,23 @@
       "assumptions": [
         "homogeneous",
         "complete"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "Daily precipitation in mm, with completeness checked per year (`qaqc.completeness`).",
+          "Use one wet-day threshold (`wet_day_threshold`, 1 mm by default) across all products compared."
+        ],
+        "report": [
+          "A table per dataset with the wet-day threshold, wet-day fraction, SDII, CDD, CWD, R95pTOT and PRCPTOT."
+        ],
+        "pitfalls": [
+          "Gridded products average over cells, so they show more wet days and lower intensities than gauges; compare like with like or regrid first.",
+          "Wet-day statistics are sensitive to the threshold and to drizzle in reanalyses; report the threshold with every number."
+        ],
+        "gaps": [
+          "Wet-day and dry-day fractions with mean spell lengths; the procedure proposed no method id."
+        ]
+      }
     },
     "climate.extremes.temperature": {
       "label": "ETCCDI temperature-extreme indices (TXx, TNn, FD, SU, ID, TR, TX90p, TN10p, WSDI, CSDI, GSL, DTR)",
@@ -1001,6 +1047,26 @@
           "default": "relative_humidity",
           "description": "Humidity column used; 'tmin' estimates vapour pressure from Tmin (FAO-56)"
         }
+      },
+      "guidance": {
+        "checks": [
+          "Convert inputs to canonical units: temperatures degC, `shortwave_radiation` MJ m-2 d-1 (W m-2 × 0.0864), `air_pressure` kPa, `wind_speed` m s-1 at 2 m; output is mm per time step.",
+          "Wind at 10 m: u2 = u10 × 4.87 / ln(67.8 × 10 − 5.42) ≈ 0.748 u10 (FAO-56 eq. 47); from components, u10 = sqrt(u² + v²).",
+          "Vapour pressure from specific humidity: ea = q P / (0.622 + 0.378 q), with P in kPa.",
+          "Set `elevation` for the station or grid cell; clear-sky radiation depends on it.",
+          "Compare with an independent ET0 product (`gridmet` or `agrimet`) through `eval.product.continuous`; negative ET0 or long runs of zero indicate an input error."
+        ],
+        "report": [
+          "Method id, reference surface (`short` or `tall`), input source and conversions, latitude and elevation, and period.",
+          "Mean annual and monthly ET0 (mm) and agreement with the check product (bias, RMSE, KGE)."
+        ],
+        "pitfalls": [
+          "Saturation vapour pressure from daily mean temperature alone underestimates es and ET0; use Tmax and Tmin.",
+          "Gridded radiation and humidity carry their own biases; ET0 differences between forcing products often come from radiation and humidity, not temperature."
+        ],
+        "gaps": [
+          "One-at-a-time attribution of ET0 differences between two forcing products to each input variable (no method id proposed)."
+        ]
       }
     },
     "et.reference.radiation": {
@@ -1038,6 +1104,12 @@
         "latitude": {
           "type": "number"
         }
+      },
+      "guidance": {
+        "pitfalls": [
+          "Hargreaves overestimates in humid regions and underestimates under strong advection; say so when it substitutes for FAO-56.",
+          "Thornthwaite is monthly and temperature-only; it underestimates in arid climates and must not be mixed with daily methods."
+        ]
       }
     },
     "et.actual.complementary": {
@@ -1081,6 +1153,11 @@
           "default": 15,
           "description": "Moving window for the closure correction"
         }
+      },
+      "guidance": {
+        "report": [
+          "The energy-balance closure ratio from `et.flux.energy_closure` for the tower."
+        ]
       }
     },
     "et.flux.energy_closure": {
@@ -1113,6 +1190,19 @@
         "season": {
           "type": "string"
         }
+      },
+      "guidance": {
+        "report": [
+          "Per product, domain and season: n pairs, mean bias (mm d-1), relative bias (%), MAE, RMSE, r, and KGE with r, β and γ."
+        ],
+        "pitfalls": [
+          "A point gauge is not a grid-cell average; representativeness error inflates RMSE for coarse products, especially for convective rain.",
+          "Pooled scores are dominated by wet regions and a few large events; report scores by domain and season.",
+          "Products that ingest the reference gauges are not independent of them (see the dataset notes); say so, or hold out stations."
+        ],
+        "gaps": [
+          "Taylor diagram (no method id proposed); its statistics (standard deviation ratio, centred RMS difference, correlation) come from `eval.error_stats` outputs."
+        ]
       }
     },
     "eval.product.categorical": {
@@ -1131,6 +1221,18 @@
           "default": 1,
           "description": "Event threshold, e.g. 1 mm d-1 for rain days"
         }
+      },
+      "guidance": {
+        "checks": [
+          "State the event `threshold`; when detection matters, test 0.1 and 10 mm d-1 as well."
+        ],
+        "report": [
+          "POD, FAR, CSI, frequency bias and HSS at the stated threshold, per product, domain and season."
+        ],
+        "pitfalls": [
+          "A day-boundary mismatch turns timing offsets into misses and false alarms; check scores at 2–3-day or monthly totals.",
+          "CSI depends on the event base rate; report frequency bias and HSS alongside it."
+        ]
       }
     },
     "downscale.bias_adjust": {
@@ -1178,7 +1280,30 @@
       "assumptions": [
         "stationary_bias",
         "min_length_30"
-      ]
+      ],
+      "guidance": {
+        "checks": [
+          "Observations and simulation share variable, units, time step, calendar, and grid or point; regrid first with `transform.regrid`.",
+          "Set `kind: multiplicative` for precipitation and other non-negative amounts and `additive` for temperature.",
+          "For a satellite or reanalysis product evaluated against gauges over one period, pass the same product as `file` and `hist`.",
+          "With a training overlap shorter than 30 years, use `bc.linear_scaling` and report the training length.",
+          "Use a split sample: train on part of the overlap (`train_start`, `train_end`), adjust the held-out years, and compare raw and adjusted errors with `eval.product.continuous` (`eval.error_stats`, `eval.kge`).",
+          "For precipitation, also compare wet-day frequency on the held-out years with `eval.product.categorical`."
+        ],
+        "report": [
+          "Method id, package and version, `kind`, `group`, `nquantiles`, and the training and application periods.",
+          "Held-out bias, RMSE and KGE before and after adjustment, per season or month when grouped."
+        ],
+        "pitfalls": [
+          "Adjusted output is only as good as the training overlap; if held-out errors do not drop, report that and do not use the adjusted series.",
+          "Quantile mapping a grid cell to a station inflates variance and cannot add missing spatial detail (Maraun2016); state the scale gap.",
+          "Values outside the training range are extrapolated; inspect the upper tail of adjusted precipitation."
+        ],
+        "gaps": [
+          "Local intensity scaling (LOCI); the procedure proposed no method id.",
+          "Leave-one-year-out cross-validation as a single step; the procedure proposed no method id."
+        ]
+      }
     },
     "climate.change_signal": {
       "label": "Climate-change signal of an ensemble (change factors per model, ensemble statistics and model agreement)",
@@ -1467,7 +1592,8 @@
           "kind": "cross_implementation",
           "source": "climate_indices versus xclim gamma-ML SPI"
         }
-      ]
+      ],
+      "when": "Standard (WMO) SPI."
     },
     "spi.gamma_pwm": {
       "capability": "drought.index.spi",
@@ -1500,7 +1626,8 @@
           "kind": "cross_implementation",
           "source": "SPEI::spi versus xclim PWM SPI (done for hydro-r-spei against hydro-spi-computation)"
         }
-      ]
+      ],
+      "when": "Consistency with SPEI computed by the same package."
     },
     "spi.pearson3": {
       "capability": "drought.index.spi",
@@ -1528,7 +1655,8 @@
           "source": "climate_indices test fixtures for SPI Pearson III",
           "url": "https://github.com/monocongo/climate_indices"
         }
-      ]
+      ],
+      "when": "Arid climates where the gamma distribution fits poorly."
     },
     "spei.loglogistic": {
       "capability": "drought.index.spei",
@@ -1594,7 +1722,8 @@
           "source": "climate_indices test fixtures for SPEI",
           "url": "https://github.com/monocongo/climate_indices"
         }
-      ]
+      ],
+      "when": "Testing the sensitivity of SPEI to the distribution."
     },
     "pdsi.palmer": {
       "capability": "drought.index.pdsi",
@@ -1620,7 +1749,8 @@
           "source": "NOAA NCEI nClimDiv PDSI, PHDI, PMDI and Z-index by climate division (climdiv-pdsidv, phdidv, pmdidv, zndxdv)",
           "url": "https://www.ncei.noaa.gov/pub/data/cirs/climdiv/"
         }
-      ]
+      ],
+      "when": "Comparison with US drought monitoring."
     },
     "pdsi.self_calibrated": {
       "capability": "drought.index.pdsi",
@@ -1700,7 +1830,8 @@
           "source": "lfstat examples for find_droughts and pool_ic",
           "url": "https://cran.r-project.org/package=lfstat"
         }
-      ]
+      ],
+      "when": "Deficits of streamflow or of an index in which dependent events must be merged."
     },
     "etccdi.fixed_base": {
       "capability": "climate.indices",
@@ -2353,7 +2484,8 @@
           "source": "NOAA Atlas 14 annual maximum series by station (PFDS supplementary data)",
           "url": "https://hdsc.nws.noaa.gov/pfds/"
         }
-      ]
+      ],
+      "when": "Wherever the record allows, since fixed-interval maxima (clock hours, observation days) underestimate sliding-window maxima."
     },
     "amax.fixed_interval": {
       "capability": "precip.annual_maxima.durations",
@@ -2515,7 +2647,8 @@
           "kind": "cross_implementation",
           "source": "pyet versus Evapotranspiration::ET.PenmanMonteith"
         }
-      ]
+      ],
+      "when": "Default daily ET0 for the grass reference."
     },
     "et0.asce_standardized": {
       "capability": "et.reference",
@@ -2547,7 +2680,8 @@
           "kind": "cross_implementation",
           "source": "refet versus pyet.pm_asce"
         }
-      ]
+      ],
+      "when": "ASCE standardized reference ET for the short (ETos) or tall alfalfa (ETrs) surface."
     },
     "et0.penman1948": {
       "capability": "et.reference",
@@ -2578,7 +2712,8 @@
           "kind": "cross_implementation",
           "source": "pyet versus Evapotranspiration::ET.Penman"
         }
-      ]
+      ],
+      "when": "Open-water or historical comparisons."
     },
     "et.priestley_taylor": {
       "capability": "et.reference.radiation",
@@ -2609,7 +2744,8 @@
           "kind": "cross_implementation",
           "source": "pyet versus Evapotranspiration::ET.PriestleyTaylor"
         }
-      ]
+      ],
+      "when": "Humid sites without wind or humidity data."
     },
     "et.abtew": {
       "capability": "et.reference.radiation",
@@ -2635,7 +2771,8 @@
           "kind": "cross_implementation",
           "source": "pyet versus Evapotranspiration::ET.Abtew"
         }
-      ]
+      ],
+      "when": "Humid sites without wind or humidity data."
     },
     "pet.hargreaves": {
       "capability": "et.reference.temperature",
@@ -2678,7 +2815,8 @@
           "kind": "cross_implementation",
           "source": "pyet versus SPEI::hargreaves and climate_indices"
         }
-      ]
+      ],
+      "when": "Radiation and wind are missing, e.g. for SPEI inputs; daily or monthly."
     },
     "pet.thornthwaite": {
       "capability": "et.reference.temperature",
@@ -2718,7 +2856,8 @@
           "kind": "cross_implementation",
           "source": "SPEI::thornthwaite versus climate_indices eto_thornthwaite"
         }
-      ]
+      ],
+      "when": "Only monthly mean temperature is available, e.g. long historical records."
     },
     "pet.hamon": {
       "capability": "et.reference.temperature",
@@ -2744,7 +2883,8 @@
           "kind": "cross_implementation",
           "source": "pyet versus Evapotranspiration::ET.Hamon"
         }
-      ]
+      ],
+      "when": "Forcing for rainfall-runoff models."
     },
     "pet.oudin": {
       "capability": "et.reference.temperature",
@@ -2766,7 +2906,8 @@
           "source": "pyet test suite",
           "url": "https://github.com/pyet-org/pyet"
         }
-      ]
+      ],
+      "when": "Forcing for rainfall-runoff models."
     },
     "aet.advection_aridity": {
       "capability": "et.actual.complementary",
@@ -2939,7 +3080,8 @@
           "kind": "cross_implementation",
           "source": "xskillscore versus hydroGOF"
         }
-      ]
+      ],
+      "when": "Every evaluation, per site, cell and season."
     },
     "eval.kge": {
       "capability": "eval.product.continuous",
@@ -2968,7 +3110,8 @@
           "kind": "cross_implementation",
           "source": "hydroGOF versus hydroeval"
         }
-      ]
+      ],
+      "when": "Separating correlation, bias and variability errors."
     },
     "eval.contingency": {
       "capability": "eval.product.categorical",
@@ -2997,7 +3140,8 @@
           "kind": "cross_implementation",
           "source": "xskillscore versus R verification"
         }
-      ]
+      ],
+      "when": "Rain/no-rain detection skill."
     },
     "eval.volumetric": {
       "capability": "eval.product.categorical",
@@ -3050,7 +3194,8 @@
           "source": "xsdba adjustment tests",
           "url": "https://github.com/Ouranosinc/xsdba"
         }
-      ]
+      ],
+      "when": "Full-distribution correction in a stationary setting; not for projections, because EQM can change the model's climate-change signal (Cannon2015, Maraun2016)."
     },
     "bc.qdm": {
       "capability": "downscale.bias_adjust",
@@ -3086,7 +3231,8 @@
           "kind": "cross_implementation",
           "source": "xsdba versus MBC::QDM"
         }
-      ]
+      ],
+      "when": "Projections, when the model's change in each quantile must be preserved."
     },
     "bc.dqm": {
       "capability": "downscale.bias_adjust",
@@ -3112,7 +3258,8 @@
           "source": "xsdba adjustment tests",
           "url": "https://github.com/Ouranosinc/xsdba"
         }
-      ]
+      ],
+      "when": "Projections, when the model's mean trend must be preserved."
     },
     "bc.linear_scaling": {
       "capability": "downscale.bias_adjust",
@@ -3142,7 +3289,8 @@
           "kind": "cross_implementation",
           "source": "ibicus versus xsdba Scaling"
         }
-      ]
+      ],
+      "when": "Short records or a correction of the mean bias only; a transparent baseline."
     },
     "bc.delta_change": {
       "capability": "downscale.bias_adjust",
@@ -3168,7 +3316,8 @@
           "source": "ibicus tests",
           "url": "https://github.com/ecmwf-projects/ibicus"
         }
-      ]
+      ],
+      "when": "Scenario studies that keep the observed variability."
     },
     "bc.isimip3basd": {
       "capability": "downscale.bias_adjust",
@@ -3195,7 +3344,8 @@
           "source": "ibicus ISIMIP tests against the ISIMIP3BASD reference code",
           "url": "https://github.com/ecmwf-projects/ibicus"
         }
-      ]
+      ],
+      "when": "Daily precipitation with dry days, and bounded variables."
     },
     "bc.mbcn": {
       "capability": "downscale.bias_adjust",
@@ -3225,7 +3375,8 @@
           "kind": "cross_implementation",
           "source": "MBC::MBCn versus xsdba MBCn"
         }
-      ]
+      ],
+      "when": "Several variables whose joint behaviour matters (P and T for SPEI, ET0 inputs), since univariate adjustment breaks the relationships between variables."
     },
     "bc.bcsd": {
       "capability": "downscale.bias_adjust",
@@ -3239,7 +3390,8 @@
         "Wood2004"
       ],
       "implementations": [],
-      "validation": []
+      "validation": [],
+      "when": "Spatial downscaling of a coarse model field to a finer grid."
     },
     "bc.loca": {
       "capability": "downscale.bias_adjust",
@@ -3253,7 +3405,8 @@
         "Pierce2014"
       ],
       "implementations": [],
-      "validation": []
+      "validation": [],
+      "when": "Spatial downscaling of a coarse model field to a finer grid."
     },
     "change.delta_agreement": {
       "capability": "climate.change_signal",
@@ -3316,7 +3469,7 @@
       "label": "GHCN-Daily station observations",
       "provider": "NOAA NCEI",
       "produces": {
-        "file": "series<daily,stations>[precipitation,air_temperature_max,air_temperature_min,snowfall,snow_depth]"
+        "file": "series<daily,stations>[precipitation,air_temperature_max,air_temperature_min,snowfall_depth,snow_depth]"
       },
       "scope": [
         "stations",
@@ -3339,6 +3492,12 @@
       },
       "references": [
         "Menne2012"
+      ],
+      "notes": [
+        "Raw files store PRCP in tenths of mm and TMAX/TMIN in tenths of degC; the Access Data Service can return metric units. Check the units before analysis.",
+        "Drop values with a quality flag (QFLAG) and count them. Zero and missing are different: missing days counted as zero bias totals and SPI low.",
+        "Daily totals end at the local observation time (often 7 a.m.), not midnight UTC; align before comparing with gridded products.",
+        "The NCEI Access Data Service needs no key; the CDO API v2 needs a token in NOAA_CDO_TOKEN (get_environment: noaa_cdo) and returns at most 1000 records per request."
       ]
     },
     "nclimdiv": {
@@ -3368,6 +3527,9 @@
       },
       "references": [
         "Vose2014"
+      ],
+      "notes": [
+        "Values are area averages for climate divisions, states or the nation, not station values; do not mix them with station records in one sample."
       ]
     },
     "agrimet": {
@@ -3484,6 +3646,11 @@
       },
       "references": [
         "Daly2008"
+      ],
+      "notes": [
+        "File variable names: precipitation `ppt`, mean air temperature `tmean`.",
+        "PRISM is gauge-based; gauges it ingests are not independent for evaluation.",
+        "Daily totals often end at 12 UTC (local morning), not 00 UTC; align before daily scoring against reanalyses."
       ]
     },
     "daymet": {
@@ -3513,6 +3680,9 @@
       },
       "references": [
         "Thornton2021"
+      ],
+      "notes": [
+        "File variable names: precipitation `prcp`, air temperature `tmax` and `tmin`, vapour pressure `vp`."
       ]
     },
     "gridmet": {
@@ -3571,6 +3741,13 @@
       },
       "references": [
         "Funk2015"
+      ],
+      "notes": [
+        "Land only, 50 S to 50 N, 1981 to present, 0.05 deg; ocean cells are missing (-9999), mask them before averaging. Units are mm per time step, summed when aggregating.",
+        "Daily values are disaggregated from pentadal totals: daily intensity, wet-day frequency and extremes are weak; prefer pentadal or monthly analysis.",
+        "CHIRPS blends station data: gauges used in the blend are not independent for evaluation.",
+        "Performance degrades in complex terrain and where stations are sparse. Preliminary recent months are revised later; record the download date.",
+        "File variable name: precipitation `precip`."
       ]
     },
     "noaa-ersst-v5": {
@@ -3629,6 +3806,11 @@
       },
       "references": [
         "Hersbach2020"
+      ],
+      "notes": [
+        "Needs a Copernicus CDS key in ~/.cdsapirc and the dataset licence accepted (get_environment: copernicus_cds).",
+        "Monthly-means tp is a mean daily rate (m d-1): multiply by the days in the month for a monthly total.",
+        "The most recent months are preliminary (ERA5T) and can change; record the retrieval date. Longitudes may be 0-360."
       ]
     },
     "era5-hourly": {
@@ -3659,6 +3841,15 @@
       },
       "references": [
         "Hersbach2020"
+      ],
+      "notes": [
+        "Needs a Copernicus CDS key in ~/.cdsapirc and the dataset licence accepted on the CDS website (get_environment: copernicus_cds). HydroClaw never asks for or enters keys; if missing, tell the user and stop.",
+        "Native units: tp m (accumulated), t2m and d2m K, sp and msl Pa, ssrd and strd J m-2 (accumulated), u10 and v10 m s-1 at 10 m. Relative humidity is not archived; derive it from t2m and d2m.",
+        "Hourly accumulations are for the hour ending at the time stamp: a UTC daily total sums 01:00 to 00:00 of the next day; 00-23 UTC shifts precipitation by one hour.",
+        "The most recent months are preliminary (ERA5T) and can change; record the retrieval date.",
+        "Grid cells (~31 km) are not point values; station comparisons carry a scale mismatch. Longitudes may be 0-360; convert to -180-180 before clipping.",
+        "Precipitation is a model forecast, not an observation; do not call it observed precipitation.",
+        "Other single-level names: soil moisture `swvl1`, evaporation `e` (m, negative upward)."
       ]
     },
     "aorc": {
@@ -3688,6 +3879,15 @@
       },
       "references": [
         "Fall2023"
+      ],
+      "notes": [
+        "Public S3 Zarr store; no credentials. Always pass bbox from the confirmed scope: without it the fetch falls back to a fixed southern-U.S. box (-109 to -75 E, 24.5 to 38 N). Full-CONUS multi-decade requests take hours and tens of GB.",
+        "Daily output aggregates hourly values over the UTC day: precipitation is the 00-23 UTC sum, other variables are daily means (no Tmax or Tmin; wind at 10 m, so FAO-56 ET0 needs other inputs).",
+        "Native units: precip kg m-2 (= mm), temp K, specific_humidity kg kg-1, radiation W m-2, pressure Pa, wind m s-1 at 10 m. manifest.json gives coveragePct; require at least 80 % before analysis and list missing days.",
+        "Input sources change over the record (Fall2023); a shift in wind speed from 2018 was seen. Test long domain-mean series with changepoint.single before trend analysis.",
+        "UTC days do not match station observation days (often 7 a.m. local); shift or aggregate to monthly before comparing with gauges.",
+        "For FAO-56 ET0, compute Tmax and Tmin from the hourly values, or use NLDAS-3 daily `Tair_min` and `Tair_max`.",
+        "Precipitation is gauge-adjusted; gauges it ingests are not independent for evaluation."
       ]
     },
     "nldas2-forcing": {
@@ -3717,6 +3917,13 @@
       },
       "references": [
         "Xia2012"
+      ],
+      "notes": [
+        "Needs a NASA Earthdata login in ~/.netrc (urs.earthdata.nasa.gov; get_environment: nasa_earthdata). HydroClaw never asks for or enters credentials.",
+        "Variables Rainf, Tair (K), Qair (kg kg-1), PSurf (Pa), SWdown and LWdown (W m-2), Wind_E and Wind_N (m s-1 at 10 m). Read the precipitation units attribute: an hourly amount (kg m-2) sums to mm; a rate (kg m-2 s-1) needs x3600 per hour.",
+        "Precipitation is gauge-based and temporally disaggregated: hourly timing is less reliable than daily totals. Files are in UTC.",
+        "NLDAS-2 and NLDAS-3 differ in resolution, period and precipitation units; name the version in every table and figure.",
+        "Gauges ingested in the precipitation are not independent for evaluation."
       ]
     },
     "cpc-teleconnection-indices": {
@@ -3832,7 +4039,10 @@
       "references": [
         "Eyring2016"
       ],
-      "license": "CC BY 4.0 (most models)"
+      "license": "CC BY 4.0 (most models)",
+      "notes": [
+        "CMIP6 `pr` is a mass flux in kg m-2 s-1 (CMIP6 data request); multiply by 86400 for mm d-1 at registration."
+      ]
     },
     "cmip6-pangeo-daily": {
       "label": "CMIP6 daily model output on Pangeo cloud (Zarr)",
@@ -3862,7 +4072,10 @@
       "references": [
         "Eyring2016"
       ],
-      "license": "CC BY 4.0 (most models)"
+      "license": "CC BY 4.0 (most models)",
+      "notes": [
+        "CMIP6 `pr` is a mass flux in kg m-2 s-1 (CMIP6 data request); multiply by 86400 for mm d-1 at registration."
+      ]
     },
     "ameriflux-base": {
       "label": "AmeriFlux BASE eddy-covariance site data",
@@ -4158,5 +4371,22 @@
       "doi": "10.1029/2011JD016048",
       "cite": "Xia, Y., Mitchell, K., Ek, M., Sheffield, J., Cosgrove, B., Wood, E., et al. (2012). Continental-scale water and energy flux analysis and validation for the North American Land Data Assimilation System project phase 2 (NLDAS-2): 1. Intercomparison and application of model products. Journal of Geophysical Research: Atmospheres, 117, D03109."
     }
+  },
+  "familyGuidance": {
+    "drought": [
+      "Timescales: 1–3 months for meteorological and soil-moisture drought, 6 for seasonal, 12–24 for hydrological drought and reservoirs.",
+      "Classes (McKee1993): 0 to −0.99 mild, −1.0 to −1.49 moderate, −1.5 to −1.99 severe, ≤ −2.0 extreme.",
+      "The first k − 1 months of a k-month index are undefined; do not fill them.",
+      "The calibration period sets the zero; changing it shifts every value and the trend in event counts.",
+      "Report for each index the timescales, distribution and fitting method, calibration period (`calibration_start`, `calibration_end`), PET method, and data source with period."
+    ],
+    "evapotranspiration": [
+      "Reference ET (ET0, ETr), potential ET and actual ET are different quantities; name which one feeds SPEI (`drought.index.spei`), Budyko (`balance.budyko`) or the water balance (`balance.catchment`)."
+    ],
+    "evaluation": [
+      "Score all products over one accumulation window; align day boundaries (see the dataset notes) before daily scoring.",
+      "Regrid all products to the coarsest grid conservatively, or extract every product at the gauges; score on a common valid mask and a common period.",
+      "Name the reference, resolutions, period, day boundary and regridding method."
+    ]
   }
 }

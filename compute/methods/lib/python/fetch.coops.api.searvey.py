@@ -19,11 +19,11 @@ col='prediction_m' if product=='predictions' else 'water_level_m'
 result=pd.DataFrame({'date':df.index,col:pd.to_numeric(df['value'],errors='coerce').to_numpy()})
 if 'flags' in df: result['quality_flag']=df['flags'].to_numpy()
 path=out(col+'.csv'); result.to_csv(path,index=False)
-lat=lon=None
+lat=lon=None; coord_note=None
 try:
     st=searvey.get_coops_stations()
     row=st[st.index.astype(str)==str(p['station'])]
     if len(row): lat=float(row.geometry.iloc[0].y); lon=float(row.geometry.iloc[0].x)
-except Exception: pass
+except Exception as e: coord_note=f'station coordinates not found: {e}'
 complete({'output_file':str(path),'station':str(p['station']),'product':product,'lat':lat,'lon':lon,'datum':datum,'time_zone':'UTC','units':'m','rows':len(result),
-          'start':str(result.date.iloc[0]),'end':str(result.date.iloc[-1]),'requested_start':p['start'],'requested_end':p['end'],'missing_values':int(result[col].isna().sum()),'source':'NOAA CO-OPS Data API via searvey'})
+          'start':str(result.date.iloc[0]),'end':str(result.date.iloc[-1]),'requested_start':p['start'],'requested_end':p['end'],'missing_values':int(result[col].isna().sum()),'source':'NOAA CO-OPS Data API via searvey',**({'coordinates_note':coord_note} if coord_note else {})})

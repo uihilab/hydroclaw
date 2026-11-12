@@ -10,13 +10,13 @@ import { AgentIcon, GaugeIcon } from '../icons/HydroIcons';
 
 type GraphDataset = {
   id: string; label: string; provider?: string; domain: string; produces: Record<string, string | { type: string }>;
-  scope: string[]; coverage?: { space?: string; time?: string; resolution?: string } | null; license?: string | null;
+  scope: string[]; coverage?: { space?: string; time?: string; resolution?: string } | null; license?: string | null; notes?: string[];
   auth: string; url?: string | null; fetch?: string; feeds: { id: string; label: string }[]; feedsCount: number;
 };
 type Registered = { id: string; scope?: string; format?: string; files?: number; sizeGB?: number | null; variables?: string[] };
 
-const DOMAINS: [string, string][] = [['', 'All'], ['hydrology', 'Hydrology'], ['hydroclimate', 'Hydroclimate'], ['ocean_coastal', 'Ocean and coastal'],
-  ['water_quality', 'Water quality'], ['geospatial', 'Geospatial']];
+const DOMAINS: [string, string][] = [['', 'All'], ['hydrology', 'Hydrology'], ['snow', 'Snow and ice'], ['flash_flood', 'Flash floods'],
+  ['urban', 'Urban'], ['hydroclimate', 'Hydroclimate'], ['ocean_coastal', 'Ocean and coastal'], ['water_quality', 'Water quality'], ['geospatial', 'Geospatial']];
 // Dataset access → the credential HydroClaw looks for on this machine (infra).
 const CREDENTIAL: Record<string, { key: string; label: string }> = {
   earthdata: { key: 'nasa_earthdata', label: 'NASA Earthdata' },
@@ -124,6 +124,7 @@ export default function StudyData({ project }: { project: Project }) {
                                 {Object.entries(d.produces).map(([k, v]) => <div key={k}><span className="text-muted-foreground">{k}: </span><code className="font-mono text-[11.5px]">{sig(v)}</code></div>)}
                                 {d.scope.length > 0 && <div className="text-muted-foreground">Needs from the scope: {d.scope.join(', ')}</div>}
                                 {d.license && <div className="text-muted-foreground">Licence: {d.license}</div>}
+                                {(d.notes || []).length > 0 && <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">{d.notes!.map((n) => <li key={n}>{n}</li>)}</ul>}
                                 {d.url && <div className="truncate text-muted-foreground">Service: <span className="font-mono text-[11px]">{d.url}</span></div>}
                               </div>
                               <div className="space-y-1.5 text-[12.5px]">
