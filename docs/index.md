@@ -1,44 +1,64 @@
-# HydroClaw
+<section class="home-hero">
+  <div class="home-hero__copy">
+    <p class="home-eyebrow">Open-source research workflows</p>
+    <h1>From hydrology questions to reproducible evidence.</h1>
+    <p class="home-lead">HydroClaw connects research questions to open data, established methods, and diagnostic checks. Agents help plan and explain the work; HydroClaw runs it and records where every result came from.</p>
+    <div class="home-actions">
+      <a class="home-action home-action--primary" href="guide/getting-started/">Get started</a>
+      <a class="home-action home-action--secondary" href="example-study/">Explore an example study</a>
+    </div>
+  </div>
+  <div class="home-hero__visual">
+    <img src="images/study.png" alt="HydroClaw study workspace showing research questions, plan status, and an agent alongside the analysis.">
+  </div>
+</section>
 
-**Agentic hydrology and environmental workflows, with provenance and reliability.**
+<section class="home-section">
+  <p class="home-eyebrow">One connected workflow</p>
+  <h2>Make each step inspectable.</h2>
+  <div class="home-cards">
+    <article class="home-card">
+      <p class="home-card__step">01 / Scope</p>
+      <h3>Start with the study</h3>
+      <p>Define questions, places, and periods. Find datasets by their coverage and the variables they provide.</p>
+    </article>
+    <article class="home-card">
+      <p class="home-card__step">02 / Plan</p>
+      <h3>Connect data to methods</h3>
+      <p>Build a plan over a typed method graph, including alternative implementations and checks of method assumptions.</p>
+    </article>
+    <article class="home-card">
+      <p class="home-card__step">03 / Run</p>
+      <h3>Compute with established tools</h3>
+      <p>Run pipeline steps in private Python, R, Node, or Shell environments. Unchanged steps can reuse cached results.</p>
+    </article>
+    <article class="home-card">
+      <p class="home-card__step">04 / Report</p>
+      <h3>Keep evidence with results</h3>
+      <p>Trace tables, figures, and diagnostics to run records, then assemble manuscript facts from those records.</p>
+    </article>
+  </div>
+</section>
 
-HydroClaw sits between language-model agents and hydrological compute tools. The agent scopes the question, chooses methods and explains results; HydroClaw fetches the data, runs established and validated methods in private environments, records the provenance of every number, and assembles the manuscript from the run records.
+<section class="home-feature">
+  <div>
+    <p class="home-eyebrow">Designed for accountable science</p>
+    <h2>The agent plans and explains. HydroClaw computes and keeps the record.</h2>
+    <p>Analysis runs through established implementations, not ad-hoc scripts written by the agent. Plans expose their steps, methods name their references, and results stay connected to the data and run records that produced them.</p>
+    <a class="home-text-link" href="guide/method-graph/">See how the method graph works <span aria-hidden="true">→</span></a>
+  </div>
+  <figure>
+    <img src="images/plan.png" alt="A study plan connecting data sources, methods, results, and diagnostic checks.">
+    <figcaption>A plan connects datasets, methods, results, and checks.</figcaption>
+  </figure>
+</section>
 
-![The study page: questions with the state of their plans and runs, the next step, token use against the study's budget, and the agent docked beside the study.](images/study.png)
-
-## How a study works
-
-A study is the work behind one paper: its questions, the places it covers and their periods. Its folder (under `~/HydroClaw` by default) holds the data, the run records and the manuscript. The Study page takes it through five stages:
-
-1. **Scope.** The places and the period: a point or a region on the map, or, through the agent, stations of any network (stream gages, tide gauges, wells, buoys) and several domains in one study.
-2. **Data.** Open datasets that cover the scope are listed with their access needs; files you already have are registered in place.
-3. **Analysis.** A plan is built over the method graph: data, transforms, the analysis method, and the diagnostics that test its assumptions. The plan runs in one call, and unchanged steps are served from the cache.
-4. **Results.** Tables, figures and assumption checks, each traced to its run record.
-5. **Manuscript.** The study area, data, methods and results are written from the run records; the author approves each section and writes the rest.
-
-![The plan of one question: datasets on the left, methods from the method graph in the middle, figures and checks on the right.](images/plan.png)
-
-A study with several places gets a question that compares them. Its figures are drawn by a skill from the recipe's figure specifications, so the agent writes no script for them.
-
-![Figures that compare the places of a study on shared axes, with the study map and data coverage.](images/comparison.png)
-
-## The method graph
-
-Everything HydroClaw can plan with is data in `compute/graph/`: variables, typed capabilities (hyperedges between data types such as `series<daily,point>[discharge]`), methods with their procedures, implementations in established packages, validation cases and references, datasets with access and coverage, and assumptions linked to the diagnostics that test them. Planning is a search for the cheapest path from available data to the requested output.
-
-![The Methods page: one capability with the datasets and transforms that feed it, and the assumption checks and analyses that use it.](images/method-graph.png)
-
-## Quick start
-
-Requirements: [Node.js](https://nodejs.org/) 20 or later (22 LTS recommended), Python 3.10 or later, and optionally R, Docker and Quarto.
-
-```bash
-git clone https://github.com/uihilab/hydroclaw.git
-cd hydroclaw
-npm install
-cp .env.example .env
-node scripts/setup-python-env.js
-npm run dev
-```
-
-Open `http://localhost:5200` (or the port set in `.env`). Then follow [Getting started](guide/getting-started.md), or open the [example study](example-study.md) to see a finished one.
+<section class="home-section home-section--examples">
+  <p class="home-eyebrow">Explore a real study</p>
+  <h2>See the workflow in practice.</h2>
+  <p>Follow a compound-flooding study across three Gulf estuaries, from tide gauges and river records to extremes, comparisons, and documented results.</p>
+  <div class="home-actions">
+    <a class="home-action home-action--dark" href="example-study/">Read the example study</a>
+    <a class="home-text-link" href="https://github.com/uihilab/hydroclaw/tree/main/examples">Browse all project examples <span aria-hidden="true">→</span></a>
+  </div>
+</section>

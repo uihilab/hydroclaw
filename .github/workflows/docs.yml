@@ -1,5 +1,6 @@
-# Docs: build the documentation site (mkdocs.yml, docs/) and publish it to GitHub Pages.
+# Docs: build (mkdocs.yml, docs/) and publish to GitHub Pages.
 # Pull requests only build it, so broken links fail the check before merging.
+# Repository Settings → Pages → Build and deployment → Source must be GitHub Actions.
 name: Docs
 
 on:
@@ -13,8 +14,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -47,6 +46,9 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
