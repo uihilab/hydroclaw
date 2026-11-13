@@ -1,0 +1,45 @@
+{
+  "id": "climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4",
+  "source": "fetch.climate.daily",
+  "request": {
+    "end": "2024-09-30",
+    "lat": 38.9497,
+    "lon": -77.1275,
+    "start": "1940-10-01",
+    "variables": "temperature_2m_mean"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T03:28:07.184Z",
+      "files": {
+        "open_meteo_38.9497_-77.1275.csv": {
+          "sha256": "a3b946833ae2a5261ae91936bc42fe3ea78e878e7d487728296280ac234288a6",
+          "bytes": 512712
+        },
+        "open_meteo_38.9497_-77.1275_summary.json": {
+          "sha256": "463a3977f5219026318f8a5d2a5e8b0084a3551cb4c501856dc88a253b076272",
+          "bytes": 565
+        }
+      },
+      "records": null,
+      "period": {
+        "start": "1940-10-01",
+        "end": "2024-09-30"
+      },
+      "tool": {
+        "method": null,
+        "packages": null,
+        "script_sha256": null
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T03-27-59-215Z_hydro-open-meteo-fetch.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "climate"
+    }
+  ],
+  "current": "v1"
+}

@@ -1,0 +1,93 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540478852-af1689",
+    "step": "ns_temp",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:28:10.527Z",
+  "finishedAt": "2026-11-13T03:28:12.634Z",
+  "exitCode": 0,
+  "params": {
+    "name": "ns_temp",
+    "method_id": "gev.nonstationary_mle@r:extRemes",
+    "packages": [
+      "extRemes"
+    ],
+    "script": "# Non-stationary GEV by maximum likelihood (extRemes::fevd, Gilleland and Katz 2016; Coles 2001\n# ch. 6): location (and optionally log-scale or shape) linear in a covariate, compared with the\n# stationary GEV by the likelihood-ratio (deviance) test and by AIC. Effective return levels for\n# every year of record, and at chosen covariate values (make.qcov).\n# Inputs: file (annual maxima: date + value), covariate (optional table: date + value; matched by\n# water year, Oct-Sep, and averaged within a water year). Without a covariate file the covariate is\n# time: water years since the first year of record (named covariate, year and time in formulas).\n# Params: value_col, covariate_col, location_fun (~covariate), scale_fun (~1; anything else fits the\n# log scale), shape_fun (~1), covariate_values, return_periods.\np <- inputs()\nif (is.null(p$file)) fail(\"input 'file' (annual maxima) is missing\")\nrd <- function(path, what) {\n  d <- read.csv(path, check.names = FALSE)\n  dc <- names(d)[tolower(names(d)) %in% c(\"date\", \"datetime\", \"time\")][1]\n  if (is.na(dc)) fail(sprintf(\"input '%s' has no date column\", what))\n  d$.date <- as.Date(substr(as.character(d[[dc]]), 1, 10)); d <- d[!is.na(d$.date), ]\n  d$.wy <- as.integer(format(d$.date, \"%Y\")) + (as.integer(format(d$.date, \"%m\")) >= 10)\n  d\n}\nnumcol <- function(d, want, what) {\n  if (!is.null(want) && nzchar(want)) {\n    if (!want %in% names(d)) fail(sprintf(\"input '%s' has no column '%s' (columns: %s)\", what, want, paste(names(d), collapse = \", \")))\n    return(want)\n  }\n  num <- setdiff(names(d)[vapply(d, is.numeric, logical(1))], \".wy\")\n  if (length(num) != 1) fail(sprintf(\"input '%s' has %d numeric columns (%s); give the column to use\", what, length(num), paste(num, collapse = \", \")))\n  num\n}\npk <- rd(p$file, \"file\"); vc <- numcol(pk, p$value_col, \"file\")\npk <- pk[is.finite(pk[[vc]]), ]\npk <- pk[order(pk$.wy, -pk[[vc]]), ]; pk <- pk[!duplicated(pk$.wy), ]   # one maximum per water year\nd <- data.frame(date = pk$.date, water_year = pk$.wy, x = pk[[vc]])\ncov_name <- \"water years since the first year\"\nif (!is.null(p$covariate)) {\n  cv <- rd(p$covariate, \"covariate\"); cc <- numcol(cv, p$covariate_col, \"covariate\")\n  a <- stats::aggregate(cv[[cc]], list(water_year = cv$.wy), mean, na.rm = TRUE); names(a)[2] <- \"covariate\"\n  n0 <- nrow(d); d <- merge(d, a[is.finite(a$covariate), ], by = \"water_year\"); cov_name <- cc\n  if (nrow(d) < n0) message(sprintf(\"%d maxima without a covariate value left out\", n0 - nrow(d)))\n} else d$covariate <- d$water_year - min(d$water_year)\nd$year <- d$water_year - min(d$water_year); d$time <- d$year\nd <- d[order(d$water_year), ]\nif (nrow(d) < 20) fail(sprintf(\"only %d annual maxima; a non-stationary GEV needs at least 20\", nrow(d)))\nfml <- function(x, def) stats::as.formula(if (is.null(x) || !nzchar(x)) def else x)\nlf <- fml(p$location_fun, \"~covariate\"); sf <- fml(p$scale_fun, \"~1\"); shf <- fml(p$shape_fun, \"~1\")\nphi <- length(attr(stats::terms(sf), \"term.labels\")) > 0\nTr <- if (is.null(p$return_periods)) c(2, 10, 50, 100) else as.numeric(unlist(p$return_periods))\n# The likelihood is maximized on x / cf (cf a power of ten near the median) so that the optimizer\n# works on parameters of order one; the GEV is location-scale equivariant, so location and scale\n# parameters and return levels are multiplied back by cf (log-scale terms shifted by log cf) and\n# the negative log-likelihoods shifted by n log cf (deviance and AIC differences unchanged).\ncf <- 10^floor(log10(stats::median(d$x))); xo <- d$x; d$x <- d$x / cf\nfit0 <- extRemes::fevd(x, data = d, type = \"GEV\", method = \"MLE\")\nfit1 <- extRemes::fevd(x, data = d, location.fun = lf, scale.fun = sf, shape.fun = shf, use.phi = phi, type = \"GEV\", method = \"MLE\")\nlr <- extRemes::lr.test(fit0, fit1)\nk0 <- length(fit0$results$par); k1 <- length(fit1$results$par)\nnllh0 <- fit0$results$value + nrow(d) * log(cf); nllh1 <- fit1$results$value + nrow(d) * log(cf)\nunscale <- function(par) { n <- names(par); par[grepl(\"^(mu|location|sigma|scale)\", n)] <- par[grepl(\"^(mu|location|sigma|scale)\", n)] * cf\n  if (\"phi0\" %in% n) par[[\"phi0\"]] <- par[[\"phi0\"]] + log(cf); par }\nse1 <- tryCatch(sqrt(diag(extRemes::parcov.fevd(fit1))), error = function(e) rep(NA_real_, k1))\nse1 <- stats::setNames(se1, names(fit1$results$par)); se1[grepl(\"^(mu|location|sigma|scale)\", names(se1))] <- se1[grepl(\"^(mu|location|sigma|scale)\", names(se1))] * cf\nfit1$results$par <- unscale(fit1$results$par); fit0$results$par <- unscale(fit0$results$par)\nfit1$x <- xo; fit0$x <- xo; d$x <- xo\nrl <- matrix(as.numeric(extRemes::return.level(fit1, return.period = Tr)), nrow = nrow(d))\ncolnames(rl) <- paste0(\"rl_\", Tr)\nframe <- data.frame(date = d$date, water_year = d$water_year, covariate = d$covariate, d$x, rl, check.names = FALSE)\nnames(frame)[4] <- vc\npath <- out(\"nonstationary_return_levels.csv\"); write.csv(frame, path, row.names = FALSE)\nrl0 <- as.numeric(extRemes::return.level(fit0, return.period = Tr))\n# Effective return levels at chosen covariate values (one-term location formulas only).\nat <- NULL\nlterm <- attr(stats::terms(lf), \"term.labels\")\nif (length(lterm) == 1 && lterm %in% names(d)) {\n  cvv <- if (!is.null(p$covariate_values)) as.numeric(unlist(p$covariate_values)) else as.numeric(stats::quantile(d[[lterm]], c(0.1, 0.5, 0.9)))\n  vals <- list(mu1 = cvv)\n  if (phi && identical(attr(stats::terms(sf), \"term.labels\"), lterm)) vals$phi1 <- cvv\n  q <- extRemes::make.qcov(fit1, vals = vals, nr = length(cvv))\n  r <- matrix(as.numeric(extRemes::return.level(fit1, return.period = Tr, qcov = q)), nrow = length(cvv))\n  at <- data.frame(covariate = cvv, r); names(at) <- c(\"covariate\", paste0(\"rl_\", Tr))\n  write.csv(at, out(\"return_levels_at_covariate.csv\"), row.names = FALSE)\n}\nfit <- list(location_fun = deparse(lf), scale_fun = deparse(sf), shape_fun = deparse(shf), log_scale = phi,\n  covariate = cov_name, year_origin = min(d$water_year), n = nrow(d),\n  parameters = as.list(fit1$results$par), standard_errors = as.list(stats::setNames(se1, names(fit1$results$par))),\n  stationary_parameters = as.list(fit0$results$par), nllh_stationary = nllh0, nllh_nonstationary = nllh1,\n  deviance = unname(lr$statistic), df = unname(lr$parameter), p_value = lr$p.value,\n  aic_stationary = 2 * nllh0 + 2 * k0, aic_nonstationary = 2 * nllh1 + 2 * k1,\n  stationary_return_levels = as.list(stats::setNames(rl0, paste0(\"rl_\", Tr))),\n  return_levels_at_covariate = at)\njp <- out(\"nonstationary_gev_fit.json\")\nwriteLines(jsonlite::toJSON(fit, auto_unbox = TRUE, digits = NA, pretty = TRUE, null = \"null\", na = \"null\"), jp)\ncomplete(c(list(output_file = path, fit = jp, n = nrow(d), covariate = cov_name, location_fun = deparse(lf),\n  deviance = unname(lr$statistic), p_value = lr$p.value, aic_stationary = 2 * nllh0 + 2 * k0, aic_nonstationary = 2 * nllh1 + 2 * k1,\n  preferred = if (lr$p.value < 0.05) \"non-stationary\" else \"stationary\"), as.list(fit1$results$par),\n  stats::setNames(as.list(rl0), paste0(\"stationary_rl_\", Tr)),\n  if (!is.null(at)) list(return_levels_at_covariate = at) else list()))\n",
+    "inputs": {
+      "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+      "covariate": "Analysis\\q1\\temp_annual\\open_meteo_38.9497_-77.1275_annual.csv",
+      "value_col": "flow_cfs",
+      "location_fun": "~covariate",
+      "scale_fun": "~1",
+      "shape_fun": "~1",
+      "return_periods": [
+        10,
+        100
+      ]
+    },
+    "output_dir": "Analysis/q1/ns_temp",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/ns_temp/nonstationary_return_levels.csv": "0d22609dee82877e04a88e07ab0c1c31f3c903dbb409abe9127d0928bfce1dd7"
+  },
+  "result": {
+    "output_file": "Analysis/q1/ns_temp/nonstationary_return_levels.csv",
+    "fit": "Analysis/q1/ns_temp/nonstationary_gev_fit.json",
+    "n": 83,
+    "covariate": "temp_c",
+    "location_fun": "~covariate",
+    "deviance": 0.250425203327978,
+    "p_value": 0.616775837757988,
+    "aic_stationary": 2048.9544637821,
+    "aic_nonstationary": 2050.70403857878,
+    "preferred": "stationary",
+    "mu0": 144404.72123375,
+    "mu1": -3503.0299645524,
+    "scale": 42498.3592879876,
+    "shape": 0.126925906497822,
+    "stationary_rl_10": 208036.806218875,
+    "stationary_rl_100": 366196.699120491,
+    "return_levels_at_covariate": [
+      {
+        "covariate": 12.7639998,
+        "rl_10": 210386.190515582,
+        "rl_100": 365203.471069549
+      },
+      {
+        "covariate": 13.455068,
+        "rl_10": 207965.357903433,
+        "rl_100": 362782.6384574
+      },
+      {
+        "covariate": 14.4429948,
+        "rl_10": 204504.620720248,
+        "rl_100": 359321.901274215
+      }
+    ],
+    "script": ".hydroclaw/scripts/20261113T032811Z_ns_temp.R",
+    "packages": {
+      "extRemes": "2.2.1"
+    },
+    "method_id": "gev.nonstationary_mle@r:extRemes",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

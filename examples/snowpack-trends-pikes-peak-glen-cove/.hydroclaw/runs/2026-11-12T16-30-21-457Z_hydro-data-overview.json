@@ -1,0 +1,79 @@
+{
+  "skill": "hydro-data-overview",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "72516cac788a0d0a942787485809b63ec641976c5d89ca190df706ce63001e1b",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.data_coverage"
+  ],
+  "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794501015365-3a2432",
+    "step": "data_overview",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T16:30:21.457Z",
+  "finishedAt": "2026-11-12T16:30:23.372Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/data_overview",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/data_overview/data_coverage.png": "9c360780c23627a7a5b65941b30547b145da6b4bebafe54cdff46980d781bd72",
+    "Analysis/q1/data_overview/datasets.csv": "cf1e9245bd8fa53c5593ae96ccc5b811399a1695e1c9be42244c3952a8ea144a"
+  },
+  "result": {
+    "output_file": "Analysis/q1/data_overview/data_coverage.png",
+    "outputs": [
+      "Analysis/q1/data_overview/data_coverage.png",
+      "Analysis/q1/data_overview/datasets.csv"
+    ],
+    "n_datasets": 1,
+    "min_completeness_pct": 99.3,
+    "tables": [
+      {
+        "name": "Datasets",
+        "columns": [
+          "label",
+          "source",
+          "interval",
+          "first",
+          "last",
+          "records",
+          "completeness_pct",
+          "longest_gap_days",
+          "version",
+          "retrieved",
+          "questions"
+        ],
+        "rows": [
+          [
+            "Q1  1057:CO:SNTL snow.station",
+            "fetch.snow.station",
+            "daily",
+            "2004-10-01",
+            "2026-11-12",
+            8078,
+            99.3,
+            0,
+            "v1",
+            "2026-11-12",
+            "q1"
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

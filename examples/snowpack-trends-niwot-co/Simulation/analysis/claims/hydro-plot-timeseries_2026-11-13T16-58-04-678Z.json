@@ -1,0 +1,16 @@
+{
+  "skillId": "hydro-plot-timeseries",
+  "ranAt": "2026-11-13T16:58:04.678Z",
+  "claimResult": {
+    "plot_created": true,
+    "series_plotted": 1
+  },
+  "swarmId": "swarm-1794589028160-c36e67",
+  "taskId": "fig_peak",
+  "checks": {
+    "passed": [],
+    "failed": [],
+    "valid": null
+  },
+  "provenance": ".hydroclaw/runs/2026-11-13T16-51-58-957Z_hydro-plot-timeseries.json"
+}

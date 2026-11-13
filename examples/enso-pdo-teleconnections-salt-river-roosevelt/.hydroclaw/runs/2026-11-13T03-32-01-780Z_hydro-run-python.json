@@ -1,0 +1,65 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540718760-9cc734",
+    "step": "pdo",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:32:01.780Z",
+  "finishedAt": "2026-11-13T03:32:06.996Z",
+  "exitCode": 0,
+  "params": {
+    "name": "pdo",
+    "method_id": "fetch.index_tables@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import io, urllib.request\nimport numpy as np, pandas as pd\np=inputs()\nindex=str(p.get('index') or '').lower().replace('-','').replace('.','')\ncpc='https://www.cpc.ncep.noaa.gov/'\nsrc={'oni':cpc+'data/indices/oni.ascii.txt','roni':cpc+'data/indices/RONI.ascii.txt','nino34':cpc+'data/indices/ersst5.nino.mth.91-20.ascii',\n     'nao':cpc+'products/precip/CWlink/pna/norm.nao.monthly.b5001.current.ascii','ao':cpc+'products/precip/CWlink/daily_ao_index/monthly.ao.index.b50.current.ascii',\n     'pna':cpc+'products/precip/CWlink/pna/norm.pna.monthly.b5001.current.ascii','pdo':'https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/index/ersst.v5.pdo.dat',\n     'amo':'https://psl.noaa.gov/data/correlation/amon.us.long.data'}\nif index not in src: fail(f'index must be one of {sorted(src)}')\nurl=src[index]\nwith urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'HydroClaw'}),timeout=120) as r: txt=r.read().decode('utf-8','replace')\nnote=''\nif index in ('oni','roni'):\n    t=pd.read_csv(io.StringIO(txt),sep=r'\\s+')\n    seas=['DJF','JFM','FMA','MAM','AMJ','MJJ','JJA','JAS','ASO','SON','OND','NDJ']\n    # 3-month running season, dated at its centre month (DJF -> January)\n    t['month']=t['SEAS'].map({s:i+1 for i,s in enumerate(seas)})\n    df=pd.DataFrame({'date':pd.to_datetime(dict(year=t['YR'],month=t['month'],day=1)),'value':t['ANOM']})\n    if index=='oni': df['sst_total']=t['TOTAL'].values\n    unit='degC anomaly (3-month running mean, dated at centre month)'\nelif index=='nino34':\n    t=pd.read_csv(io.StringIO(txt),sep=r'\\s+',header=None,skiprows=1)\n    df=pd.DataFrame({'date':pd.to_datetime(dict(year=t[0],month=t[1],day=1)),'value':t[9],'sst_total':t[8]})\n    unit='degC anomaly (ERSSTv5, 1991-2020 base)'\nelif index in ('nao','ao','pna'):\n    t=pd.read_csv(io.StringIO(txt),sep=r'\\s+',header=None)\n    df=pd.DataFrame({'date':pd.to_datetime(dict(year=t[0],month=t[1],day=1)),'value':t[2]}); unit='standardized index'\nelse:\n    lines=txt.splitlines()\n    rows=[l.split() for l in lines if len(l.split())==13 and l.split()[0].isdigit()]\n    t=pd.DataFrame(rows).astype(float)\n    df=t.melt(id_vars=0,var_name='month',value_name='value').rename(columns={0:'year'})\n    df['date']=pd.to_datetime(dict(year=df['year'].astype(int),month=df['month'].astype(int),day=1)); df=df[['date','value']]\n    unit='standardized index' if index=='pdo' else 'degC anomaly (AMO, unsmoothed, Enfield et al. 2001)'\nfor c in [c for c in df.columns if c!='date']:\n    df[c]=pd.to_numeric(df[c],errors='coerce'); df.loc[df[c].abs()>=99.9,c]=np.nan\ndf=df.sort_values('date').drop_duplicates('date')\nstart=pd.Timestamp(p['start']) if p.get('start') else df['date'].min(); end=pd.Timestamp(p['end']) if p.get('end') else df['date'].max()\ndf=df[(df['date']>=start.replace(day=1))&(df['date']<=end)].dropna(subset=['value'])\nif df.empty: fail(f'{index} has no values in {start.date()} to {end.date()}')\npath=out(f'{index}_monthly.csv'); df.assign(date=df['date'].dt.strftime('%Y-%m-%d')).to_csv(path,index=False)\nfull=pd.date_range(df['date'].min(),df['date'].max(),freq='MS')\ncomplete({'output_file':str(path),'index':index,'rows':len(df),'start':str(df['date'].min().date()),'end':str(df['date'].max().date()),'requested_start':str(start.date()),'requested_end':str(end.date()),'missing_months':int(len(full)-len(df)),'units':unit,'source':url})\n",
+    "inputs": {
+      "index": "pdo",
+      "start": "1980-10-01",
+      "end": "2023-09-30"
+    },
+    "output_dir": "Data/climate-index_table_1980-10-01_2023-09-30_56556b"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\climate-index_table_1980-10-01_2023-09-30_56556b\\pdo_monthly.csv": "7dd010f939bc4bb4781c3a3767ec9573d3ccef392cd4745a61a4affcfdf148c5"
+  },
+  "result": {
+    "output_file": "Data\\climate-index_table_1980-10-01_2023-09-30_56556b\\pdo_monthly.csv",
+    "index": "pdo",
+    "rows": 516,
+    "start": "1980-10-01",
+    "end": "2023-09-01",
+    "requested_start": "1980-10-01",
+    "requested_end": "2023-09-30",
+    "missing_months": 0,
+    "units": "standardized index",
+    "source": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/index/ersst.v5.pdo.dat",
+    "script": ".hydroclaw/scripts/20261113T033203Z_pdo.py",
+    "script_sha256": "355caf1eb8928fdde40e1555a757e6244d607ad69593822582ee077699eaabf6",
+    "packages": {
+      "pandas": "3.1.1"
+    },
+    "method_id": "fetch.index_tables@python:pandas",
+    "type": "complete"
+  }
+}

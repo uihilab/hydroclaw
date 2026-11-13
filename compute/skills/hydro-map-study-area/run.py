@@ -22,7 +22,7 @@ import requests
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '_shared'))
 import hydroclaw  # noqa: E402  (figure rules on save)
 from hydroclaw import emit, complete, fail  # noqa: E402
-from hydro_style import apply_publication_style, finalize_figure, PALETTE  # noqa: E402
+from hydro_style import apply_publication_style, dress_map, finalize_figure, PALETTE  # noqa: E402
 from units import system  # noqa: E402
 
 NLDI = 'https://api.water.usgs.gov/nldi/linked-data/nwissite'
@@ -130,8 +130,8 @@ def main():
         ax.add_feature(cfeature.COASTLINE.with_scale('50m'), linewidth=0.6)
         ax.add_feature(cfeature.STATES.with_scale('50m'), linewidth=0.4, edgecolor='#888888')
         ax.add_feature(cfeature.RIVERS.with_scale('50m'), linewidth=0.5, edgecolor='#6b9bc3')
-        gl = ax.gridlines(draw_labels=True, linewidth=0.3, color='#999999')
-        gl.top_labels = gl.right_labels = False
+        # gridlines, scale bar and north arrow; the legend goes in the key panel beside the map
+        dress_map(ax, legend=None)
         transform = {'transform': ccrs.PlateCarree()}
         mapped = 'cartopy'
     except Exception as e:

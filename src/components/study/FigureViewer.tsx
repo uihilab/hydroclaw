@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapContainer, ImageOverlay } from 'react-leaflet';
+import { MapContainer, ImageOverlay, Polyline, Polygon, CircleMarker, Tooltip } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import OpenFreeMapLayer from '../maps/OpenFreeMapLayer';
 import { authenticatedFetch } from '../../utils/api';
@@ -24,6 +24,9 @@ type Axes = {
   title: string | null; xlabel: string | null; ylabel: string | null; xscale: string; yscale: string;
   xdate: boolean; ydate: boolean; xlim: Val[]; ylim: Val[]; aspect: string;
   lines: Series[]; points: Series[]; bars: Bars[]; bands: Series[]; images: Img[];
+  // map panels: coordinates are longitude (x) and latitude (y); bounds [west, south, east, north]
+  geo?: boolean; bounds?: [number, number, number, number];
+  shapes?: { label: string | null; line: string | null; fill: string | null; x: Val[]; y: Val[] }[];
 };
 export type FigureDoc = {
   version: number; static: string; suptitle?: string | null; axes: Axes[];
@@ -243,6 +246,61 @@ function decode(img: Img) {
 }
 const hexRgb = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
+// ── map ──────────────────────────────────────────────────────────────────────
+// A panel is a map when the exporter marked it, or (figures saved before that) when its axes
+// are labelled longitude and latitude and its limits fit them.
+const inRange = (v: Val[], lim: number) => v.length === 2 && v.every((x) => typeof x === 'number' && Math.abs(x) <= lim);
+const isMap = (ax: Axes) => Boolean(ax.geo)
+  || (/lon/i.test(ax.xlabel || '') && /lat/i.test(ax.ylabel || '') && inRange(ax.xlim, 180) && inRange(ax.ylim, 90));
+const latlngs = (s: { x: Val[]; y: Val[] }) => s.x.map((x, i) => [Number(s.y[i]), Number(x)] as [number, number])
+  .filter(([la, lo]) => Number.isFinite(la) && Number.isFinite(lo));
+const mapBounds = (ax: Axes): [[number, number], [number, number]] => {
+  if (ax.bounds) return [[ax.bounds[1], ax.bounds[0]], [ax.bounds[3], ax.bounds[2]]];
+  const [x0, x1] = ax.xlim.map(Number); const [y0, y1] = ax.ylim.map(Number);
+  return [[Math.min(y0, y1), Math.min(x0, x1)], [Math.max(y0, y1), Math.max(x0, x1)]];
+};
+
+function VectorLayers({ ax }: { ax: Axes }) {
+  return (
+    <>
+      {(ax.shapes || []).map((s, i) => (s.fill
+        ? <Polygon key={`s${i}`} positions={latlngs(s)} pathOptions={{ color: s.line || '#374151', weight: 1.2, fillColor: s.fill, fillOpacity: 0.35 }}>{s.label && <Tooltip>{s.label}</Tooltip>}</Polygon>
+        : <Polyline key={`s${i}`} positions={latlngs(s)} pathOptions={{ color: s.line || '#374151', weight: 1.5 }}>{s.label && <Tooltip>{s.label}</Tooltip>}</Polyline>))}
+      {ax.bands.map((s, i) => <Polygon key={`b${i}`} positions={latlngs(s)} pathOptions={{ color: s.color || '#374151', weight: 1, fillOpacity: 0.25 }} />)}
+      {ax.lines.map((s, i) => <Polyline key={`l${i}`} positions={latlngs(s)} pathOptions={{ color: s.color || '#1f4e79', weight: s.width || 1.5 }}>{s.label && <Tooltip>{s.label}</Tooltip>}</Polyline>)}
+      {ax.points.map((s, i) => s.x.map((x, j) => {
+        const la = Number(s.y[j]); const lo = Number(x);
+        if (!Number.isFinite(la) || !Number.isFinite(lo)) return null;
+        const v = (s as Series & { value?: Val[] }).value?.[j];
+        return (
+          <CircleMarker key={`p${i}-${j}`} center={[la, lo]} radius={5} pathOptions={{ color: '#111827', weight: 1, fillColor: s.color || '#1f4e79', fillOpacity: 0.9 }}>
+            <Tooltip>{[s.label, v != null ? fmt(Number(v)) : null, `${la.toFixed(4)}, ${lo.toFixed(4)}`].filter(Boolean).join(' · ')}</Tooltip>
+          </CircleMarker>
+        );
+      }))}
+    </>
+  );
+}
+
+function GeoPanel({ ax }: { ax: Axes }) {
+  const legend = [...(ax.shapes || []).map((s) => [s.label, s.fill || s.line]), ...ax.lines.map((s) => [s.label, s.color]), ...ax.points.map((s) => [s.label, s.color])]
+    .filter(([l]) => l && !String(l).startsWith('_')) as [string, string | null][];
+  return (
+    <div className="space-y-1">
+      <MapContainer bounds={mapBounds(ax)} className="h-[26rem] w-full rounded border border-border" scrollWheelZoom>
+        <OpenFreeMapLayer />
+        <VectorLayers ax={ax} />
+      </MapContainer>
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+        {legend.filter(([l], i, a) => a.findIndex(([m]) => m === l) === i).map(([l, c]) => (
+          <span key={l} className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: c || '#1f4e79' }} />{l}</span>
+        ))}
+        <span className="ml-auto font-mono">Map: scroll to zoom, hover a feature for its values</span>
+      </div>
+    </div>
+  );
+}
+
 function Raster({ ax, img }: { ax: Axes; img: Img }) {
   const vals = useMemo(() => decode(img), [img]);
   const [rows, cols] = img.shape;
@@ -251,14 +309,14 @@ function Raster({ ax, img }: { ax: Axes; img: Img }) {
   const [hi, setHi] = useState(img.vmax ?? img.data_max);
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
   const [hover, setHover] = useState<string | null>(null);
-  const [onMap, setOnMap] = useState(false);
+  const [onMap, setOnMap] = useState(() => Boolean(ax.geo));
   const [opacity, setOpacity] = useState(0.8);
   const [url, setUrl] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = useRef<HTMLImageElement>(null);
   const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
   const [x0, x1, y0, y1] = img.extent;
-  const geographic = Math.abs(x0) <= 180 && Math.abs(x1) <= 180 && Math.abs(y0) <= 90 && Math.abs(y1) <= 90
+  const geographic = Boolean(ax.geo) || Math.abs(x0) <= 180 && Math.abs(x1) <= 180 && Math.abs(y0) <= 90 && Math.abs(y1) <= 90
     && /lon/i.test(ax.xlabel || '') && /lat/i.test(ax.ylabel || '');
   const luts = useMemo(() => ({ [img.cmap]: img.lut || [], ...(img.alt_luts || {}) }), [img]);
 
@@ -334,6 +392,7 @@ function Raster({ ax, img }: { ax: Axes; img: Img }) {
         <MapContainer bounds={[[y0, x0], [y1, x1]]} className="h-[26rem] w-full rounded border border-border" scrollWheelZoom>
           <OpenFreeMapLayer />
           {url && <ImageOverlay url={url} bounds={[[y0, x0], [y1, x1]]} opacity={opacity} className="hc-cells" />}
+          <VectorLayers ax={ax} />
           <style>{'.hc-cells{image-rendering:pixelated}'}</style>
         </MapContainer>
       ) : (
@@ -435,7 +494,7 @@ export default function FigureViewer({ dataUrl, imageUrl, title, onClose, onUpda
             {doc.axes.map((ax, i) => (
               <div key={i}>
                 {ax.title && <p className="mb-1 text-xs font-medium text-foreground">{ax.title}</p>}
-                {ax.images.length ? ax.images.map((img, j) => <Raster key={`${stamp}-${j}`} ax={ax} img={img} />) : <Chart key={stamp} ax={ax} />}
+                {ax.images.length ? ax.images.map((img, j) => <Raster key={`${stamp}-${j}`} ax={ax} img={img} />) : isMap(ax) ? <GeoPanel key={stamp} ax={ax} /> : <Chart key={stamp} ax={ax} />}
               </div>
             ))}
           </div>

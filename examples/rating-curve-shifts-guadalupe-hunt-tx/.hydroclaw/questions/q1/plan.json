@@ -1,0 +1,1063 @@
+{
+  "version": 1,
+  "question": {
+    "id": "q1",
+    "text": "What is the stage-discharge relation at this gage, and did it shift after large floods?",
+    "kind": "question"
+  },
+  "recipe": {
+    "id": "rating-curve-shifts",
+    "title": "Stage-discharge rating and shifts",
+    "question": "What is the stage-discharge relation at this gage, and did it shift after large floods?"
+  },
+  "title": "Stage-discharge rating and shifts",
+  "goal": null,
+  "edits": null,
+  "createdAt": "2026-11-12T20:56:39.035Z",
+  "status": "ready",
+  "scope": {
+    "confirmed": true,
+    "name": "Guadalupe River at Hunt, TX",
+    "type": "gage",
+    "site": "08165500",
+    "lat": 30.0622,
+    "lon": -99.3214,
+    "bbox": null,
+    "areaKm2": null,
+    "period": {
+      "start": "1991-10-01",
+      "end": "2024-09-30"
+    },
+    "sites": [
+      "08165500"
+    ],
+    "stations": null,
+    "huc": null,
+    "state": "TX",
+    "variables": [],
+    "units": "us",
+    "datasets": [],
+    "domains": [],
+    "strata": []
+  },
+  "missingScope": [],
+  "waitingOn": [],
+  "environment": {
+    "python": "Python 3.13.7",
+    "r": "Rscript (R) version 4.6.0 (2026-04-24)",
+    "node": "node v22.19.0",
+    "quarto": null
+  },
+  "steps": [
+    {
+      "id": "measurements",
+      "baseId": "measurements",
+      "each": null,
+      "capability": "fetch.streamflow.measurements",
+      "label": "Field measurements of gage height and discharge",
+      "purpose": "USGS field measurements of gage height and discharge; write CSV (date, stage_ft, discharge_cfs)",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "measurements",
+        "method_id": "fetch.nwis_field_measurements@python:dataretrieval",
+        "packages": [
+          "dataretrieval"
+        ],
+        "imports": [
+          "dataretrieval"
+        ],
+        "script": "import pandas as pd\nfrom dataretrieval import waterdata\np=inputs()\nsite=str(p.get('site') or p.get('sites') or '').strip()\nif not site: fail('site (USGS site number) is required')\nsite=site if site.upper().startswith('USGS-') else 'USGS-'+site\nstart=str(p.get('start') or '1800-01-01'); end=str(p.get('end') or pd.Timestamp.utcnow().strftime('%Y-%m-%d'))\ndf,_=waterdata.get_field_measurements(monitoring_location_id=site,parameter_code=['00060','00065'],time=f'{start}/{end}')\nif df is None or df.empty: fail(f'No field measurements for {site} between {start} and {end}')\ndf=pd.DataFrame(df.drop(columns='geometry',errors='ignore'))\n# Visit time: date plus time of day (UTC offset carried by the service)\ntod=df['time_of_day'].astype(str).where(df['time_of_day'].notna(),'00:00:00+00:00')\ndf['datetime']=pd.to_datetime(pd.to_datetime(df['time']).dt.strftime('%Y-%m-%d')+'T'+tod,utc=True,errors='coerce')\ndf['value']=pd.to_numeric(df['value'],errors='coerce')\nq=df[df.parameter_code=='00060']\ngh=df[df.parameter_code=='00065']\n# Gage height of the visit: the mean gage height reading, else the mean of the visit's readings\nghm=gh[gh.reading_type.astype(str).str.lower()=='meangageheight'].groupby('field_visit_id')['value'].mean()\ngha=gh.groupby('field_visit_id')['value'].mean()\ngh_visit=ghm.combine_first(gha)\nghu=gh.groupby('field_visit_id')['unit_of_measure'].first()\nrows=[]\nfor _,r in q.sort_values('datetime').iterrows():\n    v=r['field_visit_id']; h=gh_visit.get(v); hu=ghu.get(v)\n    qcf=r['value'] if r['unit_of_measure']=='ft^3/s' else None\n    if r['unit_of_measure'] not in ('ft^3/s','m^3/s'): fail('Unexpected discharge unit '+str(r['unit_of_measure']))\n    qm=qcf*0.028316846592 if qcf is not None else r['value']\n    hm=None if h is None or pd.isna(h) else (h*0.3048 if hu=='ft' else h)\n    rows.append({'date':r['datetime'].strftime('%Y-%m-%dT%H:%M:%SZ') if pd.notna(r['datetime']) else None,'site':site,'field_visit_id':v,\n                 'discharge_m3s':qm,'gage_height_m':hm,'discharge_cfs':qcf,'gage_height_ft':h if hu=='ft' else None,\n                 'measurement_rated':r.get('measurement_rated'),'observing_procedure':r.get('observing_procedure'),'control_condition':r.get('control_condition'),\n                 'approval_status':r.get('approval_status'),'qualifier':r.get('qualifier'),'measuring_agency':r.get('measuring_agency')})\nif not rows: fail(f'No discharge measurements for {site} between {start} and {end}')\nres=pd.DataFrame(rows)\npath=out('field_measurements.csv'); res.to_csv(path,index=False)\ncomplete({'output_file':str(path),'site':site,'rows':len(res),'paired_with_gage_height':int(res.gage_height_m.notna().sum()),\n          'start':res.date.dropna().iloc[0],'end':res.date.dropna().iloc[-1],'requested_start':start,'requested_end':end,\n          'units':{'discharge_m3s':'m3/s','gage_height_m':'m','discharge_cfs':'ft3/s','gage_height_ft':'ft'},'time_zone':'UTC',\n          'ratings':res.measurement_rated.fillna('unrated').value_counts().astype(int).to_dict(),'source':'USGS Water Data API field-measurements (dataretrieval.waterdata.get_field_measurements)'})\n",
+        "inputs": {
+          "site": "08165500",
+          "start": "1991-10-01",
+          "end": "2024-09-30"
+        },
+        "output_dir": "Data/streamflow-measurements_08165500_1991-10-01_2024-09-30"
+      },
+      "dataset": {
+        "id": "streamflow-measurements_08165500_1991-10-01_2024-09-30",
+        "capability": "fetch.streamflow.measurements",
+        "request": {
+          "end": "2024-09-30",
+          "site": "08165500",
+          "start": "1991-10-01"
+        },
+        "method": "fetch.nwis_field_measurements@python:dataretrieval"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "fetch.nwis_field_measurements@python:dataretrieval",
+        "skill": "hydro-run-python",
+        "methodId": "fetch.nwis_field_measurements@python:dataretrieval",
+        "runtime": "python",
+        "method": "USGS field measurements of gage height and discharge",
+        "function": "dataretrieval.waterdata.get_field_measurements",
+        "packages": [
+          "dataretrieval"
+        ],
+        "citation": "USGS_NWIS",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "USGS_NWIS"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: dataretrieval.waterdata.get_field_measurements [USGS_NWIS]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "fetch.nwis_field_measurements@r:dataRetrieval",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.nwis_field_measurements@r:dataRetrieval",
+          "runtime": "r",
+          "method": "USGS field measurements of gage height and discharge",
+          "function": "dataRetrieval::read_waterdata_field_measurements",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_field_measurements [USGS_NWIS]",
+            "first run installs dataRetrieval into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "fit",
+      "baseId": "fit",
+      "each": null,
+      "capability": "rating.curve.fit",
+      "label": "Fit a stage-discharge rating curve to field measurements",
+      "purpose": "Power-law rating Q = a (h - h0)^b fitted to the measurements, with its interval; also plot the curve with the measurements",
+      "optional": false,
+      "dependsOn": [
+        "measurements"
+      ],
+      "params": {
+        "name": "fit",
+        "method_id": "rc.power_law@python:scipy",
+        "packages": [
+          "scipy",
+          "matplotlib"
+        ],
+        "imports": [
+          "scipy"
+        ],
+        "script": "# Stage-discharge rating Q = a (h - h0)^b fitted to field measurements by nonlinear least squares on\n# ln Q (scipy.optimize.curve_fit; h0 fixed when given, else estimated below the lowest measured\n# stage). Reports parameter standard errors and the residual standard deviation s of ln Q (95% band\n# exp(+-1.96 s)); writes the model (JSON, read by rating.curve.apply), the measurements with rated\n# discharge, and a plot. Input: file (date, stage and discharge columns, found by name or given as\n# stage_col / discharge_col). Params: segments (1), h0, start, end.\nimport json, numpy as np, pandas as pd\nfrom scipy.optimize import curve_fit\nimport matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt\np = inputs()\nif not p.get('file'): fail(\"input 'file' (field measurements) is missing\")\nif int(p.get('segments') or 1) != 1: fail('only a single-control rating (segments = 1) is implemented; fit each control by its stage range')\nd = pd.read_csv(p['file'])\ndef pick(want, pat):\n    if want:\n        if want not in d.columns: fail(f\"no column '{want}' (columns: {', '.join(d.columns)})\")\n        return want\n    hit = [c for c in d.columns if any(k in c.lower() for k in pat) and pd.api.types.is_numeric_dtype(d[c])]\n    hit = [c for c in hit if c.endswith(('_ft', '_cfs'))] or hit\n    if not hit: fail(f\"no column named like {pat} (columns: {', '.join(d.columns)})\")\n    return hit[0]\nhc = pick(p.get('stage_col'), ('stage', 'gage_height', 'gh_'))\nqc = pick(p.get('discharge_col'), ('discharge', 'flow', 'q_cfs', 'q_cms'))\ndc = next((c for c in d.columns if c.lower() in ('date', 'datetime', 'time')), None)\nif dc:\n    d[dc] = pd.to_datetime(d[dc], errors='coerce', utc=True).dt.tz_localize(None)\n    if p.get('start'): d = d[d[dc] >= pd.Timestamp(p['start'])]\n    if p.get('end'): d = d[d[dc] <= pd.Timestamp(p['end'])]\nd = d[(pd.to_numeric(d[qc], errors='coerce') > 0) & pd.to_numeric(d[hc], errors='coerce').notna()].copy()\nif len(d) < 10: fail(f'only {len(d)} measurements with positive discharge and a stage')\nh = d[hc].to_numpy(float); lq = np.log(d[qc].to_numpy(float)); hmin, hmax = h.min(), h.max()\nif p.get('h0') is not None:\n    h0 = float(p['h0'])\n    if h0 >= hmin: fail(f'h0 {h0} is not below the lowest measured stage {hmin}')\n    par, cov = curve_fit(lambda x, lna, b: lna + b * np.log(x - h0), h, lq, p0=(lq.mean(), 2.0))\n    lna, b = par; se = list(np.sqrt(np.diag(cov))) + [0.0]\nelse:\n    span = max(hmax - hmin, 1.0); hi = hmin - 1e-3 * span; lo = hmin - 10 * span\n    g = hmin - 0.2 * span; b0, l0 = np.polyfit(np.log(h - g), lq, 1)\n    par, cov = curve_fit(lambda x, lna, b, h0: lna + b * np.log(np.clip(x - h0, 1e-9, None)), h, lq,\n                         p0=(l0, min(max(b0, 0.6), 9.0), g), bounds=([-np.inf, 0.5, lo], [np.inf, 10.0, hi]), maxfev=20000)\n    lna, b, h0 = par; se = list(np.sqrt(np.diag(cov)))\n    if abs(h0 - lo) < 1e-6 * span or abs(h0 - hi) < 1e-6 * span: fail(f'the zero-flow stage h0 hit its bound ({h0:.3f}); give h0 or check the measurements')\nrated = np.exp(lna) * (h - h0) ** b\nk = 2 if p.get('h0') is not None else 3\ns = float(np.sqrt(np.sum((lq - np.log(rated)) ** 2) / (len(h) - k)))\nmodel = {'form': 'Q = a (h - h0)^b', 'a': float(np.exp(lna)), 'b': float(b), 'h0': float(h0), 'se_ln_a': float(se[0]), 'se_b': float(se[1]),\n         'se_h0': float(se[2]), 'h0_fixed': p.get('h0') is not None, 'sigma_ln_q': s, 'band_95_factor': float(np.exp(1.96 * s)),\n         'n': int(len(d)), 'stage_min': float(hmin), 'stage_max': float(hmax), 'stage_column': hc, 'discharge_column': qc,\n         'r2_ln': float(1 - np.sum((lq - np.log(rated)) ** 2) / np.sum((lq - lq.mean()) ** 2))}\nif dc: model.update(first=str(d[dc].min().date()), last=str(d[dc].max().date()))\nmp = out('rating_model.json'); json.dump(model, open(mp, 'w'), indent=1)\nd['rated'] = rated; d['residual_pct'] = 100 * (d[qc] - rated) / rated\ntp = out('rating_fit.csv'); d[[c for c in (dc, hc, qc) if c] + ['rated', 'residual_pct']].to_csv(tp, index=False)\nfig, ax = plt.subplots(figsize=(5, 4), dpi=200)\nax.scatter(d[qc], h, s=6, c='0.35', label=f'Measurements (n = {len(d)})')\nhh = np.linspace(max(hmin, h0 + 1e-6), hmax, 200); qq = np.exp(lna) * (hh - h0) ** b\nax.plot(qq, hh, 'C0', label='Rating')\nax.fill_betweenx(hh, qq / model['band_95_factor'], qq * model['band_95_factor'], color='C0', alpha=0.15, lw=0, label='95% band')\nax.set_xscale('log'); ax.set_xlabel(qc); ax.set_ylabel(hc); ax.legend(frameon=False, fontsize=8); fig.tight_layout()\nfp = out('rating_curve.png'); fig.savefig(fp); plt.close(fig)\ncomplete({'output_file': mp, 'outputs': [mp, tp, fp], **{k: v for k, v in model.items() if isinstance(v, (int, float, str, bool))}})\n",
+        "inputs": {
+          "file": "{steps.measurements.output_file}",
+          "segments": 1
+        },
+        "output_dir": "Analysis/q1/fit",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "rc.power_law@python:scipy",
+        "skill": "hydro-run-python",
+        "methodId": "rc.power_law@python:scipy",
+        "runtime": "python",
+        "method": "Power-law rating Q = a (h - h0)^b by nonlinear least squares (reference values: USGS published rating tables for the gage)",
+        "function": "scipy.optimize.curve_fit",
+        "packages": [
+          "scipy"
+        ],
+        "citation": "Rantz1982",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Rantz1982"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: scipy.optimize.curve_fit [Rantz1982]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "rc.power_law@r:stats",
+          "skill": "hydro-run-r",
+          "methodId": "rc.power_law@r:stats",
+          "runtime": "r",
+          "method": "Power-law rating Q = a (h - h0)^b by nonlinear least squares (reference values: USGS published rating tables for the gage)",
+          "function": "stats::nls",
+          "packages": [
+            "stats"
+          ],
+          "citation": "Rantz1982",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Rantz1982"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: stats::nls [Rantz1982]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "rc.bayesian_gplm@r:bdrc",
+          "skill": "hydro-run-r",
+          "methodId": "rc.bayesian_gplm@r:bdrc",
+          "runtime": "r",
+          "method": "Bayesian generalized power-law rating curve (reference values: bdrc examples on the krokfors data set)",
+          "function": "bdrc::gplm",
+          "packages": [
+            "bdrc"
+          ],
+          "citation": "Hrafnkelsson2022",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Hrafnkelsson2022"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: bdrc::gplm [Hrafnkelsson2022]",
+            "first run installs bdrc into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "rc.bayesian_gplm@r:bdrc",
+          "skill": "hydro-run-r",
+          "methodId": "rc.bayesian_gplm@r:bdrc",
+          "runtime": "r",
+          "method": "Bayesian generalized power-law rating curve (reference values: bdrc examples on the krokfors data set)",
+          "function": "bdrc::plm0",
+          "packages": [
+            "bdrc"
+          ],
+          "citation": "Hrafnkelsson2022",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Hrafnkelsson2022"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: bdrc::plm0 [Hrafnkelsson2022]",
+            "first run installs bdrc into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "residuals",
+      "baseId": "residuals",
+      "each": null,
+      "capability": "rating.curve.apply",
+      "label": "Discharge from stage through a rating curve",
+      "purpose": "Discharge predicted by the curve at each measured stage; write CSV (date, measured_cfs, rated_cfs, residual_pct)",
+      "optional": false,
+      "dependsOn": [
+        "fit",
+        "measurements"
+      ],
+      "params": {
+        "name": "residuals",
+        "method_id": "rc.apply@r:stats",
+        "packages": [
+          "jsonlite"
+        ],
+        "script": "# Apply a fitted power-law rating (rating_model.json from rating.curve.fit: Q = a (h - h0)^b) to the\n# stages of a table: stages at or below h0 give zero flow; stages outside the fitted stage range are\n# flagged as extrapolated. With a discharge column (measurements), also the residual in percent of\n# the rated value. Inputs: file (date + stage [+ discharge]), model (the JSON).\np <- inputs()\nif (is.null(p$file)) fail(\"input 'file' is missing\")\nif (is.null(p$model)) fail(\"input 'model' (rating_model.json) is missing\")\nm <- jsonlite::fromJSON(p$model)\nfor (k in c(\"a\", \"b\", \"h0\")) if (is.null(m[[k]])) fail(sprintf(\"model has no '%s'; it must be a power-law rating JSON\", k))\nd <- read.csv(p$file, check.names = FALSE)\npick <- function(want, pat) {\n  if (!is.null(want) && want %in% names(d)) return(want)\n  hit <- names(d)[grepl(pat, tolower(names(d))) & vapply(d, is.numeric, logical(1))]\n  if (length(hit)) hit[1] else NA\n}\nhc <- pick(if (!is.null(p$stage_col)) p$stage_col else m$stage_column, \"stage|gage_height|^gh_\")\nif (is.na(hc)) fail(sprintf(\"no stage column (columns: %s)\", paste(names(d), collapse = \", \")))\nqc <- pick(if (!is.null(p$discharge_col)) p$discharge_col else m$discharge_column, \"discharge|flow\")\nh <- as.numeric(d[[hc]])\nrated <- ifelse(!is.na(h) & h > m$h0, m$a * pmax(h - m$h0, 0)^m$b, ifelse(is.na(h), NA, 0))\nunit <- if (!is.na(qc) && grepl(\"_(cfs|cms|m3s)$\", qc)) sub(\".*_(cfs|cms|m3s)$\", \"\\\\1\", qc) else \"cfs\"\ndc <- names(d)[tolower(names(d)) %in% c(\"date\", \"datetime\", \"time\")][1]\nres <- data.frame(stage = h)\nnames(res) <- hc\nif (!is.na(dc)) res <- cbind(date = substr(as.character(d[[dc]]), 1, 10), res)\nif (!is.na(qc)) res[[paste0(\"measured_\", unit)]] <- as.numeric(d[[qc]])\nres[[paste0(\"rated_\", unit)]] <- rated\nif (!is.na(qc)) res$residual_pct <- ifelse(rated > 0, 100 * (as.numeric(d[[qc]]) - rated) / rated, NA)\nres$extrapolated <- !is.na(h) & (h < m$stage_min | h > m$stage_max)\npath <- out(\"rated_discharge.csv\"); write.csv(res, path, row.names = FALSE)\ncomplete(c(list(output_file = path, rows = nrow(res), extrapolated = sum(res$extrapolated), below_h0 = sum(h <= m$h0, na.rm = TRUE)),\n  if (!is.na(qc)) list(median_residual_pct = stats::median(res$residual_pct, na.rm = TRUE),\n                       mean_abs_residual_pct = mean(abs(res$residual_pct), na.rm = TRUE)) else list()))\n",
+        "inputs": {
+          "file": "{steps.measurements.output_file}",
+          "model": "{steps.fit.output_file}"
+        },
+        "output_dir": "Analysis/q1/residuals",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "methods",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "rc.apply@r:stats",
+        "skill": "hydro-run-r",
+        "methodId": "rc.apply@r:stats",
+        "runtime": "r",
+        "method": "Evaluate a fitted rating at observed stages",
+        "function": "stats::predict",
+        "packages": [
+          "stats"
+        ],
+        "citation": "Rantz1982",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Rantz1982"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: stats::predict [Rantz1982]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "shifts",
+      "baseId": "shifts",
+      "each": null,
+      "capability": "changepoint.multiple",
+      "label": "Multiple change points (segmentation)",
+      "purpose": "Shifts: change points in the measurement residuals (residual_pct) over time",
+      "optional": false,
+      "dependsOn": [
+        "residuals"
+      ],
+      "params": {
+        "name": "shifts",
+        "method_id": "changepoint.pelt@r:changepoint",
+        "packages": [
+          "changepoint"
+        ],
+        "script": "# HydroClaw generic method caller (R). Same spec as call.py: one function of an\n# established package (\"pkg::fn\"), the step's inputs mapped onto its arguments,\n# one call, the result written. Refs: $values:<key>[:<column>] (numeric vector,\n# gaps dropped), $series:<key>[:<column>] (numeric vector, gaps kept), $frame:<key>,\n# $dates:<key>, $ts:<key>[:<column>] (monthly ts starting at the first date),\n# $param:<name> (left out when not given). Named args go in \"kwargs\".\nSPEC <- jsonlite::fromJSON(\"{\\\"function\\\":\\\"changepoint::cpt.meanvar\\\",\\\"args\\\":[\\\"$values:file\\\"],\\\"kwargs\\\":{\\\"penalty\\\":\\\"$param:penalty\\\",\\\"method\\\":\\\"PELT\\\"},\\\"then\\\":[{\\\"function\\\":\\\"changepoint::cpts\\\",\\\"args\\\":[\\\"$prev\\\"]}],\\\"result\\\":\\\"frame\\\",\\\"name\\\":\\\"change_point_index\\\"}\", simplifyVector = FALSE)\np <- inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\n.spec_json <- as.character(jsonlite::toJSON(SPEC, auto_unbox = TRUE))\n.refs <- regmatches(.spec_json, gregexpr('\\\\$[A-Za-z_]+:[^\"]+', .spec_json))[[1]]\n.named <- unique(unlist(strsplit(sub('^\\\\$\\\\w+:', '', .refs), '[:@&]')))\nIGNORED <- setdiff(names(p), c(.named, 'column', 'split_date'))\nIGNORED <- IGNORED[!grepl('_column$', IGNORED)]\n.complete <- complete\ncomplete <- function(result) .complete(if (length(IGNORED)) c(result, list(ignored_params = IGNORED)) else result)\n.tables <- list()\n\ntbl <- function(key) {\n  if (is.null(.tables[[key]])) {\n    path <- p[[key]]\n    if (is.null(path) || !nzchar(path)) fail(sprintf(\"input '%s' is missing; this method reads it\", key))\n    d <- tryCatch(utils::read.csv(path, check.names = FALSE), error = function(e) fail(sprintf(\"cannot read input '%s' (%s): %s\", key, path, conditionMessage(e))))\n    dc <- names(d)[tolower(names(d)) %in% c(\"date\", \"datetime\", \"time\", \"timestamp\")][1]\n    if (!is.na(dc)) { d[[dc]] <- as.Date(substr(as.character(d[[dc]]), 1, 10)); d <- d[order(d[[dc]]), ]; attr(d, \"date_col\") <- dc }\n    .tables[[key]] <<- d\n  }\n  .tables[[key]]\n}\n\ncol_of <- function(key, col = \"\") {\n  d <- tbl(key)\n  if (!nzchar(col)) col <- if (!is.null(p[[paste0(key, \"_column\")]])) p[[paste0(key, \"_column\")]] else if (!is.null(p$column)) p$column else \"\"\n  if (nzchar(col) && !col %in% names(d)) {\n    # files name columns with a unit suffix (skew_surge_m for skew_surge)\n    cand <- names(d)[startsWith(names(d), paste0(col, \"_\"))]\n    if (length(cand) == 1) col <- cand\n  }\n  if (nzchar(col)) {\n    if (!col %in% names(d)) fail(sprintf(\"input '%s' has no column '%s' (columns: %s)\", key, col, paste(names(d), collapse = \", \")))\n    return(list(v = suppressWarnings(as.numeric(d[[col]])), name = col))\n  }\n  num <- names(d)[vapply(d, is.numeric, logical(1))]\n  if (length(num) > 1) {\n    # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n    stem <- tools::file_path_sans_ext(basename(as.character(p[[key]])))\n    named <- num[num == stem | startsWith(num, paste0(stem, \"_\"))]\n    if (length(named) == 1) return(list(v = d[[named]], name = named))\n  }\n  if (length(num) != 1) fail(sprintf(\"input '%s' has %d numeric columns (%s); give the column to use as '%s_column'\", key, length(num), paste(num, collapse = \", \"), key))\n  list(v = d[[num]], name = num)\n}\n\n# Start (year, month) of a monthly ts; fails unless the table has dates about a month apart.\nmonthly_start <- function(d, key) {\n  dc <- attr(d, \"date_col\")\n  if (is.null(dc)) fail(sprintf(\"input '%s' has no date column; this method needs monthly values with dates\", key))\n  dd <- d[[dc]]\n  if (length(dd) > 2) {\n    step <- stats::median(as.numeric(diff(dd)), na.rm = TRUE)\n    if (is.na(step) || step < 27 || step > 32) fail(sprintf(\"input '%s' is not monthly (median step %.1f days); aggregate it to months first\", key, step))\n  }\n  c(as.integer(format(dd[1], \"%Y\")), as.integer(format(dd[1], \"%m\")))\n}\n\nMISSING <- structure(list(), class = \"hc_missing\")\nSTATE <- new.env()\nresolve <- function(ref) {\n  if (is.list(ref)) {\n    # a literal JSON array of numbers or strings becomes a vector\n    if (is.null(names(ref)) && length(ref) && all(vapply(ref, function(x) is.atomic(x) && length(x) == 1 && !(is.character(x) && startsWith(x, \"$\")), logical(1)))) return(unlist(ref))\n    r <- lapply(ref, resolve); return(r[!vapply(r, inherits, logical(1), \"hc_missing\")])\n  }\n  if (!is.character(ref) || length(ref) != 1 || !startsWith(ref, \"$\")) return(ref)\n  if (ref == \"$prev\") return(STATE$prev)\n  if (ref == \"$each\") return(STATE$each)\n  bits <- strsplit(substring(ref, 2), \":\", fixed = TRUE)[[1]]\n  kind <- bits[1]; key <- bits[2]; col <- if (length(bits) > 2) bits[3] else \"\"\n  if (kind == \"param\") return(if (is.null(p[[key]])) MISSING else p[[key]])\n  if (kind == \"prob\") return(if (is.null(p[[key]])) MISSING else 1 - 1 / as.numeric(unlist(p[[key]])))\n  if (kind == \"exceed\") return(if (is.null(p[[key]])) MISSING else 1 / as.numeric(unlist(p[[key]])))\n  if (kind == \"conf\") return(if (is.null(p[[key]])) MISSING else 1 - as.numeric(p[[key]]))\n  if (kind == \"frame\") return(tbl(key))\n  if (kind == \"datecol\") return(attr(tbl(key), \"date_col\"))\n  if (kind == \"colname\") return(col_of(key, col)$name)\n  if (kind == \"tsdiff\") {   # monthly ts of column a minus column b (e.g. precipitation - PET for SPEI)\n    d <- tbl(key); b <- if (length(bits) > 3) bits[4] else fail(\"tsdiff needs two columns\")\n    v <- col_of(key, col)$v - col_of(key, b)$v\n    return(stats::ts(v, start = monthly_start(d, key), frequency = 12))\n  }\n  if (kind == \"dates\") { d <- tbl(key); return(d[[attr(d, \"date_col\")]]) }\n  other <- \"\"\n  if (grepl(\"@\", key, fixed = TRUE)) { kk <- strsplit(key, \"@\", fixed = TRUE)[[1]]; key <- kk[1]; other <- kk[2] }\n  s <- col_of(key, col)\n  if (nzchar(other)) {\n    # only dates where both inputs have values\n    d1 <- tbl(key); d2 <- tbl(other); o <- col_of(other)\n    a <- data.frame(date = d1[[attr(d1, \"date_col\")]], v = s$v); b <- data.frame(date = d2[[attr(d2, \"date_col\")]], w = o$v)\n    m <- merge(a, b, by = \"date\"); m <- m[is.finite(m$v) & is.finite(m$w), ]\n    if (nrow(m) < 3) fail(sprintf(\"inputs '%s' and '%s' share fewer than 3 dates with values\", key, other))\n    s$v <- m$v\n  }\n  if (kind %in% c(\"before\", \"after\")) {\n    if (is.null(p$split_date)) fail(\"this method compares two periods; give 'split_date' or a second input\")\n    d <- tbl(key); dd <- d[[attr(d, \"date_col\")]]; cut <- as.Date(p$split_date)\n    v <- if (kind == \"before\") s$v[dd < cut] else s$v[dd >= cut]\n    return(v[is.finite(v)])\n  }\n  if (kind == \"series\") return(s$v)\n  if (kind == \"values\") { v <- s$v[is.finite(s$v)]; if (!length(v)) fail(sprintf(\"input '%s' has no values\", key)); return(v) }\n  if (kind == \"ts\") { d <- tbl(key)\n    return(stats::ts(s$v, start = monthly_start(d, key), frequency = 12)) }\n  fail(sprintf(\"unknown reference %s\", ref))\n}\n\nfn_of <- function(name) {\n  b <- strsplit(name, \"::\", fixed = TRUE)[[1]]\n  if (length(b) != 2) fail(sprintf(\"function must be pkg::fn, got %s\", name))\n  if (!requireNamespace(b[1], quietly = TRUE)) fail(sprintf(\"R package %s is not installed\", b[1]))\n  getExportedValue(b[1], b[2])\n}\n\nflat <- function(x) {\n  if (inherits(x, \"htest\")) x <- unclass(x)\n  if (is.atomic(x) && !is.null(names(x))) return(as.list(x))\n  if (is.list(x)) {\n    keep <- x[vapply(x, function(v) (is.atomic(v) && length(v) <= 50) || is.list(v), logical(1))]\n    return(lapply(keep, function(v) if (is.list(v)) flat(v) else if (length(v) > 1 && !is.null(names(v))) as.list(v) else v))\n  }\n  x\n}\n\nfn <- fn_of(SPEC[[\"function\"]])\nrun_once <- function() {\n  a <- resolve(SPEC$args %||% list()); k <- resolve(SPEC$kwargs %||% list())\n  res <- tryCatch(do.call(fn, c(a, k)), error = function(e) fail(sprintf(\"%s failed: %s\", SPEC[[\"function\"]], conditionMessage(e))))\n  # \"then\": further calls on the result, with \"$prev\" standing for it ({\"attr\": name} takes a list element).\n  for (step in SPEC$then %||% list()) {\n    STATE$prev <- res\n    what <- step[[\"function\"]] %||% step$attr\n    res <- tryCatch({\n      if (!is.null(step$attr)) res[[step$attr]]\n      else do.call(fn_of(step[[\"function\"]]), c(resolve(step$args %||% list()), resolve(step$kwargs %||% list())))\n    }, error = function(e) fail(sprintf(\"%s failed: %s\", what, conditionMessage(e))))\n  }\n  res\n}\nname <- if (is.null(SPEC$name)) \"result\" else SPEC$name\nkind <- if (is.null(SPEC$result)) \"record\" else SPEC$result\n# \"each\": run once per value of a list parameter (e.g. SPI scales), \"$each\" standing for the value;\n# a series result gets one column per value.\neach <- if (is.null(SPEC$each)) NULL else resolve(SPEC$each)\nif (inherits(each, \"hc_missing\")) fail(sprintf(\"this method runs once per value of '%s', which the step does not give\", sub(\"^\\\\$param:\", \"\", SPEC$each)))\nif (is.null(each)) res <- run_once() else {\n  res <- lapply(each, function(v) { STATE$each <- v; run_once() }); names(res) <- paste0(name, \"_\", each)\n}\n\nif (kind == \"series\") {\n  ref <- Filter(function(r) is.character(r) && grepl(\"^\\\\$(values|series|ts|tsdiff):\", r), SPEC$args)[[1]]\n  bits <- strsplit(ref, \":\", fixed = TRUE)[[1]]; key <- strsplit(bits[2], \"@\", fixed = TRUE)[[1]][1]\n  d <- tbl(key); s <- col_of(key, if (length(bits) > 2) bits[3] else \"\")\n  cols <- if (is.null(each)) setNames(list(as.numeric(res)), name) else lapply(res, as.numeric)\n  n1 <- length(cols[[1]])\n  keep <- if (n1 == sum(is.finite(s$v)) && n1 != length(s$v)) is.finite(s$v) else rep(TRUE, length(s$v))\n  if (any(vapply(cols, length, integer(1)) != sum(keep))) fail(sprintf(\"%s returned %d values for %d inputs\", SPEC[[\"function\"]], n1, sum(keep)))\n  frame <- data.frame(d[keep, attr(d, \"date_col\"), drop = FALSE], s$v[keep], as.data.frame(cols, check.names = FALSE), check.names = FALSE)\n  names(frame)[2] <- s$name\n  path <- out(paste0(name, \".csv\")); utils::write.csv(frame, path, row.names = FALSE)\n  complete(list(output_file = path, rows = nrow(frame), `function` = SPEC[[\"function\"]]))\n} else if (kind == \"frame\") {\n  frame <- if (!is.null(each)) do.call(rbind, lapply(res, function(r) as.data.frame(matrix(as.numeric(r), nrow = 1))))\n    else if (is.atomic(res) && is.null(dim(res))) data.frame(setNames(list(res), name))\n    else if (is.matrix(res)) {\n      m <- as.data.frame(matrix(as.numeric(res), nrow = nrow(res), dimnames = list(NULL, colnames(res))))\n      if (!is.null(rownames(res)) && is.null(SPEC$index_from)) cbind(row = rownames(res), m) else m\n    }\n    else as.data.frame(res)\n  if (!is.null(SPEC$columns) && ncol(frame) == length(SPEC$columns)) names(frame) <- unlist(SPEC$columns)\n  if (!is.null(SPEC$index_from)) {\n    idx <- resolve(SPEC$index_from)\n    if (!inherits(idx, \"hc_missing\") && length(idx) == nrow(frame))\n      frame <- cbind(setNames(data.frame(idx), tail(strsplit(SPEC$index_from, \":\", fixed = TRUE)[[1]], 1)), frame)\n  }\n  path <- out(paste0(name, \".csv\")); utils::write.csv(frame, path, row.names = FALSE)\n  complete(list(output_file = path, rows = nrow(frame), `function` = SPEC[[\"function\"]]))\n} else {\n  rec <- flat(res)\n  if (!is.null(SPEC$fields)) rec <- lapply(SPEC$fields, function(path) { o <- rec; for (a in strsplit(path, \".\", fixed = TRUE)[[1]]) o <- if (grepl(\"^[0-9]+$\", a)) o[[as.integer(a) + 1]] else o[[a]]; o })\n  if (!is.list(rec)) rec <- setNames(list(rec), name)\n  path <- out(paste0(name, \".json\"))\n  writeLines(jsonlite::toJSON(rec, auto_unbox = TRUE, digits = NA, null = \"null\", na = \"null\", pretty = TRUE), path)\n  scal <- rec[vapply(rec, function(v) is.atomic(v) && length(v) == 1, logical(1))]\n  complete(c(scal, list(output_file = path, `function` = SPEC[[\"function\"]])))\n}\n",
+        "inputs": {
+          "file": "{steps.residuals.output_file}",
+          "model": "mean",
+          "penalty": "BIC",
+          "file_column": "residual_pct"
+        },
+        "output_dir": "Analysis/q1/shifts",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "changepoint.pelt@r:changepoint",
+        "skill": "hydro-run-r",
+        "methodId": "changepoint.pelt@r:changepoint",
+        "runtime": "r",
+        "method": "Pruned exact linear time (PELT) segmentation (reference values: changepoint package examples)",
+        "function": "changepoint::cpt.meanvar",
+        "packages": [
+          "changepoint"
+        ],
+        "citation": "Killick2012",
+        "snippet": null,
+        "docs": null,
+        "availability": "installs_on_first_use",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Killick2012"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: changepoint::cpt.meanvar [Killick2012]",
+          "first run installs changepoint into HydroClaw's private R library",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "changepoint.pelt@python:ruptures",
+          "skill": "hydro-run-python",
+          "methodId": "changepoint.pelt@python:ruptures",
+          "runtime": "python",
+          "method": "Pruned exact linear time (PELT) segmentation (reference values: changepoint package examples)",
+          "function": "ruptures.Pelt",
+          "packages": [
+            "ruptures"
+          ],
+          "citation": "Killick2012",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Killick2012"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: ruptures.Pelt [Killick2012]",
+            "first run installs ruptures into HydroClaw's private Python env",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "peaks",
+      "baseId": "peaks",
+      "each": null,
+      "capability": "fetch.streamflow.peaks",
+      "label": "Annual peak streamflow (water-year maxima with qualification codes)",
+      "purpose": "Annual peaks, to relate the shifts to floods",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "product": "peaks",
+        "site": "08165500",
+        "start": "1991-10-01",
+        "end": "2024-09-30",
+        "output_dir": "Data/streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30"
+      },
+      "dataset": {
+        "id": "streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30",
+        "capability": "fetch.streamflow.peaks",
+        "request": {
+          "end": "2024-09-30",
+          "product": "peaks",
+          "site": "08165500",
+          "start": "1991-10-01"
+        },
+        "method": "hydro-fetch-usgs"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-fetch-usgs",
+        "skill": "hydro-fetch-usgs",
+        "methodId": null,
+        "runtime": "python",
+        "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)",
+          "dataset": "USGS 01646500, 95 annual peaks",
+          "metric": "identical values",
+          "result": "pass",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "USGS_NWIS"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 5,
+        "reasons": [
+          "validated against USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "fetch.nwis_peaks@python:dataretrieval",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.nwis_peaks@python:dataretrieval",
+          "runtime": "python",
+          "method": "USGS annual peak streamflow (reference values: USGS NWIS peak-flow file, USGS 01646500, 95 peaks (checked for hydro-fetch-usgs))",
+          "function": "dataretrieval.waterdata.get_peaks",
+          "packages": [
+            "dataretrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataretrieval.waterdata.get_peaks [USGS_NWIS]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "r-dataretrieval",
+          "skill": "hydro-run-r",
+          "methodId": "r-dataretrieval",
+          "runtime": "r",
+          "method": "USGS/WQP retrieval: daily values, peaks, groundwater levels, water-quality samples, site info.",
+          "function": "dataRetrieval::read_waterdata_daily, readNWISpeak, readWQPqw, read_waterdata_field_measurements",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": "https://doi-usgs.github.io/dataRetrieval/",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_daily, readNWISpeak, readWQPqw, read_waterdata_field_measurements [USGS_NWIS]",
+            "first run installs dataRetrieval into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.nwis_peaks@r:dataRetrieval",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.nwis_peaks@r:dataRetrieval",
+          "runtime": "r",
+          "method": "USGS annual peak streamflow (reference values: USGS NWIS peak-flow file, USGS 01646500, 95 peaks (checked for hydro-fetch-usgs))",
+          "function": "dataRetrieval::read_waterdata_peaks",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_peaks [USGS_NWIS]",
+            "first run installs dataRetrieval into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready",
+      "dataAvailability": {
+        "status": "partial",
+        "detail": "annual peaks 1991-10-01 to 2024-07-24 (32.8 years); record is 1932-07-02 to 2024-07-24",
+        "coverage": {
+          "status": "partial",
+          "detail": "annual peaks 1991-10-01 to 2024-07-24 (32.8 years); record is 1932-07-02 to 2024-07-24",
+          "products": [
+            {
+              "product": "peaks",
+              "status": "partial",
+              "record_start": "1932-07-02",
+              "record_end": "2024-07-24",
+              "overlap_start": "1991-10-01",
+              "overlap_end": "2024-07-24",
+              "overlap_years": 32.8,
+              "detail": "annual peaks 1991-10-01 to 2024-07-24 (32.8 years); record is 1932-07-02 to 2024-07-24"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fig_residuals",
+      "baseId": "fig_residuals",
+      "each": null,
+      "capability": "figure.timeseries",
+      "label": "Time-series figure",
+      "purpose": "Measurement residuals from the rating over time",
+      "optional": false,
+      "dependsOn": [
+        "residuals"
+      ],
+      "params": {
+        "files": "{steps.residuals.output_file}",
+        "col": "residual_pct",
+        "threshold": 0,
+        "title": "Departure of measurements from the rating",
+        "ylabel": "Residual (%)",
+        "output_name": "rating_residuals",
+        "output_dir": "Analysis/q1/fig_residuals",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "figures",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-plot-timeseries",
+        "skill": "hydro-plot-timeseries",
+        "methodId": null,
+        "runtime": "python",
+        "method": "matplotlib time-series figure with HydroClaw house style",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "Hunter2007"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 4,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "figure.timeseries.matplotlib@python:matplotlib",
+          "skill": "hydro-run-python",
+          "methodId": "figure.timeseries.matplotlib@python:matplotlib",
+          "runtime": "python",
+          "method": "Time-series plot (HydroClaw style)",
+          "function": "matplotlib.pyplot.plot",
+          "packages": [
+            "matplotlib"
+          ],
+          "citation": "Hunter2007",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Hunter2007"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: matplotlib.pyplot.plot [Hunter2007]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "study_map",
+      "baseId": "study_map",
+      "each": null,
+      "capability": "map.study_area",
+      "label": "Study area map",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "optional": true,
+      "dependsOn": [],
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-map-study-area",
+        "skill": "hydro-map-study-area",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "USGS_NLDI",
+          "NOAACOOPS"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "data_overview",
+      "baseId": "data_overview",
+      "each": null,
+      "capability": "figure.data_coverage",
+      "label": "Data coverage overview",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "optional": true,
+      "dependsOn": [
+        "measurements",
+        "peaks"
+      ],
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-data-overview",
+        "skill": "hydro-data-overview",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 15,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    }
+  ],
+  "recipeSteps": [
+    {
+      "id": "measurements",
+      "capability": "fetch.streamflow.measurements",
+      "purpose": "USGS field measurements of gage height and discharge; write CSV (date, stage_ft, discharge_cfs)",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "fit",
+      "capability": "rating.curve.fit",
+      "dependsOn": [
+        "measurements"
+      ],
+      "purpose": "Power-law rating Q = a (h - h0)^b fitted to the measurements, with its interval; also plot the curve with the measurements",
+      "params": {
+        "file": "{steps.measurements.output_file}",
+        "segments": 1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "residuals",
+      "capability": "rating.curve.apply",
+      "dependsOn": [
+        "fit",
+        "measurements"
+      ],
+      "purpose": "Discharge predicted by the curve at each measured stage; write CSV (date, measured_cfs, rated_cfs, residual_pct)",
+      "params": {
+        "file": "{steps.measurements.output_file}",
+        "model": "{steps.fit.output_file}"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "shifts",
+      "capability": "changepoint.multiple",
+      "dependsOn": [
+        "residuals"
+      ],
+      "purpose": "Shifts: change points in the measurement residuals (residual_pct) over time",
+      "params": {
+        "file": "{steps.residuals.output_file}",
+        "model": "mean",
+        "penalty": "BIC",
+        "file_column": "residual_pct"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "peaks",
+      "capability": "fetch.streamflow.peaks",
+      "purpose": "Annual peaks, to relate the shifts to floods",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "fig_residuals",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "residuals"
+      ],
+      "purpose": "Measurement residuals from the rating over time",
+      "params": {
+        "files": "{steps.residuals.output_file}",
+        "col": "residual_pct",
+        "threshold": 0,
+        "title": "Departure of measurements from the rating",
+        "ylabel": "Residual (%)",
+        "output_name": "rating_residuals"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "study_map",
+      "capability": "map.study_area",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "params": {},
+      "dependsOn": []
+    },
+    {
+      "id": "data_overview",
+      "capability": "figure.data_coverage",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "params": {},
+      "dependsOn": [
+        "measurements",
+        "peaks"
+      ]
+    }
+  ],
+  "holes": [],
+  "schedule": {
+    "waves": [
+      [
+        "measurements",
+        "peaks",
+        "study_map"
+      ],
+      [
+        "fit",
+        "data_overview"
+      ],
+      [
+        "residuals"
+      ],
+      [
+        "shifts",
+        "fig_residuals"
+      ]
+    ],
+    "critical": [
+      "measurements",
+      "fit",
+      "residuals",
+      "shifts"
+    ],
+    "wallSeconds": 120,
+    "serialSeconds": 174
+  },
+  "estimatedSeconds": 120,
+  "warnings": [],
+  "scriptBriefs": null
+}

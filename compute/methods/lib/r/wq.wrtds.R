@@ -91,7 +91,14 @@ if (MODE == "loads") {
   eList <- runSeries(eList, windowSide = num(p$window_side, 7), verbose = FALSE)
   done(tableResults(eList, qUnit = 2, fluxUnit = 3), "wrtds_table_generalized", list(window_side = num(p$window_side, 7)))
 } else if (MODE == "pairs") {
-  y <- c(years(p$year1), years(p$year2))
+  # Without year1/year2: the first and last water years that have a complete daily record and
+  # lie within the sampled years, so the comparison spans the whole record.
+  full <- as.integer(names(which(table(eList$Daily$waterYear) >= 365)))
+  full <- full[full >= min(eList$Sample$waterYear) & full <= max(eList$Sample$waterYear)]
+  if (is.null(p$year1) || is.null(p$year2)) {
+    if (length(full) < 2) fail("give year1 and year2: fewer than two complete water years lie within the sampled years")
+  }
+  y <- c(if (is.null(p$year1)) min(full) else years(p$year1), if (is.null(p$year2)) max(full) else years(p$year2))
   r <- runPairs(eList, year1 = y[1], year2 = y[2], windowSide = num(p$window_side, 7), verbose = FALSE)
   done(cbind(quantity = rownames(r), as.data.frame(r)), "wrtds_pairs", list(year1 = y[1], year2 = y[2]))
 } else if (MODE == "groups") {

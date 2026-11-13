@@ -1,0 +1,20 @@
+{
+  "workflowId": "nonstationary-flood-frequency",
+  "recipe": "nonstationary-flood-frequency",
+  "title": "Non-stationary flood frequency of the Potomac River at Little Falls",
+  "scope": {
+    "studyArea": {
+      "name": "Potomac River near Washington, DC (Little Falls)",
+      "type": "gage",
+      "site": "01646500",
+      "lat": 38.9497,
+      "lon": -77.1275,
+      "state": "MD"
+    },
+    "period": {
+      "start": "1940-10-01",
+      "end": "2024-09-30"
+    }
+  },
+  "scopeConfirmed": true
+}

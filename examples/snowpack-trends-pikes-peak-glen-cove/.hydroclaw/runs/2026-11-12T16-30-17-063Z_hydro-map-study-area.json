@@ -1,0 +1,81 @@
+{
+  "skill": "hydro-map-study-area",
+  "skillVersion": "1.0.4",
+  "entrypointSha256": "0a790a3da1267c18e492b24dc775808e9c7dca66741db040e6396abd196dc081",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "map.study_area"
+  ],
+  "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+  "references": [
+    "USGS_NLDI",
+    "NOAACOOPS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794501015365-3a2432",
+    "step": "study_map",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T16:30:17.063Z",
+  "finishedAt": "2026-11-12T16:30:20.543Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/study_map",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/study_map/study_map.png": "e5fcfa62f712e8c647087f34c99512b44252244becba9a069b1a8e21cc48a676",
+    "Analysis/q1/study_map/places.csv": "47d9cd85ef41444034bd314097f5eb0e79dc19b61b82400246b9b92193ba8afb"
+  },
+  "result": {
+    "output_file": "Analysis/q1/study_map/study_map.png",
+    "outputs": [
+      "Analysis/q1/study_map/study_map.png",
+      "Analysis/q1/study_map/places.csv"
+    ],
+    "places": [
+      {
+        "id": "07103700",
+        "kind": "USGS gage",
+        "name": "FOUNTAIN CREEK NEAR COLORADO SPRINGS, CO.",
+        "lat": 38.85471357,
+        "lon": -104.8780314,
+        "basin_km2": 267.2
+      }
+    ],
+    "basemap": "cartopy",
+    "tables": [
+      {
+        "name": "Study places",
+        "columns": [
+          "id",
+          "kind",
+          "name",
+          "lat",
+          "lon",
+          "basin_mi2"
+        ],
+        "rows": [
+          [
+            "07103700",
+            "USGS gage",
+            "FOUNTAIN CREEK NEAR COLORADO SPRINGS, CO.",
+            38.8547,
+            -104.878,
+            103.2
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

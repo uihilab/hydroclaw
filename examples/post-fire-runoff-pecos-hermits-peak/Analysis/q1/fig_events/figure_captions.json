@@ -1,0 +1,22 @@
+[
+  {
+    "figure": "daily_context.png",
+    "caption": "Daily mean USGS discharge and Open-Meteo precipitation sampled at the gage over the full study period. Dashed line: 6 April 2022, the Hermits Peak fire start, used as a chronological breakpoint. Point precipitation is not a catchment mean; no causal wildfire effect is inferred. Daily discharge cannot resolve instantaneous flood peaks."
+  },
+  {
+    "figure": "event_runoff_coefficients.png",
+    "caption": "Individual separated events, colored before or after 6 April 2022; gray events straddle the breakpoint and are excluded from comparisons. The coefficient axis is logarithmic and retains all values, including coefficients above one (outlined), which can reflect snowmelt, spatially mismatched precipitation or event pairing. Bottom: maximum daily mean discharge within each event, not an instantaneous peak. Labels identify the largest events."
+  },
+  {
+    "figure": "rainfall_response.png",
+    "caption": "Event quickflow depth and peak daily mean discharge against paired point precipitation. Both axes are logarithmic, with every event retained. Colors indicate chronological period. This diagnostic exposes differences in event rainfall and response; it is not a fitted fire-effect model."
+  },
+  {
+    "figure": "event_seasonality.png",
+    "caption": "Event response by start month, with deterministic horizontal offsets for legibility. Coefficients above one are retained. Spring responses can include snowmelt; a July-September comparison is supplied separately as a seasonal sensitivity check. Counts differ between periods and these plots are not event-frequency estimates."
+  },
+  {
+    "figure": "before_after_comparison.png",
+    "caption": "Individual events (dots), medians (diamonds) and 95% percentile bootstrap intervals (bars). Columns: all events and July-September events. Whole water years with events are resampled within each period (4,999 replicates), preserving within-year event clustering. The small number of post-breakpoint years limits uncertainty assessment. Events straddling 6 April 2022 are excluded; coefficients above one are retained. Differences are descriptive and do not establish a wildfire effect."
+  }
+]

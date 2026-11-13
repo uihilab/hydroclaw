@@ -1,0 +1,52 @@
+{
+  "type": "complete",
+  "variable": "peak_doy",
+  "n_records": 22,
+  "period": [
+    "2005-09-30",
+    "2026-09-30"
+  ],
+  "timestep": "annual",
+  "timestep_days": 365.0,
+  "record_years": 22.0,
+  "mann_kendall": {
+    "S": -67,
+    "var_S": 1255.67,
+    "Z": -1.8625,
+    "tau": -0.29,
+    "p_value": 0.062526,
+    "trend": "no_trend",
+    "significant": false
+  },
+  "modified_mann_kendall": {
+    "Z": -1.8625,
+    "p_value": 0.062526,
+    "variance_factor": 1.0,
+    "significant_lags": 0,
+    "trend": "no_trend",
+    "significant": false,
+    "method": "Hamed & Rao (1998)"
+  },
+  "sens_slope": {
+    "slope_per_step": -1.666667,
+    "intercept": 220.0,
+    "slope_per_decade": -16.6667,
+    "units": "peak_doy per decade (annual timestep)"
+  },
+  "pettitt_change_point": {
+    "last_index_before_change": 5,
+    "date": "2010-09-30",
+    "K_statistic": 57,
+    "p_value": 0.347142,
+    "significant": false,
+    "mean_before": 237.8333,
+    "mean_after": 193.625
+  },
+  "claim_result": {
+    "series_gt_20yr": true,
+    "annual_or_coarser": true,
+    "autocorr_checked": true,
+    "trend_detected": false,
+    "trend_direction": "no_trend"
+  }
+}

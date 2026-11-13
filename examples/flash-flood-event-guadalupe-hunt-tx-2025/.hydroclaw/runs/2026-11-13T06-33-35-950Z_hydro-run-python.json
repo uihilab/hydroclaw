@@ -1,0 +1,73 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "categories",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:35.950Z",
+  "finishedAt": "2026-11-13T06:33:38.240Z",
+  "exitCode": 0,
+  "params": {
+    "name": "categories",
+    "method_id": "fetch.nwps_flood_categories@python:requests",
+    "packages": [
+      "requests",
+      "pandas"
+    ],
+    "imports": [
+      "requests"
+    ],
+    "script": "# NWS National Water Prediction Service flood categories of a forecast point: action, minor,\n# moderate and major stage and flow; the -9999 flag is missing; ft -> m, ft3/s -> m3/s.\n# Params: lid (NWS location id, e.g. HNTT2) or site (USGS site number, which NWPS maps to its forecast point).\nimport pandas as pd\nimport requests\np = inputs()\nlid = str(p.get('lid') or p.get('site') or '').strip().upper()   # NWPS also resolves a USGS site number\nif not lid: fail('lid (NWS location id, e.g. HNTT2) or site (USGS site number) is required')\nurl = f'https://api.water.noaa.gov/nwps/v1/gauges/{lid}'\nr = requests.get(url, timeout=60)\nif r.status_code == 404: fail(f'NWPS has no gauge {lid}')\nr.raise_for_status()\ng = r.json()\nlid = str(g.get('lid') or lid)   # the forecast point's NWS id, also when a USGS site number was given\nflood = g.get('flood') or {}\ncats = flood.get('categories') or {}\nif not cats: fail(f'NWPS returns no flood categories for {lid}')\nsu, fu = str(flood.get('stageUnits', 'ft')).lower(), str(flood.get('flowUnits', 'cfs')).lower()\nsf = {'ft': 0.3048, 'm': 1.0}.get(su); ff = {'cfs': 0.028316846592, 'kcfs': 28.316846592, 'cms': 1.0}.get(fu)\nif sf is None or ff is None: fail(f'Unexpected NWPS units: stage {su}, flow {fu}')\nrows = []\nfor c in ('action', 'minor', 'moderate', 'major'):\n    v = cats.get(c) or {}\n    st = v.get('stage'); fl = v.get('flow')\n    st = None if st is None or st == -9999 else float(st); fl = None if fl is None or fl == -9999 else float(fl)\n    rows.append({'category': c, 'stage': None if st is None else round(st * sf, 4), 'discharge': None if fl is None else round(fl * ff, 3),\n                 'stage_reported': st, 'stage_units_reported': su, 'flow_reported': fl, 'flow_units_reported': fu})\nres = pd.DataFrame(rows)\nres.insert(0, 'site', g.get('usgsId')); res.insert(0, 'lid', lid)\npath = out(f'flood_categories_{lid}.csv'); res.to_csv(path, index=False)\ncomplete({'output_file': str(path), 'lid': lid, 'usgs_site': g.get('usgsId'), 'name': g.get('name'), 'lat': g.get('latitude'), 'lon': g.get('longitude'),\n          'units': {'stage': 'm', 'discharge': 'm3 s-1'}, 'stages_m': dict(zip(res.category, res.stage)), 'retrieved_from': url,\n          'retrieved': pd.Timestamp.now(tz='UTC').strftime('%Y-%m-%dT%H:%M:%SZ')})\n",
+    "inputs": {
+      "site": "08165500"
+    },
+    "output_dir": "Data/flood-thresholds_08165500"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\flood-thresholds_08165500\\flood_categories_HNTT2.csv": "088241a291f05689b221d39eda44b40cac8771d7d7affbac217bd77a669516c5"
+  },
+  "result": {
+    "output_file": "Data\\flood-thresholds_08165500\\flood_categories_HNTT2.csv",
+    "lid": "HNTT2",
+    "usgs_site": "08165500",
+    "name": "Guadalupe River at Hunt",
+    "lat": 30.0699307434853,
+    "lon": -99.3217121935161,
+    "units": {
+      "stage": "m",
+      "discharge": "m3 s-1"
+    },
+    "stages_m": {
+      "action": 3.048,
+      "minor": 3.048,
+      "moderate": 3.6576,
+      "major": 6.7056
+    },
+    "retrieved_from": "https://api.water.noaa.gov/nwps/v1/gauges/08165500",
+    "retrieved": "2026-11-13T06:33:38Z",
+    "script": ".hydroclaw/scripts/20261113T063336Z_categories.py",
+    "script_sha256": "23f7e08eeb6c1a747088151420ab25ada9d14aa8f3e482060ccc64daec9761ef",
+    "packages": {
+      "requests": "2.34.2",
+      "pandas": "3.1.1"
+    },
+    "method_id": "fetch.nwps_flood_categories@python:requests",
+    "type": "complete"
+  }
+}

@@ -229,3 +229,74 @@ apply_style = apply_publication_style
 CATEGORICAL = DEFAULT_COLORS
 SEVERITY = {'emergency': PALETTE['red_strong'], 'warning': PALETTE['red_2'], 'moderate': PALETTE['red_1'],
             'watch': PALETTE['highlight'], 'none': PALETTE['green_3']}
+UNIT_SUFFIX = [('_mm_day', 'mm d⁻¹'), ('_mm_d', 'mm d⁻¹'), ('_m3s', 'm³ s⁻¹'), ('_m3_s', 'm³ s⁻¹'), ('_cms', 'm³ s⁻¹'),
+               ('_cfs', 'ft³ s⁻¹'), ('_mm', 'mm'), ('_cm', 'cm'), ('_ft', 'ft'), ('_m', 'm'), ('_km2', 'km²'), ('_mi2', 'mi²'),
+               ('_days', 'days'), ('_doy', 'day of year'), ('_degc', '°C'), ('_pct', '%'), ('_percent', '%')]
+
+
+def column_label(name, label=None):
+    """Axis label from a column name whose suffix gives the unit ('peak_swe_mm' -> 'peak swe (mm)').
+    A label the caller passes wins; a name without a known unit suffix comes back as words."""
+    if label:
+        return label
+    n = str(name)
+    for suf, u in UNIT_SUFFIX:
+        if n.lower().endswith(suf) and len(n) > len(suf):
+            return f"{n[:-len(suf)].replace('_', ' ')} ({u})"
+    return n.replace('_', ' ')
+
+
+def dress_map(ax, left=True, bottom=True, n=3, scale_bar=True, north_arrow=True, legend='right', legend_kw=None, **grid_kw):
+    """Dress a cartopy GeoAxes as a map: labelled longitude/latitude gridlines (map_gridlines), a
+    scale bar (lower left, geodesic length at the map centre) and a north arrow (upper right,
+    pointing to true north at the centre) on regional maps (under 30 degrees across; on larger maps
+    both mislead and are left out), and the legend outside the map (legend='right' or 'below';
+    None leaves the legend to the caller). Nothing is fetched: no web tiles. Call it after
+    set_extent and after drawing the labelled artists. Returns the gridliner."""
+    import math
+    import numpy as np
+    import cartopy.crs as ccrs
+    from cartopy.geodesic import Geodesic
+    from matplotlib.font_manager import FontProperties
+    from mpl_toolkits.axes_grid1.anchored_artists import AnchoredSizeBar
+    # labels on the frame only: inline labels on conic projections repeat the longitudes inside the map
+    grid_kw.setdefault('x_inline', False)
+    grid_kw.setdefault('y_inline', False)
+    grid_kw.setdefault('rotate_labels', False)
+    gl = map_gridlines(ax, left=left, bottom=bottom, n=n, **grid_kw)
+    pc = ccrs.PlateCarree()
+    x0, x1, y0, y1 = ax.get_extent(crs=pc)
+    lon, lat = (x0 + x1) / 2, (y0 + y1) / 2
+    regional = (x1 - x0) < 30 and (y1 - y0) < 30
+    xl, yl = ax.get_xlim(), ax.get_ylim()
+    if scale_bar and regional:
+        geod = Geodesic()
+        width_km = float(np.asarray(geod.inverse((x0, lat), (x1, lat)))[0, 0]) / 1000
+        target = width_km / 5
+        mag = 10 ** math.floor(math.log10(target))
+        km = max(k * mag for k in (1, 2, 5) if k * mag <= target)
+        end = np.asarray(geod.direct((lon, lat), 90, km * 1000))[0]
+        a = ax.projection.transform_points(pc, np.array([lon, end[0]]), np.array([lat, end[1]]))
+        size = float(math.hypot(a[1, 0] - a[0, 0], a[1, 1] - a[0, 1]))
+        bar = AnchoredSizeBar(ax.transData, size, f'{km:g} km', 'lower left', pad=0.4, borderpad=0.6, sep=3, color='black',
+                              frameon=True, size_vertical=0.008 * abs(yl[1] - yl[0]), fontproperties=FontProperties(size=9))
+        bar.patch.set(alpha=0.75, edgecolor='none')
+        ax.add_artist(bar)
+    if north_arrow and regional:
+        a = ax.projection.transform_points(pc, np.array([lon, lon]), np.array([lat, lat + 0.05 * (y1 - y0)]))
+        dx, dy = np.diff(ax.transData.transform(a[:, :2]), axis=0)[0]
+        k = 26 / (math.hypot(dx, dy) or 1)  # a 26-point arrow along true north on the screen
+        tip = (0.95, 0.86)
+        ax.annotate('', xy=tip, xytext=(-k * dx, -k * dy), xycoords='axes fraction', textcoords='offset points',
+                    arrowprops=dict(arrowstyle='-|>', color='black', lw=1.4, mutation_scale=12, shrinkA=0, shrinkB=0))
+        ax.text(tip[0], tip[1] + 0.015, 'N', transform=ax.transAxes, ha='center', va='bottom', fontsize=10, fontweight='bold')
+    h, l = ax.get_legend_handles_labels()
+    if legend and h:
+        kw = dict(frameon=False, fontsize=10)
+        if legend == 'below':
+            kw.update(loc='upper center', bbox_to_anchor=(0.5, -0.25 if bottom else -0.03), ncols=min(len(h), 4))
+        else:
+            kw.update(loc='center left', bbox_to_anchor=(1.03, 0.5))
+        kw.update(legend_kw or {})
+        ax.legend(h, l, **kw)
+    return gl

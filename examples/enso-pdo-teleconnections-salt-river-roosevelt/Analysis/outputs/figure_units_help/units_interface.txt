@@ -1,0 +1,4 @@
+def system():
+    """'si' or 'us'."""
+    v = (os.environ.get('SKILL_PARAM_DISPLAY_UNITS') or os.environ.get('HYDROCLAW_UNITS') or 'si').strip().lower()
+    return 'us' if v == 'us' else 'si'

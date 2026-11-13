@@ -1,0 +1,58 @@
+{
+  "skill": "hydro-plot-timeseries",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "53967a029d719740f208080736001095c2b8af78922f645c6c528cd69d61835d",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.timeseries"
+  ],
+  "method": "matplotlib time-series figure with HydroClaw house style",
+  "references": [
+    "Hunter2007"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "fig_stage",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:47.374Z",
+  "finishedAt": "2026-11-13T06:33:48.520Z",
+  "exitCode": 0,
+  "params": {
+    "files": "Data\\streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7\\stage_instantaneous.csv",
+    "col": "stage",
+    "title": "Gage height",
+    "ylabel": "Stage (m)",
+    "output_name": "event_stage",
+    "output_dir": "Analysis/q1/fig_stage",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Data\\streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7\\stage_instantaneous.csv": "3df5c19f6fee547ea3f7bdd2f325e91a696c93f7364decff8ae8902e9d05acaf"
+  },
+  "outputs": {
+    "Analysis\\q1\\fig_stage\\event_stage.png": "ddf60b2208f2fc9847bac19b4d3360eb43200c0988306fad304db2a07dcc4ae4",
+    "Analysis\\q1\\fig_stage\\event_stage.pdf": "baf6f78e6132bd54c8bc26e100f1de1f20df973bdeb51230b769140199ad77ce"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Analysis\\q1\\fig_stage\\event_stage.png",
+    "outputs": [
+      "Analysis\\q1\\fig_stage\\event_stage.png",
+      "Analysis\\q1\\fig_stage\\event_stage.pdf"
+    ],
+    "series_plotted": 1,
+    "claim_result": {
+      "plot_created": true,
+      "series_plotted": 1
+    }
+  }
+}

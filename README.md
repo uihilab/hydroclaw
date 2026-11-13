@@ -37,7 +37,7 @@ The agent is docked beside the project and acts only on the user's request. It w
 
 `compute/graph/` holds the method graph as data: variables; typed capabilities, which are hyperedges between data types such as `series<daily,point>[discharge]`; methods with their procedures; implementations in established packages; validation cases and references; datasets with their access and coverage; and assumptions linked to the diagnostics that test them. Planning is a hyperpath search over this graph. When a method has no implementation, the agent registers code that implements it (a paper's repository, a package, or a local folder). HydroClaw indexes the code, wraps the function as a skill, and checks the skill against published values. Until the check passes, plans may use the skill, but it ranks below validated implementations and is marked "Induced, not yet validated". See [compute/graph/README.md](compute/graph/README.md).
 
-![The Methods page with the whole method hypergraph: capabilities grouped by domain (hydrology, hydroclimate, statistics, geospatial, water quality, and ocean and coastal), linked where one capability's output fills another's input.](docs/images/hypergraph.png)
+![The Methods page with the whole method hypergraph: capabilities grouped by domain (hydrology, hydroclimate, snow and ice, flash floods, urban hydrology, statistics, geospatial, water quality, and ocean and coastal), linked where one capability's output fills another's input.](docs/images/hypergraph.png)
 
 ![The Methods page: one capability of the method graph with the datasets and transforms that feed it, and the assumption checks and analyses that use it.](docs/images/method-graph.png)
 
@@ -63,6 +63,14 @@ Compute skills (`compute/skills/<id>/`) wrap validated implementations in Python
   <img src="docs/images/flood-max-depth.png" width="49%" alt="Maximum flood depth over the Beaverdam Creek valley from the baseline FluxCell run (Manning n = 0.035), on the hillshaded 3DEP terrain.">
   <img src="docs/images/flood-animation.gif" width="49%" alt="Water depth through the event, 16 May 2014, from the baseline FluxCell run, as the flood skill wrote it.">
 </p>
+
+
+Smaller worked examples, each a study run from its recipe without agent requests, with its plan, run records, tables, figures, and a README of what each step reported:
+
+- [examples/snowpack-trends-pikes-peak-glen-cove](examples/snowpack-trends-pikes-peak-glen-cove): peak snow water equivalent, its timing, melt rate, snowfall fraction, snow drought, and rain-on-snow at Glen Cove SNOTEL, with the lag to Fountain Creek streamflow, Colorado, 2005–2026.
+- [examples/snowpack-trends-niwot-co](examples/snowpack-trends-niwot-co): snowpack trends at Niwot SNOTEL, Colorado Front Range, 1992–2024.
+- [examples/water-supply-forecast-michigan-river-co](examples/water-supply-forecast-michigan-river-co): April–July volume forecast for the Michigan River from 1 April snow water equivalent at two SNOTEL stations, with hindcast skill.
+- [examples/rating-curve-shifts-guadalupe-hunt-tx](examples/rating-curve-shifts-guadalupe-hunt-tx): rating-curve fit and shifts from field measurements of the Guadalupe River at Hunt, Texas.
 
 ## Agents
 

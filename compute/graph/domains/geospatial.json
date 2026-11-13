@@ -181,8 +181,24 @@
     "geo.basin.morphometry": {
       "label": "Basin morphometry: area, perimeter, relief, shape ratios, drainage density, Horton ratios",
       "family": "basin_geometry",
-      "in": { "file": "geometry<static,$s>[]", "streams": { "type": "geometry<static,region>[]", "optional": true }, "dem": { "type": "grid<static,grid>[elevation]", "optional": true } },
-      "out": { "file": "table<static,$s>[drainage_area,elevation,slope]:attributes" }
+      "in": {
+        "file": "geometry<static,$s>[]",
+        "streams": {
+          "type": "grid<static,grid>[stream_network]:mask",
+          "optional": true
+        },
+        "dem": {
+          "type": "grid<static,grid>[elevation]",
+          "optional": true
+        },
+        "fdir": {
+          "type": "grid<static,grid>[flow_direction]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[drainage_area,elevation,slope]:attributes"
+      }
     },
     "geo.landcover.summary": {
       "label": "Land-cover class fractions within polygons",
@@ -575,21 +591,57 @@
       "validation": [{ "kind": "published", "source": "USGS NLDI basin boundaries and reported drainage areas for gaged outlets (geo.basin.delineate)" }]
     },
     "geo.hypsometry.strahler": {
-      "capability": "geo.basin.hypsometry", "label": "Hypsometric curve and integral",
-      "procedure": "Within each polygon, compute the cumulative fraction of area above each relative elevation (h/H against a/A); the hypsometric integral is the area under that curve, approximated by (mean - min) / (max - min).",
-      "references": ["Strahler1952"],
-      "implementations": [
-        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.hypsometric_analysis" },
-        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_hypsometric_analysis" }
+      "capability": "geo.basin.hypsometry",
+      "label": "Hypsometric curve and integral",
+      "procedure": "Within each polygon, compute the cumulative fraction of area above each relative elevation (h/H against a/A); the hypsometric integral is the area under that curve, equal to the elevation-relief ratio (mean - min) / (max - min) (Pike and Wilson 1971).",
+      "references": [
+        "Strahler1952"
       ],
-      "validation": []
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "rasterio",
+          "function": "rasterio.mask.mask"
+        },
+        {
+          "runtime": "python",
+          "package": "whitebox",
+          "function": "whitebox.WhiteboxTools.hypsometric_analysis"
+        },
+        {
+          "runtime": "r",
+          "package": "whitebox",
+          "function": "whitebox::wbt_hypsometric_analysis"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "elevation-relief ratio versus the trapezoidal area under the hypsometric curve"
+        }
+      ]
     },
     "geo.morph.horton_strahler": {
-      "capability": "geo.basin.morphometry", "label": "Horton-Strahler basin morphometry",
-      "procedure": "From the basin polygon, stream network and DEM, compute area, perimeter, basin length, relief, relief ratio, elongation and circularity ratios, drainage density (stream length over area), and Horton bifurcation and length ratios by Strahler order.",
-      "references": ["Horton1945", "Strahler1957"],
-      "implementations": [],
-      "validation": []
+      "capability": "geo.basin.morphometry",
+      "label": "Horton-Strahler basin morphometry",
+      "procedure": "From the basin polygon, D8 pointer, stream raster and DEM on a projected grid: area, perimeter, basin length (longest dimension of the basin), relief and relief ratio (relief / length), form factor (A/L^2), circularity ratio (4 pi A / P^2) and elongation ratio (2 sqrt(A/pi) / L); Strahler order of the stream cells; number of streams of each order (order-u cells whose D8 downstream cell is of another order) and their lengths along D8 steps; drainage density (total stream length / A), stream frequency (number of streams / A), and Horton bifurcation and length ratios as means over successive orders.",
+      "references": [
+        "Horton1945",
+        "Strahler1957"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pysheds",
+          "function": "pysheds.grid.Grid.stream_order"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Basin area against the USGS published drainage area of the gage; Horton bifurcation ratios of 3-5 for natural networks (Strahler 1957)"
+        }
+      ]
     },
     "geo.lc.fraction_exact": {
       "capability": "geo.landcover.summary", "label": "Class fractions by exact cell-coverage weighting",

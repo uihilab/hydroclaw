@@ -1,0 +1,81 @@
+{
+  "skill": "hydro-map-study-area",
+  "skillVersion": "1.0.4",
+  "entrypointSha256": "0a790a3da1267c18e492b24dc775808e9c7dca66741db040e6396abd196dc081",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "map.study_area"
+  ],
+  "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+  "references": [
+    "USGS_NLDI",
+    "NOAACOOPS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794517002222-3ef3bb",
+    "step": "study_map",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T20:56:46.652Z",
+  "finishedAt": "2026-11-12T20:57:15.908Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/study_map",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/study_map/study_map.png": "33b57e85641cf6b7caedff139929becdac427d72348abf845a62be25b87fc6bd",
+    "Analysis/q1/study_map/places.csv": "3a2888fadd8aa00d9f0da72f4bd1cbe9014b4b8d35a2cb769005606c25b2ee15"
+  },
+  "result": {
+    "output_file": "Analysis/q1/study_map/study_map.png",
+    "outputs": [
+      "Analysis/q1/study_map/study_map.png",
+      "Analysis/q1/study_map/places.csv"
+    ],
+    "places": [
+      {
+        "id": "08165500",
+        "kind": "USGS gage",
+        "name": "Guadalupe Rv at Hunt, TX",
+        "lat": 30.06993074,
+        "lon": -99.3217122,
+        "basin_km2": 745
+      }
+    ],
+    "basemap": "cartopy",
+    "tables": [
+      {
+        "name": "Study places",
+        "columns": [
+          "id",
+          "kind",
+          "name",
+          "lat",
+          "lon",
+          "basin_mi2"
+        ],
+        "rows": [
+          [
+            "08165500",
+            "USGS gage",
+            "Guadalupe Rv at Hunt, TX",
+            30.0699,
+            -99.3217,
+            287.6
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

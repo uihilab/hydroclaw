@@ -52,7 +52,7 @@ function prepare() {
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   BASE = { s: Math.min(AREA.w / (maxX - minX + 30), AREA.h / (maxY - minY + 60)), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 - 6 };
   cam = { ...BASE };
-  DOMORDER = ['glue', 'hydrology', 'hydroclimate', 'ocean_coastal', 'water_quality', 'geospatial', 'statistics'];
+  DOMORDER = ['glue', 'hydrology', 'snow', 'hydroclimate', 'ocean_coastal', 'flash_flood', 'water_quality', 'urban', 'geospatial', 'statistics'];
   const rank = { c: 0, ds: 1, m: 2, i: 3 };
   ORDER = new Float32Array(D.nodes.length);
   DOMORDER.forEach((dom, di) => {

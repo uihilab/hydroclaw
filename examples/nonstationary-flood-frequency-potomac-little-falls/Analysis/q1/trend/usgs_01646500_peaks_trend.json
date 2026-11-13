@@ -1,0 +1,52 @@
+{
+  "type": "complete",
+  "variable": "flow_cfs",
+  "n_records": 84,
+  "period": [
+    "1941-04-07",
+    "2024-04-05"
+  ],
+  "timestep": "annual",
+  "timestep_days": 366.0,
+  "record_years": 84.0,
+  "mann_kendall": {
+    "S": 149,
+    "var_S": 66994.33,
+    "Z": 0.5718,
+    "tau": 0.0427,
+    "p_value": 0.567459,
+    "trend": "no_trend",
+    "significant": false
+  },
+  "modified_mann_kendall": {
+    "Z": 1.0527,
+    "p_value": 0.292484,
+    "variance_factor": 0.295,
+    "significant_lags": 2,
+    "trend": "no_trend",
+    "significant": false,
+    "method": "Hamed & Rao (1998)"
+  },
+  "sens_slope": {
+    "slope_per_step": 139.278937,
+    "intercept": 110219.924099,
+    "slope_per_decade": 1392.7894,
+    "units": "flow_cfs per decade (annual timestep)"
+  },
+  "pettitt_change_point": {
+    "last_index_before_change": 30,
+    "date": "1971-02-24",
+    "K_statistic": 381,
+    "p_value": 0.468114,
+    "significant": false,
+    "mean_before": 115496.7742,
+    "mean_after": 134313.2075
+  },
+  "claim_result": {
+    "series_gt_20yr": true,
+    "annual_or_coarser": true,
+    "autocorr_checked": true,
+    "trend_detected": false,
+    "trend_direction": "no_trend"
+  }
+}

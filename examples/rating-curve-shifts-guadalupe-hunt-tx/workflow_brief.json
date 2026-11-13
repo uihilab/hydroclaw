@@ -1,0 +1,20 @@
+{
+  "workflowId": "rating-curve-shifts",
+  "recipe": "rating-curve-shifts",
+  "title": "Rating-curve shifts of the Guadalupe River at Hunt, Texas",
+  "scope": {
+    "studyArea": {
+      "name": "Guadalupe River at Hunt, TX",
+      "type": "gage",
+      "site": "08165500",
+      "lat": 30.0622,
+      "lon": -99.3214,
+      "state": "TX"
+    },
+    "period": {
+      "start": "1991-10-01",
+      "end": "2024-09-30"
+    }
+  },
+  "scopeConfirmed": true
+}

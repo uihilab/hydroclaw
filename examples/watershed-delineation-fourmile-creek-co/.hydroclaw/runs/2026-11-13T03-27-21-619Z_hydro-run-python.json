@@ -1,0 +1,66 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540319809-b4461d",
+    "step": "hypsometry",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:27:21.619Z",
+  "finishedAt": "2026-11-13T03:27:29.113Z",
+  "exitCode": 0,
+  "params": {
+    "name": "hypsometry",
+    "method_id": "geo.hypsometry.strahler@python:rasterio",
+    "packages": [
+      "rasterio",
+      "geopandas"
+    ],
+    "imports": [
+      "rasterio"
+    ],
+    "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB', 'PROJ_DATA', 'GDAL_DATA'): os.environ.pop(k, None)\nimport numpy as np\nimport pandas as pd\nimport geopandas as gpd\nimport rasterio\nfrom rasterio.mask import mask\n# Hypsometric curve (relative area above relative height, Strahler 1952) and integral per polygon.\n# The integral is computed twice: as the elevation-relief ratio (mean - min)/(max - min) (Pike and\n# Wilson 1971) and as the area under the curve; the two agree for a well-sampled DEM.\np = inputs()\nz = gpd.read_file(p['zones'])\nif z.crs is None:\n    z = z.set_crs(4326)\nrows, curve = [], []\nh = np.linspace(0, 1, 101)\nwith rasterio.open(p['path']) as src:\n    z = z.to_crs(src.crs)\n    for i, geom in enumerate(z.geometry):\n        a, _ = mask(src, [geom], crop=True, filled=False)\n        v = np.ma.compressed(a[0]).astype(float)\n        v = v[np.isfinite(v)]\n        if v.size < 10:\n            fail(f'zone {i} covers {v.size} DEM cells; the DEM does not cover it')\n        lo, hi = float(v.min()), float(v.max())\n        rel = (v - lo) / (hi - lo)\n        ra = np.array([(rel >= t).mean() for t in h])\n        integ = float(np.sum((ra[1:] + ra[:-1]) / 2 * np.diff(h)))\n        rows.append({'zone': i, 'cells': int(v.size), 'min_m': lo, 'max_m': hi, 'mean_m': float(v.mean()),\n                     'hypsometric_integral': (float(v.mean()) - lo) / (hi - lo), 'integral_area_under_curve': integ})\n        curve += [{'zone': i, 'relative_height': float(t), 'elevation_m': lo + t * (hi - lo), 'relative_area': float(f)} for t, f in zip(h, ra)]\ncp = out('hypsometric_curve.csv')\npd.DataFrame(curve).to_csv(cp, index=False)\nsp = out('hypsometric_integral.csv')\npd.DataFrame(rows).to_csv(sp, index=False)\ncomplete({'output_file': str(cp), 'summary_file': str(sp), 'zones': len(rows),\n          **{k: round(v, 4) if isinstance(v, float) else v for k, v in rows[0].items() if k != 'zone'}})\n",
+    "inputs": {
+      "path": ".\\Analysis\\q1\\filled\\dem_filled.tif",
+      "zones": "Analysis\\q1\\basin\\watershed.geojson"
+    },
+    "output_dir": "Analysis/q1/hypsometry",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\hypsometry\\hypsometric_curve.csv": "db8a0e1afb69fdf840159a4048c724f6575216e14a2d492215741a3067ec56cb"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\hypsometry\\hypsometric_curve.csv",
+    "summary_file": "Analysis\\q1\\hypsometry\\hypsometric_integral.csv",
+    "zones": 1,
+    "cells": 59538,
+    "min_m": 1756.1802,
+    "max_m": 2804.2561,
+    "mean_m": 2342.3456,
+    "hypsometric_integral": 0.5593,
+    "integral_area_under_curve": 0.5593,
+    "script": ".hydroclaw/scripts/20261113T032724Z_hypsometry.py",
+    "script_sha256": "d14abc09232490b28e4d5b204e3a61856d2f4ee483c2cdfd92fec5938c59d86b",
+    "packages": {
+      "rasterio": "1.5.2",
+      "geopandas": "1.2.0"
+    },
+    "method_id": "geo.hypsometry.strahler@python:rasterio",
+    "type": "complete"
+  }
+}

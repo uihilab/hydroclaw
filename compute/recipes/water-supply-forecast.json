@@ -1,0 +1,140 @@
+{
+  "id": "water-supply-forecast",
+  "title": "Seasonal water-supply forecast from snowpack",
+  "question": "How much water will this river deliver between April and July, given the snowpack and precipitation on 1 April, and how skilful is that forecast in past years?",
+  "workflows": [
+    "water-supply-forecast"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "stations",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 20
+  },
+  "steps": [
+    {
+      "id": "snow1",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL SWE and accumulated precipitation at the first predictor station (station triplet)",
+      "params": {
+        "station": "{scope.stations.0}",
+        "elements": [
+          "WTEQ",
+          "PREC"
+        ],
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "snow2",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL SWE and accumulated precipitation at the second predictor station",
+      "params": {
+        "station": "{scope.stations.1}",
+        "elements": [
+          "WTEQ",
+          "PREC"
+        ],
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily discharge at the forecast point (natural or naturalized flow)",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "forecast",
+      "capability": "snow.water_supply_forecast",
+      "dependsOn": [
+        "snow1",
+        "snow2",
+        "flow"
+      ],
+      "purpose": "Principal-components regression of April-July volume on 1 April SWE and water-year-to-date precipitation (Garen 1992), components by leave-one-out RMSE, jackknife hindcasts and exceedance quantiles",
+      "params": {
+        "predictors": [
+          "{steps.snow1.output_file}",
+          "{steps.snow2.output_file}"
+        ],
+        "flow": "{steps.flow.output_file}",
+        "forecast_date": "04-01",
+        "target_period": [
+          "04-01",
+          "07-31"
+        ],
+        "exceedance": [
+          0.1,
+          0.3,
+          0.5,
+          0.7,
+          0.9
+        ]
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "trend_volume",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "forecast"
+      ],
+      "purpose": "Trend in observed April-July volume",
+      "params": {
+        "file": "{steps.forecast.output_file}",
+        "value_col": "observed_volume_m3"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_hindcast",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "forecast"
+      ],
+      "purpose": "Observed April-July volume against leave-one-out hindcasts",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.forecast.output_file}",
+            "col": "observed_volume_m3",
+            "label": "Observed"
+          },
+          {
+            "file": "{steps.forecast.output_file}",
+            "col": "loo_hindcast_m3",
+            "label": "Leave-one-out hindcast"
+          }
+        ],
+        "title": "April-July streamflow volume",
+        "ylabel": "Volume (m3)",
+        "output_name": "wsf_hindcast"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

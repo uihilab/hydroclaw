@@ -76,12 +76,14 @@
         "trends"
       ],
       "optional": true,
-      "purpose": "Ordinary kriging of the Sen slopes to a grid over the box",
+      "purpose": "Thiessen (nearest-well) grid of the Sen slopes over the box, 2 km cells; optional because nearest-well polygons only show where the wells are, not a fitted surface",
       "params": {
         "file": "{steps.trends.output_file}",
+        "sites": "{steps.levels.sites_file}",
         "value_col": "sen_slope_ft_per_year",
-        "method": "ordinary_kriging",
-        "bbox": "{scope.bbox}"
+        "method": "thiessen",
+        "bbox": "{scope.bbox}",
+        "resolution": 2000
       },
       "paperSection": "results"
     },

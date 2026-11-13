@@ -1,0 +1,1140 @@
+{
+  "version": 1,
+  "question": {
+    "id": "q1",
+    "text": "How much water will this river deliver between April and July, given the snowpack and precipitation on 1 April, and how skilful is that forecast in past years?",
+    "kind": "question"
+  },
+  "recipe": {
+    "id": "water-supply-forecast",
+    "title": "Seasonal water-supply forecast from snowpack",
+    "question": "How much water will this river deliver between April and July, given the snowpack and precipitation on 1 April, and how skilful is that forecast in past years?"
+  },
+  "title": "Seasonal water-supply forecast from snowpack",
+  "goal": null,
+  "edits": null,
+  "createdAt": "2026-11-12T21:03:19.646Z",
+  "status": "ready",
+  "scope": {
+    "confirmed": true,
+    "name": "Michigan River near Cameron Pass, CO",
+    "type": "gage",
+    "site": "06614800",
+    "lat": 40.4961,
+    "lon": -105.8644,
+    "bbox": null,
+    "areaKm2": null,
+    "period": {
+      "start": "1990-10-01",
+      "end": "2024-09-30"
+    },
+    "sites": [
+      "06614800"
+    ],
+    "stations": [
+      "551:CO:SNTL",
+      "565:CO:SNTL"
+    ],
+    "huc": null,
+    "state": "CO",
+    "variables": [],
+    "units": "us",
+    "datasets": [],
+    "domains": [],
+    "strata": []
+  },
+  "missingScope": [],
+  "waitingOn": [],
+  "environment": {
+    "python": "Python 3.13.7",
+    "r": "Rscript (R) version 4.6.0 (2026-04-24)",
+    "node": "node v22.19.0",
+    "quarto": null
+  },
+  "steps": [
+    {
+      "id": "snow1",
+      "baseId": "snow1",
+      "each": null,
+      "capability": "fetch.snow.station",
+      "label": "Daily snow-station data (SWE, precipitation, temperature, snow depth)",
+      "purpose": "Daily SNOTEL SWE and accumulated precipitation at the first predictor station (station triplet)",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "snow1",
+        "method_id": "fetch.snotel@r:snotelr",
+        "packages": [
+          "snotelr"
+        ],
+        "script": "suppressMessages(library(snotelr))\np <- inputs()\ntrip <- strsplit(as.character(p$station), \":\")[[1]]\nif (length(trip) < 1 || !grepl(\"^[0-9]+$\", trip[1])) fail(\"station must be a SNOTEL triplet such as 663:CO:SNTL\")\nid <- as.integer(trip[1]); st <- if (length(trip) > 1) toupper(trip[2]) else NA; net <- if (length(trip) > 2) tolower(trip[3]) else \"sntl\"\nel <- if (is.null(p$elements)) c(\"WTEQ\", \"PREC\", \"TAVG\", \"SNWD\") else toupper(trimws(unlist(strsplit(as.character(unlist(p$elements)), \",\"))))\ncols <- list(WTEQ = c(swe_mm = \"snow_water_equivalent\"), PREC = c(precipitation_cumulative_mm = \"precipitation_cumulative\"),\n  TAVG = c(tavg_c = \"temperature_mean\"), TMAX = c(tmax_c = \"temperature_max\"), TMIN = c(tmin_c = \"temperature_min\"),\n  SNWD = c(snow_depth_mm = \"snow_depth\"), PRCP = c(precipitation_increment_mm = \"precipitation\"))\nbad <- setdiff(el, names(cols)); if (length(bad)) fail(paste(\"Elements not served by snotelr:\", paste(bad, collapse = \",\"), \"(use WTEQ, PREC, TAVG, TMAX, TMIN, SNWD, PRCP)\"))\n# snotelr requests the NRCS metric daily report (mm, cm, degC) and scales snow depth to mm\nd <- snotel_download(site_id = id, network = net, metric = TRUE, internal = TRUE)\nif (is.null(d) || !nrow(d)) fail(paste(\"No SNOTEL data for\", p$station))\nif (!is.na(st) && toupper(d$state[1]) != st) fail(sprintf(\"SNOTEL site %d is in %s, not %s: check the triplet\", id, d$state[1], st))\nd$date <- as.Date(d$date); d <- d[order(d$date), ]\nres <- data.frame(date = d$date)\nfor (e in el) res[[names(cols[[e]])]] <- as.numeric(d[[cols[[e]]]])\nif (\"PREC\" %in% el) {\n  # Daily precipitation from the accumulated gauge; negative steps (resets, gauge noise) set missing\n  pr <- c(NA, diff(res$precipitation_cumulative_mm)); pr[!is.na(pr) & pr < 0] <- NA\n  dd <- c(NA, diff(as.numeric(res$date))); pr[!is.na(dd) & dd != 1] <- NA\n  res$precipitation_mm <- round(pr, 2)\n}\nstart <- if (!is.null(p$start)) as.Date(p$start) else min(res$date)\nend <- if (!is.null(p$end)) as.Date(p$end) else max(res$date)\nres <- res[res$date >= start & res$date <= end, ]\nif (!nrow(res)) fail(sprintf(\"SNOTEL %s has no data between %s and %s (record %s to %s)\", p$station, start, end, min(d$date), max(d$date)))\nres$station <- sprintf(\"%d:%s:%s\", id, d$state[1], toupper(d$network[1]))\nres$date <- format(res$date)\npath <- out(\"snotel_daily.csv\"); write.csv(res, path, row.names = FALSE)\ngaps <- as.integer(end - start) + 1 - nrow(res)\ncomplete(list(output_file = path, station = res$station[1], site_name = trimws(d$site_name[1]), rows = nrow(res),\n  start = res$date[1], end = res$date[nrow(res)], requested_start = format(start), requested_end = format(end), missing_days = gaps,\n  lat = d$latitude[1], lon = d$longitude[1], elevation_m = d$elev[1], elements = el,\n  units = list(swe_mm = \"mm\", precipitation_mm = \"mm/day\", precipitation_cumulative_mm = \"mm\", tavg_c = \"degC\", snow_depth_mm = \"mm\"),\n  source = \"NRCS SNOTEL daily report (snotelr::snotel_download)\"))\n",
+        "inputs": {
+          "station": "551:CO:SNTL",
+          "elements": [
+            "WTEQ",
+            "PREC"
+          ],
+          "start": "1990-10-01",
+          "end": "2024-09-30"
+        },
+        "output_dir": "Data/snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158"
+      },
+      "dataset": {
+        "id": "snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158",
+        "capability": "fetch.snow.station",
+        "request": {
+          "elements": [
+            "WTEQ",
+            "PREC"
+          ],
+          "end": "2024-09-30",
+          "start": "1990-10-01",
+          "station": "551:CO:SNTL"
+        },
+        "method": "fetch.snotel@r:snotelr"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "fetch.snotel@r:snotelr",
+        "skill": "hydro-run-r",
+        "methodId": "fetch.snotel@r:snotelr",
+        "runtime": "r",
+        "method": "NRCS SNOTEL daily data (reference values: snotelr versus metloom for one station-year)",
+        "function": "snotelr::snotel_download",
+        "packages": [
+          "snotelr"
+        ],
+        "citation": "Serreze1999",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Serreze1999"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: snotelr::snotel_download [Serreze1999]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "fetch.snotel@python:metloom",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.snotel@python:metloom",
+          "runtime": "python",
+          "method": "NRCS SNOTEL daily data (reference values: snotelr versus metloom for one station-year)",
+          "function": "metloom.pointdata.SnotelPointData",
+          "packages": [
+            "metloom"
+          ],
+          "citation": "Serreze1999",
+          "snippet": "SnotelPointData(triplet, name).get_daily_data(start, end, variables)",
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Serreze1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: metloom.pointdata.SnotelPointData [Serreze1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "snow2",
+      "baseId": "snow2",
+      "each": null,
+      "capability": "fetch.snow.station",
+      "label": "Daily snow-station data (SWE, precipitation, temperature, snow depth)",
+      "purpose": "Daily SNOTEL SWE and accumulated precipitation at the second predictor station",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "snow2",
+        "method_id": "fetch.snotel@r:snotelr",
+        "packages": [
+          "snotelr"
+        ],
+        "script": "suppressMessages(library(snotelr))\np <- inputs()\ntrip <- strsplit(as.character(p$station), \":\")[[1]]\nif (length(trip) < 1 || !grepl(\"^[0-9]+$\", trip[1])) fail(\"station must be a SNOTEL triplet such as 663:CO:SNTL\")\nid <- as.integer(trip[1]); st <- if (length(trip) > 1) toupper(trip[2]) else NA; net <- if (length(trip) > 2) tolower(trip[3]) else \"sntl\"\nel <- if (is.null(p$elements)) c(\"WTEQ\", \"PREC\", \"TAVG\", \"SNWD\") else toupper(trimws(unlist(strsplit(as.character(unlist(p$elements)), \",\"))))\ncols <- list(WTEQ = c(swe_mm = \"snow_water_equivalent\"), PREC = c(precipitation_cumulative_mm = \"precipitation_cumulative\"),\n  TAVG = c(tavg_c = \"temperature_mean\"), TMAX = c(tmax_c = \"temperature_max\"), TMIN = c(tmin_c = \"temperature_min\"),\n  SNWD = c(snow_depth_mm = \"snow_depth\"), PRCP = c(precipitation_increment_mm = \"precipitation\"))\nbad <- setdiff(el, names(cols)); if (length(bad)) fail(paste(\"Elements not served by snotelr:\", paste(bad, collapse = \",\"), \"(use WTEQ, PREC, TAVG, TMAX, TMIN, SNWD, PRCP)\"))\n# snotelr requests the NRCS metric daily report (mm, cm, degC) and scales snow depth to mm\nd <- snotel_download(site_id = id, network = net, metric = TRUE, internal = TRUE)\nif (is.null(d) || !nrow(d)) fail(paste(\"No SNOTEL data for\", p$station))\nif (!is.na(st) && toupper(d$state[1]) != st) fail(sprintf(\"SNOTEL site %d is in %s, not %s: check the triplet\", id, d$state[1], st))\nd$date <- as.Date(d$date); d <- d[order(d$date), ]\nres <- data.frame(date = d$date)\nfor (e in el) res[[names(cols[[e]])]] <- as.numeric(d[[cols[[e]]]])\nif (\"PREC\" %in% el) {\n  # Daily precipitation from the accumulated gauge; negative steps (resets, gauge noise) set missing\n  pr <- c(NA, diff(res$precipitation_cumulative_mm)); pr[!is.na(pr) & pr < 0] <- NA\n  dd <- c(NA, diff(as.numeric(res$date))); pr[!is.na(dd) & dd != 1] <- NA\n  res$precipitation_mm <- round(pr, 2)\n}\nstart <- if (!is.null(p$start)) as.Date(p$start) else min(res$date)\nend <- if (!is.null(p$end)) as.Date(p$end) else max(res$date)\nres <- res[res$date >= start & res$date <= end, ]\nif (!nrow(res)) fail(sprintf(\"SNOTEL %s has no data between %s and %s (record %s to %s)\", p$station, start, end, min(d$date), max(d$date)))\nres$station <- sprintf(\"%d:%s:%s\", id, d$state[1], toupper(d$network[1]))\nres$date <- format(res$date)\npath <- out(\"snotel_daily.csv\"); write.csv(res, path, row.names = FALSE)\ngaps <- as.integer(end - start) + 1 - nrow(res)\ncomplete(list(output_file = path, station = res$station[1], site_name = trimws(d$site_name[1]), rows = nrow(res),\n  start = res$date[1], end = res$date[nrow(res)], requested_start = format(start), requested_end = format(end), missing_days = gaps,\n  lat = d$latitude[1], lon = d$longitude[1], elevation_m = d$elev[1], elements = el,\n  units = list(swe_mm = \"mm\", precipitation_mm = \"mm/day\", precipitation_cumulative_mm = \"mm\", tavg_c = \"degC\", snow_depth_mm = \"mm\"),\n  source = \"NRCS SNOTEL daily report (snotelr::snotel_download)\"))\n",
+        "inputs": {
+          "station": "565:CO:SNTL",
+          "elements": [
+            "WTEQ",
+            "PREC"
+          ],
+          "start": "1990-10-01",
+          "end": "2024-09-30"
+        },
+        "output_dir": "Data/snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158"
+      },
+      "dataset": {
+        "id": "snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158",
+        "capability": "fetch.snow.station",
+        "request": {
+          "elements": [
+            "WTEQ",
+            "PREC"
+          ],
+          "end": "2024-09-30",
+          "start": "1990-10-01",
+          "station": "565:CO:SNTL"
+        },
+        "method": "fetch.snotel@r:snotelr"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "fetch.snotel@r:snotelr",
+        "skill": "hydro-run-r",
+        "methodId": "fetch.snotel@r:snotelr",
+        "runtime": "r",
+        "method": "NRCS SNOTEL daily data (reference values: snotelr versus metloom for one station-year)",
+        "function": "snotelr::snotel_download",
+        "packages": [
+          "snotelr"
+        ],
+        "citation": "Serreze1999",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Serreze1999"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: snotelr::snotel_download [Serreze1999]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "fetch.snotel@python:metloom",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.snotel@python:metloom",
+          "runtime": "python",
+          "method": "NRCS SNOTEL daily data (reference values: snotelr versus metloom for one station-year)",
+          "function": "metloom.pointdata.SnotelPointData",
+          "packages": [
+            "metloom"
+          ],
+          "citation": "Serreze1999",
+          "snippet": "SnotelPointData(triplet, name).get_daily_data(start, end, variables)",
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Serreze1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: metloom.pointdata.SnotelPointData [Serreze1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "flow",
+      "baseId": "flow",
+      "each": null,
+      "capability": "fetch.streamflow.daily",
+      "label": "Daily values at a gage (discharge by default; stage with parameter_code 00065)",
+      "purpose": "Daily discharge at the forecast point (natural or naturalized flow)",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "product": "daily",
+        "site": "06614800",
+        "start": "1990-10-01",
+        "end": "2024-09-30",
+        "output_dir": "Data/streamflow-daily_06614800_daily_1990-10-01_2024-09-30"
+      },
+      "dataset": {
+        "id": "streamflow-daily_06614800_daily_1990-10-01_2024-09-30",
+        "capability": "fetch.streamflow.daily",
+        "request": {
+          "end": "2024-09-30",
+          "product": "daily",
+          "site": "06614800",
+          "start": "1990-10-01"
+        },
+        "method": "hydro-fetch-usgs"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-fetch-usgs",
+        "skill": "hydro-fetch-usgs",
+        "methodId": null,
+        "runtime": "python",
+        "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)",
+          "dataset": "USGS 01646500, 95 annual peaks",
+          "metric": "identical values",
+          "result": "pass",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "USGS_NWIS"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 5,
+        "reasons": [
+          "validated against USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "py-dataretrieval",
+          "skill": "hydro-run-python",
+          "methodId": "py-dataretrieval",
+          "runtime": "python",
+          "method": "Python USGS/WQP retrieval: water quality, groundwater levels, daily values.",
+          "function": "dataretrieval.waterdata / nwis / wqp",
+          "packages": [
+            "dataretrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": "https://github.com/DOI-USGS/dataretrieval-python",
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataretrieval.waterdata / nwis / wqp [USGS_NWIS]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.nwis_daily@python:dataretrieval",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.nwis_daily@python:dataretrieval",
+          "runtime": "python",
+          "method": "USGS Water Data daily values (reference values: USGS NWIS legacy web service values for the same site (checked for hydro-fetch-usgs, USGS 01646500))",
+          "function": "dataretrieval.waterdata.get_daily",
+          "packages": [
+            "dataretrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataretrieval.waterdata.get_daily [USGS_NWIS]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.camels_discharge@python:pygeohydro",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.camels_discharge@python:pygeohydro",
+          "runtime": "python",
+          "method": "CAMELS-US daily streamflow (reference values: CAMELS files versus USGS daily values for the same gauge and period)",
+          "function": "pygeohydro.get_camels",
+          "packages": [
+            "pygeohydro"
+          ],
+          "citation": "Newman2015",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Newman2015"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pygeohydro.get_camels [Newman2015]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready",
+      "dataAvailability": {
+        "status": "available",
+        "detail": "daily discharge 1990-10-01 to 2024-09-30 (34.0 years)",
+        "coverage": {
+          "status": "available",
+          "detail": "daily discharge 1990-10-01 to 2024-09-30 (34.0 years)",
+          "products": [
+            {
+              "product": "daily",
+              "status": "available",
+              "record_start": "1973-10-01",
+              "record_end": "2026-11-11",
+              "overlap_start": "1990-10-01",
+              "overlap_end": "2024-09-30",
+              "overlap_years": 34,
+              "detail": "daily discharge 1990-10-01 to 2024-09-30 (34.0 years)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "forecast",
+      "baseId": "forecast",
+      "each": null,
+      "capability": "snow.water_supply_forecast",
+      "label": "Seasonal water-supply volume forecast from SWE and precipitation (regression)",
+      "purpose": "Principal-components regression of April-July volume on 1 April SWE and water-year-to-date precipitation (Garen 1992), components by leave-one-out RMSE, jackknife hindcasts and exceedance quantiles",
+      "optional": false,
+      "dependsOn": [
+        "snow1",
+        "snow2",
+        "flow"
+      ],
+      "params": {
+        "name": "forecast",
+        "method_id": "wsf.pcr_garen1992@r:pls",
+        "packages": [
+          "pls"
+        ],
+        "script": "# Output rows are dated by the last day of the target period. Seasonal water-supply forecast by\n# principal-components regression (Garen 1992; NRCS practice),\n# with pls::pcr (Mevik and Wehrens 2007). For each water year the predictors are, at every snow\n# station, SWE on the forecast date and precipitation accumulated from the start of the water year\n# through that date; the target is the streamflow volume (m3) over the target period. Predictors\n# are standardized; the number of components is the one with the lowest leave-one-out (jackknife)\n# RMSE unless n_components is given. Hindcasts are the leave-one-out predictions; forecast\n# quantiles for each exceedance probability are the fitted value plus the standard normal quantile\n# of the non-exceedance probability times the jackknife standard error (Garen 1992).\n# Inputs: predictors = daily station CSV (long format with a station column), or a list of station\n# files, with\n# SWE (snow_water_equivalent[_mm|_in], swe) and accumulated water-year precipitation\n# (precipitation_cumulative[_mm]) or complete daily precipitation (precipitation[_mm|_in], prcp);\n# flow = daily discharge (discharge [m3 s-1], discharge_cms or discharge_cfs, flow_cfs).\n# Params: forecast_date (04-01), target_period ([\"04-01\", \"07-31\"]), n_components, exceedance\n# ([0.1, 0.3, 0.5, 0.7, 0.9]), year_start_month (10), min_years (15).\nsuppressPackageStartupMessages(library(pls))\np <- inputs()\nnum <- function(v, d) if (is.null(v)) d else as.numeric(unlist(v))\nfd <- if (is.null(p$forecast_date)) \"04-01\" else p$forecast_date\ntp <- if (is.null(p$target_period)) c(\"04-01\", \"07-31\") else unlist(p$target_period)\nexc <- num(p$exceedance, c(0.1, 0.3, 0.5, 0.7, 0.9))\nm0 <- num(p$year_start_month, 10)\nminy <- num(p$min_years, 15)\nread_dated <- function(key) {\n  if (is.null(p[[key]])) fail(sprintf(\"input '%s' is missing\", key))\n  read_dated_path(p[[key]], key)\n}\nread_dated_path <- function(path, key) {\n  x <- utils::read.csv(path, check.names = FALSE)\n  dc <- names(x)[tolower(names(x)) %in% c(\"date\", \"datetime\", \"time\")][1]\n  if (is.na(dc)) fail(sprintf(\"input '%s' has no date column\", key))\n  x$.date <- as.Date(substr(as.character(x[[dc]]), 1, 10)); x[!is.na(x$.date), ]\n}\nto_mm <- c(mm = 1, cm = 10, m = 1000, `in` = 25.4)\npick <- function(x, names_, units, what) {\n  for (n in names_) {\n    if (n %in% tolower(names(x))) return(list(col = names(x)[tolower(names(x)) == n][1], f = 1))\n    cand <- names(x)[startsWith(tolower(names(x)), paste0(n, \"_\")) & substring(tolower(names(x)), nchar(n) + 2) %in% names(units)]\n    if (length(cand) == 1) return(list(col = cand, f = units[[substring(tolower(cand), nchar(n) + 2)]]))\n  }\n  fail(sprintf(\"no %s column (columns: %s)\", what, paste(names(x), collapse = \", \")))\n}\n# predictors: one long-format file, or several station files (one per fetch step)\npf <- unlist(p$predictors)\nif (!length(pf)) fail(\"input 'predictors' is missing\")\npr <- do.call(rbind, lapply(seq_along(pf), function(i) {\n  x <- read_dated_path(pf[[i]], \"predictors\")\n  if (!\"station\" %in% names(x)) x$station <- if (length(pf) > 1) sprintf(\"station%d\", i) else \"station\"\n  x[, unique(c(\".date\", \"station\", setdiff(names(x), c(\".date\", \"station\"))))]\n}))\nif (!\"station\" %in% names(pr)) pr$station <- \"station\"\nsw <- pick(pr, c(\"snow_water_equivalent\", \"swe\", \"wteq\"), to_mm, \"SWE\")\n# water-year-to-date precipitation: the accumulated gauge (SNOTEL PREC, precipitation_cumulative) on the\n# forecast date when the file has it, otherwise the sum of daily precipitation over complete windows\npc <- tryCatch(pick(pr, c(\"precipitation_cumulative\"), to_mm, \"accumulated precipitation\"), error = function(e) NULL)\npp <- if (is.null(pc)) pick(pr, c(\"precipitation\", \"prcp\", \"precip\"), to_mm, \"daily precipitation\") else NULL\nq <- read_dated(\"flow\")\nqq <- pick(q, c(\"discharge\", \"flow\", \"streamflow\"), c(cms = 1, m3s = 1, cfs = 0.028316846592), \"discharge\")\nwy <- function(d) as.integer(format(d, \"%Y\")) + (as.integer(format(d, \"%m\")) >= m0 & m0 > 1)\nday_in <- function(y, mmdd) { m <- as.integer(substr(mmdd, 1, 2)); as.Date(sprintf(\"%d-%s\", if (m >= m0 && m0 > 1) y - 1 else y, mmdd)) }\nyears <- sort(unique(wy(pr$.date)))\nrows <- list()\nfor (y in years) {\n  t <- day_in(y, fd); s0 <- day_in(y, sprintf(\"%02d-01\", m0))\n  r <- list(water_year = y)\n  for (st in unique(pr$station)) {\n    x <- pr[pr$station == st, ]\n    tag <- gsub(\"[^A-Za-z0-9]+\", \"_\", st)\n    v <- x[[sw$col]][x$.date == t] * sw$f\n    r[[paste0(\"swe_\", tag)]] <- if (length(v) == 1) v else NA\n    if (!is.null(pc)) {\n      a <- x[[pc$col]][x$.date == t] * pc$f\n      r[[paste0(\"wytd_precip_\", tag)]] <- if (length(a) == 1) a else NA\n    } else {\n      pv <- x[[pp$col]][x$.date >= s0 & x$.date <= t] * pp$f\n      r[[paste0(\"wytd_precip_\", tag)]] <- if (sum(is.finite(pv)) == as.numeric(t - s0) + 1) sum(pv) else NA\n    }\n  }\n  a <- day_in(y, tp[1]); b <- day_in(y, tp[2])\n  qw <- q[q$.date >= a & q$.date <= b, ]\n  r$volume_m3 <- if (nrow(qw) == as.numeric(b - a) + 1 && all(is.finite(qw[[qq$col]]))) sum(qw[[qq$col]] * qq$f) * 86400 else NA\n  rows[[length(rows) + 1]] <- r\n}\ntab <- do.call(rbind, lapply(rows, as.data.frame))\npreds <- setdiff(names(tab), c(\"water_year\", \"volume_m3\"))\nok <- stats::complete.cases(tab[, preds, drop = FALSE])\ntrain <- tab[ok & is.finite(tab$volume_m3), ]\nif (nrow(train) < miny) fail(sprintf(\"%d years have all predictors and the target volume; at least %d are needed\", nrow(train), miny))\nX <- train[, preds, drop = FALSE]\nmaxc <- min(length(preds), nrow(train) - 2)\nfit <- pcr(volume_m3 ~ ., data = cbind(volume_m3 = train$volume_m3, X), ncomp = maxc, scale = TRUE, validation = \"LOO\")\ncv <- RMSEP(fit, estimate = \"CV\", intercept = FALSE)$val[1, 1, ]\nk <- if (!is.null(p$n_components)) as.integer(p$n_components) else as.integer(which.min(cv))\nloo <- fit$validation$pred[, 1, k]\nse <- sqrt(mean((train$volume_m3 - loo)^2))\nnse_loo <- 1 - sum((train$volume_m3 - loo)^2) / sum((train$volume_m3 - mean(train$volume_m3))^2)\nallx <- tab[ok, , drop = FALSE]\nfitted_all <- as.numeric(predict(fit, newdata = allx[, preds, drop = FALSE], ncomp = k))\nres <- data.frame(date = format(vapply(allx$water_year, function(y) as.numeric(day_in(y, tp[2])), 0) + as.Date(\"1970-01-01\")), water_year = allx$water_year, observed_volume_m3 = allx$volume_m3, fitted_m3 = round(fitted_all))\nres$loo_hindcast_m3 <- NA; res$loo_hindcast_m3[match(train$water_year, res$water_year)] <- round(loo)\nfor (e in exc) res[[sprintf(\"exceed_%02d_m3\", round(100 * e))]] <- round(pmax(0, fitted_all + stats::qnorm(1 - e) * se))\npath <- out(\"water_supply_forecast.csv\"); utils::write.csv(res, path, row.names = FALSE)\nco <- coef(fit, ncomp = k, intercept = TRUE)[, 1, 1]\nmodel <- list(method = \"principal-components regression (pls::pcr), predictors standardized\", ncomp = k, predictors = preds,\n              coefficients_original_scale = as.list(co), jackknife_se_m3 = se, loo_nse = nse_loo, loo_rmsep_by_ncomp = as.list(cv),\n              years = nrow(train), forecast_date = fd, target_period = tp, exceedance = exc)\nmpath <- out(\"forecast_model.json\")\nwriteLines(jsonlite::toJSON(model, auto_unbox = TRUE, digits = NA, pretty = TRUE), mpath)\ncomplete(list(output_file = path, outputs = list(model = mpath), years_fitted = nrow(train), predictors = preds, ncomp = k,\n              jackknife_se_m3 = round(se), loo_nse = round(nse_loo, 3), mean_volume_m3 = round(mean(train$volume_m3)),\n              `function` = \"pls::pcr\"))\n",
+        "inputs": {
+          "predictors": [
+            "{steps.snow1.output_file}",
+            "{steps.snow2.output_file}"
+          ],
+          "flow": "{steps.flow.output_file}",
+          "forecast_date": "04-01",
+          "target_period": [
+            "04-01",
+            "07-31"
+          ],
+          "exceedance": [
+            0.1,
+            0.3,
+            0.5,
+            0.7,
+            0.9
+          ]
+        },
+        "output_dir": "Analysis/q1/forecast",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "wsf.pcr_garen1992@r:pls",
+        "skill": "hydro-run-r",
+        "methodId": "wsf.pcr_garen1992@r:pls",
+        "runtime": "r",
+        "method": "Principal-components regression of seasonal volume on SWE and precipitation (NRCS, Garen 1992) (reference values: NRCS official seasonal volume forecasts for the same forecast point (AWDB REST forecasts endpoint))",
+        "function": "pls::pcr",
+        "packages": [
+          "pls"
+        ],
+        "citation": "Garen1992",
+        "snippet": "pcr(volume ~ ., ncomp = k, data = predictors, scale = TRUE, validation = 'LOO')",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Garen1992"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pls::pcr [Garen1992]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "trend_volume",
+      "baseId": "trend_volume",
+      "each": null,
+      "capability": "trend.monotonic",
+      "label": "Monotonic trend test and slope",
+      "purpose": "Trend in observed April-July volume",
+      "optional": false,
+      "dependsOn": [
+        "forecast"
+      ],
+      "params": {
+        "file": "{steps.forecast.output_file}",
+        "value_col": "observed_volume_m3",
+        "output_dir": "Analysis/q1/trend_volume",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-mann-kendall",
+        "skill": "hydro-mann-kendall",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Mann-Kendall (tie-corrected), Hamed-Rao modified MK, Sen slope, Pettitt change point",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "pymannkendall (original_test, hamed_rao_modification_test)",
+          "dataset": "USGS 01646500 annual peaks, n=95",
+          "metric": "S, var(S), Z, p, tau, Sen slope",
+          "result": "pass",
+          "value": "identical",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "Mann1945",
+          "Kendall1975",
+          "HamedRao1998",
+          "Sen1968",
+          "Pettitt1979"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 3,
+        "reasons": [
+          "validated against pymannkendall (original_test, hamed_rao_modification_test) (identical)"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "trend.mann_kendall_sen@python:pymannkendall",
+          "skill": "hydro-run-python",
+          "methodId": "trend.mann_kendall_sen@python:pymannkendall",
+          "runtime": "python",
+          "method": "Mann–Kendall test with Sen's slope (reference values: pymannkendall versus R trend::mk.test and trend::sens.slope (done for hydro-mann-kendall))",
+          "function": "pymannkendall.original_test",
+          "packages": [
+            "pymannkendall"
+          ],
+          "citation": "Mann1945",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Mann1945"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pymannkendall.original_test [Mann1945]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "trend.mk_hamed_rao@python:pymannkendall",
+          "skill": "hydro-run-python",
+          "methodId": "trend.mk_hamed_rao@python:pymannkendall",
+          "runtime": "python",
+          "method": "Modified Mann–Kendall (variance correction for autocorrelation) (reference values: pymannkendall versus R modifiedmk::mmkh)",
+          "function": "pymannkendall.hamed_rao_modification_test",
+          "packages": [
+            "pymannkendall"
+          ],
+          "citation": "HamedRao1998",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "HamedRao1998"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pymannkendall.hamed_rao_modification_test [HamedRao1998]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "trend.mk_prewhitened@python:pymannkendall",
+          "skill": "hydro-run-python",
+          "methodId": "trend.mk_prewhitened@python:pymannkendall",
+          "runtime": "python",
+          "method": "Trend-free pre-whitened Mann–Kendall (reference values: pymannkendall versus R modifiedmk::tfpwmk)",
+          "function": "pymannkendall.trend_free_pre_whitening_modification_test",
+          "packages": [
+            "pymannkendall"
+          ],
+          "citation": "Yue2002",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Yue2002"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pymannkendall.trend_free_pre_whitening_modification_test [Yue2002]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "fig_hindcast",
+      "baseId": "fig_hindcast",
+      "each": null,
+      "capability": "figure.timeseries",
+      "label": "Time-series figure",
+      "purpose": "Observed April-July volume against leave-one-out hindcasts",
+      "optional": false,
+      "dependsOn": [
+        "forecast"
+      ],
+      "params": {
+        "files": [
+          {
+            "file": "{steps.forecast.output_file}",
+            "col": "observed_volume_m3",
+            "label": "Observed"
+          },
+          {
+            "file": "{steps.forecast.output_file}",
+            "col": "loo_hindcast_m3",
+            "label": "Leave-one-out hindcast"
+          }
+        ],
+        "title": "April-July streamflow volume",
+        "ylabel": "Volume (m3)",
+        "output_name": "wsf_hindcast",
+        "output_dir": "Analysis/q1/fig_hindcast",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "figures",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-plot-timeseries",
+        "skill": "hydro-plot-timeseries",
+        "methodId": null,
+        "runtime": "python",
+        "method": "matplotlib time-series figure with HydroClaw house style",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "Hunter2007"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 4,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "figure.timeseries.matplotlib@python:matplotlib",
+          "skill": "hydro-run-python",
+          "methodId": "figure.timeseries.matplotlib@python:matplotlib",
+          "runtime": "python",
+          "method": "Time-series plot (HydroClaw style)",
+          "function": "matplotlib.pyplot.plot",
+          "packages": [
+            "matplotlib"
+          ],
+          "citation": "Hunter2007",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Hunter2007"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: matplotlib.pyplot.plot [Hunter2007]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "study_map",
+      "baseId": "study_map",
+      "each": null,
+      "capability": "map.study_area",
+      "label": "Study area map",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "optional": true,
+      "dependsOn": [],
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-map-study-area",
+        "skill": "hydro-map-study-area",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "USGS_NLDI",
+          "NOAACOOPS"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "data_overview",
+      "baseId": "data_overview",
+      "each": null,
+      "capability": "figure.data_coverage",
+      "label": "Data coverage overview",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "optional": true,
+      "dependsOn": [
+        "snow1",
+        "snow2",
+        "flow"
+      ],
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-data-overview",
+        "skill": "hydro-data-overview",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 15,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    }
+  ],
+  "recipeSteps": [
+    {
+      "id": "snow1",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL SWE and accumulated precipitation at the first predictor station (station triplet)",
+      "params": {
+        "station": "{scope.stations.0}",
+        "elements": [
+          "WTEQ",
+          "PREC"
+        ],
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "snow2",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL SWE and accumulated precipitation at the second predictor station",
+      "params": {
+        "station": "{scope.stations.1}",
+        "elements": [
+          "WTEQ",
+          "PREC"
+        ],
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily discharge at the forecast point (natural or naturalized flow)",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "forecast",
+      "capability": "snow.water_supply_forecast",
+      "dependsOn": [
+        "snow1",
+        "snow2",
+        "flow"
+      ],
+      "purpose": "Principal-components regression of April-July volume on 1 April SWE and water-year-to-date precipitation (Garen 1992), components by leave-one-out RMSE, jackknife hindcasts and exceedance quantiles",
+      "params": {
+        "predictors": [
+          "{steps.snow1.output_file}",
+          "{steps.snow2.output_file}"
+        ],
+        "flow": "{steps.flow.output_file}",
+        "forecast_date": "04-01",
+        "target_period": [
+          "04-01",
+          "07-31"
+        ],
+        "exceedance": [
+          0.1,
+          0.3,
+          0.5,
+          0.7,
+          0.9
+        ]
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "trend_volume",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "forecast"
+      ],
+      "purpose": "Trend in observed April-July volume",
+      "params": {
+        "file": "{steps.forecast.output_file}",
+        "value_col": "observed_volume_m3"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_hindcast",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "forecast"
+      ],
+      "purpose": "Observed April-July volume against leave-one-out hindcasts",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.forecast.output_file}",
+            "col": "observed_volume_m3",
+            "label": "Observed"
+          },
+          {
+            "file": "{steps.forecast.output_file}",
+            "col": "loo_hindcast_m3",
+            "label": "Leave-one-out hindcast"
+          }
+        ],
+        "title": "April-July streamflow volume",
+        "ylabel": "Volume (m3)",
+        "output_name": "wsf_hindcast"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "study_map",
+      "capability": "map.study_area",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "params": {},
+      "dependsOn": []
+    },
+    {
+      "id": "data_overview",
+      "capability": "figure.data_coverage",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "params": {},
+      "dependsOn": [
+        "snow1",
+        "snow2",
+        "flow"
+      ]
+    }
+  ],
+  "holes": [],
+  "schedule": {
+    "waves": [
+      [
+        "snow1",
+        "snow2",
+        "flow",
+        "study_map"
+      ],
+      [
+        "forecast",
+        "data_overview"
+      ],
+      [
+        "trend_volume",
+        "fig_hindcast"
+      ]
+    ],
+    "critical": [
+      "snow1",
+      "forecast",
+      "fig_hindcast"
+    ],
+    "wallSeconds": 64,
+    "serialSeconds": 147
+  },
+  "estimatedSeconds": 64,
+  "warnings": [],
+  "scriptBriefs": null
+}

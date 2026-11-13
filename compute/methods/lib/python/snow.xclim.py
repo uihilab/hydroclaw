@@ -188,28 +188,48 @@ if kind == 'metrics':
     swe, sc = column(d, 'snow_water_equivalent')
     freq, m = wy_freq()
     S = da(swe, 'kg m-2')
-    th = float(p.get('season_threshold_mm') or p.get('snow_free_threshold_mm') or 4)
+    th = float(p.get('season_threshold_mm') or 4)
+    free = float(p.get('snow_free_threshold_mm') or 0)
     win = int(p.get('season_window_days') or 14)
     kw = {'thresh': f'{th} kg m-2', 'window': win, 'freq': freq}
-    parts = {
-        'peak_swe_mm': xc.snw_max(S, freq=freq),
-        'peak_swe_doy': xc.snw_max_doy(S, freq=freq),
-        'season_start_doy': xc.snw_season_start(S, **kw),
-        'season_end_doy': xc.snw_season_end(S, **kw),
+    extra = {
+        'season_start_calendar_doy': xc.snw_season_start(S, **kw),
+        'season_end_calendar_doy': xc.snw_season_end(S, **kw),
         'season_length_days': xc.snw_season_length(S, **kw),
         'max_3day_melt_mm': xc.snow_melt_we_max(S, window=3, freq=freq),
     }
-    res = pd.DataFrame({k: series_of(v, k) for k, v in parts.items()})
-    cov = swe.notna().resample(freq).mean().reindex(res.index)
-    res['coverage'] = cov
-    res.loc[cov < min_cov, list(parts)] = np.nan
-    res.index = water_years(res.index, m)
-    res.index.name = 'water_year'
+    peak = series_of(xc.snw_max(S, freq=freq), 'peak_swe_mm')
+    rows = []
+    for start in peak.index:
+        y0 = pd.Timestamp(start)
+        y1 = y0 + pd.DateOffset(years=1) - pd.Timedelta(days=1)
+        w = swe.loc[y0:y1]
+        r = {'date': y1, 'water_year': y1.year, 'peak_swe_mm': np.nan, 'peak_date': None, 'peak_doy': np.nan,
+             'melt_out_date': None, 'melt_out_doy': np.nan, 'melt_rate_mm_day': np.nan, 'coverage': float(w.notna().mean()) if len(w) else 0.0}
+        if r['coverage'] >= min_cov and w.notna().any() and w.max() > free:
+            tp = w.idxmax()   # first day of the water-year maximum
+            r.update(peak_swe_mm=float(w.max()), peak_date=tp.strftime('%Y-%m-%d'), peak_doy=(tp - y0).days + 1)
+            after = w.loc[tp:]
+            gone = after[after <= free]
+            if len(gone):
+                to = gone.index[0]
+                days = (to - tp).days
+                r.update(melt_out_date=to.strftime('%Y-%m-%d'), melt_out_doy=(to - y0).days + 1,
+                         melt_rate_mm_day=(r['peak_swe_mm'] - float(w.loc[to])) / days if days > 0 else np.nan)
+        rows.append(r)
+    res = pd.DataFrame(rows)
+    for k, v in extra.items():
+        s = series_of(v, k)
+        res[k] = s.reindex(peak.index).to_numpy()
+    res.loc[res.coverage < min_cov, list(extra)] = np.nan
     path = out('snowpack_metrics.csv')
-    res.round(2).to_csv(path)
-    complete({'output_file': path, 'rows': len(res), 'column_used': sc, 'season_threshold_kg_m2': th, 'season_window_days': win,
-              'year_start_month': m, 'doy': 'day of calendar year', 'years_dropped_for_coverage': int((cov < min_cov).sum()),
-              'function': 'xclim.compute.snw_max, snw_max_doy, snw_season_start, snw_season_end, snw_season_length, snow_melt_we_max'})
+    res.round(2).to_csv(path, index=False, date_format='%Y-%m-%d')
+    complete({'output_file': path, 'rows': len(res), 'column_used': sc, 'snow_free_threshold_mm': free, 'season_threshold_kg_m2': th,
+              'season_window_days': win, 'year_start_month': m,
+              'doy': 'peak_doy and melt_out_doy are days of the water year (1 = first day); season_*_calendar_doy are xclim calendar days',
+              'melt_rate': 'peak SWE minus SWE on the melt-out day, over the days between them (dates, not day numbers)',
+              'years_dropped_for_coverage': int((res.coverage < min_cov).sum()),
+              'function': 'xclim.compute.snw_max, snw_season_start, snw_season_end, snw_season_length, snow_melt_we_max'})
 
 if kind == 'lag':
     swe, sc = column(d, 'snow_water_equivalent')

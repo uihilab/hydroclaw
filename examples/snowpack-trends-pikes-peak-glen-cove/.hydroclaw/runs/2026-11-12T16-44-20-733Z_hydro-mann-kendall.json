@@ -1,0 +1,98 @@
+{
+  "skill": "hydro-mann-kendall",
+  "skillVersion": "2.0.0",
+  "entrypointSha256": "d8828ce1241d74c96519df3fd034a360cdb1a83f7869d577420b711cc97a2f2b",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "trend.monotonic"
+  ],
+  "method": "Mann-Kendall (tie-corrected), Hamed-Rao modified MK, Sen slope, Pettitt change point",
+  "references": [
+    "Mann1945",
+    "Kendall1975",
+    "HamedRao1998",
+    "Sen1968",
+    "Pettitt1979"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794501824311-ae4134",
+    "step": "trend_max_melt",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T16:44:20.733Z",
+  "finishedAt": "2026-11-12T16:44:22.978Z",
+  "exitCode": 0,
+  "params": {
+    "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+    "value_col": "max_3day_melt_mm",
+    "output_dir": "Analysis/q1/trend_max_melt",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Analysis\\q1\\metrics\\snowpack_metrics.csv": "d2a7a367e06031d2d026ac896ff250b78a0e6e48d0e2c3b311b1f7d3ee04b7c5"
+  },
+  "outputs": {
+    "Analysis\\q1\\trend_max_melt\\snowpack_metrics_trend.json": "7a352e19142bf05257fc0e3a0d59f8b7b84ba25626a9e1b5a0b361ea183ce614"
+  },
+  "result": {
+    "type": "complete",
+    "variable": "max_3day_melt_mm",
+    "n_records": 22,
+    "period": [
+      "2005-09-30",
+      "2026-09-30"
+    ],
+    "timestep": "annual",
+    "timestep_days": 365,
+    "record_years": 22,
+    "mann_kendall": {
+      "S": -62,
+      "var_S": 1252.67,
+      "Z": -1.7235,
+      "tau": -0.2684,
+      "p_value": 0.084798,
+      "trend": "no_trend",
+      "significant": false
+    },
+    "modified_mann_kendall": {
+      "Z": -1.7235,
+      "p_value": 0.084798,
+      "variance_factor": 1,
+      "significant_lags": 0,
+      "trend": "no_trend",
+      "significant": false,
+      "method": "Hamed & Rao (1998)"
+    },
+    "sens_slope": {
+      "slope_per_step": -1.266667,
+      "intercept": 83.15,
+      "slope_per_decade": -12.6667,
+      "units": "max_3day_melt_mm per decade (annual timestep)"
+    },
+    "pettitt_change_point": {
+      "last_index_before_change": 12,
+      "date": "2017-09-30",
+      "K_statistic": 70,
+      "p_value": 0.142575,
+      "significant": false,
+      "mean_before": 81.2769,
+      "mean_after": 58.9778
+    },
+    "claim_result": {
+      "series_gt_20yr": true,
+      "annual_or_coarser": true,
+      "autocorr_checked": true,
+      "trend_detected": false,
+      "trend_direction": "no_trend"
+    },
+    "output_file": "Analysis\\q1\\trend_max_melt\\snowpack_metrics_trend.json"
+  }
+}

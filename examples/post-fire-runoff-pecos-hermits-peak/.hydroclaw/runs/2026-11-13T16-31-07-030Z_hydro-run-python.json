@@ -1,0 +1,45 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-13T16:31:07.030Z",
+  "finishedAt": "2026-11-13T16:31:08.106Z",
+  "exitCode": 0,
+  "params": {
+    "script": "import inspect, json\nimport hydro_style\ninfo = {k: str(inspect.signature(getattr(hydro_style,k))) for k in ['apply_publication_style','finalize_figure','show','label']}\nprint(json.dumps(info))\ncomplete({'helper_signatures':info})",
+    "name": "Inspect publication figure helpers",
+    "inputs": {},
+    "packages": [
+      "matplotlib"
+    ]
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "helper_signatures": {
+      "apply_publication_style": "(font_size: int = 16, axes_linewidth: float = 2.5, use_tex: bool = False)",
+      "finalize_figure": "(fig, out_path, formats=None, dpi: int = 300, pad: float = 2.0, close: bool = True, bbox_inches=None, **kwargs)",
+      "show": "(values, quantity, si=None)",
+      "label": "(name, quantity)"
+    },
+    "script": ".hydroclaw/scripts/20261113T163107Z_Inspect_publication_figure_helpers.py",
+    "script_sha256": "292da8f307639ee722e71e7834f0b5cae198d66771380d93dc5bf9b08d2020bc",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": null,
+    "type": "complete"
+  }
+}

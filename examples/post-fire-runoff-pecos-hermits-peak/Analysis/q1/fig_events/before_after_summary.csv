@@ -1,0 +1,9 @@
+subset,metric,period,events,water_years_with_events,median,ci_low,ci_high,unit
+All events,runoff_coefficient,Before,59,10,0.068858727836405,0.0397622276456714,0.106054789571527,dimensionless
+All events,runoff_coefficient,After,15,3,0.137996794841936,0.09455683532768511,0.181178636291523,dimensionless
+All events,peak_daily_mean_discharge,Before,59,10,148.99999999371934,82.39999999652666,218.99999999076866,ft3/s
+All events,peak_daily_mean_discharge,After,15,3,149.99999999367716,99.54999999580374,218.99999999076866,ft3/s
+Jul-Sep,runoff_coefficient,Before,25,8,0.0206295576791284,0.0115290697460743,0.0549341201168111,dimensionless
+Jul-Sep,runoff_coefficient,After,4,2,0.08816085866605411,0.03498052694508865,0.31744118902706153,dimensionless
+Jul-Sep,peak_daily_mean_discharge,Before,25,8,112.9999999952368,65.049999997258,342.99999998554176,ft3/s
+Jul-Sep,peak_daily_mean_discharge,After,4,2,136.0499999942652,77.94999999671423,266.9999999887454,ft3/s

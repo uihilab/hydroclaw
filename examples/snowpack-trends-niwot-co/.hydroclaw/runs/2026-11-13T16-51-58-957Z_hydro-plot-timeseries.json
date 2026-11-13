@@ -1,0 +1,58 @@
+{
+  "skill": "hydro-plot-timeseries",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "53967a029d719740f208080736001095c2b8af78922f645c6c528cd69d61835d",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.timeseries"
+  ],
+  "method": "matplotlib time-series figure with HydroClaw house style",
+  "references": [
+    "Hunter2007"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794588655753-656a8e",
+    "step": "fig_peak",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T16:51:58.957Z",
+  "finishedAt": "2026-11-13T16:52:03.006Z",
+  "exitCode": 0,
+  "params": {
+    "files": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+    "col": "peak_swe_mm",
+    "title": "Peak snow water equivalent",
+    "ylabel": "Peak SWE (mm)",
+    "output_name": "peak_swe",
+    "output_dir": "Analysis/q1/fig_peak",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Analysis\\q1\\metrics\\snowpack_metrics.csv": "3ce8b16cbb57207719fb7252e24cf8709cfc068e9a6a4829e7bf3032b8381801"
+  },
+  "outputs": {
+    "Analysis\\q1\\fig_peak\\peak_swe.png": "f6a0f52d0df4e08bcc411af6c2e12a2bce3ba56f3833b0098fc40d8955445c87",
+    "Analysis\\q1\\fig_peak\\peak_swe.pdf": "18483b6973892ccec522e3adb29e7f2972b81e2835353df6a15aa855f5fa651b"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Analysis\\q1\\fig_peak\\peak_swe.png",
+    "outputs": [
+      "Analysis\\q1\\fig_peak\\peak_swe.png",
+      "Analysis\\q1\\fig_peak\\peak_swe.pdf"
+    ],
+    "series_plotted": 1,
+    "claim_result": {
+      "plot_created": true,
+      "series_plotted": 1
+    }
+  }
+}

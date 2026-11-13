@@ -1,0 +1,742 @@
+{
+  "swarmId": "swarm-1794540319809-b4461d",
+  "objective": "Watershed delineation and morphometry",
+  "projectPath": ".",
+  "planFile": null,
+  "questionId": "q1",
+  "status": "complete",
+  "startedAt": "2026-11-13T03:25:19.810Z",
+  "completedAt": "2026-11-13T03:27:38.247Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 120
+  },
+  "startedBy": "page",
+  "tasks": [
+    {
+      "id": "dem",
+      "skill": "hydro-run-python",
+      "capability": "fetch.geo.dem",
+      "purpose": "USGS 3DEP 30 m DEM over the region (draw the region so it contains the whole basin)",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "dem",
+        "method_id": "geo.fetch.3dep@python:py3dep",
+        "packages": [
+          "py3dep",
+          "rioxarray"
+        ],
+        "imports": [
+          "py3dep"
+        ],
+        "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB','PROJ_DATA','GDAL_DATA'): os.environ.pop(k,None)\nimport json\nimport geopandas as gpd\nimport numpy as np\nimport py3dep\nfrom rasterio.enums import Resampling\nfrom shapely.geometry import box, shape\np=inputs()\nres=int(float(p.get('resolution') or 30)); crs=p.get('crs') or 'EPSG:5070'\ng=p.get('geometry')\nif g:\n    s=str(g).strip() if not isinstance(g,dict) else json.dumps(g)\n    if s.startswith('{'):\n        d=json.loads(s); feats=d['features'] if 'features' in d else [d.get('geometry',d)]\n        area=gpd.GeoSeries([shape(f.get('geometry',f)) for f in feats],crs=4326)\n    else:\n        area=gpd.read_file(s).geometry\n        if area.crs is None: area=area.set_crs(4326)\n    area=area.to_crs(4326).union_all()\nelse:\n    b=p.get('bbox')\n    if b is None: fail('fetch.geo.dem needs geometry or bbox')\n    b=[float(x) for x in (b.split(',') if isinstance(b,str) else b)]\n    area=box(*b)\ndem=py3dep.get_dem(area,res,crs=4326)\ndem=dem.rio.clip([area],crs=4326,drop=True,all_touched=True)\ndem=dem.rio.reproject(crs,resolution=res,resampling=Resampling.bilinear)\ndem=dem.where(dem!=dem.rio.nodata) if dem.rio.nodata is not None else dem\nvalid=int(np.isfinite(dem.values).sum())\nif valid==0: fail('3DEP returned no elevation cells for the area')\ndem.name='elevation'; dem.attrs.update(units='m',vertical_datum='NAVD88',source='USGS 3DEP')\npath=out('dem_3dep.tif'); dem.rio.write_nodata(np.nan,encoded=False,inplace=True); dem.rio.to_raster(path)\ncomplete({'output_file':str(path),'rows':valid,'shape':list(dem.shape),'resolution_m':res,'crs':str(dem.rio.crs),\n 'bbox':[float(x) for x in area.bounds],'units':'m above NAVD88','source':'USGS 3DEP via py3dep.get_dem',\n 'min_m':float(np.nanmin(dem.values)),'max_m':float(np.nanmax(dem.values))})\n",
+        "inputs": {
+          "bbox": {
+            "west": -105.5,
+            "south": 39.95,
+            "east": -105.25,
+            "north": 40.1
+          },
+          "resolution": 30,
+          "crs": "EPSG:5070"
+        },
+        "output_dir": "Data/geo-dem_e411b4"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:25:19.844Z",
+      "completedAt": "2026-11-13T03:26:33.721Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-25-56-237Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Data\\geo-dem_e411b4\\dem_3dep.tif",
+        "rows": 394942,
+        "shape": [
+          627,
+          757
+        ],
+        "resolution_m": 30,
+        "crs": "EPSG:5070",
+        "bbox": [
+          -105.5,
+          39.95,
+          -105.25,
+          40.1
+        ],
+        "units": "m above NAVD88",
+        "source": "USGS 3DEP via py3dep.get_dem",
+        "min_m": 1590.5091552734375,
+        "max_m": 2846.343505859375,
+        "script": ".hydroclaw/scripts/20261113T032558Z_dem.py",
+        "script_sha256": "204e2df929699186da789649ab646994be0bf794f081522f2a57a2bd0b36e905",
+        "packages": {
+          "py3dep": "0.19.0",
+          "rioxarray": "0.24.0"
+        },
+        "method_id": "geo.fetch.3dep@python:py3dep",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "filled",
+      "skill": "hydro-run-python",
+      "capability": "geo.dem.condition",
+      "purpose": "Depression filling (priority flood) with flat resolution",
+      "runtime": "python",
+      "dependsOn": [
+        "dem"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "filled",
+        "method_id": "geo.dem.fill_priority_flood@python:whitebox",
+        "packages": [
+          "whitebox"
+        ],
+        "imports": [
+          "whitebox"
+        ],
+        "script": "# HydroClaw generic method caller (Python). The library entry's call spec names one\n# function of an established package and how the step's inputs map onto its arguments;\n# this caller reads the step's data files, makes that one call and writes the result.\n# No method code is written per method, and none by the agent.\n#\n# Spec: { \"function\": \"pkg.module.fn\", \"args\": [ref, ...], \"kwargs\": {name: ref},\n#         \"result\": \"record\" | \"series\" | \"frame\", \"name\": \"<output column or file stem>\",\n#         \"fields\": {out_name: \"attr.path\"} (optional, for record results) }\n# Refs: \"$values:<key>[:<column>]\"  1-D float array of a column of the CSV given as input <key>, gaps dropped\n#       \"$series:<key>[:<column>]\"  pandas Series indexed by date, gaps kept\n#       \"$frame:<key>\"              the whole table\n#       \"$dates:<key>\"              the date column\n#       \"$param:<name>\"             a capability parameter (left out when the step does not give it)\n#       \"$prob:<name>\", \"$exceed:<name>\"  1-1/T and 1/T of the return periods in a parameter\n#       \"$values:<key>@<other>\"     values of <key> on the dates where <other> also has a value\n#       \"$before:<key>\", \"$after:<key>\"   values before / from the split_date parameter\n#       \"$values:<key>:<col>&<col2>\"  values of <col> on rows where <col2> also has a value\n#       \"$t:<key>\"                  days since the first value, on the same rows as $values\n#       \"$neg:<key>:<col>\"          the column times -1\n#       \"$one_minus:<name>\", \"$conf:<name>\"  1 - p of a parameter (probabilities, confidence level)\n#       \"$npfn:<name>\"              the numpy statistic a parameter names (\"mean\", \"median\")\n#       \"$path:<key>\"               an input file's absolute path (raster and vector tools)\n#       \"$out:<file name>\"          an output file of the step; result \"file\" reports it\n#       \"$prev\"                     the previous call's result (in \"then\")\n# Column names may carry a unit suffix: \"skew_surge\" finds skew_surge_m.\n#       anything else               a literal\n# \"then\": [{\"function\": ..., \"args\", \"kwargs\"} | {\"method\": name, \"args\", \"kwargs\"} | {\"attr\": name} |\n#          {\"splat\": true, \"function\": ...}]   further calls on the result (\"splat\" passes a tuple result as\n#          leading arguments), e.g. fit a distribution, then compute its quantiles.\nimport importlib, json, os\nimport numpy as np\nimport pandas as pd\n\nSPEC = json.loads(\"{\\\"function\\\":\\\"whitebox.WhiteboxTools\\\",\\\"then\\\":[{\\\"method\\\":\\\"fill_depressions\\\",\\\"kwargs\\\":{\\\"dem\\\":\\\"$path:path\\\",\\\"output\\\":\\\"$out:dem_filled.tif\\\",\\\"fix_flats\\\":\\\"$param:fix_flats\\\"}}],\\\"result\\\":\\\"file\\\",\\\"name\\\":\\\"dem_filled\\\"}\")\np = inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\nimport re as _re\n_named = {b for m in _re.findall(r'\\$\\w+:([^\"\\]]+)', json.dumps(SPEC)) for b in _re.split(r'[:@&]', m)}\nIGNORED = sorted(k for k in p if k not in _named and not k.endswith('_column') and k not in ('column', 'split_date'))\n_complete = complete\n\n\ndef complete(result):\n    _complete({**result, **({'ignored_params': IGNORED} if IGNORED else {})})\n_tables = {}\n\n\ndef table(key):\n    if key not in _tables:\n        path = p.get(key)\n        if not path:\n            fail(f\"input '{key}' is missing; this method reads it\")\n        try:\n            d = pd.read_csv(path)\n        except Exception as e:\n            fail(f\"cannot read input '{key}' ({path}): {e}\")\n        dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n        if dc is not None:\n            d[dc] = pd.to_datetime(d[dc], errors='coerce')\n            d = d.set_index(dc).sort_index()\n        _tables[key] = d\n    return _tables[key]\n\n\ndef column(key, col=None):\n    d = table(key)\n    col = col or p.get(f'{key}_column') or p.get('column')\n    if col and col not in d.columns:\n        # files name columns with a unit suffix (skew_surge_m for skew_surge)\n        cand = [c for c in d.columns if str(c).startswith(col + '_')]\n        if len(cand) == 1:\n            col = cand[0]\n        elif p.get(f'{key}_column') in d.columns:\n            # the call spec's default column is absent: the plan names the file's own column\n            col = p.get(f'{key}_column')\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return pd.to_numeric(d[col], errors='coerce'), col\n    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) > 1:\n        # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n        stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]\n        named = [c for c in num if str(c) == stem or str(c).startswith(stem + '_')]\n        if len(named) == 1:\n            return d[named[0]], named[0]\n    if len(num) != 1:\n        fail(f\"input '{key}' has {len(num)} numeric columns ({', '.join(map(str, num))}); give the column to use as '{key}_column'\")\n    return d[num[0]], num[0]\n\n\nMISSING = object()\n\n\ndef resolve(ref):\n    if isinstance(ref, list):\n        return [resolve(r) for r in ref]\n    if isinstance(ref, dict):\n        return {k: v for k, v in ((k, resolve(r)) for k, r in ref.items()) if v is not MISSING}\n    if not isinstance(ref, str) or not ref.startswith('$'):\n        return ref\n    if ref == '$prev':\n        return STATE['prev']\n    kind, _, rest = ref[1:].partition(':')\n    key, _, col = rest.partition(':')\n    if kind == 'param':\n        return p[key] if p.get(key) is not None else MISSING\n    if kind == 'prob':      # non-exceedance probabilities of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 - 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'exceed':    # exceedance probabilities 1/T of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'one_minus':  # 1 - p, e.g. exceedance to non-exceedance probability\n        return MISSING if p.get(key) is None else 1 - np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'conf':      # confidence level 1 - alpha\n        return MISSING if p.get(key) is None else 1 - float(p[key])\n    if kind == 'npfn':      # a numpy statistic named by a parameter (\"mean\", \"median\", \"std\")\n        if p.get(key) is None:\n            return MISSING\n        if not hasattr(np, str(p[key])):\n            fail(f\"'{key}' must name a numpy statistic, got {p[key]}\")\n        return getattr(np, str(p[key]))\n    if kind == 'path':      # an input file's absolute path (raster and vector tools read files themselves)\n        if not p.get(key):\n            fail(f\"input '{key}' is missing; this method reads it\")\n        return os.path.abspath(p[key])\n    if kind == 'out':       # an output file of this step (absolute path in the output folder)\n        path = os.path.abspath(out(key))\n        STATE['outs'].append(path)\n        return path\n    if kind == 'frame':\n        return table(key)\n    if kind == 'dates':\n        return table(key).index\n    key, _, other = key.partition('@')   # \"<key>@<other>\": only dates where both inputs have values\n    col, _, partner = col.partition('&')  # \"<column>&<column2>\": only rows where both columns have values\n    s, _ = column(key, col or None)\n    if partner:\n        s = s[column(key, partner)[0].notna()]\n    if kind == 'neg':       # the column times -1 (e.g. depth to height z for TEOS-10)\n        return -s.dropna().to_numpy(dtype=float)\n    if other:\n        o, _ = column(other)\n        both = pd.concat([s, o], axis=1, join='inner').dropna()\n        if len(both) < 3:\n            fail(f\"inputs '{key}' and '{other}' share fewer than 3 dates with values\")\n        s = both.iloc[:, 0]\n    if kind in ('before', 'after'):     # split at the split_date parameter\n        if not p.get('split_date'):\n            fail(\"this method compares two periods; give 'split_date' or a second input\")\n        cut = pd.Timestamp(p['split_date'])\n        s = s[s.index < cut] if kind == 'before' else s[s.index >= cut]\n        kind = 'values'\n    if kind == 'series':\n        return s\n    if kind == 't':         # time in days since the first value, on the same dates as $values\n        idx = s.dropna().index\n        if not isinstance(idx, pd.DatetimeIndex):\n            fail(f\"input '{key}' has no date column\")\n        return ((idx - idx[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float)\n    if kind == 'values':\n        v = s.dropna().to_numpy(dtype=float)\n        if not len(v):\n            fail(f\"input '{key}' has no values\")\n        return v\n    fail(f'unknown reference {ref}')\n\n\nSTATE = {'prev': None, 'outs': []}\n\n\ndef function(name):\n    parts = name.split('.')\n    for i in range(len(parts) - 1, 0, -1):\n        try:\n            obj = importlib.import_module('.'.join(parts[:i]))\n        except ImportError:\n            continue\n        for a in parts[i:]:\n            obj = getattr(obj, a)\n        return obj\n    fail(f'cannot import {name}')\n\n\ndef plain(x, depth=0):\n    if depth > 4:\n        return str(x)\n    if isinstance(x, (np.floating, np.integer, np.bool_)):\n        return x.item()\n    if isinstance(x, np.ndarray):\n        return x.tolist()\n    if isinstance(x, (pd.Series, pd.Index)):\n        return x.tolist()\n    if isinstance(x, (str, int, float, bool)) or x is None:\n        return x\n    if isinstance(x, type) or callable(x):\n        return None\n    if isinstance(x, dict):\n        return {str(k): plain(v, depth + 1) for k, v in x.items()}\n    if isinstance(x, (list, tuple)) and not hasattr(x, '_asdict'):\n        return [plain(v, depth + 1) for v in x]\n    if hasattr(x, '_asdict'):\n        return {k: plain(v, depth + 1) for k, v in x._asdict().items() if not k.startswith('_')}\n    # scipy result objects: their public numeric attributes\n    fields = {k: getattr(x, k) for k in ('statistic', 'pvalue', 'df', 'statistic_location', 'statistic_sign') if hasattr(x, k)}\n    if not fields and hasattr(x, '__dict__'):\n        fields = {k: v for k, v in vars(x).items() if not k.startswith('_')}\n    fields = {k: plain(v, depth + 1) for k, v in fields.items()}\n    return {k: v for k, v in fields.items() if v is not None} if fields else str(x)\n\n\nargs = [a for a in resolve(SPEC.get('args', [])) if a is not MISSING]\nkwargs = resolve(SPEC.get('kwargs', {}))\nfn = function(SPEC['function'])\ntry:\n    res = fn(*args, **kwargs)\nexcept Exception as e:\n    fail(f\"{SPEC['function']} failed: {type(e).__name__}: {e}\")\nfor step in SPEC.get('then', []):\n    STATE['prev'] = res\n    what = step.get('function') or step.get('method') or step.get('attr')\n    try:\n        if 'attr' in step:\n            res = res[step['attr']] if isinstance(res, dict) else getattr(res, step['attr'])\n            continue\n        a = [x for x in resolve(step.get('args', [])) if x is not MISSING]\n        k = resolve(step.get('kwargs', {}))\n        if 'method' in step:\n            res = getattr(res, step['method'])(*a, **k)\n        else:\n            lead = list(res) if step.get('splat') else []\n            res = function(step['function'])(*lead, *a, **k)\n    except Exception as e:\n        fail(f\"{what} failed: {type(e).__name__}: {e}\")\n\nname = SPEC.get('name', 'result')\nkind = SPEC.get('result', 'record')\nif kind == 'file':      # the tool wrote its result to the \"$out:\" path(s)\n    made = [f for f in STATE['outs'] if os.path.exists(f)]\n    if not made:\n        fail(f\"{SPEC['function']} wrote none of its output files ({', '.join(STATE['outs'])}); returned {res!r}\")\n    complete({'output_file': made[-1], 'outputs': made, 'function': SPEC['function']})\nif kind == 'series':\n    ref = next((r for r in SPEC.get('args', []) if isinstance(r, str) and r[:8] in ('$values:', '$series:')), None)\n    if ref is None:\n        fail('a series result needs a $values or $series argument')\n    bits = ref.split(':')\n    s, col = column(bits[1].split('@')[0], bits[2] if len(bits) > 2 else None)\n    if isinstance(res, pd.Series) and len(res) == len(s):\n        res = res.to_numpy()\n    vals = np.asarray(res, dtype=float).ravel()\n    base = s.dropna() if len(vals) == s.dropna().size else s\n    if len(vals) != len(base):\n        fail(f\"{SPEC['function']} returned {len(vals)} values for {len(base)} inputs\")\n    frame = pd.DataFrame({col: base.to_numpy(), name: vals}, index=base.index)\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index_label='date' if isinstance(frame.index, pd.DatetimeIndex) else 'index')\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nif kind == 'frame':\n    if isinstance(res, pd.Series):\n        res = res.to_frame(name)\n    if isinstance(res, dict):\n        res = pd.DataFrame({k: np.atleast_1d(np.asarray(plain(v), dtype=object)) for k, v in res.items()})\n    if isinstance(res, tuple) and len({np.size(a) for a in res}) == 1:   # (x, y, ...) arrays become columns\n        res = pd.DataFrame({f'c{i}': np.ravel(a) for i, a in enumerate(res)})\n    if not isinstance(res, pd.DataFrame) and np.ndim(res) == 1:\n        res = pd.DataFrame({name: np.asarray(res)})\n    frame = res if isinstance(res, pd.DataFrame) else pd.DataFrame(np.asarray(res))\n    if SPEC.get('columns') and frame.shape[1] == len(SPEC['columns']):\n        frame.columns = SPEC['columns']\n    if SPEC.get('index_from'):      # e.g. the return periods the rows belong to\n        idx = resolve(SPEC['index_from'])\n        if idx is not MISSING and len(np.atleast_1d(idx)) == len(frame):\n            frame.insert(0, SPEC['index_from'].split(':')[-1], np.atleast_1d(idx))\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index=not isinstance(frame.index, pd.RangeIndex))\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nrec = plain(res)\nif SPEC.get('fields'):\n    def pick(o, path):\n        for a in path.split('.'):\n            o = o[int(a)] if isinstance(o, list) else o.get(a) if isinstance(o, dict) else None\n        return o\n    rec = {k: pick(rec, v) for k, v in SPEC['fields'].items()}\nif not isinstance(rec, dict):\n    rec = {name: rec}\npath = out(f'{name}.json')\nwith open(path, 'w') as f:\n    json.dump(rec, f, indent=1, default=str)\ncomplete({**{k: v for k, v in rec.items() if isinstance(v, (int, float, str, bool)) or v is None}, 'output_file': path, 'function': SPEC['function']})\n",
+        "inputs": {
+          "path": "Data\\geo-dem_e411b4\\dem_3dep.tif",
+          "fix_flats": true
+        },
+        "output_dir": "Analysis/q1/filled",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:26:33.721Z",
+      "completedAt": "2026-11-13T03:26:39.907Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-26-34-711Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": ".\\Analysis\\q1\\filled\\dem_filled.tif",
+        "outputs": [
+          ".\\Analysis\\q1\\filled\\dem_filled.tif"
+        ],
+        "function": "whitebox.WhiteboxTools",
+        "script": ".hydroclaw/scripts/20261113T032637Z_filled.py",
+        "script_sha256": "1956afde519a7840d339b2e35b2b743e241420af21e598ddd8445e984a48bbad",
+        "packages": {
+          "whitebox": "2.3.6"
+        },
+        "method_id": "geo.dem.fill_priority_flood@python:whitebox",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "fdir",
+      "skill": "hydro-run-python",
+      "capability": "geo.flow.direction",
+      "purpose": "D8 flow direction",
+      "runtime": "python",
+      "dependsOn": [
+        "filled"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "fdir",
+        "method_id": "geo.fdir.d8@python:whitebox",
+        "packages": [
+          "whitebox"
+        ],
+        "imports": [
+          "whitebox"
+        ],
+        "script": "# HydroClaw generic method caller (Python). The library entry's call spec names one\n# function of an established package and how the step's inputs map onto its arguments;\n# this caller reads the step's data files, makes that one call and writes the result.\n# No method code is written per method, and none by the agent.\n#\n# Spec: { \"function\": \"pkg.module.fn\", \"args\": [ref, ...], \"kwargs\": {name: ref},\n#         \"result\": \"record\" | \"series\" | \"frame\", \"name\": \"<output column or file stem>\",\n#         \"fields\": {out_name: \"attr.path\"} (optional, for record results) }\n# Refs: \"$values:<key>[:<column>]\"  1-D float array of a column of the CSV given as input <key>, gaps dropped\n#       \"$series:<key>[:<column>]\"  pandas Series indexed by date, gaps kept\n#       \"$frame:<key>\"              the whole table\n#       \"$dates:<key>\"              the date column\n#       \"$param:<name>\"             a capability parameter (left out when the step does not give it)\n#       \"$prob:<name>\", \"$exceed:<name>\"  1-1/T and 1/T of the return periods in a parameter\n#       \"$values:<key>@<other>\"     values of <key> on the dates where <other> also has a value\n#       \"$before:<key>\", \"$after:<key>\"   values before / from the split_date parameter\n#       \"$values:<key>:<col>&<col2>\"  values of <col> on rows where <col2> also has a value\n#       \"$t:<key>\"                  days since the first value, on the same rows as $values\n#       \"$neg:<key>:<col>\"          the column times -1\n#       \"$one_minus:<name>\", \"$conf:<name>\"  1 - p of a parameter (probabilities, confidence level)\n#       \"$npfn:<name>\"              the numpy statistic a parameter names (\"mean\", \"median\")\n#       \"$path:<key>\"               an input file's absolute path (raster and vector tools)\n#       \"$out:<file name>\"          an output file of the step; result \"file\" reports it\n#       \"$prev\"                     the previous call's result (in \"then\")\n# Column names may carry a unit suffix: \"skew_surge\" finds skew_surge_m.\n#       anything else               a literal\n# \"then\": [{\"function\": ..., \"args\", \"kwargs\"} | {\"method\": name, \"args\", \"kwargs\"} | {\"attr\": name} |\n#          {\"splat\": true, \"function\": ...}]   further calls on the result (\"splat\" passes a tuple result as\n#          leading arguments), e.g. fit a distribution, then compute its quantiles.\nimport importlib, json, os\nimport numpy as np\nimport pandas as pd\n\nSPEC = json.loads(\"{\\\"function\\\":\\\"whitebox.WhiteboxTools\\\",\\\"then\\\":[{\\\"method\\\":\\\"d8_pointer\\\",\\\"kwargs\\\":{\\\"dem\\\":\\\"$path:path\\\",\\\"output\\\":\\\"$out:flow_direction_d8.tif\\\",\\\"esri_pntr\\\":\\\"$param:esri_pointer\\\"}}],\\\"result\\\":\\\"file\\\",\\\"name\\\":\\\"flow_direction\\\"}\")\np = inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\nimport re as _re\n_named = {b for m in _re.findall(r'\\$\\w+:([^\"\\]]+)', json.dumps(SPEC)) for b in _re.split(r'[:@&]', m)}\nIGNORED = sorted(k for k in p if k not in _named and not k.endswith('_column') and k not in ('column', 'split_date'))\n_complete = complete\n\n\ndef complete(result):\n    _complete({**result, **({'ignored_params': IGNORED} if IGNORED else {})})\n_tables = {}\n\n\ndef table(key):\n    if key not in _tables:\n        path = p.get(key)\n        if not path:\n            fail(f\"input '{key}' is missing; this method reads it\")\n        try:\n            d = pd.read_csv(path)\n        except Exception as e:\n            fail(f\"cannot read input '{key}' ({path}): {e}\")\n        dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n        if dc is not None:\n            d[dc] = pd.to_datetime(d[dc], errors='coerce')\n            d = d.set_index(dc).sort_index()\n        _tables[key] = d\n    return _tables[key]\n\n\ndef column(key, col=None):\n    d = table(key)\n    col = col or p.get(f'{key}_column') or p.get('column')\n    if col and col not in d.columns:\n        # files name columns with a unit suffix (skew_surge_m for skew_surge)\n        cand = [c for c in d.columns if str(c).startswith(col + '_')]\n        if len(cand) == 1:\n            col = cand[0]\n        elif p.get(f'{key}_column') in d.columns:\n            # the call spec's default column is absent: the plan names the file's own column\n            col = p.get(f'{key}_column')\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return pd.to_numeric(d[col], errors='coerce'), col\n    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) > 1:\n        # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n        stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]\n        named = [c for c in num if str(c) == stem or str(c).startswith(stem + '_')]\n        if len(named) == 1:\n            return d[named[0]], named[0]\n    if len(num) != 1:\n        fail(f\"input '{key}' has {len(num)} numeric columns ({', '.join(map(str, num))}); give the column to use as '{key}_column'\")\n    return d[num[0]], num[0]\n\n\nMISSING = object()\n\n\ndef resolve(ref):\n    if isinstance(ref, list):\n        return [resolve(r) for r in ref]\n    if isinstance(ref, dict):\n        return {k: v for k, v in ((k, resolve(r)) for k, r in ref.items()) if v is not MISSING}\n    if not isinstance(ref, str) or not ref.startswith('$'):\n        return ref\n    if ref == '$prev':\n        return STATE['prev']\n    kind, _, rest = ref[1:].partition(':')\n    key, _, col = rest.partition(':')\n    if kind == 'param':\n        return p[key] if p.get(key) is not None else MISSING\n    if kind == 'prob':      # non-exceedance probabilities of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 - 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'exceed':    # exceedance probabilities 1/T of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'one_minus':  # 1 - p, e.g. exceedance to non-exceedance probability\n        return MISSING if p.get(key) is None else 1 - np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'conf':      # confidence level 1 - alpha\n        return MISSING if p.get(key) is None else 1 - float(p[key])\n    if kind == 'npfn':      # a numpy statistic named by a parameter (\"mean\", \"median\", \"std\")\n        if p.get(key) is None:\n            return MISSING\n        if not hasattr(np, str(p[key])):\n            fail(f\"'{key}' must name a numpy statistic, got {p[key]}\")\n        return getattr(np, str(p[key]))\n    if kind == 'path':      # an input file's absolute path (raster and vector tools read files themselves)\n        if not p.get(key):\n            fail(f\"input '{key}' is missing; this method reads it\")\n        return os.path.abspath(p[key])\n    if kind == 'out':       # an output file of this step (absolute path in the output folder)\n        path = os.path.abspath(out(key))\n        STATE['outs'].append(path)\n        return path\n    if kind == 'frame':\n        return table(key)\n    if kind == 'dates':\n        return table(key).index\n    key, _, other = key.partition('@')   # \"<key>@<other>\": only dates where both inputs have values\n    col, _, partner = col.partition('&')  # \"<column>&<column2>\": only rows where both columns have values\n    s, _ = column(key, col or None)\n    if partner:\n        s = s[column(key, partner)[0].notna()]\n    if kind == 'neg':       # the column times -1 (e.g. depth to height z for TEOS-10)\n        return -s.dropna().to_numpy(dtype=float)\n    if other:\n        o, _ = column(other)\n        both = pd.concat([s, o], axis=1, join='inner').dropna()\n        if len(both) < 3:\n            fail(f\"inputs '{key}' and '{other}' share fewer than 3 dates with values\")\n        s = both.iloc[:, 0]\n    if kind in ('before', 'after'):     # split at the split_date parameter\n        if not p.get('split_date'):\n            fail(\"this method compares two periods; give 'split_date' or a second input\")\n        cut = pd.Timestamp(p['split_date'])\n        s = s[s.index < cut] if kind == 'before' else s[s.index >= cut]\n        kind = 'values'\n    if kind == 'series':\n        return s\n    if kind == 't':         # time in days since the first value, on the same dates as $values\n        idx = s.dropna().index\n        if not isinstance(idx, pd.DatetimeIndex):\n            fail(f\"input '{key}' has no date column\")\n        return ((idx - idx[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float)\n    if kind == 'values':\n        v = s.dropna().to_numpy(dtype=float)\n        if not len(v):\n            fail(f\"input '{key}' has no values\")\n        return v\n    fail(f'unknown reference {ref}')\n\n\nSTATE = {'prev': None, 'outs': []}\n\n\ndef function(name):\n    parts = name.split('.')\n    for i in range(len(parts) - 1, 0, -1):\n        try:\n            obj = importlib.import_module('.'.join(parts[:i]))\n        except ImportError:\n            continue\n        for a in parts[i:]:\n            obj = getattr(obj, a)\n        return obj\n    fail(f'cannot import {name}')\n\n\ndef plain(x, depth=0):\n    if depth > 4:\n        return str(x)\n    if isinstance(x, (np.floating, np.integer, np.bool_)):\n        return x.item()\n    if isinstance(x, np.ndarray):\n        return x.tolist()\n    if isinstance(x, (pd.Series, pd.Index)):\n        return x.tolist()\n    if isinstance(x, (str, int, float, bool)) or x is None:\n        return x\n    if isinstance(x, type) or callable(x):\n        return None\n    if isinstance(x, dict):\n        return {str(k): plain(v, depth + 1) for k, v in x.items()}\n    if isinstance(x, (list, tuple)) and not hasattr(x, '_asdict'):\n        return [plain(v, depth + 1) for v in x]\n    if hasattr(x, '_asdict'):\n        return {k: plain(v, depth + 1) for k, v in x._asdict().items() if not k.startswith('_')}\n    # scipy result objects: their public numeric attributes\n    fields = {k: getattr(x, k) for k in ('statistic', 'pvalue', 'df', 'statistic_location', 'statistic_sign') if hasattr(x, k)}\n    if not fields and hasattr(x, '__dict__'):\n        fields = {k: v for k, v in vars(x).items() if not k.startswith('_')}\n    fields = {k: plain(v, depth + 1) for k, v in fields.items()}\n    return {k: v for k, v in fields.items() if v is not None} if fields else str(x)\n\n\nargs = [a for a in resolve(SPEC.get('args', [])) if a is not MISSING]\nkwargs = resolve(SPEC.get('kwargs', {}))\nfn = function(SPEC['function'])\ntry:\n    res = fn(*args, **kwargs)\nexcept Exception as e:\n    fail(f\"{SPEC['function']} failed: {type(e).__name__}: {e}\")\nfor step in SPEC.get('then', []):\n    STATE['prev'] = res\n    what = step.get('function') or step.get('method') or step.get('attr')\n    try:\n        if 'attr' in step:\n            res = res[step['attr']] if isinstance(res, dict) else getattr(res, step['attr'])\n            continue\n        a = [x for x in resolve(step.get('args', [])) if x is not MISSING]\n        k = resolve(step.get('kwargs', {}))\n        if 'method' in step:\n            res = getattr(res, step['method'])(*a, **k)\n        else:\n            lead = list(res) if step.get('splat') else []\n            res = function(step['function'])(*lead, *a, **k)\n    except Exception as e:\n        fail(f\"{what} failed: {type(e).__name__}: {e}\")\n\nname = SPEC.get('name', 'result')\nkind = SPEC.get('result', 'record')\nif kind == 'file':      # the tool wrote its result to the \"$out:\" path(s)\n    made = [f for f in STATE['outs'] if os.path.exists(f)]\n    if not made:\n        fail(f\"{SPEC['function']} wrote none of its output files ({', '.join(STATE['outs'])}); returned {res!r}\")\n    complete({'output_file': made[-1], 'outputs': made, 'function': SPEC['function']})\nif kind == 'series':\n    ref = next((r for r in SPEC.get('args', []) if isinstance(r, str) and r[:8] in ('$values:', '$series:')), None)\n    if ref is None:\n        fail('a series result needs a $values or $series argument')\n    bits = ref.split(':')\n    s, col = column(bits[1].split('@')[0], bits[2] if len(bits) > 2 else None)\n    if isinstance(res, pd.Series) and len(res) == len(s):\n        res = res.to_numpy()\n    vals = np.asarray(res, dtype=float).ravel()\n    base = s.dropna() if len(vals) == s.dropna().size else s\n    if len(vals) != len(base):\n        fail(f\"{SPEC['function']} returned {len(vals)} values for {len(base)} inputs\")\n    frame = pd.DataFrame({col: base.to_numpy(), name: vals}, index=base.index)\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index_label='date' if isinstance(frame.index, pd.DatetimeIndex) else 'index')\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nif kind == 'frame':\n    if isinstance(res, pd.Series):\n        res = res.to_frame(name)\n    if isinstance(res, dict):\n        res = pd.DataFrame({k: np.atleast_1d(np.asarray(plain(v), dtype=object)) for k, v in res.items()})\n    if isinstance(res, tuple) and len({np.size(a) for a in res}) == 1:   # (x, y, ...) arrays become columns\n        res = pd.DataFrame({f'c{i}': np.ravel(a) for i, a in enumerate(res)})\n    if not isinstance(res, pd.DataFrame) and np.ndim(res) == 1:\n        res = pd.DataFrame({name: np.asarray(res)})\n    frame = res if isinstance(res, pd.DataFrame) else pd.DataFrame(np.asarray(res))\n    if SPEC.get('columns') and frame.shape[1] == len(SPEC['columns']):\n        frame.columns = SPEC['columns']\n    if SPEC.get('index_from'):      # e.g. the return periods the rows belong to\n        idx = resolve(SPEC['index_from'])\n        if idx is not MISSING and len(np.atleast_1d(idx)) == len(frame):\n            frame.insert(0, SPEC['index_from'].split(':')[-1], np.atleast_1d(idx))\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index=not isinstance(frame.index, pd.RangeIndex))\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nrec = plain(res)\nif SPEC.get('fields'):\n    def pick(o, path):\n        for a in path.split('.'):\n            o = o[int(a)] if isinstance(o, list) else o.get(a) if isinstance(o, dict) else None\n        return o\n    rec = {k: pick(rec, v) for k, v in SPEC['fields'].items()}\nif not isinstance(rec, dict):\n    rec = {name: rec}\npath = out(f'{name}.json')\nwith open(path, 'w') as f:\n    json.dump(rec, f, indent=1, default=str)\ncomplete({**{k: v for k, v in rec.items() if isinstance(v, (int, float, str, bool)) or v is None}, 'output_file': path, 'function': SPEC['function']})\n",
+        "inputs": {
+          "path": ".\\Analysis\\q1\\filled\\dem_filled.tif"
+        },
+        "output_dir": "Analysis/q1/fdir",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:26:39.907Z",
+      "completedAt": "2026-11-13T03:26:45.747Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-26-40-840Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": ".\\Analysis\\q1\\fdir\\flow_direction_d8.tif",
+        "outputs": [
+          ".\\Analysis\\q1\\fdir\\flow_direction_d8.tif"
+        ],
+        "function": "whitebox.WhiteboxTools",
+        "script": ".hydroclaw/scripts/20261113T032643Z_fdir.py",
+        "script_sha256": "5eb7a81468be5c8f1f4d8a94750029535613a99d04a81b5892f2909ac5ddced5",
+        "packages": {
+          "whitebox": "2.3.6"
+        },
+        "method_id": "geo.fdir.d8@python:whitebox",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "facc",
+      "skill": "hydro-run-python",
+      "capability": "geo.flow.accumulation",
+      "purpose": "Flow accumulation (contributing cells)",
+      "runtime": "python",
+      "dependsOn": [
+        "filled",
+        "fdir"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "facc",
+        "method_id": "geo.facc.d8@python:whitebox",
+        "packages": [
+          "whitebox"
+        ],
+        "imports": [
+          "whitebox"
+        ],
+        "script": "# HydroClaw generic method caller (Python). The library entry's call spec names one\n# function of an established package and how the step's inputs map onto its arguments;\n# this caller reads the step's data files, makes that one call and writes the result.\n# No method code is written per method, and none by the agent.\n#\n# Spec: { \"function\": \"pkg.module.fn\", \"args\": [ref, ...], \"kwargs\": {name: ref},\n#         \"result\": \"record\" | \"series\" | \"frame\", \"name\": \"<output column or file stem>\",\n#         \"fields\": {out_name: \"attr.path\"} (optional, for record results) }\n# Refs: \"$values:<key>[:<column>]\"  1-D float array of a column of the CSV given as input <key>, gaps dropped\n#       \"$series:<key>[:<column>]\"  pandas Series indexed by date, gaps kept\n#       \"$frame:<key>\"              the whole table\n#       \"$dates:<key>\"              the date column\n#       \"$param:<name>\"             a capability parameter (left out when the step does not give it)\n#       \"$prob:<name>\", \"$exceed:<name>\"  1-1/T and 1/T of the return periods in a parameter\n#       \"$values:<key>@<other>\"     values of <key> on the dates where <other> also has a value\n#       \"$before:<key>\", \"$after:<key>\"   values before / from the split_date parameter\n#       \"$values:<key>:<col>&<col2>\"  values of <col> on rows where <col2> also has a value\n#       \"$t:<key>\"                  days since the first value, on the same rows as $values\n#       \"$neg:<key>:<col>\"          the column times -1\n#       \"$one_minus:<name>\", \"$conf:<name>\"  1 - p of a parameter (probabilities, confidence level)\n#       \"$npfn:<name>\"              the numpy statistic a parameter names (\"mean\", \"median\")\n#       \"$path:<key>\"               an input file's absolute path (raster and vector tools)\n#       \"$out:<file name>\"          an output file of the step; result \"file\" reports it\n#       \"$prev\"                     the previous call's result (in \"then\")\n# Column names may carry a unit suffix: \"skew_surge\" finds skew_surge_m.\n#       anything else               a literal\n# \"then\": [{\"function\": ..., \"args\", \"kwargs\"} | {\"method\": name, \"args\", \"kwargs\"} | {\"attr\": name} |\n#          {\"splat\": true, \"function\": ...}]   further calls on the result (\"splat\" passes a tuple result as\n#          leading arguments), e.g. fit a distribution, then compute its quantiles.\nimport importlib, json, os\nimport numpy as np\nimport pandas as pd\n\nSPEC = json.loads(\"{\\\"function\\\":\\\"whitebox.WhiteboxTools\\\",\\\"then\\\":[{\\\"method\\\":\\\"d8_flow_accumulation\\\",\\\"kwargs\\\":{\\\"i\\\":\\\"$path:path\\\",\\\"output\\\":\\\"$out:flow_accumulation_d8.tif\\\",\\\"out_type\\\":\\\"$param:out_type\\\"}}],\\\"result\\\":\\\"file\\\",\\\"name\\\":\\\"flow_accumulation\\\"}\")\np = inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\nimport re as _re\n_named = {b for m in _re.findall(r'\\$\\w+:([^\"\\]]+)', json.dumps(SPEC)) for b in _re.split(r'[:@&]', m)}\nIGNORED = sorted(k for k in p if k not in _named and not k.endswith('_column') and k not in ('column', 'split_date'))\n_complete = complete\n\n\ndef complete(result):\n    _complete({**result, **({'ignored_params': IGNORED} if IGNORED else {})})\n_tables = {}\n\n\ndef table(key):\n    if key not in _tables:\n        path = p.get(key)\n        if not path:\n            fail(f\"input '{key}' is missing; this method reads it\")\n        try:\n            d = pd.read_csv(path)\n        except Exception as e:\n            fail(f\"cannot read input '{key}' ({path}): {e}\")\n        dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n        if dc is not None:\n            d[dc] = pd.to_datetime(d[dc], errors='coerce')\n            d = d.set_index(dc).sort_index()\n        _tables[key] = d\n    return _tables[key]\n\n\ndef column(key, col=None):\n    d = table(key)\n    col = col or p.get(f'{key}_column') or p.get('column')\n    if col and col not in d.columns:\n        # files name columns with a unit suffix (skew_surge_m for skew_surge)\n        cand = [c for c in d.columns if str(c).startswith(col + '_')]\n        if len(cand) == 1:\n            col = cand[0]\n        elif p.get(f'{key}_column') in d.columns:\n            # the call spec's default column is absent: the plan names the file's own column\n            col = p.get(f'{key}_column')\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return pd.to_numeric(d[col], errors='coerce'), col\n    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) > 1:\n        # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n        stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]\n        named = [c for c in num if str(c) == stem or str(c).startswith(stem + '_')]\n        if len(named) == 1:\n            return d[named[0]], named[0]\n    if len(num) != 1:\n        fail(f\"input '{key}' has {len(num)} numeric columns ({', '.join(map(str, num))}); give the column to use as '{key}_column'\")\n    return d[num[0]], num[0]\n\n\nMISSING = object()\n\n\ndef resolve(ref):\n    if isinstance(ref, list):\n        return [resolve(r) for r in ref]\n    if isinstance(ref, dict):\n        return {k: v for k, v in ((k, resolve(r)) for k, r in ref.items()) if v is not MISSING}\n    if not isinstance(ref, str) or not ref.startswith('$'):\n        return ref\n    if ref == '$prev':\n        return STATE['prev']\n    kind, _, rest = ref[1:].partition(':')\n    key, _, col = rest.partition(':')\n    if kind == 'param':\n        return p[key] if p.get(key) is not None else MISSING\n    if kind == 'prob':      # non-exceedance probabilities of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 - 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'exceed':    # exceedance probabilities 1/T of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'one_minus':  # 1 - p, e.g. exceedance to non-exceedance probability\n        return MISSING if p.get(key) is None else 1 - np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'conf':      # confidence level 1 - alpha\n        return MISSING if p.get(key) is None else 1 - float(p[key])\n    if kind == 'npfn':      # a numpy statistic named by a parameter (\"mean\", \"median\", \"std\")\n        if p.get(key) is None:\n            return MISSING\n        if not hasattr(np, str(p[key])):\n            fail(f\"'{key}' must name a numpy statistic, got {p[key]}\")\n        return getattr(np, str(p[key]))\n    if kind == 'path':      # an input file's absolute path (raster and vector tools read files themselves)\n        if not p.get(key):\n            fail(f\"input '{key}' is missing; this method reads it\")\n        return os.path.abspath(p[key])\n    if kind == 'out':       # an output file of this step (absolute path in the output folder)\n        path = os.path.abspath(out(key))\n        STATE['outs'].append(path)\n        return path\n    if kind == 'frame':\n        return table(key)\n    if kind == 'dates':\n        return table(key).index\n    key, _, other = key.partition('@')   # \"<key>@<other>\": only dates where both inputs have values\n    col, _, partner = col.partition('&')  # \"<column>&<column2>\": only rows where both columns have values\n    s, _ = column(key, col or None)\n    if partner:\n        s = s[column(key, partner)[0].notna()]\n    if kind == 'neg':       # the column times -1 (e.g. depth to height z for TEOS-10)\n        return -s.dropna().to_numpy(dtype=float)\n    if other:\n        o, _ = column(other)\n        both = pd.concat([s, o], axis=1, join='inner').dropna()\n        if len(both) < 3:\n            fail(f\"inputs '{key}' and '{other}' share fewer than 3 dates with values\")\n        s = both.iloc[:, 0]\n    if kind in ('before', 'after'):     # split at the split_date parameter\n        if not p.get('split_date'):\n            fail(\"this method compares two periods; give 'split_date' or a second input\")\n        cut = pd.Timestamp(p['split_date'])\n        s = s[s.index < cut] if kind == 'before' else s[s.index >= cut]\n        kind = 'values'\n    if kind == 'series':\n        return s\n    if kind == 't':         # time in days since the first value, on the same dates as $values\n        idx = s.dropna().index\n        if not isinstance(idx, pd.DatetimeIndex):\n            fail(f\"input '{key}' has no date column\")\n        return ((idx - idx[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float)\n    if kind == 'values':\n        v = s.dropna().to_numpy(dtype=float)\n        if not len(v):\n            fail(f\"input '{key}' has no values\")\n        return v\n    fail(f'unknown reference {ref}')\n\n\nSTATE = {'prev': None, 'outs': []}\n\n\ndef function(name):\n    parts = name.split('.')\n    for i in range(len(parts) - 1, 0, -1):\n        try:\n            obj = importlib.import_module('.'.join(parts[:i]))\n        except ImportError:\n            continue\n        for a in parts[i:]:\n            obj = getattr(obj, a)\n        return obj\n    fail(f'cannot import {name}')\n\n\ndef plain(x, depth=0):\n    if depth > 4:\n        return str(x)\n    if isinstance(x, (np.floating, np.integer, np.bool_)):\n        return x.item()\n    if isinstance(x, np.ndarray):\n        return x.tolist()\n    if isinstance(x, (pd.Series, pd.Index)):\n        return x.tolist()\n    if isinstance(x, (str, int, float, bool)) or x is None:\n        return x\n    if isinstance(x, type) or callable(x):\n        return None\n    if isinstance(x, dict):\n        return {str(k): plain(v, depth + 1) for k, v in x.items()}\n    if isinstance(x, (list, tuple)) and not hasattr(x, '_asdict'):\n        return [plain(v, depth + 1) for v in x]\n    if hasattr(x, '_asdict'):\n        return {k: plain(v, depth + 1) for k, v in x._asdict().items() if not k.startswith('_')}\n    # scipy result objects: their public numeric attributes\n    fields = {k: getattr(x, k) for k in ('statistic', 'pvalue', 'df', 'statistic_location', 'statistic_sign') if hasattr(x, k)}\n    if not fields and hasattr(x, '__dict__'):\n        fields = {k: v for k, v in vars(x).items() if not k.startswith('_')}\n    fields = {k: plain(v, depth + 1) for k, v in fields.items()}\n    return {k: v for k, v in fields.items() if v is not None} if fields else str(x)\n\n\nargs = [a for a in resolve(SPEC.get('args', [])) if a is not MISSING]\nkwargs = resolve(SPEC.get('kwargs', {}))\nfn = function(SPEC['function'])\ntry:\n    res = fn(*args, **kwargs)\nexcept Exception as e:\n    fail(f\"{SPEC['function']} failed: {type(e).__name__}: {e}\")\nfor step in SPEC.get('then', []):\n    STATE['prev'] = res\n    what = step.get('function') or step.get('method') or step.get('attr')\n    try:\n        if 'attr' in step:\n            res = res[step['attr']] if isinstance(res, dict) else getattr(res, step['attr'])\n            continue\n        a = [x for x in resolve(step.get('args', [])) if x is not MISSING]\n        k = resolve(step.get('kwargs', {}))\n        if 'method' in step:\n            res = getattr(res, step['method'])(*a, **k)\n        else:\n            lead = list(res) if step.get('splat') else []\n            res = function(step['function'])(*lead, *a, **k)\n    except Exception as e:\n        fail(f\"{what} failed: {type(e).__name__}: {e}\")\n\nname = SPEC.get('name', 'result')\nkind = SPEC.get('result', 'record')\nif kind == 'file':      # the tool wrote its result to the \"$out:\" path(s)\n    made = [f for f in STATE['outs'] if os.path.exists(f)]\n    if not made:\n        fail(f\"{SPEC['function']} wrote none of its output files ({', '.join(STATE['outs'])}); returned {res!r}\")\n    complete({'output_file': made[-1], 'outputs': made, 'function': SPEC['function']})\nif kind == 'series':\n    ref = next((r for r in SPEC.get('args', []) if isinstance(r, str) and r[:8] in ('$values:', '$series:')), None)\n    if ref is None:\n        fail('a series result needs a $values or $series argument')\n    bits = ref.split(':')\n    s, col = column(bits[1].split('@')[0], bits[2] if len(bits) > 2 else None)\n    if isinstance(res, pd.Series) and len(res) == len(s):\n        res = res.to_numpy()\n    vals = np.asarray(res, dtype=float).ravel()\n    base = s.dropna() if len(vals) == s.dropna().size else s\n    if len(vals) != len(base):\n        fail(f\"{SPEC['function']} returned {len(vals)} values for {len(base)} inputs\")\n    frame = pd.DataFrame({col: base.to_numpy(), name: vals}, index=base.index)\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index_label='date' if isinstance(frame.index, pd.DatetimeIndex) else 'index')\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nif kind == 'frame':\n    if isinstance(res, pd.Series):\n        res = res.to_frame(name)\n    if isinstance(res, dict):\n        res = pd.DataFrame({k: np.atleast_1d(np.asarray(plain(v), dtype=object)) for k, v in res.items()})\n    if isinstance(res, tuple) and len({np.size(a) for a in res}) == 1:   # (x, y, ...) arrays become columns\n        res = pd.DataFrame({f'c{i}': np.ravel(a) for i, a in enumerate(res)})\n    if not isinstance(res, pd.DataFrame) and np.ndim(res) == 1:\n        res = pd.DataFrame({name: np.asarray(res)})\n    frame = res if isinstance(res, pd.DataFrame) else pd.DataFrame(np.asarray(res))\n    if SPEC.get('columns') and frame.shape[1] == len(SPEC['columns']):\n        frame.columns = SPEC['columns']\n    if SPEC.get('index_from'):      # e.g. the return periods the rows belong to\n        idx = resolve(SPEC['index_from'])\n        if idx is not MISSING and len(np.atleast_1d(idx)) == len(frame):\n            frame.insert(0, SPEC['index_from'].split(':')[-1], np.atleast_1d(idx))\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index=not isinstance(frame.index, pd.RangeIndex))\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nrec = plain(res)\nif SPEC.get('fields'):\n    def pick(o, path):\n        for a in path.split('.'):\n            o = o[int(a)] if isinstance(o, list) else o.get(a) if isinstance(o, dict) else None\n        return o\n    rec = {k: pick(rec, v) for k, v in SPEC['fields'].items()}\nif not isinstance(rec, dict):\n    rec = {name: rec}\npath = out(f'{name}.json')\nwith open(path, 'w') as f:\n    json.dump(rec, f, indent=1, default=str)\ncomplete({**{k: v for k, v in rec.items() if isinstance(v, (int, float, str, bool)) or v is None}, 'output_file': path, 'function': SPEC['function']})\n",
+        "inputs": {
+          "path": ".\\Analysis\\q1\\filled\\dem_filled.tif",
+          "fdir": ".\\Analysis\\q1\\fdir\\flow_direction_d8.tif",
+          "out_type": "cells"
+        },
+        "output_dir": "Analysis/q1/facc",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:26:45.748Z",
+      "completedAt": "2026-11-13T03:26:52.716Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-26-46-687Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": ".\\Analysis\\q1\\facc\\flow_accumulation_d8.tif",
+        "outputs": [
+          ".\\Analysis\\q1\\facc\\flow_accumulation_d8.tif"
+        ],
+        "function": "whitebox.WhiteboxTools",
+        "ignored_params": [
+          "fdir"
+        ],
+        "script": ".hydroclaw/scripts/20261113T032649Z_facc.py",
+        "script_sha256": "53cd1ab5cb52ba4f9f2cbbc5bf0c8090e0c61c30b9c3ad71ba00b0d524165317",
+        "packages": {
+          "whitebox": "2.3.6"
+        },
+        "method_id": "geo.facc.d8@python:whitebox",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "streams",
+      "skill": "hydro-run-python",
+      "capability": "geo.streams.extract",
+      "purpose": "Stream network from a 1 km² contributing-area threshold (raster and lines)",
+      "runtime": "python",
+      "dependsOn": [
+        "facc",
+        "fdir"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "streams",
+        "method_id": "geo.streams.threshold@python:whitebox",
+        "packages": [
+          "whitebox"
+        ],
+        "imports": [
+          "whitebox"
+        ],
+        "script": "# HydroClaw generic method caller (Python). The library entry's call spec names one\n# function of an established package and how the step's inputs map onto its arguments;\n# this caller reads the step's data files, makes that one call and writes the result.\n# No method code is written per method, and none by the agent.\n#\n# Spec: { \"function\": \"pkg.module.fn\", \"args\": [ref, ...], \"kwargs\": {name: ref},\n#         \"result\": \"record\" | \"series\" | \"frame\", \"name\": \"<output column or file stem>\",\n#         \"fields\": {out_name: \"attr.path\"} (optional, for record results) }\n# Refs: \"$values:<key>[:<column>]\"  1-D float array of a column of the CSV given as input <key>, gaps dropped\n#       \"$series:<key>[:<column>]\"  pandas Series indexed by date, gaps kept\n#       \"$frame:<key>\"              the whole table\n#       \"$dates:<key>\"              the date column\n#       \"$param:<name>\"             a capability parameter (left out when the step does not give it)\n#       \"$prob:<name>\", \"$exceed:<name>\"  1-1/T and 1/T of the return periods in a parameter\n#       \"$values:<key>@<other>\"     values of <key> on the dates where <other> also has a value\n#       \"$before:<key>\", \"$after:<key>\"   values before / from the split_date parameter\n#       \"$values:<key>:<col>&<col2>\"  values of <col> on rows where <col2> also has a value\n#       \"$t:<key>\"                  days since the first value, on the same rows as $values\n#       \"$neg:<key>:<col>\"          the column times -1\n#       \"$one_minus:<name>\", \"$conf:<name>\"  1 - p of a parameter (probabilities, confidence level)\n#       \"$npfn:<name>\"              the numpy statistic a parameter names (\"mean\", \"median\")\n#       \"$path:<key>\"               an input file's absolute path (raster and vector tools)\n#       \"$out:<file name>\"          an output file of the step; result \"file\" reports it\n#       \"$prev\"                     the previous call's result (in \"then\")\n# Column names may carry a unit suffix: \"skew_surge\" finds skew_surge_m.\n#       anything else               a literal\n# \"then\": [{\"function\": ..., \"args\", \"kwargs\"} | {\"method\": name, \"args\", \"kwargs\"} | {\"attr\": name} |\n#          {\"splat\": true, \"function\": ...}]   further calls on the result (\"splat\" passes a tuple result as\n#          leading arguments), e.g. fit a distribution, then compute its quantiles.\nimport importlib, json, os\nimport numpy as np\nimport pandas as pd\n\nSPEC = json.loads(\"{\\\"function\\\":\\\"whitebox.WhiteboxTools\\\",\\\"then\\\":[{\\\"method\\\":\\\"extract_streams\\\",\\\"kwargs\\\":{\\\"flow_accum\\\":\\\"$path:path\\\",\\\"output\\\":\\\"$out:streams.tif\\\",\\\"threshold\\\":\\\"$param:threshold\\\",\\\"zero_background\\\":true}}],\\\"result\\\":\\\"file\\\",\\\"name\\\":\\\"streams\\\"}\")\np = inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\nimport re as _re\n_named = {b for m in _re.findall(r'\\$\\w+:([^\"\\]]+)', json.dumps(SPEC)) for b in _re.split(r'[:@&]', m)}\nIGNORED = sorted(k for k in p if k not in _named and not k.endswith('_column') and k not in ('column', 'split_date'))\n_complete = complete\n\n\ndef complete(result):\n    _complete({**result, **({'ignored_params': IGNORED} if IGNORED else {})})\n_tables = {}\n\n\ndef table(key):\n    if key not in _tables:\n        path = p.get(key)\n        if not path:\n            fail(f\"input '{key}' is missing; this method reads it\")\n        try:\n            d = pd.read_csv(path)\n        except Exception as e:\n            fail(f\"cannot read input '{key}' ({path}): {e}\")\n        dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n        if dc is not None:\n            d[dc] = pd.to_datetime(d[dc], errors='coerce')\n            d = d.set_index(dc).sort_index()\n        _tables[key] = d\n    return _tables[key]\n\n\ndef column(key, col=None):\n    d = table(key)\n    col = col or p.get(f'{key}_column') or p.get('column')\n    if col and col not in d.columns:\n        # files name columns with a unit suffix (skew_surge_m for skew_surge)\n        cand = [c for c in d.columns if str(c).startswith(col + '_')]\n        if len(cand) == 1:\n            col = cand[0]\n        elif p.get(f'{key}_column') in d.columns:\n            # the call spec's default column is absent: the plan names the file's own column\n            col = p.get(f'{key}_column')\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return pd.to_numeric(d[col], errors='coerce'), col\n    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) > 1:\n        # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n        stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]\n        named = [c for c in num if str(c) == stem or str(c).startswith(stem + '_')]\n        if len(named) == 1:\n            return d[named[0]], named[0]\n    if len(num) != 1:\n        fail(f\"input '{key}' has {len(num)} numeric columns ({', '.join(map(str, num))}); give the column to use as '{key}_column'\")\n    return d[num[0]], num[0]\n\n\nMISSING = object()\n\n\ndef resolve(ref):\n    if isinstance(ref, list):\n        return [resolve(r) for r in ref]\n    if isinstance(ref, dict):\n        return {k: v for k, v in ((k, resolve(r)) for k, r in ref.items()) if v is not MISSING}\n    if not isinstance(ref, str) or not ref.startswith('$'):\n        return ref\n    if ref == '$prev':\n        return STATE['prev']\n    kind, _, rest = ref[1:].partition(':')\n    key, _, col = rest.partition(':')\n    if kind == 'param':\n        return p[key] if p.get(key) is not None else MISSING\n    if kind == 'prob':      # non-exceedance probabilities of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 - 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'exceed':    # exceedance probabilities 1/T of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'one_minus':  # 1 - p, e.g. exceedance to non-exceedance probability\n        return MISSING if p.get(key) is None else 1 - np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'conf':      # confidence level 1 - alpha\n        return MISSING if p.get(key) is None else 1 - float(p[key])\n    if kind == 'npfn':      # a numpy statistic named by a parameter (\"mean\", \"median\", \"std\")\n        if p.get(key) is None:\n            return MISSING\n        if not hasattr(np, str(p[key])):\n            fail(f\"'{key}' must name a numpy statistic, got {p[key]}\")\n        return getattr(np, str(p[key]))\n    if kind == 'path':      # an input file's absolute path (raster and vector tools read files themselves)\n        if not p.get(key):\n            fail(f\"input '{key}' is missing; this method reads it\")\n        return os.path.abspath(p[key])\n    if kind == 'out':       # an output file of this step (absolute path in the output folder)\n        path = os.path.abspath(out(key))\n        STATE['outs'].append(path)\n        return path\n    if kind == 'frame':\n        return table(key)\n    if kind == 'dates':\n        return table(key).index\n    key, _, other = key.partition('@')   # \"<key>@<other>\": only dates where both inputs have values\n    col, _, partner = col.partition('&')  # \"<column>&<column2>\": only rows where both columns have values\n    s, _ = column(key, col or None)\n    if partner:\n        s = s[column(key, partner)[0].notna()]\n    if kind == 'neg':       # the column times -1 (e.g. depth to height z for TEOS-10)\n        return -s.dropna().to_numpy(dtype=float)\n    if other:\n        o, _ = column(other)\n        both = pd.concat([s, o], axis=1, join='inner').dropna()\n        if len(both) < 3:\n            fail(f\"inputs '{key}' and '{other}' share fewer than 3 dates with values\")\n        s = both.iloc[:, 0]\n    if kind in ('before', 'after'):     # split at the split_date parameter\n        if not p.get('split_date'):\n            fail(\"this method compares two periods; give 'split_date' or a second input\")\n        cut = pd.Timestamp(p['split_date'])\n        s = s[s.index < cut] if kind == 'before' else s[s.index >= cut]\n        kind = 'values'\n    if kind == 'series':\n        return s\n    if kind == 't':         # time in days since the first value, on the same dates as $values\n        idx = s.dropna().index\n        if not isinstance(idx, pd.DatetimeIndex):\n            fail(f\"input '{key}' has no date column\")\n        return ((idx - idx[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float)\n    if kind == 'values':\n        v = s.dropna().to_numpy(dtype=float)\n        if not len(v):\n            fail(f\"input '{key}' has no values\")\n        return v\n    fail(f'unknown reference {ref}')\n\n\nSTATE = {'prev': None, 'outs': []}\n\n\ndef function(name):\n    parts = name.split('.')\n    for i in range(len(parts) - 1, 0, -1):\n        try:\n            obj = importlib.import_module('.'.join(parts[:i]))\n        except ImportError:\n            continue\n        for a in parts[i:]:\n            obj = getattr(obj, a)\n        return obj\n    fail(f'cannot import {name}')\n\n\ndef plain(x, depth=0):\n    if depth > 4:\n        return str(x)\n    if isinstance(x, (np.floating, np.integer, np.bool_)):\n        return x.item()\n    if isinstance(x, np.ndarray):\n        return x.tolist()\n    if isinstance(x, (pd.Series, pd.Index)):\n        return x.tolist()\n    if isinstance(x, (str, int, float, bool)) or x is None:\n        return x\n    if isinstance(x, type) or callable(x):\n        return None\n    if isinstance(x, dict):\n        return {str(k): plain(v, depth + 1) for k, v in x.items()}\n    if isinstance(x, (list, tuple)) and not hasattr(x, '_asdict'):\n        return [plain(v, depth + 1) for v in x]\n    if hasattr(x, '_asdict'):\n        return {k: plain(v, depth + 1) for k, v in x._asdict().items() if not k.startswith('_')}\n    # scipy result objects: their public numeric attributes\n    fields = {k: getattr(x, k) for k in ('statistic', 'pvalue', 'df', 'statistic_location', 'statistic_sign') if hasattr(x, k)}\n    if not fields and hasattr(x, '__dict__'):\n        fields = {k: v for k, v in vars(x).items() if not k.startswith('_')}\n    fields = {k: plain(v, depth + 1) for k, v in fields.items()}\n    return {k: v for k, v in fields.items() if v is not None} if fields else str(x)\n\n\nargs = [a for a in resolve(SPEC.get('args', [])) if a is not MISSING]\nkwargs = resolve(SPEC.get('kwargs', {}))\nfn = function(SPEC['function'])\ntry:\n    res = fn(*args, **kwargs)\nexcept Exception as e:\n    fail(f\"{SPEC['function']} failed: {type(e).__name__}: {e}\")\nfor step in SPEC.get('then', []):\n    STATE['prev'] = res\n    what = step.get('function') or step.get('method') or step.get('attr')\n    try:\n        if 'attr' in step:\n            res = res[step['attr']] if isinstance(res, dict) else getattr(res, step['attr'])\n            continue\n        a = [x for x in resolve(step.get('args', [])) if x is not MISSING]\n        k = resolve(step.get('kwargs', {}))\n        if 'method' in step:\n            res = getattr(res, step['method'])(*a, **k)\n        else:\n            lead = list(res) if step.get('splat') else []\n            res = function(step['function'])(*lead, *a, **k)\n    except Exception as e:\n        fail(f\"{what} failed: {type(e).__name__}: {e}\")\n\nname = SPEC.get('name', 'result')\nkind = SPEC.get('result', 'record')\nif kind == 'file':      # the tool wrote its result to the \"$out:\" path(s)\n    made = [f for f in STATE['outs'] if os.path.exists(f)]\n    if not made:\n        fail(f\"{SPEC['function']} wrote none of its output files ({', '.join(STATE['outs'])}); returned {res!r}\")\n    complete({'output_file': made[-1], 'outputs': made, 'function': SPEC['function']})\nif kind == 'series':\n    ref = next((r for r in SPEC.get('args', []) if isinstance(r, str) and r[:8] in ('$values:', '$series:')), None)\n    if ref is None:\n        fail('a series result needs a $values or $series argument')\n    bits = ref.split(':')\n    s, col = column(bits[1].split('@')[0], bits[2] if len(bits) > 2 else None)\n    if isinstance(res, pd.Series) and len(res) == len(s):\n        res = res.to_numpy()\n    vals = np.asarray(res, dtype=float).ravel()\n    base = s.dropna() if len(vals) == s.dropna().size else s\n    if len(vals) != len(base):\n        fail(f\"{SPEC['function']} returned {len(vals)} values for {len(base)} inputs\")\n    frame = pd.DataFrame({col: base.to_numpy(), name: vals}, index=base.index)\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index_label='date' if isinstance(frame.index, pd.DatetimeIndex) else 'index')\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nif kind == 'frame':\n    if isinstance(res, pd.Series):\n        res = res.to_frame(name)\n    if isinstance(res, dict):\n        res = pd.DataFrame({k: np.atleast_1d(np.asarray(plain(v), dtype=object)) for k, v in res.items()})\n    if isinstance(res, tuple) and len({np.size(a) for a in res}) == 1:   # (x, y, ...) arrays become columns\n        res = pd.DataFrame({f'c{i}': np.ravel(a) for i, a in enumerate(res)})\n    if not isinstance(res, pd.DataFrame) and np.ndim(res) == 1:\n        res = pd.DataFrame({name: np.asarray(res)})\n    frame = res if isinstance(res, pd.DataFrame) else pd.DataFrame(np.asarray(res))\n    if SPEC.get('columns') and frame.shape[1] == len(SPEC['columns']):\n        frame.columns = SPEC['columns']\n    if SPEC.get('index_from'):      # e.g. the return periods the rows belong to\n        idx = resolve(SPEC['index_from'])\n        if idx is not MISSING and len(np.atleast_1d(idx)) == len(frame):\n            frame.insert(0, SPEC['index_from'].split(':')[-1], np.atleast_1d(idx))\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index=not isinstance(frame.index, pd.RangeIndex))\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nrec = plain(res)\nif SPEC.get('fields'):\n    def pick(o, path):\n        for a in path.split('.'):\n            o = o[int(a)] if isinstance(o, list) else o.get(a) if isinstance(o, dict) else None\n        return o\n    rec = {k: pick(rec, v) for k, v in SPEC['fields'].items()}\nif not isinstance(rec, dict):\n    rec = {name: rec}\npath = out(f'{name}.json')\nwith open(path, 'w') as f:\n    json.dump(rec, f, indent=1, default=str)\ncomplete({**{k: v for k, v in rec.items() if isinstance(v, (int, float, str, bool)) or v is None}, 'output_file': path, 'function': SPEC['function']})\n",
+        "inputs": {
+          "path": ".\\Analysis\\q1\\facc\\flow_accumulation_d8.tif",
+          "fdir": ".\\Analysis\\q1\\fdir\\flow_direction_d8.tif",
+          "threshold": 1111
+        },
+        "output_dir": "Analysis/q1/streams",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:26:52.716Z",
+      "completedAt": "2026-11-13T03:26:59.204Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-26-53-619Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": ".\\Analysis\\q1\\streams\\streams.tif",
+        "outputs": [
+          ".\\Analysis\\q1\\streams\\streams.tif"
+        ],
+        "function": "whitebox.WhiteboxTools",
+        "ignored_params": [
+          "fdir"
+        ],
+        "script": ".hydroclaw/scripts/20261113T032655Z_streams.py",
+        "script_sha256": "e396e02b2ec0a0c0306a2cffd2a29f6ac0dff58a5568afd33e446c51506cde85",
+        "packages": {
+          "whitebox": "2.3.6"
+        },
+        "method_id": "geo.streams.threshold@python:whitebox",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "basin",
+      "skill": "hydro-run-python",
+      "capability": "geo.basin.delineate.dem",
+      "purpose": "D8 watershed upstream of the study point (outlet snapped to the nearest extracted stream cell within 300 m)",
+      "runtime": "python",
+      "dependsOn": [
+        "fdir",
+        "streams"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "basin",
+        "method_id": "geo.watershed.d8@python:pysheds",
+        "packages": [
+          "pysheds",
+          "rasterio",
+          "geopandas"
+        ],
+        "imports": [
+          "pysheds"
+        ],
+        "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB', 'PROJ_DATA', 'GDAL_DATA'): os.environ.pop(k, None)\nimport json\nimport numpy as np\nimport geopandas as gpd\nimport rasterio\nfrom rasterio import features\nfrom pyproj import Transformer\nfrom shapely.geometry import shape\nfrom shapely.ops import unary_union\nfrom pysheds.grid import Grid\n# D8 watershed above one pour point: snap the outlet to the nearest stream cell within the\n# snapping distance, label every cell whose D8 path reaches it (pysheds Grid.catchment), polygonize.\np = inputs()\no = p.get('outlet')\nif isinstance(o, str):\n    o = [x for x in o.strip('[] ').split(',') if x.strip()]\nif not o or len(o) != 2:\n    fail('outlet must be [lon, lat] of the pour point')\nlon, lat = float(o[0]), float(o[1])\nwith rasterio.open(p['path']) as src:\n    crs, tr, shape_ = src.crs, src.transform, src.shape\nif crs is None or crs.is_geographic:\n    fail('delineate on a flow-direction grid in a projected CRS in metres (snap_distance is in map units)')\nx, y = Transformer.from_crs(4326, crs, always_xy=True).transform(lon, lat)\nr, c = rasterio.transform.rowcol(tr, x, y)\nif not (0 <= r < shape_[0] and 0 <= c < shape_[1]):\n    fail(f'the outlet ({lon}, {lat}) lies outside the flow-direction grid')\nsnap = float(p.get('snap_distance') or 0)\nmoved = 0.0\nif p.get('streams') and snap > 0:\n    with rasterio.open(p['streams']) as s:\n        st = s.read(1)\n        st = (st > 0) & (st != (s.nodata if s.nodata is not None else -1e30))\n    rr, cc = np.nonzero(st)\n    if len(rr):\n        cx, cy = rasterio.transform.xy(tr, rr, cc)\n        d = np.hypot(np.asarray(cx) - x, np.asarray(cy) - y)\n        i = int(np.argmin(d))\n        if d[i] <= snap:\n            r, c, moved = int(rr[i]), int(cc[i]), float(d[i])\n        else:\n            fail(f'no stream cell within {snap} m of the outlet (nearest {d[i]:.0f} m); raise snap_distance or check the outlet')\n# Pointer encodings, in pysheds order (N, NE, E, SE, S, SW, W, NW).\ndirmap = (64, 128, 1, 2, 4, 8, 16, 32) if p.get('esri_pointer') else (128, 1, 2, 4, 8, 16, 32, 64)\ngrid = Grid.from_raster(p['path'])\nfdir = grid.read_raster(p['path'])\nfdir[~np.isfinite(fdir)] = 0\ncatch = grid.catchment(x=c, y=r, fdir=fdir, dirmap=dirmap, xytype='index')\nm = np.asarray(catch).astype(bool)\ncells = int(m.sum())\nif cells < 2:\n    fail('the outlet drains no cells upstream: check the outlet and the flow-direction encoding (esri_pointer)')\npolys = [shape(g) for g, v in features.shapes(m.astype('uint8'), mask=m, transform=tr) if v == 1]\npoly = unary_union(polys)\ng = gpd.GeoDataFrame({'outlet_lon': [lon], 'outlet_lat': [lat]}, geometry=[poly], crs=crs)\narea = float(g.area.iloc[0] / 1e6)\nox, oy = rasterio.transform.xy(tr, r, c)\nolon, olat = Transformer.from_crs(crs, 4326, always_xy=True).transform(ox, oy)\ng['area_km2'] = area\npath = out('watershed.geojson')\ng.to_crs(4326).to_file(path, driver='GeoJSON')\ncomplete({'output_file': str(path), 'area_km2': round(area, 3), 'cells': cells, 'snapped_outlet': [round(olon, 6), round(olat, 6)],\n          'snap_moved_m': round(moved, 1), 'function': 'pysheds.grid.Grid.catchment'})\n",
+        "inputs": {
+          "path": ".\\Analysis\\q1\\fdir\\flow_direction_d8.tif",
+          "streams": ".\\Analysis\\q1\\streams\\streams.tif",
+          "outlet": [
+            -105.3261,
+            40.0186
+          ],
+          "snap_distance": 300
+        },
+        "output_dir": "Analysis/q1/basin",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:26:59.205Z",
+      "completedAt": "2026-11-13T03:27:17.895Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-26-59-671Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\basin\\watershed.geojson",
+        "area_km2": 53.584,
+        "cells": 59538,
+        "snapped_outlet": [
+          -105.326334,
+          40.018659
+        ],
+        "snap_moved_m": 20.9,
+        "function": "pysheds.grid.Grid.catchment",
+        "script": ".hydroclaw/scripts/20261113T032701Z_basin.py",
+        "script_sha256": "d924b6a2adf1324a48b0fa4d1d4e39687f1ffddfc68881c70b47c76a67ecb2d4",
+        "packages": {
+          "pysheds": "0.5",
+          "rasterio": "1.5.2",
+          "geopandas": "1.2.0"
+        },
+        "method_id": "geo.watershed.d8@python:pysheds",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "hypsometry",
+      "skill": "hydro-run-python",
+      "capability": "geo.basin.hypsometry",
+      "purpose": "Hypsometric curve and integral of the basin",
+      "runtime": "python",
+      "dependsOn": [
+        "filled",
+        "basin"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "hypsometry",
+        "method_id": "geo.hypsometry.strahler@python:rasterio",
+        "packages": [
+          "rasterio",
+          "geopandas"
+        ],
+        "imports": [
+          "rasterio"
+        ],
+        "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB', 'PROJ_DATA', 'GDAL_DATA'): os.environ.pop(k, None)\nimport numpy as np\nimport pandas as pd\nimport geopandas as gpd\nimport rasterio\nfrom rasterio.mask import mask\n# Hypsometric curve (relative area above relative height, Strahler 1952) and integral per polygon.\n# The integral is computed twice: as the elevation-relief ratio (mean - min)/(max - min) (Pike and\n# Wilson 1971) and as the area under the curve; the two agree for a well-sampled DEM.\np = inputs()\nz = gpd.read_file(p['zones'])\nif z.crs is None:\n    z = z.set_crs(4326)\nrows, curve = [], []\nh = np.linspace(0, 1, 101)\nwith rasterio.open(p['path']) as src:\n    z = z.to_crs(src.crs)\n    for i, geom in enumerate(z.geometry):\n        a, _ = mask(src, [geom], crop=True, filled=False)\n        v = np.ma.compressed(a[0]).astype(float)\n        v = v[np.isfinite(v)]\n        if v.size < 10:\n            fail(f'zone {i} covers {v.size} DEM cells; the DEM does not cover it')\n        lo, hi = float(v.min()), float(v.max())\n        rel = (v - lo) / (hi - lo)\n        ra = np.array([(rel >= t).mean() for t in h])\n        integ = float(np.sum((ra[1:] + ra[:-1]) / 2 * np.diff(h)))\n        rows.append({'zone': i, 'cells': int(v.size), 'min_m': lo, 'max_m': hi, 'mean_m': float(v.mean()),\n                     'hypsometric_integral': (float(v.mean()) - lo) / (hi - lo), 'integral_area_under_curve': integ})\n        curve += [{'zone': i, 'relative_height': float(t), 'elevation_m': lo + t * (hi - lo), 'relative_area': float(f)} for t, f in zip(h, ra)]\ncp = out('hypsometric_curve.csv')\npd.DataFrame(curve).to_csv(cp, index=False)\nsp = out('hypsometric_integral.csv')\npd.DataFrame(rows).to_csv(sp, index=False)\ncomplete({'output_file': str(cp), 'summary_file': str(sp), 'zones': len(rows),\n          **{k: round(v, 4) if isinstance(v, float) else v for k, v in rows[0].items() if k != 'zone'}})\n",
+        "inputs": {
+          "path": ".\\Analysis\\q1\\filled\\dem_filled.tif",
+          "zones": "Analysis\\q1\\basin\\watershed.geojson"
+        },
+        "output_dir": "Analysis/q1/hypsometry",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:27:17.896Z",
+      "completedAt": "2026-11-13T03:27:29.123Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-27-21-619Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\hypsometry\\hypsometric_curve.csv",
+        "summary_file": "Analysis\\q1\\hypsometry\\hypsometric_integral.csv",
+        "zones": 1,
+        "cells": 59538,
+        "min_m": 1756.1802,
+        "max_m": 2804.2561,
+        "mean_m": 2342.3456,
+        "hypsometric_integral": 0.5593,
+        "integral_area_under_curve": 0.5593,
+        "script": ".hydroclaw/scripts/20261113T032724Z_hypsometry.py",
+        "script_sha256": "d14abc09232490b28e4d5b204e3a61856d2f4ee483c2cdfd92fec5938c59d86b",
+        "packages": {
+          "rasterio": "1.5.2",
+          "geopandas": "1.2.0"
+        },
+        "method_id": "geo.hypsometry.strahler@python:rasterio",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "morphometry",
+      "skill": "hydro-run-python",
+      "capability": "geo.basin.morphometry",
+      "purpose": "Morphometric parameters: area, perimeter, basin length, relief ratio, form, circularity and elongation ratios, Strahler orders, drainage density, stream frequency, bifurcation and length ratios",
+      "runtime": "python",
+      "dependsOn": [
+        "basin",
+        "streams",
+        "fdir",
+        "filled"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "morphometry",
+        "method_id": "geo.morph.horton_strahler@python:pysheds",
+        "packages": [
+          "pysheds",
+          "rasterio",
+          "geopandas"
+        ],
+        "imports": [
+          "pysheds"
+        ],
+        "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB', 'PROJ_DATA', 'GDAL_DATA'): os.environ.pop(k, None)\nimport numpy as np\nimport pandas as pd\nimport geopandas as gpd\nimport rasterio\nfrom rasterio import features\nfrom pysheds.grid import Grid\n# Basin morphometry (Horton 1945; Strahler 1957; Schumm 1956; Miller 1953) from the basin\n# polygon, the D8 pointer, the stream raster and the DEM, on the grid's projected CRS:\n#   area A, perimeter P, basin length L (longest dimension: greatest distance between points\n#   of the boundary), relief H, relief ratio H/L, form factor A/L^2, circularity 4 pi A / P^2,\n#   elongation 2 sqrt(A/pi) / L; Strahler order of the stream cells (pysheds Grid.stream_order);\n#   number of streams of order u = order-u cells whose D8 downstream cell is not of order u;\n#   stream length along D8 steps; drainage density sum(L)/A, stream frequency sum(N)/A,\n#   bifurcation ratio and length ratio as means of N_u/N_u+1 and Lbar_u+1/Lbar_u.\np = inputs()\nfor k in ('file', 'streams', 'fdir', 'dem'):\n    if not p.get(k):\n        fail(f\"geo.basin.morphometry needs '{k}'\")\nwith rasterio.open(p['fdir']) as src:\n    crs, tr, shp = src.crs, src.transform, src.shape\nif crs is None or crs.is_geographic:\n    fail('morphometry needs grids in a projected CRS in metres')\nbasin = gpd.read_file(p['file'])\nbasin = (basin.set_crs(4326) if basin.crs is None else basin).to_crs(crs)\npoly = basin.union_all()\ninside = features.rasterize([(poly, 1)], out_shape=shp, transform=tr, fill=0, dtype='uint8').astype(bool)\nA = poly.area / 1e6\nP = poly.length / 1e3\nhull = np.asarray(poly.convex_hull.exterior.coords)\nL = float(np.max(np.hypot(hull[:, None, 0] - hull[None, :, 0], hull[:, None, 1] - hull[None, :, 1]))) / 1e3\nwith rasterio.open(p['dem']) as d:\n    if d.shape != shp:\n        fail('the DEM and the flow-direction grid differ in shape')\n    z = d.read(1, masked=True).astype(float).filled(np.nan)\nzb = z[inside & np.isfinite(z)]\nH = float(zb.max() - zb.min())\ndirmap = (64, 128, 1, 2, 4, 8, 16, 32) if p.get('esri_pointer') else (128, 1, 2, 4, 8, 16, 32, 64)\ngrid = Grid.from_raster(p['fdir'])\nfdir = grid.read_raster(p['fdir'])\nfdir[~np.isfinite(fdir)] = 0\nst = grid.read_raster(p['streams'])\nnet = (np.nan_to_num(np.asarray(st, dtype=float)) > 0) & inside\nmask = grid.view(st) > 0\nmask[:] = net\nif not hasattr(np, 'in1d'):\n    np.in1d = np.isin  # pysheds 0.5 calls np.in1d, removed in numpy 2.4; isin is its replacement\norder = np.asarray(grid.stream_order(fdir, mask, dirmap=dirmap)).astype(int)\norder[~net] = 0\n# D8 steps: row/col offsets and lengths for each pointer value\nstep = dict(zip(dirmap, [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)]))\ncs = abs(tr.a)\nf = np.asarray(fdir).astype(int)\nrows = []\nfor u in range(1, order.max() + 1):\n    rr, cc = np.nonzero(order == u)\n    if not len(rr):\n        continue\n    n, length = 0, 0.0\n    for r, c in zip(rr, cc):\n        dr, dc = step.get(f[r, c], (0, 0))\n        length += cs * (np.sqrt(2) if dr and dc else 1)\n        r2, c2 = r + dr, c + dc\n        if (dr, dc) == (0, 0) or not (0 <= r2 < shp[0] and 0 <= c2 < shp[1]) or order[r2, c2] != u:\n            n += 1\n    rows.append({'order': u, 'streams': n, 'length_km': length / 1e3, 'mean_length_km': length / 1e3 / n})\norders = pd.DataFrame(rows)\nif orders.empty:\n    fail('no stream cells inside the basin')\nLt = float(orders.length_km.sum())\nNt = int(orders.streams.sum())\nrb = [a / b for a, b in zip(orders.streams[:-1], orders.streams[1:]) if b]\nrl = [b / a for a, b in zip(orders.mean_length_km[:-1], orders.mean_length_km[1:]) if a]\nm = {'area_km2': A, 'perimeter_km': P, 'basin_length_km': L, 'relief_m': H, 'relief_ratio': H / 1e3 / L,\n     'form_factor': A / L ** 2, 'circularity_ratio': 4 * np.pi * A / P ** 2, 'elongation_ratio': 2 * np.sqrt(A / np.pi) / L,\n     'max_strahler_order': int(orders.order.max()), 'stream_count': Nt, 'stream_length_km': Lt,\n     'drainage_density_km_per_km2': Lt / A, 'stream_frequency_per_km2': Nt / A,\n     'bifurcation_ratio': float(np.mean(rb)) if rb else None, 'length_ratio': float(np.mean(rl)) if rl else None}\npath = out('morphometry.csv')\npd.DataFrame([{'parameter': k, 'value': v} for k, v in m.items()]).to_csv(path, index=False)\nop = out('stream_orders.csv')\norders.to_csv(op, index=False)\ncomplete({'output_file': str(path), 'orders_file': str(op), **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()}})\n",
+        "inputs": {
+          "file": "Analysis\\q1\\basin\\watershed.geojson",
+          "streams": ".\\Analysis\\q1\\streams\\streams.tif",
+          "dem": ".\\Analysis\\q1\\filled\\dem_filled.tif",
+          "fdir": ".\\Analysis\\q1\\fdir\\flow_direction_d8.tif"
+        },
+        "output_dir": "Analysis/q1/morphometry",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:27:17.896Z",
+      "completedAt": "2026-11-13T03:27:38.246Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-27-18-358Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\morphometry\\morphometry.csv",
+        "orders_file": "Analysis\\q1\\morphometry\\stream_orders.csv",
+        "area_km2": 53.5842,
+        "perimeter_km": 55.38,
+        "basin_length_km": 15.5881,
+        "relief_m": 1048.0759,
+        "relief_ratio": 0.0672,
+        "form_factor": 0.2205,
+        "circularity_ratio": 0.2196,
+        "elongation_ratio": 0.5299,
+        "max_strahler_order": 3,
+        "stream_count": 19,
+        "stream_length_km": 35.4742,
+        "drainage_density_km_per_km2": 0.662,
+        "stream_frequency_per_km2": 0.3546,
+        "bifurcation_ratio": 5,
+        "length_ratio": 3.3805,
+        "script": ".hydroclaw/scripts/20261113T032721Z_morphometry.py",
+        "script_sha256": "3733fd582ef3547b4b7465a608675f291072410e91f5bef4abfcd144adaf5527",
+        "packages": {
+          "pysheds": "0.5",
+          "rasterio": "1.5.2",
+          "geopandas": "1.2.0"
+        },
+        "method_id": "geo.morph.horton_strahler@python:pysheds",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "nhd",
+      "skill": "hydro-run-python",
+      "capability": "fetch.geo.hydrography",
+      "purpose": "NHDPlus HR flowlines over the region, to check the extracted network",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "nhd",
+        "method_id": "geo.fetch.nhd_wbd@python:pynhd",
+        "packages": [
+          "pynhd"
+        ],
+        "imports": [
+          "pynhd"
+        ],
+        "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB','PROJ_DATA','GDAL_DATA'): os.environ.pop(k,None)\nimport json, re\nimport geopandas as gpd\nfrom pynhd import NHDPlusHR\nfrom shapely.geometry import box, shape\np=inputs()\nlayer=str(p.get('layer') or 'flowline').lower()\nif layer not in ('flowline','catchment','waterbody','huc12'):\n    fail(f'pynhd NHDPlusHR serves flowline, catchment, waterbody and huc12, not {layer}; use geo.fetch.nhd_wbd@python:pygeohydro for WBD hydrologic units')\nhuc=str(p['huc']).strip() if p.get('huc') else None\ng=p.get('geometry')\nif g:\n    s=str(g).strip() if not isinstance(g,dict) else json.dumps(g)\n    if s.startswith('{'):\n        d=json.loads(s); feats=d['features'] if 'features' in d else [d.get('geometry',d)]\n        area=gpd.GeoSeries([shape(f.get('geometry',f)) for f in feats],crs=4326)\n    else:\n        area=gpd.read_file(s).geometry\n        if area.crs is None: area=area.set_crs(4326)\n    area=area.to_crs(4326).union_all()\nelif p.get('bbox') is not None:\n    b=p['bbox']; b=[float(x) for x in (b.split(',') if isinstance(b,str) else b)]\n    area=box(*b)\nelif huc:\n    if not re.fullmatch(r'\\d{2,12}',huc): fail(f'huc must be 2 to 12 digits, got {huc}')\n    units=NHDPlusHR('huc12').bysql(f\"HUC12 LIKE '{huc}%'\")\n    if units is None or units.empty: fail(f'No NHDPlus HR HUC12 units found under HUC {huc}')\n    area=units.to_crs(4326).union_all()\nelse:\n    fail('fetch.geo.hydrography needs bbox, geometry or huc')\ngdf=NHDPlusHR(layer).bygeom(area,geo_crs=4326)\nif gdf is None or gdf.empty: fail(f'NHDPlus HR returned no {layer} features for the area')\ngdf=gdf.to_crs(4326)\npath=out(f'nhdplushr_{layer}.geojson'); gdf.to_file(path,driver='GeoJSON')\ncomplete({'output_file':str(path),'rows':len(gdf),'layer':layer,'huc':huc,'crs':'EPSG:4326','bbox':[float(x) for x in gdf.total_bounds],\n 'geometry_type':sorted(set(gdf.geom_type)),'source':'USGS NHDPlus High Resolution map service via pynhd.NHDPlusHR'})\n",
+        "inputs": {
+          "layer": "flowline",
+          "bbox": {
+            "west": -105.5,
+            "south": 39.95,
+            "east": -105.25,
+            "north": 40.1
+          }
+        },
+        "output_dir": "Data/geo-hydrography_bae8cc"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:25:19.846Z",
+      "completedAt": "2026-11-13T03:26:04.579Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-25-34-574Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Data\\geo-hydrography_bae8cc\\nhdplushr_flowline.geojson",
+        "rows": 2070,
+        "layer": "flowline",
+        "huc": null,
+        "crs": "EPSG:4326",
+        "bbox": [
+          -105.52647928039046,
+          39.93977727109377,
+          -105.22048107956094,
+          40.10777340367543
+        ],
+        "geometry_type": [
+          "LineString"
+        ],
+        "source": "USGS NHDPlus High Resolution map service via pynhd.NHDPlusHR",
+        "script": ".hydroclaw/scripts/20261113T032536Z_nhd.py",
+        "script_sha256": "1b0c6eaa3ebfef2bbc90e9c6517ee929a22c8b0c7f865810887b7ec38aa234a9",
+        "packages": {
+          "pynhd": "0.19.4"
+        },
+        "method_id": "geo.fetch.nhd_wbd@python:pynhd",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "fig_basin",
+      "skill": "hydro-run-python",
+      "capability": "figure.map",
+      "purpose": "Map of the basin boundary and stream network over the DEM",
+      "runtime": "python",
+      "dependsOn": [
+        "basin",
+        "streams"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "fig_basin",
+        "method_id": "figure.map.cartopy@python:cartopy",
+        "packages": [
+          "cartopy",
+          "matplotlib",
+          "geopandas",
+          "rioxarray"
+        ],
+        "imports": [
+          "cartopy"
+        ],
+        "script": "# Map figure with cartopy (house style, compute/skills/_shared/hydro_style.py). 'file' (or 'points') is:\n#   a CF NetCDF grid: one panel per value of its non-spatial dimension (month, scenario, time; up to 12)\n#     with shared colour limits; cells where a 'robust' variable is 0 are hatched (low model agreement);\n#   a raster (GeoTIFF), shown in lat/lon;\n#   a vector file (GeoJSON, shapefile, GeoPackage): polygons and lines drawn, points coloured by value;\n#   a CSV of points with lat/lon columns, or joined to a 'sites' table on a shared id column.\n# 'variable' or 'value_col' names what to colour, 'label' the colour-bar label, 'outline' a vector file\n# (study area, basin) drawn on top. Fields take a sequential scale (YlGnBu for precipitation, viridis\n# otherwise); anomalies, changes, trends and signed values a diverging scale centred on zero.\nimport os\nimport numpy as np, pandas as pd, xarray as xr\nimport json as _json\nPRECIP = ('pr', 'precip', 'precipitation', 'prcp', 'ppt', 'tp', 'rain')\n\n\ndef files_of(v):\n    # a path, a list of paths, or a fetch step's outputs ([{file, ...}]); comma-separated text too\n    if v is None or v == '' or v == []:\n        return []\n    if isinstance(v, str):\n        v = _json.loads(v) if v.strip()[:1] == '[' else v.split(',')\n    v = v if isinstance(v, list) else [v]\n    return [str(x.get('file') or x.get('output_file')) if isinstance(x, dict) else str(x).strip() for x in v if x]\n\n\ndef is_precip(name, da=None):\n    n = str(name).lower()\n    sn = str((da.attrs if da is not None else {}).get('standard_name', '')).lower()\n    return n in PRECIP or n.split('_')[0] in PRECIP or 'precipitation' in sn\n\n\ndef grid_var(ds, want=None):\n    # the data variable of a CF NetCDF: the named one, else the only one on time or lat/lon\n    if want and want in ds.data_vars:\n        return want\n    vs = [k for k, d in ds.data_vars.items() if 'time' in d.dims or {'lat', 'lon'} <= set(d.dims) or {'y', 'x'} <= set(d.dims)]\n    if len(vs) != 1:\n        fail(f\"cannot tell which variable to use among {list(ds.data_vars)}; give 'variable'\")\n    return vs[0]\n\n\ndef series_table(path):\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f'{path} has no date column')\n    d[dc] = pd.to_datetime(d[dc], errors='coerce')\n    d = d.dropna(subset=[dc]).set_index(dc).sort_index()\n    d.index.name = 'time'\n    return d[[c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]]\n\n\ndef unit_step(da):\n    # temperature to degC, precipitation fluxes to mm d-1, metres to mm (CF units)\n    u = str(da.attrs.get('units', '')).replace(' ', '').lower()\n    if u == 'k':\n        return (da - 273.15).assign_attrs(da.attrs, units='degC')\n    if u in ('kgm-2s-1', 'kg/m2/s', 'kgm**-2s**-1', 'mm/s', 'mms-1'):\n        return (da * 86400).assign_attrs(da.attrs, units='mm d-1')\n    if u == 'mm/day':\n        return da.assign_attrs(units='mm d-1')\n    if u == 'm':\n        return (da * 1000).assign_attrs(da.attrs, units='mm')\n    return da\nimport matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\nimport cartopy.crs as ccrs\nimport cartopy.feature as cfeature\nfrom hydro_style import apply_publication_style, map_gridlines, finalize_figure, PALETTE\n\np = inputs()\nsrc = files_of(p.get('file')) or files_of(p.get('points'))\nif not src:\n    fail(\"give 'file' (grid, raster, vector or CSV of points) or 'points'\")\nf = src[0]\next = os.path.splitext(f)[1].lower()\nwant = p.get('variable') or p.get('value_col') or p.get('column')\nlabel = p.get('label')\nSIGNED = ('anom', 'delta', 'change', 'trend', 'slope', 'bias', 'diff')\napply_publication_style(font_size=14, axes_linewidth=1.5)\n\n\ndef lat_lon_cols(d):\n    lc = next((c for c in d.columns if str(c).lower() in ('lat', 'latitude', 'dec_lat_va', 'y')), None)\n    oc = next((c for c in d.columns if str(c).lower() in ('lon', 'long', 'longitude', 'dec_long_va', 'x')), None)\n    return lc, oc\n\n\ndef scale(values, name, attrs):\n    v = np.asarray(values, float)\n    v = v[np.isfinite(v)]\n    if not v.size:\n        fail(f'{name}: no finite values to map')\n    signed = any(s in str(name).lower() or s in str(attrs.get('long_name', '')).lower() for s in SIGNED) or (v.min() < 0 < v.max())\n    pr = is_precip(str(name).split('_')[0]) or is_precip(str(attrs.get('variable', ''))) or 'precip' in str(attrs.get('long_name', '')).lower()\n    if signed:\n        m = float(np.nanpercentile(np.abs(v), 98)) or float(np.abs(v).max()) or 1.0\n        return dict(cmap=p.get('cmap') or ('BrBG' if pr else 'RdBu_r'), vmin=-m, vmax=m)\n    return dict(cmap=p.get('cmap') or ('YlGnBu' if pr else 'viridis'), vmin=float(np.nanpercentile(v, 1)), vmax=float(np.nanpercentile(v, 99)))\n\n\ndef outline(ax):\n    path = p.get('outline') or p.get('area')\n    if path and isinstance(path, str) and os.path.exists(path):\n        import geopandas as gpd\n        g = gpd.read_file(path).to_crs(4326)\n        ax.add_geometries(g.geometry, crs=ccrs.PlateCarree(), facecolor='none', edgecolor='black', linewidth=1.5)\n\n\npanels, kind, extent = [], None, None\nif ext in ('.nc', '.nc4', '.netcdf'):\n    ds = xr.open_dataset(f)\n    v = 'delta_median' if want is None and 'delta_median' in ds else grid_var(ds, want) if want is None or want in ds else fail(f\"'{want}' is not in {f} ({list(ds.data_vars)})\")\n    da = unit_step(ds[v])\n    da.attrs.setdefault('variable', ds.attrs.get('variable', v))\n    robust = ds['robust'] if 'robust' in ds else None\n    if 'lon' not in da.dims or 'lat' not in da.dims:\n        fail(f'{v} has no lat/lon dimensions ({da.dims})')\n    da = da.assign_coords(lon=((da.lon + 180) % 360) - 180).sortby('lon')\n    for d in [d for d in da.dims if d not in ('lat', 'lon')]:\n        if da.sizes[d] == 1:\n            da = da.isel({d: 0})\n            robust = robust.isel({d: 0}) if robust is not None and d in robust.dims else robust\n    extra = [d for d in da.dims if d not in ('lat', 'lon')]\n    if len(extra) > 1:\n        fail(f'{v} has more than one non-spatial dimension {extra}; select one first')\n    if extra and da.sizes[extra[0]] > 12:\n        fail(f'{v} has {da.sizes[extra[0]]} steps along {extra[0]}; map at most 12 (take a climatology or a period mean first)')\n    names = {m: n for m, n in zip(range(1, 13), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])}\n    for i in (range(da.sizes[extra[0]]) if extra else [None]):\n        a = da.isel({extra[0]: i}) if extra else da\n        r = robust.isel({extra[0]: i}) if robust is not None and extra and extra[0] in robust.dims else robust\n        key = a[extra[0]].values.item() if extra else None\n        title = (names.get(key, str(key)) if extra[0] == 'month' else str(key)[:10]) if extra else None\n        panels.append((title, a, r))\n    kind = 'grid'\n    units = da.attrs.get('units', '')\n    label = label or f\"{da.attrs.get('long_name') or v} ({units})\" if units else (label or str(v))\n    sc = scale(da.values, v, da.attrs)\n    extent = [float(da.lon.min()), float(da.lon.max()), float(da.lat.min()), float(da.lat.max())]\nelif ext in ('.tif', '.tiff', '.vrt'):\n    import rioxarray\n    da = rioxarray.open_rasterio(f, masked=True).squeeze(drop=True)\n    if 'band' in da.dims:\n        da = da.isel(band=0)\n    da = da.rio.reproject('EPSG:4326').rename(x='lon', y='lat')\n    panels.append((None, da, None))\n    kind = 'grid'\n    label = label or os.path.splitext(os.path.basename(f))[0].replace('_', ' ')\n    sc = scale(da.values, label, {})\n    extent = [float(da.lon.min()), float(da.lon.max()), float(da.lat.min()), float(da.lat.max())]\nelse:\n    import geopandas as gpd\n    if ext == '.csv':\n        d = pd.read_csv(f)\n        lc, oc = lat_lon_cols(d)\n        if lc is None and p.get('sites'):\n            s = pd.read_csv(files_of(p.get('sites'))[0]) if str(files_of(p.get('sites'))[0]).lower().endswith('.csv') else pd.DataFrame(gpd.read_file(files_of(p.get('sites'))[0]).drop(columns='geometry'))\n            idc = next((c for c in ('site_no', 'site', 'station', 'site_id', 'well_id', 'id') if c in d.columns and c in s.columns), None)\n            if idc is None:\n                fail('the points and the sites table share no id column (site_no, site, station, site_id, well_id, id)')\n            d = d.merge(s.astype({idc: str}), left_on=d[idc].astype(str), right_on=idc, how='left', suffixes=('', '_site'))\n            lc, oc = lat_lon_cols(d)\n        if lc is None:\n            fail(f'{f} has no lat/lon columns; give a sites table with them as \"sites\"')\n        g = gpd.GeoDataFrame(d, geometry=gpd.points_from_xy(d[oc], d[lc]), crs=4326)\n    else:\n        g = gpd.read_file(f).to_crs(4326)\n    panels.append((None, g, None))\n    kind = 'vector'\n    col = want if want in g.columns else None\n    if want and col is None:\n        fail(f\"'{want}' is not a column of {f} ({', '.join(map(str, g.columns))})\")\n    sc = scale(g[col].values, col, {}) if col else None\n    label = label or (col.replace('_', ' ') if col else None)\n    x0, y0, x1, y1 = g.total_bounds\n    pad = 0.08 * max(x1 - x0, y1 - y0, 0.05)\n    extent = [x0 - pad, x1 + pad, y0 - pad, y1 + pad]\n\nn = len(panels)\nncol = 1 if n == 1 else 2 if n <= 4 else 3 if n <= 9 else 4\nnrow = int(np.ceil(n / ncol))\nproj = ccrs.LambertConformal(central_longitude=(extent[0] + extent[1]) / 2, central_latitude=(extent[2] + extent[3]) / 2, standard_parallels=(extent[2], extent[3]) if extent[3] - extent[2] > 1 else (33, 45))\nfig, axes = plt.subplots(nrow, ncol, figsize=(4.2 * ncol + 1.6, 3.9 * nrow), subplot_kw={'projection': proj}, squeeze=False)\nmappable = None\nfor i, ax in enumerate(axes.flat):\n    if i >= n:\n        ax.set_visible(False)\n        continue\n    title, obj, rob = panels[i]\n    ax.set_extent(extent, crs=ccrs.PlateCarree())\n    if kind == 'grid':\n        mappable = ax.pcolormesh(obj.lon, obj.lat, obj.values, transform=ccrs.PlateCarree(), shading='auto', **sc)\n        if rob is not None and obj.sizes.get('lat', 0) and float((rob == 0).sum()):\n            ax.contourf(obj.lon, obj.lat, (rob.values == 0).astype(float), levels=[0.5, 1.5], colors='none', hatches=['///'], transform=ccrs.PlateCarree())\n    else:\n        polys = obj[obj.geom_type.isin(['Polygon', 'MultiPolygon'])]\n        lines = obj[obj.geom_type.isin(['LineString', 'MultiLineString'])]\n        pts = obj[obj.geom_type == 'Point']\n        col = want if want in obj.columns else None\n        if len(polys):\n            if col:\n                polys.plot(ax=ax, column=col, transform=ccrs.PlateCarree(), edgecolor='black', linewidth=0.8, **sc)\n            else:\n                ax.add_geometries(polys.geometry, crs=ccrs.PlateCarree(), facecolor=PALETTE['blue_main'], alpha=0.25, edgecolor=PALETTE['blue_main'], linewidth=1.8)\n        if len(lines):\n            ax.add_geometries(lines.geometry, crs=ccrs.PlateCarree(), facecolor='none', edgecolor=PALETTE['blue_main'], linewidth=1.0)\n        if len(pts):\n            if col:\n                mappable = ax.scatter(pts.geometry.x, pts.geometry.y, c=pts[col], s=46, edgecolor='black', linewidth=0.6, transform=ccrs.PlateCarree(), zorder=3, **sc)\n            else:\n                ax.scatter(pts.geometry.x, pts.geometry.y, s=40, color=PALETTE['red_strong'], edgecolor='black', linewidth=0.6, transform=ccrs.PlateCarree(), zorder=3)\n        if col and len(polys) and mappable is None:\n            mappable = plt.cm.ScalarMappable(cmap=sc['cmap'], norm=plt.Normalize(sc['vmin'], sc['vmax']))\n    ax.add_feature(cfeature.STATES.with_scale('10m'), linewidth=0.5, edgecolor='0.4')\n    ax.add_feature(cfeature.COASTLINE.with_scale('10m'), linewidth=0.6)\n    outline(ax)\n    map_gridlines(ax, left=(i % ncol == 0), bottom=(i // ncol == nrow - 1 or i + ncol >= n), n=2 if ncol > 1 else 3, xpadding=6, ypadding=6)\n    if title:\n        ax.set_title(title, fontsize=13)\nif mappable is not None:\n    cb = fig.colorbar(mappable, ax=[a for a in axes.flat if a.get_visible()], shrink=0.85 if nrow > 1 else 0.9, pad=0.08)\n    cb.set_label(label or 'value')\nname = str(p.get('output_name') or f'map_{os.path.splitext(os.path.basename(f))[0]}')\npath = out(f'{name}.png')\nwritten = finalize_figure(fig, path, bbox_inches='tight')\ncomplete({'output_file': written[0], 'figure': written[0], 'outputs': written, 'panels': n, 'source': f, 'colour_scale': (sc or {}).get('cmap'),\n          'limits': [round((sc or {}).get('vmin', np.nan), 4), round((sc or {}).get('vmax', np.nan), 4)] if sc else None, 'label': label,\n          'hatched': 'cells with model agreement below the threshold' if any(r is not None for _, _, r in panels) else None})\n",
+        "inputs": {
+          "file": "Analysis\\q1\\basin\\watershed.geojson"
+        },
+        "output_dir": "Analysis/q1/fig_basin",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:27:17.896Z",
+      "completedAt": "2026-11-13T03:27:32.658Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-27-19-982Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\fig_basin\\map_watershed.png",
+        "figure": "Analysis\\q1\\fig_basin\\map_watershed.png",
+        "outputs": [
+          "Analysis\\q1\\fig_basin\\map_watershed.png"
+        ],
+        "panels": 1,
+        "source": "Analysis\\q1\\basin\\watershed.geojson",
+        "colour_scale": null,
+        "limits": null,
+        "label": null,
+        "hatched": null,
+        "script": ".hydroclaw/scripts/20261113T032723Z_fig_basin.py",
+        "script_sha256": "fcf971f306e64947346fc7e6e1d8c1e53b2cd57b9f996bce968b0c89e5ba3e88",
+        "packages": {
+          "cartopy": "0.26.0",
+          "matplotlib": "3.11.2",
+          "geopandas": "1.2.0",
+          "rioxarray": "0.24.0"
+        },
+        "method_id": "figure.map.cartopy@python:cartopy",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "study_map",
+      "skill": "hydro-map-study-area",
+      "capability": "map.study_area",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:25:19.846Z",
+      "completedAt": "2026-11-13T03:25:35.646Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-25-23-667Z_hydro-map-study-area.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/study_map/study_map.png",
+        "outputs": [
+          "Analysis/q1/study_map/study_map.png",
+          "Analysis/q1/study_map/places.csv"
+        ],
+        "places": [
+          {
+            "id": "06727500",
+            "kind": "USGS gage",
+            "name": "FOURMILE CREEK AT ORODELL, CO",
+            "lat": 40.01866667,
+            "lon": -105.32625,
+            "basin_km2": 62.8
+          }
+        ],
+        "basemap": "cartopy",
+        "tables": [
+          {
+            "name": "Study places",
+            "columns": [
+              "id",
+              "kind",
+              "name",
+              "lat",
+              "lon",
+              "basin_mi2"
+            ],
+            "rows": [
+              [
+                "06727500",
+                "USGS gage",
+                "FOURMILE CREEK AT ORODELL, CO",
+                40.0187,
+                -105.3263,
+                24.2
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    },
+    {
+      "id": "data_overview",
+      "skill": "hydro-data-overview",
+      "capability": "figure.data_coverage",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "runtime": "python",
+      "dependsOn": [
+        "dem",
+        "nhd"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T03:26:33.722Z",
+      "completedAt": "2026-11-13T03:26:40.623Z",
+      "error": "Skill 'hydro-data-overview' failed: No datasets with data files under Data/ yet; run the questions that fetch them first. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-26-36-973Z_hydro-data-overview.json",
+      "cached": false,
+      "output": null
+    }
+  ]
+}

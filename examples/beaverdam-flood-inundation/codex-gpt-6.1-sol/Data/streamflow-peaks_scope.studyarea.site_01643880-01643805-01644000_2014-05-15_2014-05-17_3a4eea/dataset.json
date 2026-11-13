@@ -1,0 +1,24 @@
+{
+  "id": "streamflow-peaks_scope.studyarea.site_01643880-01643805-01644000_2014-05-15_2014-05-17_3a4eea",
+  "source": "fetch.streamflow.peaks",
+  "request": {
+    "bbox": "{scope.studyArea.bbox}",
+    "end": "2014-05-17",
+    "site": "{scope.studyArea.site}",
+    "site_lat": "{scope.studyArea.lat}",
+    "site_lon": "{scope.studyArea.lon}",
+    "sites": [
+      "01643880",
+      "01643805",
+      "01644000"
+    ],
+    "start": "2014-05-15"
+  },
+  "versions": [],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "fetch_surface_marks"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+dataset,label,source,interval,first,last,records,completeness_pct,longest_gap_days,version,retrieved,questions
+snow-station_1057-co-sntl_2004-08-01_2026-11-12_a35e74,Q1  1057:CO:SNTL snow.station,fetch.snow.station,daily,2004-10-01,2026-11-12,8078,99.3,0.0,v1,2026-11-12,q1

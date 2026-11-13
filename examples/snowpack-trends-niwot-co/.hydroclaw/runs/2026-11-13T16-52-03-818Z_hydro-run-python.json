@@ -1,0 +1,49 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794588655753-656a8e",
+    "step": "fig_trend_timing",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T16:52:03.818Z",
+  "finishedAt": "2026-11-13T16:52:11.036Z",
+  "exitCode": 1,
+  "params": {
+    "name": "fig_trend_timing",
+    "method_id": "figure.trend.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib",
+      "scipy",
+      "pandas"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "# Annual values with the Sen (1968) slope line and the Mann-Kendall test (Mann 1945; Kendall 1975):\n# S statistic, variance corrected for ties, normal approximation with continuity correction, two-sided\n# p-value. The line is the Theil-Sen fit (scipy.stats.theilslopes, Conover intercept).\n# Inputs: file (CSV with a year column, water_year or year, or a date column; one value per year),\n# column (the value column; the one numeric column otherwise), ylabel, output_name.\nimport json, math\nimport numpy as np, pandas as pd\nfrom scipy import stats\nimport matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt\nfrom matplotlib.ticker import MaxNLocator\nfrom hydro_style import apply_publication_style, finalize_figure, column_label, PALETTE\n\np = inputs()\n\n\ndef table(key):\n    v = p.get(key)\n    if isinstance(v, list): v = v[0] if v else None\n    if isinstance(v, dict): v = v.get('output_file') or v.get('file')\n    if not v: fail(f\"input '{key}' is missing\")\n    return str(v), pd.read_csv(v)\n\n\nf, d = table('file')\nyc = next((c for c in d.columns if str(c).lower() in ('water_year', 'year', 'wy', 'climate_year')), None)\ndc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time')), None)\nif yc is None and dc is None: fail(f'{f} has no year or date column')\nyears = pd.to_numeric(d[yc], errors='coerce') if yc else pd.to_datetime(d[dc], errors='coerce').dt.year\ncol = p.get('column')\nif col and col not in d.columns: fail(f\"{f} has no column '{col}' ({', '.join(map(str, d.columns))})\")\nif not col:\n    num = [c for c in d.columns if c not in (yc, dc) and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) != 1: fail(f\"{f} has {len(num)} numeric columns ({', '.join(map(str, num))}); give 'column'\")\n    col = num[0]\ns = pd.Series(pd.to_numeric(d[col], errors='coerce').values, index=years.values).dropna()\ns = s[pd.notna(s.index)]\nif s.index.duplicated().any(): fail(f'{f} has more than one value for some years ({sorted(set(s.index[s.index.duplicated()]))[:5]}); give one value per year')\ns = s.sort_index()\nif len(s) < 10: fail(f'{len(s)} annual values of {col}; the Mann-Kendall normal approximation needs at least 10')\nx = s.index.values.astype(float); y = s.values.astype(float); n = len(y)\n\nS = float(sum(np.sign(y[i + 1:] - y[i]).sum() for i in range(n - 1)))\n_, ties = np.unique(y, return_counts=True)\nvar = (n * (n - 1) * (2 * n + 5) - sum(t * (t - 1) * (2 * t + 5) for t in ties if t > 1)) / 18.0\nz = (S - np.sign(S)) / math.sqrt(var) if var > 0 else 0.0\npval = float(2 * stats.norm.sf(abs(z)))\ntau = S / (n * (n - 1) / 2)\nslope, intercept, lo, hi = stats.theilslopes(y, x, alpha=0.95)\n\nylab = column_label(col, p.get('ylabel'))\nunit = ylab[ylab.rfind('(') + 1:-1] if ylab.endswith(')') else 'units'\napply_publication_style(font_size=12, axes_linewidth=1.2)\nfig, ax = plt.subplots(figsize=(7, 3.8))\nax.plot(x, y, 'o-', ms=4, lw=0.8, color=PALETTE['blue_main'], label='annual value')\nax.plot(x, intercept + slope * x, color=PALETTE['red_strong'], lw=1.6,\n        label=f'Sen slope {slope * 10:+.3g} {unit} per decade (Mann-Kendall p = {pval:.3f})')\nax.set_xlabel('Water year' if str(yc).lower() == 'water_year' else 'Year'); ax.set_ylabel(ylab)\nax.xaxis.set_major_locator(MaxNLocator(integer=True))\nax.legend(loc='upper left', bbox_to_anchor=(0, -0.18), frameon=False, fontsize=9)\nname = p.get('output_name') or f'trend_{col}'\nwritten = finalize_figure(fig, out(f'{name}.png'), bbox_inches='tight')\nres = {'column': col, 'n': n, 'first_year': int(x[0]), 'last_year': int(x[-1]), 'sen_slope_per_year': float(slope),\n       'sen_slope_per_decade': float(slope * 10), 'slope_95ci_per_year': [float(lo), float(hi)], 'intercept': float(intercept),\n       'mk_S': S, 'mk_z': float(z), 'mk_p': pval, 'kendall_tau': float(tau)}\nsp = out(f'{name}_trend.json'); json.dump(res, open(sp, 'w'), indent=1)\ncomplete({'output_file': written[0], 'figure': written[0], 'outputs': written + [sp], **res})\n",
+    "inputs": {
+      "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv"
+    },
+    "output_dir": "Analysis/q1/fig_trend_timing",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "type": "error",
+    "message": "Analysis\\q1\\metrics\\snowpack_metrics.csv has 9 numeric columns (peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day, coverage, season_start_calendar_doy, season_end_calendar_doy, season_length_days, max_3day_melt_mm); give 'column'"
+  }
+}

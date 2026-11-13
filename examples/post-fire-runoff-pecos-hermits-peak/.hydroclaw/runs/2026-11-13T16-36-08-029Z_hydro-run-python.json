@@ -1,0 +1,65 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794587767233-63aaa9",
+    "step": "coverage_fig",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T16:36:08.029Z",
+  "finishedAt": "2026-11-13T16:36:13.744Z",
+  "exitCode": 0,
+  "params": {
+    "name": "coverage_fig",
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "import json\nimport numpy as np\nimport pandas as pd\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nimport matplotlib.dates as mdates\nfrom hydro_style import apply_publication_style,finalize_figure,PALETTE\np=inputs()\nstart,end=pd.Timestamp(p[\"start\"]),pd.Timestamp(p[\"end\"])\ncalendar=pd.date_range(start,end)\nrows=[]\napply_publication_style(font_size=11,axes_linewidth=1.1)\nfig,ax=plt.subplots(figsize=(11,3.4))\nfor i,(port,name,cols) in enumerate([(\"discharge\",\"USGS daily discharge\",[\"flow_cfs\",\"discharge_cfs\",\"discharge\"]),(\"precipitation\",\"Open-Meteo daily precipitation\",[\"precip_mm\",\"precipitation_sum\",\"precipitation_mm\",\"precipitation\"])]):\n    df=pd.read_csv(p[port],parse_dates=[\"date\"])\n    col=next((c for c in cols if c in df),None)\n    if not col or df.empty: fail(\"Missing daily data for \"+name)\n    v=df.drop_duplicates(\"date\").set_index(\"date\")[col].reindex(calendar)\n    valid=v.notna().to_numpy()\n    changes=np.diff(np.r_[False,valid,False].astype(int))\n    for a,b in zip(np.where(changes==1)[0],np.where(changes==-1)[0]):\n        ax.barh(i,mdates.date2num(calendar[b-1]+pd.Timedelta(days=1))-mdates.date2num(calendar[a]),left=mdates.date2num(calendar[a]),height=.35,color=PALETTE[\"blue_main\"],edgecolor=\"none\")\n    missing=~valid\n    edges=np.diff(np.r_[False,missing,False].astype(int))\n    lengths=np.where(edges==-1)[0]-np.where(edges==1)[0]\n    rows.append({\"dataset\":name,\"input_file\":str(p[port]),\"first\":str(df.date.min().date()),\"last\":str(df.date.max().date()),\"expected_days\":len(calendar),\"valid_days\":int(valid.sum()),\"missing_days\":int(missing.sum()),\"completeness_pct\":100*float(valid.mean()),\"longest_gap_days\":int(lengths.max()) if len(lengths) else 0})\nax.set_yticks([0,1],[\"USGS daily discharge\",\"Open-Meteo daily precipitation\"])\nax.set_ylabel(\"Dataset\")\nax.set_xlabel(\"Date\")\nax.set_ylim(-.6,1.6)\nax.invert_yaxis()\nloc=mdates.AutoDateLocator(minticks=6,maxticks=10)\nax.xaxis.set_major_locator(loc);ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(loc));ax.xaxis_date()\nax.grid(axis=\"x\",alpha=.2)\nax.text(.01,.98,\"Pecos\",transform=ax.transAxes,ha=\"left\",va=\"top\",fontweight=\"bold\")\npaths=finalize_figure(fig,out(\"data_coverage.png\"),formats=[\"png\",\"pdf\"],dpi=300,pad=1.6)\npd.DataFrame(rows).to_csv(out(\"datasets.csv\"),index=False)\nwith open(out(\"README.md\"),\"w\") as f:\n    f.write(\"# Daily data coverage\\n\\nBlue spans mark days with valid input values across the study period. Gaps remain blank. Coverage is evaluated directly from the current plan inputs, using the screened discharge series and point precipitation archive; it does not imply that reanalysis precipitation is a basin observation. See datasets.csv for expected days, completeness and longest gaps. Both PNG and vector PDF are provided.\\n\")\ncomplete({\"output_file\":str(out(\"data_coverage.png\")),\"outputs\":[str(x) for x in paths],\"dataset_count\":len(rows),\"missing_days\":sum(r[\"missing_days\"] for r in rows)})\n",
+    "inputs": {
+      "discharge": "Analysis\\q1\\qaqc\\usgs_08378500_daily_qaqc.csv",
+      "precipitation": "Data\\climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf\\open_meteo_35.7084_-105.6827.csv",
+      "start": "2012-10-01",
+      "end": "2024-09-30"
+    },
+    "output_dir": "Analysis/q1/coverage_fig",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\coverage_fig\\data_coverage.png": "16b0a227e1e2f9f662b622f80823cd7262331e3f66dc246f60553f8df0b6722e",
+    "Analysis\\q1\\coverage_fig\\data_coverage.pdf": "fd32c9863648fa73cdb0ea39a39b398c51083f6014ec156c258a62c94c70de3f"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\coverage_fig\\data_coverage.png",
+    "outputs": [
+      "Analysis\\q1\\coverage_fig\\data_coverage.png",
+      "Analysis\\q1\\coverage_fig\\data_coverage.pdf"
+    ],
+    "dataset_count": 2,
+    "missing_days": 0,
+    "script": ".hydroclaw/scripts/20261113T163609Z_coverage_fig.py",
+    "script_sha256": "25359a6269e8005c0c4e71712ac9323c878201b68e0d526babd8b33d97b19fb1",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "type": "complete"
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540718760-9cc734",
+    "step": "phases",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:32:10.092Z",
+  "finishedAt": "2026-11-13T03:32:14.479Z",
+  "exitCode": 0,
+  "params": {
+    "name": "phases",
+    "method_id": "phase.cpc_oni@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "# Climate-mode phases by the NOAA CPC episode rule (CPC ONI table; Huang et al. 2017): a warm\n# (cold) episode is a run of at least min_months consecutive overlapping 3-month seasons with the\n# index at or above +threshold (at or below -threshold); every other season is neutral. CPC applies\n# the rule to the ONI rounded to 0.1 degC (round_to, default 0.1, half away from zero; 0 keeps\n# full precision). For the ONI (or a Nino index) the phases are el_nino / la_nina; for another\n# index (PDO, NAO) the same rule gives positive / negative. Writes the monthly phase series and\n# the episode table.\nimport os\nimport numpy as np\nimport pandas as pd\n\np = inputs()\n\n\ndef read_table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing\")\n    if str(path).lower().endswith(('.nc', '.nc4', '.zarr')):\n        fail(f\"input '{key}' is a grid; this method reads a series CSV (date and value columns)\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d.index = pd.to_datetime(d[dc], errors='coerce')\n    return d.drop(columns=[dc])\n\n\nSKIP = {'lat', 'lon', 'latitude', 'longitude', 'elevation', 'elevation_m', 'station', 'site', 'site_no', 'year', 'month'}\n\n\ndef value_column(d, key, prefer=()):\n    col = p.get(f'{key}_column') or (p.get('column') if key == 'file' else None)\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return col\n    num = [c for c in d.columns if str(c).lower() not in SKIP and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) == 1:\n        return num[0]\n    pref = [c for c in num if str(c).lower() in prefer]\n    if len(pref) == 1:\n        return pref[0]\n    # a transform keeps the raw column beside its result (flow_cfs, flow_cfs_anomaly): use the result\n    derived = [c for c in num if str(c).lower().endswith(('_anomaly', '_z', '_zscore', '_standardized'))]\n    if len(derived) == 1:\n        return derived[0]\n    fail(f\"input '{key}' has {len(num)} value columns ({', '.join(map(str, num))}); give {key}_column\")\n\n\ndef monthly(key, prefer=()):\n    d = read_table(key)\n    col = value_column(d, key, prefer)\n    s = pd.to_numeric(d[col], errors='coerce')\n    s.index = s.index.to_period('M')\n    n = s.groupby(level=0).count()\n    s = s.groupby(level=0).mean()   # a monthly file is unchanged; a finer one becomes monthly means\n    return s, col, int(n.max()) if len(n) else 0\n\n\ndef season_months(v):\n    if v in (None, '', []):\n        return None\n    if isinstance(v, (list, tuple)):\n        return [int(m) for m in v]\n    v = str(v).upper().strip()\n    if v.replace(',', '').isdigit():\n        return [int(m) for m in v.split(',')]\n    letters = 'JFMAMJJASOND' * 2\n    i = letters.find(v)\n    if i < 0 or not 1 <= len(v) <= 12:\n        fail(f\"season '{v}' is not a run of month initials (e.g. DJF, JJAS) or a list of month numbers\")\n    return [(i + k) % 12 + 1 for k in range(len(v))]\n\n\ns, col, per_month = monthly('file', prefer=('value', 'index', 'oni', 'anom', 'pdo', 'nao'))\nif per_month > 1:\n    fail('the index file has several values per month; this rule reads a monthly index')\ns = s.reindex(pd.period_range(s.index.min(), s.index.max(), freq='M'))\nthr = float(p.get('threshold', 0.5))\nnmin = int(p.get('min_months', 5))\nrnd = float(p.get('round_to', 0.1))\nv = np.sign(s) * np.floor(np.round(s.abs() / rnd, 6) + 0.5) * rnd if rnd > 0 else s\nname = os.path.basename(str(p['file'])).lower()\nhdr = ' '.join(map(str, read_table('file').columns)).lower()\nenso = any(k in name for k in ('oni', 'nino', 'enso')) or 'sst_total' in hdr\npos, neg = ('el_nino', 'la_nina') if enso else ('positive', 'negative')\nphase = pd.Series('neutral', index=s.index, dtype=object)\nepisode = pd.Series(0, index=s.index)\nevents = []\nfor sign, lab in ((1, pos), (-1, neg)):\n    hit = (sign * v >= thr - 1e-9).fillna(False).astype(bool)\n    run_id = (hit != hit.shift(fill_value=False)).cumsum()\n    for _, run in hit.groupby(run_id):\n        if bool(run.iloc[0]) and len(run) >= nmin:\n            phase[run.index] = lab\n            seg = s[run.index]\n            events.append({'phase': lab, 'start': str(run.index[0]), 'end': str(run.index[-1]), 'months': len(run),\n                           'peak': round(float(seg.max() if sign > 0 else seg.min()), 3)})\nevents.sort(key=lambda e: e['start'])\nfor i, e in enumerate(events, 1):\n    episode[pd.period_range(e['start'], e['end'], freq='M')] = i\n    e['episode'] = i\nphase[s.isna()] = 'missing'\nL = 'JFMAMJJASOND'\nseason = [L[(m - 2) % 12] + L[(m - 1) % 12] + L[m % 12] for m in s.index.month]\nres = pd.DataFrame({'date': s.index.to_timestamp().strftime('%Y-%m-%d'), 'season': season, 'value': s.to_numpy(),\n                    'phase': phase.to_numpy(), 'episode': episode.to_numpy()})\npath = out('phases.csv')\nres.to_csv(path, index=False)\nepath = out('episodes.csv')\npd.DataFrame(events, columns=['episode', 'phase', 'start', 'end', 'months', 'peak']).to_csv(epath, index=False)\ncomplete({'output_file': str(path), 'episodes_file': str(epath), 'index_column': col, 'rule': f'>= {thr} (<= -{thr}) for >= {nmin} consecutive months',\n          'rounded_to': rnd or None, 'months': {k: int(n) for k, n in phase.value_counts().items()},\n          'episodes': {pos: sum(e['phase'] == pos for e in events), neg: sum(e['phase'] == neg for e in events)},\n          'episode_list': [f\"{e['phase']} {e['start']}..{e['end']}\" for e in events]})\n",
+    "inputs": {
+      "file": "Data\\climate-index_table_1980-10-01_2023-09-30_e6577a\\oni_monthly.csv",
+      "threshold": 0.5,
+      "min_months": 5
+    },
+    "output_dir": "Analysis/q1/phases",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\phases\\phases.csv": "14d7bdcdf86321ef15eecf46c2c6110bc48dbac2b3f042d641641e97e02bff31"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\phases\\phases.csv",
+    "episodes_file": "Analysis\\q1\\phases\\episodes.csv",
+    "index_column": "value",
+    "rule": ">= 0.5 (<= -0.5) for >= 5 consecutive months",
+    "rounded_to": 0.1,
+    "months": {
+      "neutral": 241,
+      "la_nina": 139,
+      "el_nino": 136
+    },
+    "episodes": {
+      "el_nino": 13,
+      "la_nina": 14
+    },
+    "episode_list": [
+      "el_nino 1982-05..1983-06",
+      "la_nina 1983-10..1984-02",
+      "la_nina 1984-10..1985-06",
+      "el_nino 1986-08..1988-01",
+      "la_nina 1988-04..1989-05",
+      "el_nino 1991-05..1992-06",
+      "el_nino 1994-09..1995-03",
+      "la_nina 1995-08..1996-03",
+      "el_nino 1997-05..1998-04",
+      "la_nina 1998-07..2000-07",
+      "la_nina 2000-10..2001-02",
+      "el_nino 2002-06..2003-02",
+      "el_nino 2004-08..2005-02",
+      "la_nina 2005-11..2006-04",
+      "el_nino 2006-09..2007-01",
+      "la_nina 2007-07..2008-06",
+      "la_nina 2008-11..2009-03",
+      "el_nino 2009-07..2010-03",
+      "la_nina 2010-06..2011-05",
+      "la_nina 2011-08..2012-02",
+      "el_nino 2014-10..2016-05",
+      "la_nina 2017-11..2018-03",
+      "el_nino 2018-09..2019-06",
+      "el_nino 2019-10..2020-03",
+      "la_nina 2020-09..2021-04",
+      "la_nina 2021-08..2023-01",
+      "el_nino 2023-05..2023-09"
+    ],
+    "script": ".hydroclaw/scripts/20261113T033212Z_phases.py",
+    "script_sha256": "e826bd607e789169292e64b56b8738fdeda5bbb1dbc8b3ed9d577ea72ef9c683",
+    "packages": {
+      "pandas": "3.1.1"
+    },
+    "method_id": "phase.cpc_oni@python:pandas",
+    "type": "complete"
+  }
+}

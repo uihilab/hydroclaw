@@ -1,0 +1,9 @@
+id,kind,name,lat,lon,basin_mi2
+08165300,USGS gage,"N Fk Guadalupe Rv nr Hunt, TX",30.0641,-99.38699,170.0
+08165500,USGS gage,"Guadalupe Rv at Hunt, TX",30.06993,-99.32171,287.6
+08166000,USGS gage,"Johnson Ck nr Ingram, TX",30.10021,-99.2831,116.1
+08166140,USGS gage,"Guadalupe Rv abv Bear Ck at Kerrville, TX",30.06965,-99.19532,471.0
+08166200,USGS gage,"Guadalupe Rv at Kerrville, TX",30.05327,-99.16338,488.1
+08166250,USGS gage,"Guadalupe Rv nr Center Point, TX",29.98778,-99.11,553.2
+south_fork_hunt,domain,"South Fork Guadalupe River near Hunt, including Camp Mystic",30.02,-99.39,69.5
+kerrville_center_point,domain,Guadalupe River from Kerrville through Center Point,29.985,-99.09,126.5

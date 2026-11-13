@@ -1,0 +1,41 @@
+{
+  "workflowId": "snowpack-trends",
+  "recipe": "snowpack-trends",
+  "title": "Snowpack trends at Niwot SNOTEL, Colorado Front Range",
+  "scope": {
+    "studyArea": {
+      "name": "Niwot SNOTEL, CO",
+      "type": "point",
+      "lat": 40.04,
+      "lon": -105.54,
+      "state": "CO",
+      "stations": [
+        "663:CO:SNTL"
+      ]
+    },
+    "period": {
+      "start": "1991-10-01",
+      "end": "2024-09-30"
+    },
+    "datasets": [
+      {
+        "id": "nrcs-snotel-daily",
+        "role": "observation"
+      }
+    ],
+    "domains": [],
+    "variables": [
+      {
+        "id": "swe"
+      }
+    ],
+    "strata": [
+      "water_year"
+    ],
+    "units": "us",
+    "updatedAt": "2026-11-13T16:45:08.769Z",
+    "confirmed": true,
+    "confirmedAt": "2026-11-13T16:45:08.769Z"
+  },
+  "scopeConfirmed": true
+}

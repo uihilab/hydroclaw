@@ -1,0 +1,59 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794502428034-038dba",
+    "step": "fig_swe_regime",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-12T16:53:48.719Z",
+  "finishedAt": "2026-11-12T16:53:52.537Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fig_swe_regime",
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "import os\nimport pandas as pd\nimport numpy as np\nimport matplotlib.pyplot as plt\nfrom scipy.stats import theilslopes\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, show, label\n\napply_publication_style(font_size=13, axes_linewidth=2.0)\ninp = inputs()\nswe_path = inp.get(\"file\")\nmetrics_path = inp.get(\"metrics_file\")\n\nif not swe_path or not os.path.exists(str(swe_path)):\n    fail(\"Missing daily SNOTEL input file\")\nif not metrics_path or not os.path.exists(str(metrics_path)):\n    fail(\"Missing water-year metrics input file\")\n\ndf_daily = pd.read_csv(swe_path)\ndf_daily[\"date\"] = pd.to_datetime(df_daily[\"date\"])\ndf_daily = df_daily.sort_values(\"date\").reset_index(drop=True)\n\ndf_m = pd.read_csv(metrics_path)\nif \"water_year\" not in df_m.columns:\n    df_m[\"water_year\"] = pd.to_datetime(df_m[\"date\"]).dt.year\ndf_m = df_m.sort_values(\"water_year\").reset_index(drop=True)\n\n# Compute water year and day of water year (Oct 1 = DOY 1)\ndates = df_daily[\"date\"]\nwy = np.where(dates.dt.month >= 10, dates.dt.year + 1, dates.dt.year)\nwy_start = pd.to_datetime((wy - 1).astype(str) + \"-10-01\")\ndoy_wy = (dates - wy_start).dt.days + 1\ndf_daily[\"water_year\"] = wy\ndf_daily[\"doy_wy\"] = doy_wy\ndf_daily = df_daily[(df_daily[\"doy_wy\"] >= 1) & (df_daily[\"doy_wy\"] <= 365)]\n\nfig, axes = plt.subplots(2, 2, figsize=(13, 9.5))\nax1, ax2, ax3, ax4 = axes.flatten()\n\n# Panel (a): Daily SWE climatology envelope & first vs second half mean\nclim = df_daily.groupby(\"doy_wy\")[\"swe_mm\"].agg(\n    median=\"median\",\n    q25=lambda x: np.nanpercentile(x, 25),\n    q75=lambda x: np.nanpercentile(x, 75),\n    q10=lambda x: np.nanpercentile(x, 10),\n    q90=lambda x: np.nanpercentile(x, 90)\n).reset_index()\n\nearly = df_daily[df_daily[\"water_year\"] <= 2015].groupby(\"doy_wy\")[\"swe_mm\"].mean()\nlate = df_daily[df_daily[\"water_year\"] > 2015].groupby(\"doy_wy\")[\"swe_mm\"].mean()\n\nax1.fill_between(clim[\"doy_wy\"], show(clim[\"q10\"].values, \"depth\"), show(clim[\"q90\"].values, \"depth\"),\n                 color=PALETTE[\"blue_secondary\"], alpha=0.22, label=\"10th-90th percentile\")\nax1.fill_between(clim[\"doy_wy\"], show(clim[\"q25\"].values, \"depth\"), show(clim[\"q75\"].values, \"depth\"),\n                 color=PALETTE[\"blue_main\"], alpha=0.35, label=\"25th-75th percentile\")\nax1.plot(early.index, show(early.values, \"depth\"), color=PALETTE[\"blue_main\"], lw=1.8, label=\"Mean WY 2005-2015\")\nax1.plot(late.index, show(late.values, \"depth\"), color=PALETTE[\"red_strong\"], lw=1.8, ls=\"--\", label=\"Mean WY 2016-2026\")\nax1.set_xlabel(\"Day of water year (1 = Oct 1)\")\nax1.set_ylabel(label(\"SWE\", \"depth\"))\nax1.set_title(\"(a) Glen Cove SNOTEL daily regime\", loc=\"left\", fontsize=13, fontweight=\"bold\")\nax1.legend(loc=\"upper left\", frameon=False, fontsize=9.5)\n\n# Panel (b): Peak SWE and Theil-Sen trend\nwy_arr = df_m[\"water_year\"].values\npeak_disp = show(df_m[\"peak_swe_mm\"].values, \"depth\")\nax2.plot(wy_arr, peak_disp, \"o-\", color=PALETTE[\"blue_main\"], lw=1.6, markersize=5, label=\"Annual peak SWE\")\nif len(wy_arr) >= 3:\n    res = theilslopes(peak_disp, wy_arr)\n    ax2.plot(wy_arr, res[1] + res[0] * wy_arr, \"--\", color=PALETTE[\"red_strong\"], lw=1.5,\n             label=f\"Sen slope ({res[0]*10:.2f}/dec)\")\nax2.set_xlabel(\"Water year\")\nax2.set_ylabel(label(\"Peak SWE\", \"depth\"))\nax2.set_title(\"(b) Annual peak SWE\", loc=\"left\", fontsize=13, fontweight=\"bold\")\nax2.legend(loc=\"upper right\", frameon=False, fontsize=9.5)\n\n# Panel (c): Peak DOY and Melt-out DOY\nax3.plot(wy_arr, df_m[\"peak_doy\"].values, \"o-\", color=PALETTE[\"blue_main\"], lw=1.5, markersize=5, label=\"Peak SWE DOY\")\nax3.plot(wy_arr, df_m[\"melt_out_doy\"].values, \"s-\", color=PALETTE[\"tan\"], lw=1.5, markersize=5, label=\"Melt-out DOY\")\nif \"season_length_days\" in df_m.columns:\n    ax3.plot(wy_arr, df_m[\"season_length_days\"].values, \"^--\", color=PALETTE[\"neutral_dark\"], lw=1.2, markersize=4, label=\"Persistent snow days\")\nax3.set_ylim(0, max(df_m[\"melt_out_doy\"].max() + 65, 425))\nax3.set_xlabel(\"Water year\")\nax3.set_ylabel(\"Day of water year / duration (days)\")\nax3.set_title(\"(c) Snowpack timing & duration\", loc=\"left\", fontsize=13, fontweight=\"bold\")\nax3.legend(loc=\"upper right\", ncol=2, frameon=False, fontsize=9)\n\n# Panel (d): Seasonal melt rate vs Active 3-day melt rate\nmelt_disp = show(df_m[\"melt_rate_mm_day\"].values, \"depth\")\nax4.plot(wy_arr, melt_disp, \"o-\", color=PALETTE[\"blue_main\"], lw=1.5, markersize=5, label=\"Seasonal melt rate (/day)\")\nif \"max_3day_melt_mm\" in df_m.columns:\n    max3_per_day = show(df_m[\"max_3day_melt_mm\"].values / 3.0, \"depth\")\n    ax4.plot(wy_arr, max3_per_day, \"s--\", color=PALETTE[\"red_strong\"], lw=1.5, markersize=5, label=\"Max 3-day active melt (/day)\")\n    if len(wy_arr) >= 3:\n        res_m3 = theilslopes(max3_per_day, wy_arr)\n        ax4.plot(wy_arr, res_m3[1] + res_m3[0] * wy_arr, \":\", color=PALETTE[\"red_strong\"], lw=1.3,\n                 label=f\"Max 3-d slope ({res_m3[0]*10:.2f}/dec)\")\nax4.set_xlabel(\"Water year\")\nax4.set_ylabel(label(\"Melt rate\", \"depth\") + \"/day\")\nax4.set_title(\"(d) Seasonal vs. active pulse melt\", loc=\"left\", fontsize=13, fontweight=\"bold\")\nax4.legend(loc=\"upper right\", frameon=False, fontsize=9.5)\n\nfig.tight_layout()\nout_path = out(\"swe_regime_summary.png\")\nfinalize_figure(fig, out_path)\n\ncomplete({\n    \"output_file\": out_path,\n    \"n_years\": int(len(df_m)),\n    \"mean_peak_swe_mm\": float(df_m[\"peak_swe_mm\"].mean()),\n    \"mean_melt_rate_mm_day\": float(df_m[\"melt_rate_mm_day\"].mean())\n})\n",
+    "inputs": {
+      "file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+      "metrics_file": "Analysis\\q1\\metrics\\snowpack_metrics.csv"
+    },
+    "output_dir": "Analysis/q1/fig_swe_regime",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\fig_swe_regime\\swe_regime_summary.png": "0038ba1b7a7397402624030e66373a9f87cd1d63fee9a89150c581d20bcec483"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\fig_swe_regime\\swe_regime_summary.png",
+    "n_years": 22,
+    "mean_peak_swe_mm": 168.89999999999998,
+    "mean_melt_rate_mm_day": 8.966363636363637,
+    "script": ".hydroclaw/scripts/20261112T165349Z_fig_swe_regime.py",
+    "script_sha256": "8bf78f29577bc2f5143e744b68ee28ba2f0ec0eafd5bd8a6aee6610f2ed3a2ad",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "type": "complete"
+  }
+}

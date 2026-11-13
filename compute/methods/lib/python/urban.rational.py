@@ -55,6 +55,8 @@ idf['_mm'] = pd.to_numeric(idf[dep], errors='coerce') * scale
 idf['_rp'] = pd.to_numeric(idf[rp_col], errors='coerce')
 area, ac = keyed('site', 'drainage_area')
 tc, tcc = keyed('tc', 'time_of_concentration')
+if len(area) == 1 and len(tc) == 1:
+    tc.index = area.index
 wanted = p.get('return_periods')
 rps = sorted({float(x) for x in (wanted if isinstance(wanted, list) else [wanted])}) if wanted is not None else sorted(idf['_rp'].dropna().unique())
 use_cf = str(p.get('frequency_factor', True)).lower() not in ('false', '0', 'no')

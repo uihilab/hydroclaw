@@ -1,0 +1,926 @@
+{
+  "swarmId": "swarm-1794540478852-af1689",
+  "objective": "Non-stationary flood frequency",
+  "projectPath": ".",
+  "planFile": null,
+  "questionId": "q1",
+  "status": "complete",
+  "startedAt": "2026-11-13T03:27:58.853Z",
+  "completedAt": "2026-11-13T03:28:21.776Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 120
+  },
+  "startedBy": "page",
+  "tasks": [
+    {
+      "id": "peaks",
+      "skill": "hydro-fetch-usgs",
+      "capability": "fetch.streamflow.peaks",
+      "purpose": "Annual peak discharge for every water year on record",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "product": "peaks",
+        "site": "01646500",
+        "start": "1940-10-01",
+        "end": "2024-09-30",
+        "output_dir": "Data/streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30"
+      },
+      "claimChecks": [
+        "record_gt_10yr"
+      ],
+      "claims": {
+        "passed": [
+          "record_gt_10yr"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T03:27:58.887Z",
+      "completedAt": "2026-11-13T03:28:01.643Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-27-59-169Z_hydro-fetch-usgs.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "site": "USGS-01646500",
+        "parameter_code": "00060",
+        "source": "USGS Water Data OGC API v1",
+        "site_info": {
+          "name": "POTOMAC RIVER NEAR WASH, DC LITTLE FALLS PUMP STA",
+          "lat": 38.949777777777776,
+          "lon": -77.12763888888888,
+          "state": "Maryland",
+          "huc": "020700081005",
+          "drainage_area_mi2": 11560,
+          "drainage_area_km2": 29940.3,
+          "drainage_area_type": "total"
+        },
+        "outputs": [
+          "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv"
+        ],
+        "peaks": {
+          "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+          "n_peaks": 84,
+          "water_years": [
+            1941,
+            2024
+          ],
+          "missing_water_years": [],
+          "qualified_peaks": {
+            "2021": "REVISED"
+          }
+        },
+        "output_file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+        "claim_result": {
+          "record_gt_10yr": true,
+          "record_gt_30yr": true
+        }
+      }
+    },
+    {
+      "id": "climate",
+      "skill": "hydro-open-meteo-fetch",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily mean air temperature at the gage (ERA5 via Open-Meteo, 1940 onward) for the covariate",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "lat": 38.9497,
+        "lon": -77.1275,
+        "start": "1940-10-01",
+        "end": "2024-09-30",
+        "variables": "temperature_2m_mean",
+        "output_dir": "Data/climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:27:58.888Z",
+      "completedAt": "2026-11-13T03:28:07.188Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-27-59-215Z_hydro-open-meteo-fetch.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Data\\climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4\\open_meteo_38.9497_-77.1275.csv",
+        "lat": 38.9497,
+        "lon": -77.1275,
+        "start": "1940-10-01",
+        "end": "2024-09-30",
+        "record_days": 30681,
+        "record_years": 84,
+        "variables": [
+          "temp_c"
+        ],
+        "total_precip_mm": 0,
+        "model": "ERA5 reanalysis (archive)",
+        "claim_result": {
+          "record_gt_1yr": true,
+          "record_gt_10yr": true,
+          "record_gt_30yr": true,
+          "no_all_zero_precip": false,
+          "record_years": 84
+        }
+      }
+    },
+    {
+      "id": "temp_annual",
+      "skill": "hydro-resample",
+      "capability": "transform.resample",
+      "purpose": "Water-year mean temperature as the climate covariate",
+      "runtime": "python",
+      "dependsOn": [
+        "climate"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Data\\climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4\\open_meteo_38.9497_-77.1275.csv",
+        "value_cols": "temp_c",
+        "target_freq": "annual",
+        "agg": "mean",
+        "year_start_month": 10,
+        "output_dir": "Analysis/q1/temp_annual",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:28:07.197Z",
+      "completedAt": "2026-11-13T03:28:08.797Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-07-388Z_hydro-resample.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "input_file": "Data\\climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4\\open_meteo_38.9497_-77.1275.csv",
+        "output_file": "Analysis\\q1\\temp_annual\\open_meteo_38.9497_-77.1275_annual.csv",
+        "input_rows": 30681,
+        "output_rows": 83,
+        "target_freq": "annual",
+        "aggregation": "mean",
+        "daily_source": true,
+        "min_coverage": 0.9,
+        "incomplete_periods_blanked": 2,
+        "value_cols": [
+          "temp_c"
+        ],
+        "record_years": 83,
+        "claim_result": {
+          "record_gt_1yr": true,
+          "record_gt_10yr": true,
+          "record_gt_30yr": true
+        }
+      }
+    },
+    {
+      "id": "stationary",
+      "skill": "hydro-flood-frequency",
+      "capability": "frequency.flood.annual",
+      "purpose": "Stationary Bulletin 17C design floods for 2-500 year return periods with 90% confidence limits (the baseline)",
+      "runtime": "python",
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+        "confidence": 0.9,
+        "output_dir": "Analysis/q1/stationary",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "at_least_10_peaks",
+        "distribution_fit_pass",
+        "no_low_outliers"
+      ],
+      "claims": {
+        "passed": [
+          "at_least_10_peaks",
+          "distribution_fit_pass",
+          "no_low_outliers"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T03:28:05.224Z",
+      "completedAt": "2026-11-13T03:28:11.806Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-06-126Z_hydro-flood-frequency.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "method": "LP3, method of moments on log10, Bulletin 17B confidence limits (not B17C EMA)",
+        "output_file": "Analysis\\q1\\stationary\\usgs_01646500_peaks_flood_frequency.csv",
+        "outputs": [
+          "Analysis\\q1\\stationary\\usgs_01646500_peaks_flood_frequency.csv",
+          "Analysis\\q1\\stationary\\usgs_01646500_peaks_ams.csv"
+        ],
+        "series_type": "annual_peaks",
+        "n_years": 84,
+        "water_years": [
+          1941,
+          2024
+        ],
+        "incomplete_years_dropped": [],
+        "zero_flow_years_excluded": [],
+        "lp3_params": {
+          "mean_log": 5.0547,
+          "std_log": 0.2062,
+          "station_skew": 0.183,
+          "skew_used": 0.183,
+          "skew_source": "station"
+        },
+        "low_outliers_grubbs_beck": {
+          "threshold_cfs": 27845.8,
+          "water_years": []
+        },
+        "confidence_level": 0.9,
+        "confidence_pct": 90,
+        "return_periods": [
+          {
+            "return_period_yr": 2,
+            "exceedance_prob": 0.5,
+            "frequency_factor_K": -0.0305,
+            "flow_cfs": 111786.6,
+            "ci_low_cfs": 102555.1,
+            "ci_high_cfs": 121790.7
+          },
+          {
+            "return_period_yr": 5,
+            "exceedance_prob": 0.2,
+            "frequency_factor_K": 0.8315,
+            "flow_cfs": 168333.4,
+            "ci_low_cfs": 153306.1,
+            "ci_high_cfs": 187268.1
+          },
+          {
+            "return_period_yr": 10,
+            "exceedance_prob": 0.1,
+            "frequency_factor_K": 1.2995,
+            "flow_cfs": 210233.5,
+            "ci_low_cfs": 188853.9,
+            "ci_high_cfs": 238868.8
+          },
+          {
+            "return_period_yr": 25,
+            "exceedance_prob": 0.04,
+            "frequency_factor_K": 1.812,
+            "flow_cfs": 268164.5,
+            "ci_low_cfs": 236262.8,
+            "ci_high_cfs": 313178.1
+          },
+          {
+            "return_period_yr": 50,
+            "exceedance_prob": 0.02,
+            "frequency_factor_K": 2.1505,
+            "flow_cfs": 314927.4,
+            "ci_low_cfs": 273500.4,
+            "ci_high_cfs": 375111.5
+          },
+          {
+            "return_period_yr": 100,
+            "exceedance_prob": 0.01,
+            "frequency_factor_K": 2.46,
+            "flow_cfs": 364782.1,
+            "ci_low_cfs": 312431,
+            "ci_high_cfs": 442715.9
+          },
+          {
+            "return_period_yr": 200,
+            "exceedance_prob": 0.005,
+            "frequency_factor_K": 2.7474,
+            "flow_cfs": 418123.4,
+            "ci_low_cfs": 353368.4,
+            "ci_high_cfs": 516603.7
+          },
+          {
+            "return_period_yr": 500,
+            "exceedance_prob": 0.002,
+            "frequency_factor_K": 3.101,
+            "flow_cfs": 494583.5,
+            "ci_low_cfs": 410988.4,
+            "ci_high_cfs": 624946.3
+          }
+        ],
+        "q100_cfs": 364782.1,
+        "goodness_of_fit": {
+          "anderson_darling_A2": 0.3619,
+          "bootstrap_pvalue": 0.2817,
+          "bootstrap_reps": 1000
+        },
+        "claim_result": {
+          "at_least_10_peaks": true,
+          "record_gt_30yr": true,
+          "distribution_fit_pass": true,
+          "no_low_outliers": true,
+          "n_years": 84
+        }
+      }
+    },
+    {
+      "id": "trend",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Monotonic trend and change point in annual peaks (Mann-Kendall, Sen slope, Pettitt)",
+      "runtime": "python",
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+        "value_col": "flow_cfs",
+        "output_dir": "Analysis/q1/trend",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T03:28:15.742Z",
+      "completedAt": "2026-11-13T03:28:21.089Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-17-055Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "flow_cfs",
+        "n_records": 84,
+        "period": [
+          "1941-04-07",
+          "2024-04-05"
+        ],
+        "timestep": "annual",
+        "timestep_days": 366,
+        "record_years": 84,
+        "mann_kendall": {
+          "S": 149,
+          "var_S": 66994.33,
+          "Z": 0.5718,
+          "tau": 0.0427,
+          "p_value": 0.567459,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": 1.0527,
+          "p_value": 0.292484,
+          "variance_factor": 0.295,
+          "significant_lags": 2,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": 139.278937,
+          "intercept": 110219.924099,
+          "slope_per_decade": 1392.7894,
+          "units": "flow_cfs per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 30,
+          "date": "1971-02-24",
+          "K_statistic": 381,
+          "p_value": 0.468114,
+          "significant": false,
+          "mean_before": 115496.7742,
+          "mean_after": 134313.2075
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend\\usgs_01646500_peaks_trend.json"
+      }
+    },
+    {
+      "id": "ns_time",
+      "skill": "hydro-run-r",
+      "capability": "extremes.nonstationary",
+      "purpose": "GEV with location linear in water year, against the stationary GEV by likelihood-ratio test (and log-scale linear in year if that improves the fit); write CSV (date, rl_2, rl_10, rl_100) of effective return levels for each peak year, plus the deviances, parameters and p-values",
+      "runtime": "r",
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "ns_time",
+        "method_id": "gev.nonstationary_mle@r:extRemes",
+        "packages": [
+          "extRemes"
+        ],
+        "script": "# Non-stationary GEV by maximum likelihood (extRemes::fevd, Gilleland and Katz 2016; Coles 2001\n# ch. 6): location (and optionally log-scale or shape) linear in a covariate, compared with the\n# stationary GEV by the likelihood-ratio (deviance) test and by AIC. Effective return levels for\n# every year of record, and at chosen covariate values (make.qcov).\n# Inputs: file (annual maxima: date + value), covariate (optional table: date + value; matched by\n# water year, Oct-Sep, and averaged within a water year). Without a covariate file the covariate is\n# time: water years since the first year of record (named covariate, year and time in formulas).\n# Params: value_col, covariate_col, location_fun (~covariate), scale_fun (~1; anything else fits the\n# log scale), shape_fun (~1), covariate_values, return_periods.\np <- inputs()\nif (is.null(p$file)) fail(\"input 'file' (annual maxima) is missing\")\nrd <- function(path, what) {\n  d <- read.csv(path, check.names = FALSE)\n  dc <- names(d)[tolower(names(d)) %in% c(\"date\", \"datetime\", \"time\")][1]\n  if (is.na(dc)) fail(sprintf(\"input '%s' has no date column\", what))\n  d$.date <- as.Date(substr(as.character(d[[dc]]), 1, 10)); d <- d[!is.na(d$.date), ]\n  d$.wy <- as.integer(format(d$.date, \"%Y\")) + (as.integer(format(d$.date, \"%m\")) >= 10)\n  d\n}\nnumcol <- function(d, want, what) {\n  if (!is.null(want) && nzchar(want)) {\n    if (!want %in% names(d)) fail(sprintf(\"input '%s' has no column '%s' (columns: %s)\", what, want, paste(names(d), collapse = \", \")))\n    return(want)\n  }\n  num <- setdiff(names(d)[vapply(d, is.numeric, logical(1))], \".wy\")\n  if (length(num) != 1) fail(sprintf(\"input '%s' has %d numeric columns (%s); give the column to use\", what, length(num), paste(num, collapse = \", \")))\n  num\n}\npk <- rd(p$file, \"file\"); vc <- numcol(pk, p$value_col, \"file\")\npk <- pk[is.finite(pk[[vc]]), ]\npk <- pk[order(pk$.wy, -pk[[vc]]), ]; pk <- pk[!duplicated(pk$.wy), ]   # one maximum per water year\nd <- data.frame(date = pk$.date, water_year = pk$.wy, x = pk[[vc]])\ncov_name <- \"water years since the first year\"\nif (!is.null(p$covariate)) {\n  cv <- rd(p$covariate, \"covariate\"); cc <- numcol(cv, p$covariate_col, \"covariate\")\n  a <- stats::aggregate(cv[[cc]], list(water_year = cv$.wy), mean, na.rm = TRUE); names(a)[2] <- \"covariate\"\n  n0 <- nrow(d); d <- merge(d, a[is.finite(a$covariate), ], by = \"water_year\"); cov_name <- cc\n  if (nrow(d) < n0) message(sprintf(\"%d maxima without a covariate value left out\", n0 - nrow(d)))\n} else d$covariate <- d$water_year - min(d$water_year)\nd$year <- d$water_year - min(d$water_year); d$time <- d$year\nd <- d[order(d$water_year), ]\nif (nrow(d) < 20) fail(sprintf(\"only %d annual maxima; a non-stationary GEV needs at least 20\", nrow(d)))\nfml <- function(x, def) stats::as.formula(if (is.null(x) || !nzchar(x)) def else x)\nlf <- fml(p$location_fun, \"~covariate\"); sf <- fml(p$scale_fun, \"~1\"); shf <- fml(p$shape_fun, \"~1\")\nphi <- length(attr(stats::terms(sf), \"term.labels\")) > 0\nTr <- if (is.null(p$return_periods)) c(2, 10, 50, 100) else as.numeric(unlist(p$return_periods))\n# The likelihood is maximized on x / cf (cf a power of ten near the median) so that the optimizer\n# works on parameters of order one; the GEV is location-scale equivariant, so location and scale\n# parameters and return levels are multiplied back by cf (log-scale terms shifted by log cf) and\n# the negative log-likelihoods shifted by n log cf (deviance and AIC differences unchanged).\ncf <- 10^floor(log10(stats::median(d$x))); xo <- d$x; d$x <- d$x / cf\nfit0 <- extRemes::fevd(x, data = d, type = \"GEV\", method = \"MLE\")\nfit1 <- extRemes::fevd(x, data = d, location.fun = lf, scale.fun = sf, shape.fun = shf, use.phi = phi, type = \"GEV\", method = \"MLE\")\nlr <- extRemes::lr.test(fit0, fit1)\nk0 <- length(fit0$results$par); k1 <- length(fit1$results$par)\nnllh0 <- fit0$results$value + nrow(d) * log(cf); nllh1 <- fit1$results$value + nrow(d) * log(cf)\nunscale <- function(par) { n <- names(par); par[grepl(\"^(mu|location|sigma|scale)\", n)] <- par[grepl(\"^(mu|location|sigma|scale)\", n)] * cf\n  if (\"phi0\" %in% n) par[[\"phi0\"]] <- par[[\"phi0\"]] + log(cf); par }\nse1 <- tryCatch(sqrt(diag(extRemes::parcov.fevd(fit1))), error = function(e) rep(NA_real_, k1))\nse1 <- stats::setNames(se1, names(fit1$results$par)); se1[grepl(\"^(mu|location|sigma|scale)\", names(se1))] <- se1[grepl(\"^(mu|location|sigma|scale)\", names(se1))] * cf\nfit1$results$par <- unscale(fit1$results$par); fit0$results$par <- unscale(fit0$results$par)\nfit1$x <- xo; fit0$x <- xo; d$x <- xo\nrl <- matrix(as.numeric(extRemes::return.level(fit1, return.period = Tr)), nrow = nrow(d))\ncolnames(rl) <- paste0(\"rl_\", Tr)\nframe <- data.frame(date = d$date, water_year = d$water_year, covariate = d$covariate, d$x, rl, check.names = FALSE)\nnames(frame)[4] <- vc\npath <- out(\"nonstationary_return_levels.csv\"); write.csv(frame, path, row.names = FALSE)\nrl0 <- as.numeric(extRemes::return.level(fit0, return.period = Tr))\n# Effective return levels at chosen covariate values (one-term location formulas only).\nat <- NULL\nlterm <- attr(stats::terms(lf), \"term.labels\")\nif (length(lterm) == 1 && lterm %in% names(d)) {\n  cvv <- if (!is.null(p$covariate_values)) as.numeric(unlist(p$covariate_values)) else as.numeric(stats::quantile(d[[lterm]], c(0.1, 0.5, 0.9)))\n  vals <- list(mu1 = cvv)\n  if (phi && identical(attr(stats::terms(sf), \"term.labels\"), lterm)) vals$phi1 <- cvv\n  q <- extRemes::make.qcov(fit1, vals = vals, nr = length(cvv))\n  r <- matrix(as.numeric(extRemes::return.level(fit1, return.period = Tr, qcov = q)), nrow = length(cvv))\n  at <- data.frame(covariate = cvv, r); names(at) <- c(\"covariate\", paste0(\"rl_\", Tr))\n  write.csv(at, out(\"return_levels_at_covariate.csv\"), row.names = FALSE)\n}\nfit <- list(location_fun = deparse(lf), scale_fun = deparse(sf), shape_fun = deparse(shf), log_scale = phi,\n  covariate = cov_name, year_origin = min(d$water_year), n = nrow(d),\n  parameters = as.list(fit1$results$par), standard_errors = as.list(stats::setNames(se1, names(fit1$results$par))),\n  stationary_parameters = as.list(fit0$results$par), nllh_stationary = nllh0, nllh_nonstationary = nllh1,\n  deviance = unname(lr$statistic), df = unname(lr$parameter), p_value = lr$p.value,\n  aic_stationary = 2 * nllh0 + 2 * k0, aic_nonstationary = 2 * nllh1 + 2 * k1,\n  stationary_return_levels = as.list(stats::setNames(rl0, paste0(\"rl_\", Tr))),\n  return_levels_at_covariate = at)\njp <- out(\"nonstationary_gev_fit.json\")\nwriteLines(jsonlite::toJSON(fit, auto_unbox = TRUE, digits = NA, pretty = TRUE, null = \"null\", na = \"null\"), jp)\ncomplete(c(list(output_file = path, fit = jp, n = nrow(d), covariate = cov_name, location_fun = deparse(lf),\n  deviance = unname(lr$statistic), p_value = lr$p.value, aic_stationary = 2 * nllh0 + 2 * k0, aic_nonstationary = 2 * nllh1 + 2 * k1,\n  preferred = if (lr$p.value < 0.05) \"non-stationary\" else \"stationary\"), as.list(fit1$results$par),\n  stats::setNames(as.list(rl0), paste0(\"stationary_rl_\", Tr)),\n  if (!is.null(at)) list(return_levels_at_covariate = at) else list()))\n",
+        "inputs": {
+          "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+          "value_col": "flow_cfs",
+          "location_fun": "~year",
+          "scale_fun": "~1",
+          "shape_fun": "~1",
+          "return_periods": [
+            2,
+            10,
+            100
+          ]
+        },
+        "output_dir": "Analysis/q1/ns_time",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:28:01.653Z",
+      "completedAt": "2026-11-13T03:28:05.224Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-03-705Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/ns_time/nonstationary_return_levels.csv",
+        "fit": "Analysis/q1/ns_time/nonstationary_gev_fit.json",
+        "n": 84,
+        "covariate": "water years since the first year",
+        "location_fun": "~year",
+        "deviance": 0.145314038764752,
+        "p_value": 0.703054266401403,
+        "aic_stationary": 2072.24316892658,
+        "aic_nonstationary": 2074.09785488782,
+        "preferred": "stationary",
+        "mu0": 93904.1556812368,
+        "mu1": 63.8107857091969,
+        "scale": 42018.419501401,
+        "shape": 0.134211282212566,
+        "stationary_rl_2": 112323.243155289,
+        "stationary_rl_10": 207008.03544813,
+        "stationary_rl_100": 364210.01082179,
+        "return_levels_at_covariate": [
+          {
+            "covariate": 8.3,
+            "rl_2": 110219.138120695,
+            "rl_10": 204822.928167305,
+            "rl_100": 361828.217316037
+          },
+          {
+            "covariate": 41.5,
+            "rl_2": 112337.65620624,
+            "rl_10": 206941.44625285,
+            "rl_100": 363946.735401583
+          },
+          {
+            "covariate": 74.7,
+            "rl_2": 114456.174291786,
+            "rl_10": 209059.964338396,
+            "rl_100": 366065.253487128
+          }
+        ],
+        "script": ".hydroclaw/scripts/20261113T032804Z_ns_time.R",
+        "packages": {
+          "extRemes": "2.2.1"
+        },
+        "method_id": "gev.nonstationary_mle@r:extRemes",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "ns_temp",
+      "skill": "hydro-run-r",
+      "capability": "extremes.nonstationary",
+      "purpose": "GEV with location linear in water-year mean temperature, against the stationary GEV by likelihood-ratio test; effective 10- and 100-year floods at the record's 10th, 50th and 90th temperature percentiles",
+      "runtime": "r",
+      "dependsOn": [
+        "peaks",
+        "temp_annual"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "ns_temp",
+        "method_id": "gev.nonstationary_mle@r:extRemes",
+        "packages": [
+          "extRemes"
+        ],
+        "script": "# Non-stationary GEV by maximum likelihood (extRemes::fevd, Gilleland and Katz 2016; Coles 2001\n# ch. 6): location (and optionally log-scale or shape) linear in a covariate, compared with the\n# stationary GEV by the likelihood-ratio (deviance) test and by AIC. Effective return levels for\n# every year of record, and at chosen covariate values (make.qcov).\n# Inputs: file (annual maxima: date + value), covariate (optional table: date + value; matched by\n# water year, Oct-Sep, and averaged within a water year). Without a covariate file the covariate is\n# time: water years since the first year of record (named covariate, year and time in formulas).\n# Params: value_col, covariate_col, location_fun (~covariate), scale_fun (~1; anything else fits the\n# log scale), shape_fun (~1), covariate_values, return_periods.\np <- inputs()\nif (is.null(p$file)) fail(\"input 'file' (annual maxima) is missing\")\nrd <- function(path, what) {\n  d <- read.csv(path, check.names = FALSE)\n  dc <- names(d)[tolower(names(d)) %in% c(\"date\", \"datetime\", \"time\")][1]\n  if (is.na(dc)) fail(sprintf(\"input '%s' has no date column\", what))\n  d$.date <- as.Date(substr(as.character(d[[dc]]), 1, 10)); d <- d[!is.na(d$.date), ]\n  d$.wy <- as.integer(format(d$.date, \"%Y\")) + (as.integer(format(d$.date, \"%m\")) >= 10)\n  d\n}\nnumcol <- function(d, want, what) {\n  if (!is.null(want) && nzchar(want)) {\n    if (!want %in% names(d)) fail(sprintf(\"input '%s' has no column '%s' (columns: %s)\", what, want, paste(names(d), collapse = \", \")))\n    return(want)\n  }\n  num <- setdiff(names(d)[vapply(d, is.numeric, logical(1))], \".wy\")\n  if (length(num) != 1) fail(sprintf(\"input '%s' has %d numeric columns (%s); give the column to use\", what, length(num), paste(num, collapse = \", \")))\n  num\n}\npk <- rd(p$file, \"file\"); vc <- numcol(pk, p$value_col, \"file\")\npk <- pk[is.finite(pk[[vc]]), ]\npk <- pk[order(pk$.wy, -pk[[vc]]), ]; pk <- pk[!duplicated(pk$.wy), ]   # one maximum per water year\nd <- data.frame(date = pk$.date, water_year = pk$.wy, x = pk[[vc]])\ncov_name <- \"water years since the first year\"\nif (!is.null(p$covariate)) {\n  cv <- rd(p$covariate, \"covariate\"); cc <- numcol(cv, p$covariate_col, \"covariate\")\n  a <- stats::aggregate(cv[[cc]], list(water_year = cv$.wy), mean, na.rm = TRUE); names(a)[2] <- \"covariate\"\n  n0 <- nrow(d); d <- merge(d, a[is.finite(a$covariate), ], by = \"water_year\"); cov_name <- cc\n  if (nrow(d) < n0) message(sprintf(\"%d maxima without a covariate value left out\", n0 - nrow(d)))\n} else d$covariate <- d$water_year - min(d$water_year)\nd$year <- d$water_year - min(d$water_year); d$time <- d$year\nd <- d[order(d$water_year), ]\nif (nrow(d) < 20) fail(sprintf(\"only %d annual maxima; a non-stationary GEV needs at least 20\", nrow(d)))\nfml <- function(x, def) stats::as.formula(if (is.null(x) || !nzchar(x)) def else x)\nlf <- fml(p$location_fun, \"~covariate\"); sf <- fml(p$scale_fun, \"~1\"); shf <- fml(p$shape_fun, \"~1\")\nphi <- length(attr(stats::terms(sf), \"term.labels\")) > 0\nTr <- if (is.null(p$return_periods)) c(2, 10, 50, 100) else as.numeric(unlist(p$return_periods))\n# The likelihood is maximized on x / cf (cf a power of ten near the median) so that the optimizer\n# works on parameters of order one; the GEV is location-scale equivariant, so location and scale\n# parameters and return levels are multiplied back by cf (log-scale terms shifted by log cf) and\n# the negative log-likelihoods shifted by n log cf (deviance and AIC differences unchanged).\ncf <- 10^floor(log10(stats::median(d$x))); xo <- d$x; d$x <- d$x / cf\nfit0 <- extRemes::fevd(x, data = d, type = \"GEV\", method = \"MLE\")\nfit1 <- extRemes::fevd(x, data = d, location.fun = lf, scale.fun = sf, shape.fun = shf, use.phi = phi, type = \"GEV\", method = \"MLE\")\nlr <- extRemes::lr.test(fit0, fit1)\nk0 <- length(fit0$results$par); k1 <- length(fit1$results$par)\nnllh0 <- fit0$results$value + nrow(d) * log(cf); nllh1 <- fit1$results$value + nrow(d) * log(cf)\nunscale <- function(par) { n <- names(par); par[grepl(\"^(mu|location|sigma|scale)\", n)] <- par[grepl(\"^(mu|location|sigma|scale)\", n)] * cf\n  if (\"phi0\" %in% n) par[[\"phi0\"]] <- par[[\"phi0\"]] + log(cf); par }\nse1 <- tryCatch(sqrt(diag(extRemes::parcov.fevd(fit1))), error = function(e) rep(NA_real_, k1))\nse1 <- stats::setNames(se1, names(fit1$results$par)); se1[grepl(\"^(mu|location|sigma|scale)\", names(se1))] <- se1[grepl(\"^(mu|location|sigma|scale)\", names(se1))] * cf\nfit1$results$par <- unscale(fit1$results$par); fit0$results$par <- unscale(fit0$results$par)\nfit1$x <- xo; fit0$x <- xo; d$x <- xo\nrl <- matrix(as.numeric(extRemes::return.level(fit1, return.period = Tr)), nrow = nrow(d))\ncolnames(rl) <- paste0(\"rl_\", Tr)\nframe <- data.frame(date = d$date, water_year = d$water_year, covariate = d$covariate, d$x, rl, check.names = FALSE)\nnames(frame)[4] <- vc\npath <- out(\"nonstationary_return_levels.csv\"); write.csv(frame, path, row.names = FALSE)\nrl0 <- as.numeric(extRemes::return.level(fit0, return.period = Tr))\n# Effective return levels at chosen covariate values (one-term location formulas only).\nat <- NULL\nlterm <- attr(stats::terms(lf), \"term.labels\")\nif (length(lterm) == 1 && lterm %in% names(d)) {\n  cvv <- if (!is.null(p$covariate_values)) as.numeric(unlist(p$covariate_values)) else as.numeric(stats::quantile(d[[lterm]], c(0.1, 0.5, 0.9)))\n  vals <- list(mu1 = cvv)\n  if (phi && identical(attr(stats::terms(sf), \"term.labels\"), lterm)) vals$phi1 <- cvv\n  q <- extRemes::make.qcov(fit1, vals = vals, nr = length(cvv))\n  r <- matrix(as.numeric(extRemes::return.level(fit1, return.period = Tr, qcov = q)), nrow = length(cvv))\n  at <- data.frame(covariate = cvv, r); names(at) <- c(\"covariate\", paste0(\"rl_\", Tr))\n  write.csv(at, out(\"return_levels_at_covariate.csv\"), row.names = FALSE)\n}\nfit <- list(location_fun = deparse(lf), scale_fun = deparse(sf), shape_fun = deparse(shf), log_scale = phi,\n  covariate = cov_name, year_origin = min(d$water_year), n = nrow(d),\n  parameters = as.list(fit1$results$par), standard_errors = as.list(stats::setNames(se1, names(fit1$results$par))),\n  stationary_parameters = as.list(fit0$results$par), nllh_stationary = nllh0, nllh_nonstationary = nllh1,\n  deviance = unname(lr$statistic), df = unname(lr$parameter), p_value = lr$p.value,\n  aic_stationary = 2 * nllh0 + 2 * k0, aic_nonstationary = 2 * nllh1 + 2 * k1,\n  stationary_return_levels = as.list(stats::setNames(rl0, paste0(\"rl_\", Tr))),\n  return_levels_at_covariate = at)\njp <- out(\"nonstationary_gev_fit.json\")\nwriteLines(jsonlite::toJSON(fit, auto_unbox = TRUE, digits = NA, pretty = TRUE, null = \"null\", na = \"null\"), jp)\ncomplete(c(list(output_file = path, fit = jp, n = nrow(d), covariate = cov_name, location_fun = deparse(lf),\n  deviance = unname(lr$statistic), p_value = lr$p.value, aic_stationary = 2 * nllh0 + 2 * k0, aic_nonstationary = 2 * nllh1 + 2 * k1,\n  preferred = if (lr$p.value < 0.05) \"non-stationary\" else \"stationary\"), as.list(fit1$results$par),\n  stats::setNames(as.list(rl0), paste0(\"stationary_rl_\", Tr)),\n  if (!is.null(at)) list(return_levels_at_covariate = at) else list()))\n",
+        "inputs": {
+          "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+          "covariate": "Analysis\\q1\\temp_annual\\open_meteo_38.9497_-77.1275_annual.csv",
+          "value_col": "flow_cfs",
+          "location_fun": "~covariate",
+          "scale_fun": "~1",
+          "shape_fun": "~1",
+          "return_periods": [
+            10,
+            100
+          ]
+        },
+        "output_dir": "Analysis/q1/ns_temp",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:28:08.802Z",
+      "completedAt": "2026-11-13T03:28:12.655Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-10-527Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/ns_temp/nonstationary_return_levels.csv",
+        "fit": "Analysis/q1/ns_temp/nonstationary_gev_fit.json",
+        "n": 83,
+        "covariate": "temp_c",
+        "location_fun": "~covariate",
+        "deviance": 0.250425203327978,
+        "p_value": 0.616775837757988,
+        "aic_stationary": 2048.9544637821,
+        "aic_nonstationary": 2050.70403857878,
+        "preferred": "stationary",
+        "mu0": 144404.72123375,
+        "mu1": -3503.0299645524,
+        "scale": 42498.3592879876,
+        "shape": 0.126925906497822,
+        "stationary_rl_10": 208036.806218875,
+        "stationary_rl_100": 366196.699120491,
+        "return_levels_at_covariate": [
+          {
+            "covariate": 12.7639998,
+            "rl_10": 210386.190515582,
+            "rl_100": 365203.471069549
+          },
+          {
+            "covariate": 13.455068,
+            "rl_10": 207965.357903433,
+            "rl_100": 362782.6384574
+          },
+          {
+            "covariate": 14.4429948,
+            "rl_10": 204504.620720248,
+            "rl_100": 359321.901274215
+          }
+        ],
+        "script": ".hydroclaw/scripts/20261113T032811Z_ns_temp.R",
+        "packages": {
+          "extRemes": "2.2.1"
+        },
+        "method_id": "gev.nonstationary_mle@r:extRemes",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "magnification",
+      "skill": "hydro-run-python",
+      "capability": "frequency.flood.nonstationary",
+      "purpose": "Flood magnification and recurrence-reduction factors over 10 years from the log-linear trend in peaks (Vogel et al. 2011), and the risk of exceeding the stationary 100-year flood over a 50-year design life",
+      "runtime": "python",
+      "dependsOn": [
+        "peaks"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "magnification",
+        "method_id": "nsffa.magnification_ln2@python:statsmodels",
+        "packages": [
+          "statsmodels",
+          "scipy"
+        ],
+        "imports": [
+          "statsmodels"
+        ],
+        "script": "# Flood magnification and recurrence reduction under a log-linear trend in annual peaks (Vogel,\n# Yaindl and Walter 2011): ln Q = a + b t + e with e ~ N(0, s^2) (two-parameter lognormal, constant\n# variance), fitted by OLS (statsmodels). Over decade_step years the T-year flood grows by\n# M = exp(b * decade_step) for every T; the flood that is the T-year flood today recurs every\n# T_future = 1 / (1 - Phi(z_T - b*decade_step/s)) years then (recurrence reduction R = T / T_future),\n# and the flood that will be the T-year flood then recurs every 1 / (1 - Phi(z_T + b*decade_step/s)) years today.\n# Risk: chance of at least one exceedance of the stationary (whole-record LN2) T-year flood over\n# design_life years after reference_year, under the trend and without it.\n# Input: file (date + peak); params value_col, return_periods, decade_step, design_life, reference_year.\nimport numpy as np, pandas as pd\nimport statsmodels.api as sm\nfrom scipy.stats import norm\np = inputs()\nif not p.get('file'): fail(\"input 'file' (annual peaks) is missing\")\nd = pd.read_csv(p['file'])\ndc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time')), None)\nif dc is None: fail(\"input 'file' has no date column\")\nvc = p.get('value_col') or p.get('file_column')\nif not vc:\n    num = [c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) != 1: fail(f\"input 'file' has {len(num)} numeric columns ({', '.join(num)}); give value_col\")\n    vc = num[0]\ndt = pd.to_datetime(d[dc], errors='coerce'); q = pd.to_numeric(d[vc], errors='coerce')\nf = pd.DataFrame({'wy': dt.dt.year + (dt.dt.month >= 10), 'q': q}).dropna()\nf = f[f.q > 0].groupby('wy', as_index=False).q.max()\nif len(f) < 20: fail(f'only {len(f)} positive annual peaks; the trend needs at least 20')\nt = f.wy.to_numpy(float); y = np.log(f.q.to_numpy(float))\nres = sm.OLS(y, sm.add_constant(t)).fit()\na, b = res.params; s = float(np.sqrt(res.mse_resid))\ndstep = float(p.get('decade_step') or 10); life = int(p.get('design_life') or 50)\nref = int(p.get('reference_year') or t.max())\nTs = np.atleast_1d(np.asarray(p.get('return_periods') or [10, 100], float))\nmu_s, sd_s = y.mean(), y.std(ddof=1)\nrows = []\nfor T in Ts:\n    z = norm.ppf(1 - 1 / T)\n    t_future = 1 / norm.sf(z - b * dstep / s)\n    q_stat = float(np.exp(mu_s + sd_s * z))\n    years = ref + 1 + np.arange(life)\n    pex = norm.sf((np.log(q_stat) - (a + b * years)) / s)\n    rows.append({'return_period': T, 'magnification_factor': float(np.exp(b * dstep)),\n                 'return_period_after_step_of_todays_flood': float(t_future), 'recurrence_reduction_factor': float(T / t_future),\n                 'return_period_today_of_future_flood': float(1 / norm.sf(z + b * dstep / s)),\n                 f'flood_today_{vc}': float(np.exp(a + b * ref + s * z)), f'flood_after_step_{vc}': float(np.exp(a + b * (ref + dstep) + s * z)),\n                 f'stationary_flood_{vc}': q_stat, 'design_life_risk_trend': float(1 - np.prod(1 - pex)),\n                 'design_life_risk_stationary': float(1 - (1 - 1 / T) ** life)})\ntab = pd.DataFrame(rows); path = out('flood_magnification.csv'); tab.to_csv(path, index=False)\ncomplete({'output_file': path, 'n': len(f), 'trend_ln_per_year': float(b), 'trend_se': float(res.bse[1]), 'trend_p_value': float(res.pvalues[1]),\n          'residual_sd_ln': s, 'decade_step': dstep, 'reference_year': ref, 'design_life': life,\n          'magnification_factor': float(np.exp(b * dstep)),\n          **{f'recurrence_reduction_{int(T)}': r['recurrence_reduction_factor'] for T, r in zip(Ts, rows)},\n          **{f'risk_trend_{int(T)}': r['design_life_risk_trend'] for T, r in zip(Ts, rows)}})\n",
+        "inputs": {
+          "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+          "value_col": "flow_cfs",
+          "return_periods": [
+            10,
+            100
+          ],
+          "decade_step": 10,
+          "design_life": 50
+        },
+        "output_dir": "Analysis/q1/magnification",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:28:01.653Z",
+      "completedAt": "2026-11-13T03:28:15.741Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-02-114Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\magnification\\flood_magnification.csv",
+        "n": 84,
+        "trend_ln_per_year": 0.0002686933918959952,
+        "trend_se": 0.002149761115999228,
+        "trend_p_value": 0.9008393101026735,
+        "residual_sd_ln": 0.4777357397000503,
+        "decade_step": 10,
+        "reference_year": 2024,
+        "design_life": 50,
+        "magnification_factor": 1.0026905469611795,
+        "recurrence_reduction_10": 1.0099061763723045,
+        "recurrence_reduction_100": 1.0150884056846723,
+        "risk_trend_10": 0.9967374272457568,
+        "risk_trend_100": 0.43804192270605546,
+        "script": ".hydroclaw/scripts/20261113T032804Z_magnification.py",
+        "script_sha256": "58327d61763e398b69587ce1a3126e3b9840ec88a5c92299cc45620be6c98353",
+        "packages": {
+          "statsmodels": "0.15.0",
+          "scipy": "1.18.1"
+        },
+        "method_id": "nsffa.magnification_ln2@python:statsmodels",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "fig_curve",
+      "skill": "hydro-plot-frequency",
+      "capability": "figure.frequency",
+      "purpose": "Stationary frequency curve with confidence limits and Weibull-plotted peaks",
+      "runtime": "python",
+      "dependsOn": [
+        "stationary"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "table_file": "Analysis\\q1\\stationary\\usgs_01646500_peaks_flood_frequency.csv",
+        "ams_file": "Analysis\\q1\\stationary\\usgs_01646500_peaks_ams.csv",
+        "output_dir": "Analysis/q1/fig_curve",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:28:12.491Z",
+      "completedAt": "2026-11-13T03:28:20.223Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-15-093Z_hydro-plot-frequency.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Analysis\\q1\\fig_curve\\flood_frequency_curve.png",
+        "outputs": [
+          "Analysis\\q1\\fig_curve\\flood_frequency_curve.png",
+          "Analysis\\q1\\fig_curve\\flood_frequency_curve.pdf"
+        ],
+        "points": 84,
+        "claim_result": {
+          "plot_created": true
+        }
+      }
+    },
+    {
+      "id": "fig_levels",
+      "skill": "hydro-plot-timeseries",
+      "capability": "figure.timeseries",
+      "purpose": "Annual peaks with the time-varying 10- and 100-year floods",
+      "runtime": "python",
+      "dependsOn": [
+        "peaks",
+        "ns_time"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "files": [
+          {
+            "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+            "col": "flow_cfs",
+            "label": "Annual peak"
+          },
+          {
+            "file": "Analysis/q1/ns_time/nonstationary_return_levels.csv",
+            "col": "rl_10",
+            "label": "10-year flood (non-stationary)"
+          },
+          {
+            "file": "Analysis/q1/ns_time/nonstationary_return_levels.csv",
+            "col": "rl_100",
+            "label": "100-year flood (non-stationary)"
+          }
+        ],
+        "title": "Annual peaks and time-varying design floods",
+        "ylabel": "Discharge (cfs)",
+        "output_name": "nonstationary_return_levels",
+        "output_dir": "Analysis/q1/fig_levels",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:28:12.655Z",
+      "completedAt": "2026-11-13T03:28:19.934Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-15-235Z_hydro-plot-timeseries.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Analysis\\q1\\fig_levels\\nonstationary_return_levels.png",
+        "outputs": [
+          "Analysis\\q1\\fig_levels\\nonstationary_return_levels.png",
+          "Analysis\\q1\\fig_levels\\nonstationary_return_levels.pdf"
+        ],
+        "series_plotted": 3,
+        "claim_result": {
+          "plot_created": true,
+          "series_plotted": 3
+        }
+      }
+    },
+    {
+      "id": "study_map",
+      "skill": "hydro-map-study-area",
+      "capability": "map.study_area",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:27:58.889Z",
+      "completedAt": "2026-11-13T03:28:12.490Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-02-372Z_hydro-map-study-area.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/study_map/study_map.png",
+        "outputs": [
+          "Analysis/q1/study_map/study_map.png",
+          "Analysis/q1/study_map/places.csv"
+        ],
+        "places": [
+          {
+            "id": "01646500",
+            "kind": "USGS gage",
+            "name": "POTOMAC RIVER NEAR WASH, DC LITTLE FALLS PUMP STA",
+            "lat": 38.94977778,
+            "lon": -77.12763889,
+            "basin_km2": 29921
+          }
+        ],
+        "basemap": "cartopy",
+        "tables": [
+          {
+            "name": "Study places",
+            "columns": [
+              "id",
+              "kind",
+              "name",
+              "lat",
+              "lon",
+              "basin_mi2"
+            ],
+            "rows": [
+              [
+                "01646500",
+                "USGS gage",
+                "POTOMAC RIVER NEAR WASH, DC LITTLE FALLS PUMP STA",
+                38.9498,
+                -77.1276,
+                11552.6
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    },
+    {
+      "id": "data_overview",
+      "skill": "hydro-data-overview",
+      "capability": "figure.data_coverage",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "runtime": "python",
+      "dependsOn": [
+        "peaks",
+        "climate"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:28:11.814Z",
+      "completedAt": "2026-11-13T03:28:21.775Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-28-17-113Z_hydro-data-overview.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/data_overview/data_coverage.png",
+        "outputs": [
+          "Analysis/q1/data_overview/data_coverage.png",
+          "Analysis/q1/data_overview/datasets.csv"
+        ],
+        "n_datasets": 2,
+        "min_completeness_pct": 100,
+        "tables": [
+          {
+            "name": "Datasets",
+            "columns": [
+              "label",
+              "source",
+              "interval",
+              "first",
+              "last",
+              "records",
+              "completeness_pct",
+              "longest_gap_days",
+              "version",
+              "retrieved",
+              "questions"
+            ],
+            "rows": [
+              [
+                "Q1  01646500 peaks",
+                "fetch.streamflow.peaks",
+                "366 d",
+                "1941-04-07",
+                "2024-04-05",
+                84,
+                100,
+                272,
+                "v1",
+                "2026-11-13",
+                "q1"
+              ],
+              [
+                "Q1  climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4 climate.daily",
+                "fetch.climate.daily",
+                "daily",
+                "1940-10-01",
+                "2024-09-30",
+                30681,
+                100,
+                0,
+                "v1",
+                "2026-11-13",
+                "q1"
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "$comment": "Teleconnection (phase, composite, lagged correlation), point extraction, standardization and the Earthdata fetch; written 2026-11-12.",
+  "phase.cpc_oni@python:pandas": {
+    "file": "python/teleconnection.phase.py",
+    "capability": "teleconnection.phase",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: CPC ONI (oni.ascii.txt) 1980-2023, threshold 0.5, 5 seasons, values rounded to 0.1: 26 episodes, e.g. El Nino 1997-05..1998-04 and 2014-10..2016-05, La Nina 2010-06..2011-05 and 2021-08..2023-01, the major episodes of CPC's ONI table; edges differ from the table by up to one season where CPC has revised the ONI. Not checked cell by cell: the ONI_v5 page served no table on the test day"
+  },
+  "composite.welch@python:scipy": {
+    "file": "python/teleconnection.composite.welch.py",
+    "capability": "teleconnection.composite",
+    "needs": [
+      "file",
+      "phases"
+    ],
+    "packages": [
+      "scipy",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: USGS 09498500 Salt River near Roosevelt AZ monthly mean flow anomalies 1980-2023 (anomaly.fixed_base, base 1981-2010) composited by the ONI phases above, per calendar month, lag 0: composites and Welch t equal the textbook formula (Feb La Nina -1104.3 cfs, t -1.639; Mar El Nino +1048.3 cfs, t 1.698); winter-spring El Nino wet, La Nina dry, none significant at 0.05 with 10-22 years per group"
+  },
+  "lagcorr.pearson_neff@python:xskillscore": {
+    "file": "python/teleconnection.lagcorr.py",
+    "capability": "teleconnection.lagged_correlation",
+    "needs": [
+      "file",
+      "index"
+    ],
+    "packages": [
+      "xskillscore",
+      "xarray",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: same Salt River flow anomalies against CPC ONI 1980-2023, lags 0,1,2,3,6: r 0.129..0.180 (strongest at 3 months, p_eff 0.034, n_eff 139 of 525) equals numpy corrcoef to 4 decimals; n_eff equals n(1-r1x r1y)/(1+r1x r1y) from numpy lag-1 autocorrelations (158.4 and 139.3; xskillscore rounds)"
+  },
+  "point_extract.xarray@python:xarray": {
+    "file": "python/transform.point_extract.py",
+    "capability": "transform.point_extract",
+    "needs": [
+      "path",
+      "points"
+    ],
+    "packages": [
+      "xarray",
+      "netCDF4",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: gridMET pr 2022 (pygridmet, bbox -105.35,39.95,-105.15,40.1, 3x5 cells) at 61 GHCN-Daily PRCP stations around Boulder CO, nearest: 22,265 rows, every station equal to numpy argmin indexing of the grid, max cell distance 2.7 km. Gauge-grid daily r is 0.06 on the same date and 0.91 with the grid one day later (gridMET and GHCN-D COOP day boundaries differ)"
+  },
+  "standardize.zscore@python:xarray": {
+    "file": "python/transform.standardize.py",
+    "capability": "transform.standardize",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xarray",
+      "netCDF4",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: USGS 09498500 Salt River monthly mean flow 1980-2023, by month: equal to a pandas groupby-month (x-mean)/std(ddof=1) within 5e-7 (rounding to 6 decimals). Grid branch not run"
+  },
+  "geo.fetch.earthaccess@python:earthaccess": {
+    "file": "python/geo.fetch.earthaccess.py",
+    "capability": "fetch.geo.earthdata",
+    "needs": [
+      "short_name",
+      "bbox",
+      "start",
+      "end"
+    ],
+    "packages": [
+      "earthaccess",
+      "xarray",
+      "netCDF4"
+    ],
+    "tested": "Untested: needs an Earthdata Login (~/.netrc or EARTHDATA_USERNAME/PASSWORD), which this machine lacks; on 2026-11-12 the runner stops with the credentials message for MOD16A2GF 061, bbox -105.35,39.95,-105.15,40.1, June 2022"
+  }
+}

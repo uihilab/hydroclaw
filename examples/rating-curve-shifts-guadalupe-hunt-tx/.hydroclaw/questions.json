@@ -1,0 +1,14 @@
+{
+  "active": "q1",
+  "questions": [
+    {
+      "id": "q1",
+      "places": null,
+      "period": null,
+      "variables": null,
+      "text": "What is the stage-discharge relation at this gage, and did it shift after large floods?",
+      "auto": true,
+      "createdAt": "2026-11-12T20:56:25.444Z"
+    }
+  ]
+}

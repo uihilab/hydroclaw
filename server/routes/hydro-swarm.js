@@ -13,7 +13,7 @@
  * DELETE /api/hydro-swarm/:id           Kill swarm + workers
  */
 import express from 'express';
-import { spawn } from 'child_process';
+import { spawn, execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -238,6 +238,14 @@ async function runSkillTask(task, projectPath, params, run = null) {
 
   return new Promise((resolve, reject) => {
     const proc = spawn(bin, buildSpawnArgs(manifest, payload), { cwd: projectPath || manifest._dir, env });
+    // Registered with its pipeline so that stopping the pipeline ends it.
+    const live = run?.swarmId ? _swarms.get(run.swarmId) : null;
+    if (live) {
+      (live.procs ||= new Set()).add(proc);
+      proc.once('close', () => live.procs.delete(proc));
+      // Stopped while this step was still preparing (runtime checks, installs): end it at once.
+      if (live.status === 'cancelled') killTree(proc);
+    }
     if (manifest.payloadMode === 'stdin') {
       proc.stdin.write(JSON.stringify(payload) + '\n');
       proc.stdin.end();
@@ -249,7 +257,7 @@ async function runSkillTask(task, projectPath, params, run = null) {
     proc.stderr.on('data', d => stderr.push(d.toString()));
 
     const timeout = setTimeout(() => {
-      proc.kill('SIGKILL');
+      killTree(proc);
       reject(new Error(`Skill '${task.skill}' timed out after ${manifest.timeoutMs || 3600000}ms`));
     }, manifest.timeoutMs || 3600000);
 
@@ -281,6 +289,42 @@ async function runSkillTask(task, projectPath, params, run = null) {
       }
     });
   });
+}
+
+/** End a step's process and everything it started (on Windows kill() ends only the process itself). */
+function killTree(proc) {
+  if (!proc?.pid || proc.exitCode !== null) return;
+  if (process.platform === 'win32') execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true }, () => {});
+  else { try { proc.kill('SIGKILL'); } catch { /* already gone */ } }
+}
+
+/** Stop a pipeline: no further step starts, running steps are ended, and the stop is saved. */
+export function cancelSwarm(swarmId, reason = 'Stopped by the user') {
+  const s = _swarms.get(swarmId);
+  if (!s || s.status !== 'running') return false;
+  s.status = 'cancelled';
+  s.cancelReason = reason;
+  s.completedAt = new Date().toISOString();
+  for (const proc of s.procs || []) killTree(proc);
+  // Statuses the study view already shows: a stopped step failed ("reruns"), an unstarted one was skipped.
+  for (const t of s.tasks.values()) {
+    if (t.status === 'running') { t.status = 'failed'; t.error = reason; }
+    else if (t.status === 'pending') { t.status = 'skipped'; t.error = reason; }
+  }
+  broadcast(s, { type: 'cancelled', swarmId, reason });
+  saveSession(s);
+  return true;
+}
+
+/** Stop the pipelines an agent launched in a project: they run in this server, not in the agent. */
+export function cancelAgentSwarms(projectPath) {
+  if (!projectPath) return [];
+  const norm = (p) => { const r = path.resolve(String(p || '')); return process.platform === 'win32' ? r.toLowerCase() : r; };
+  const target = norm(projectPath);
+  return [..._swarms.values()]
+    .filter((s) => s.status === 'running' && s.startedBy === 'agent' && norm(s.projectPath) === target)
+    .filter((s) => cancelSwarm(s.swarmId, 'Stopped from the chat'))
+    .map((s) => s.swarmId);
 }
 
 /** Whether a pipeline is running in this server process (saved 'running' sessions from before a restart are not). */
@@ -451,7 +495,7 @@ async function executeSwarm(swarmId) {
       });
     } catch (err) {
       task.status = 'failed';
-      task.error = err.message;
+      task.error = swarm.status === 'cancelled' ? (swarm.cancelReason || 'Stopped') : err.message;
       task.completedAt = new Date().toISOString();
       failed.add(task.id);
       broadcast(swarm, { type: 'task_failed', taskId: task.id, skill: task.skill, error: err.message });
@@ -681,10 +725,8 @@ router.delete('/:swarmId', (req, res) => {
   const s = _swarms.get(swarmId);
   if (!s) return res.status(404).json({ error: `Swarm '${swarmId}' not found` });
 
-  s.status = 'cancelled';
-  s.completedAt = new Date().toISOString();
-  broadcast(s, { type: 'cancelled', swarmId });
-  res.json({ ok: true, swarmId, status: 'cancelled' });
+  cancelSwarm(swarmId);
+  res.json({ ok: true, swarmId, status: s.status });
 });
 
 export default router;

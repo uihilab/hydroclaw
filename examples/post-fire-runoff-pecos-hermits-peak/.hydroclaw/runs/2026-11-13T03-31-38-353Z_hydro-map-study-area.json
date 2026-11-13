@@ -1,0 +1,81 @@
+{
+  "skill": "hydro-map-study-area",
+  "skillVersion": "1.0.4",
+  "entrypointSha256": "0a790a3da1267c18e492b24dc775808e9c7dca66741db040e6396abd196dc081",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "map.study_area"
+  ],
+  "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+  "references": [
+    "USGS_NLDI",
+    "NOAACOOPS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540695863-552171",
+    "step": "study_map",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:31:38.353Z",
+  "finishedAt": "2026-11-13T03:31:46.455Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/study_map",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/study_map/study_map.png": "f910fc5c6ea33b3b62fb48cf4e9d3bcf59027f3b108d0b4c2d28edbdbb69e9b8",
+    "Analysis/q1/study_map/places.csv": "6a3628ea5d2f0444d821e29e9d5e192b4fa8a635f470aa481af35abd408fd0ab"
+  },
+  "result": {
+    "output_file": "Analysis/q1/study_map/study_map.png",
+    "outputs": [
+      "Analysis/q1/study_map/study_map.png",
+      "Analysis/q1/study_map/places.csv"
+    ],
+    "places": [
+      {
+        "id": "08378500",
+        "kind": "USGS gage",
+        "name": "PECOS RIVER NEAR PECOS, NM",
+        "lat": 35.70835,
+        "lon": -105.6827028,
+        "basin_km2": 445
+      }
+    ],
+    "basemap": "cartopy",
+    "tables": [
+      {
+        "name": "Study places",
+        "columns": [
+          "id",
+          "kind",
+          "name",
+          "lat",
+          "lon",
+          "basin_mi2"
+        ],
+        "rows": [
+          [
+            "08378500",
+            "USGS gage",
+            "PECOS RIVER NEAR PECOS, NM",
+            35.7084,
+            -105.6827,
+            171.8
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

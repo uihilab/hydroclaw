@@ -1,0 +1,47 @@
+{
+  "skill": "hydro-mann-kendall",
+  "skillVersion": "2.0.0",
+  "entrypointSha256": "d8828ce1241d74c96519df3fd034a360cdb1a83f7869d577420b711cc97a2f2b",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "trend.monotonic"
+  ],
+  "method": "Mann-Kendall (tie-corrected), Hamed-Rao modified MK, Sen slope, Pettitt change point",
+  "references": [
+    "Mann1945",
+    "Kendall1975",
+    "HamedRao1998",
+    "Sen1968",
+    "Pettitt1979"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794501824311-ae4134",
+    "step": "trend_sfe_frac",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T16:44:10.009Z",
+  "finishedAt": "2026-11-12T16:44:12.069Z",
+  "exitCode": 1,
+  "params": {
+    "file": "Analysis\\q1\\snowfall_frac\\snowfall_fraction.csv",
+    "value_col": "snowfall_fraction",
+    "output_dir": "Analysis/q1/trend_sfe_frac",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Analysis\\q1\\snowfall_frac\\snowfall_fraction.csv": "e5a8a2ec82ca70ce84f82c5e18af3087c013905f20e5041784fb3c30dcb1b48a"
+  },
+  "outputs": {},
+  "result": {
+    "type": "error",
+    "message": "Date column 'date' not in ['water_year', 'precipitation_mm', 'snowfall_mm', 'snowfall_fraction', 'coverage']. Pass date_col."
+  }
+}

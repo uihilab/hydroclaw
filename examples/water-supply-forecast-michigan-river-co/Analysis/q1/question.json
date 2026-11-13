@@ -1,0 +1,180 @@
+{
+  "id": "q1",
+  "text": "How much water will this river deliver between April and July, given the snowpack and precipitation on 1 April, and how skilful is that forecast in past years?",
+  "kind": "question",
+  "recipe": "water-supply-forecast",
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "06614800"
+      ],
+      "stations": [
+        "551:CO:SNTL",
+        "565:CO:SNTL"
+      ],
+      "domains": []
+    },
+    "period": {
+      "start": "1990-10-01",
+      "end": "2024-09-30"
+    },
+    "variables": [],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158",
+      "folder": "Data/snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158",
+      "step": "snow1",
+      "source": "fetch.snow.station",
+      "request": {
+        "elements": [
+          "WTEQ",
+          "PREC"
+        ],
+        "end": "2024-09-30",
+        "start": "1990-10-01",
+        "station": "551:CO:SNTL"
+      }
+    },
+    {
+      "id": "snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158",
+      "folder": "Data/snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158",
+      "step": "snow2",
+      "source": "fetch.snow.station",
+      "request": {
+        "elements": [
+          "WTEQ",
+          "PREC"
+        ],
+        "end": "2024-09-30",
+        "start": "1990-10-01",
+        "station": "565:CO:SNTL"
+      }
+    },
+    {
+      "id": "streamflow-daily_06614800_daily_1990-10-01_2024-09-30",
+      "folder": "Data/streamflow-daily_06614800_daily_1990-10-01_2024-09-30",
+      "step": "flow",
+      "source": "fetch.streamflow.daily",
+      "request": {
+        "end": "2024-09-30",
+        "product": "daily",
+        "site": "06614800",
+        "start": "1990-10-01"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "snow1",
+      "what": "Daily SNOTEL SWE and accumulated precipitation at the first predictor station (station triplet)",
+      "method": "fetch.snotel@r:snotelr",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158"
+    },
+    {
+      "id": "snow2",
+      "what": "Daily SNOTEL SWE and accumulated precipitation at the second predictor station",
+      "method": "fetch.snotel@r:snotelr",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158"
+    },
+    {
+      "id": "flow",
+      "what": "Daily discharge at the forecast point (natural or naturalized flow)",
+      "method": "hydro-fetch-usgs",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-daily_06614800_daily_1990-10-01_2024-09-30"
+    },
+    {
+      "id": "forecast",
+      "what": "Principal-components regression of April-July volume on 1 April SWE and water-year-to-date precipitation (Garen 1992), components by leave-one-out RMSE, jackknife hindcasts and exceedance quantiles",
+      "method": "wsf.pcr_garen1992@r:pls",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158",
+          "snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158",
+          "streamflow-daily_06614800_daily_1990-10-01_2024-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/forecast"
+    },
+    {
+      "id": "trend_volume",
+      "what": "Trend in observed April-July volume",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "forecast"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_volume"
+    },
+    {
+      "id": "fig_hindcast",
+      "what": "Observed April-July volume against leave-one-out hindcasts",
+      "method": "hydro-plot-timeseries",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "forecast"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_hindcast"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158",
+          "snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158",
+          "streamflow-daily_06614800_daily_1990-10-01_2024-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/data_overview"
+    }
+  ],
+  "updatedAt": "2026-11-12T21:03:19.706Z"
+}

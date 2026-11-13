@@ -1,0 +1,4 @@
+dataset,label,source,interval,first,last,records,completeness_pct,longest_gap_days,version,retrieved,questions
+streamflow-daily_06614800_daily_1990-10-01_2024-09-30,Q1  06614800 daily,fetch.streamflow.daily,daily,1990-10-01,2024-09-30,12419,100.0,0.0,v1,2026-11-12,q1
+snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158,Q1  551:CO:SNTL snow.station,fetch.snow.station,daily,1990-10-01,2024-09-30,12419,100.0,0.0,v1,2026-11-12,q1
+snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158,Q1  565:CO:SNTL snow.station,fetch.snow.station,daily,1990-10-01,2024-09-30,12419,100.0,0.0,v1,2026-11-12,q1

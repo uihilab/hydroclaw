@@ -47,7 +47,11 @@
       "scheme",
       "max_steps",
       "output_dir",
-      "backend"
+      "backend",
+      "resolution_m",
+      "hwm_event",
+      "inflows",
+      "rain_file"
     ],
     "defaults": {
       "manning": 0.035,
@@ -66,7 +70,15 @@
     "flood_timeseries.csv": "Per frame: stored volume, flooded area, maximum depth and speed, inflow and boundary outflow volumes",
     "max_depth.png": "Maximum depth over a hillshade",
     "flood_animation.gif": "Depth frames over a hillshade",
-    "depth_frames_m.tif": "Depth at each saved time, one band per frame with the time as its description (m)"
+    "depth_frames_m.tif": "Depth at each saved time, one band per frame with the time as its description (m)",
+    "max_velocity_m_s.tif": "Maximum speed per flooded cell over the run (m/s)",
+    "max_depth_velocity_m2_s.tif": "Maximum depth x speed per flooded cell (m2/s)",
+    "flood_hazard_class.tif": "ARR flood hazard class H1-H6 per flooded cell (Smith et al. 2014; 0 = dry)",
+    "flood_hazard_areas.csv": "Flooded area per hazard class (km2)",
+    "flood_hazard.png": "Hazard classes over a hillshade",
+    "flood_extent.geojson": "Maximum flood extent (depth above the threshold) as polygons in longitude/latitude",
+    "hwm_comparison.csv": "With hwm_event: each USGS STN high-water mark in the grid, its observed and simulated water surface and whether it lies in the extent",
+    "hwm_validation.png": "With hwm_event: simulated against observed high-water elevations"
   },
   "capabilities": [
     "flood.inundation.simulation"

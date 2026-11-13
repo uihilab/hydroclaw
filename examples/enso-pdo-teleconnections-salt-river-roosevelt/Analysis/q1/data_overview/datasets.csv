@@ -1,0 +1,5 @@
+dataset,label,source,interval,first,last,records,completeness_pct,longest_gap_days,version,retrieved,questions
+streamflow-daily_09498500_daily_1980-10-01_2023-09-30,Q1  09498500 daily,fetch.streamflow.daily,daily,1980-10-01,2023-09-30,15705,100.0,0.0,v1,2026-11-13,q1
+climate-daily_precipitation-sum_1980-10-01_2023-09-30_a36377,Q1  climate-daily_precipitation-sum_1980-10-01_2023-09-30_a36377 climate.daily,fetch.climate.daily,daily,1980-10-01,2023-09-30,15705,100.0,0.0,v1,2026-11-13,q1
+climate-index_table_1980-10-01_2023-09-30_56556b,Q1  climate-index_table_1980-10-01_2023-09-30_56556b climate.index table,fetch.climate.index_table,31 d,1980-10-01,2023-09-01,516,100.0,0.0,v1,2026-11-13,q1
+climate-index_table_1980-10-01_2023-09-30_e6577a,Q1  climate-index_table_1980-10-01_2023-09-30_e6577a climate.index table,fetch.climate.index_table,31 d,1980-10-01,2023-09-01,516,100.0,0.0,v1,2026-11-13,q1

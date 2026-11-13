@@ -1,0 +1,73 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540319809-b4461d",
+    "step": "basin",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:26:59.671Z",
+  "finishedAt": "2026-11-13T03:27:17.878Z",
+  "exitCode": 0,
+  "params": {
+    "name": "basin",
+    "method_id": "geo.watershed.d8@python:pysheds",
+    "packages": [
+      "pysheds",
+      "rasterio",
+      "geopandas"
+    ],
+    "imports": [
+      "pysheds"
+    ],
+    "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB', 'PROJ_DATA', 'GDAL_DATA'): os.environ.pop(k, None)\nimport json\nimport numpy as np\nimport geopandas as gpd\nimport rasterio\nfrom rasterio import features\nfrom pyproj import Transformer\nfrom shapely.geometry import shape\nfrom shapely.ops import unary_union\nfrom pysheds.grid import Grid\n# D8 watershed above one pour point: snap the outlet to the nearest stream cell within the\n# snapping distance, label every cell whose D8 path reaches it (pysheds Grid.catchment), polygonize.\np = inputs()\no = p.get('outlet')\nif isinstance(o, str):\n    o = [x for x in o.strip('[] ').split(',') if x.strip()]\nif not o or len(o) != 2:\n    fail('outlet must be [lon, lat] of the pour point')\nlon, lat = float(o[0]), float(o[1])\nwith rasterio.open(p['path']) as src:\n    crs, tr, shape_ = src.crs, src.transform, src.shape\nif crs is None or crs.is_geographic:\n    fail('delineate on a flow-direction grid in a projected CRS in metres (snap_distance is in map units)')\nx, y = Transformer.from_crs(4326, crs, always_xy=True).transform(lon, lat)\nr, c = rasterio.transform.rowcol(tr, x, y)\nif not (0 <= r < shape_[0] and 0 <= c < shape_[1]):\n    fail(f'the outlet ({lon}, {lat}) lies outside the flow-direction grid')\nsnap = float(p.get('snap_distance') or 0)\nmoved = 0.0\nif p.get('streams') and snap > 0:\n    with rasterio.open(p['streams']) as s:\n        st = s.read(1)\n        st = (st > 0) & (st != (s.nodata if s.nodata is not None else -1e30))\n    rr, cc = np.nonzero(st)\n    if len(rr):\n        cx, cy = rasterio.transform.xy(tr, rr, cc)\n        d = np.hypot(np.asarray(cx) - x, np.asarray(cy) - y)\n        i = int(np.argmin(d))\n        if d[i] <= snap:\n            r, c, moved = int(rr[i]), int(cc[i]), float(d[i])\n        else:\n            fail(f'no stream cell within {snap} m of the outlet (nearest {d[i]:.0f} m); raise snap_distance or check the outlet')\n# Pointer encodings, in pysheds order (N, NE, E, SE, S, SW, W, NW).\ndirmap = (64, 128, 1, 2, 4, 8, 16, 32) if p.get('esri_pointer') else (128, 1, 2, 4, 8, 16, 32, 64)\ngrid = Grid.from_raster(p['path'])\nfdir = grid.read_raster(p['path'])\nfdir[~np.isfinite(fdir)] = 0\ncatch = grid.catchment(x=c, y=r, fdir=fdir, dirmap=dirmap, xytype='index')\nm = np.asarray(catch).astype(bool)\ncells = int(m.sum())\nif cells < 2:\n    fail('the outlet drains no cells upstream: check the outlet and the flow-direction encoding (esri_pointer)')\npolys = [shape(g) for g, v in features.shapes(m.astype('uint8'), mask=m, transform=tr) if v == 1]\npoly = unary_union(polys)\ng = gpd.GeoDataFrame({'outlet_lon': [lon], 'outlet_lat': [lat]}, geometry=[poly], crs=crs)\narea = float(g.area.iloc[0] / 1e6)\nox, oy = rasterio.transform.xy(tr, r, c)\nolon, olat = Transformer.from_crs(crs, 4326, always_xy=True).transform(ox, oy)\ng['area_km2'] = area\npath = out('watershed.geojson')\ng.to_crs(4326).to_file(path, driver='GeoJSON')\ncomplete({'output_file': str(path), 'area_km2': round(area, 3), 'cells': cells, 'snapped_outlet': [round(olon, 6), round(olat, 6)],\n          'snap_moved_m': round(moved, 1), 'function': 'pysheds.grid.Grid.catchment'})\n",
+    "inputs": {
+      "path": ".\\Analysis\\q1\\fdir\\flow_direction_d8.tif",
+      "streams": ".\\Analysis\\q1\\streams\\streams.tif",
+      "outlet": [
+        -105.3261,
+        40.0186
+      ],
+      "snap_distance": 300
+    },
+    "output_dir": "Analysis/q1/basin",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\basin\\watershed.geojson": "58c6d1812e4b822ca694a3d59886444ef95ac54241dda7df582975902f6a1d94"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\basin\\watershed.geojson",
+    "area_km2": 53.584,
+    "cells": 59538,
+    "snapped_outlet": [
+      -105.326334,
+      40.018659
+    ],
+    "snap_moved_m": 20.9,
+    "function": "pysheds.grid.Grid.catchment",
+    "script": ".hydroclaw/scripts/20261113T032701Z_basin.py",
+    "script_sha256": "d924b6a2adf1324a48b0fa4d1d4e39687f1ffddfc68881c70b47c76a67ecb2d4",
+    "packages": {
+      "pysheds": "0.5",
+      "rasterio": "1.5.2",
+      "geopandas": "1.2.0"
+    },
+    "method_id": "geo.watershed.d8@python:pysheds",
+    "type": "complete"
+  }
+}

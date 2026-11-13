@@ -829,6 +829,109 @@
     "figure": "figure<static,$s>[]"
    }
   },
+  "figure.trend": {
+   "label": "Annual series with Sen slope and Mann-Kendall test",
+   "family": "figures",
+   "in": {
+    "file": "series<annual,$s>[$v]"
+   },
+   "out": {
+    "figure": "figure<static,$s>[]"
+   },
+   "guidance": {
+    "checks": [
+     "One value per year; at least 10 years for the Mann-Kendall normal approximation."
+    ],
+    "report": [
+     "Caption: variable and units, years, Sen slope per decade and the Mann-Kendall p-value."
+    ],
+    "pitfalls": [
+     "Serial correlation inflates Mann-Kendall significance; check stats.autocorrelation first."
+    ]
+   }
+  },
+  "figure.hydrograph": {
+   "label": "Hydrograph of discharge or stage with threshold lines",
+   "family": "figures",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "figure": "figure<static,$s>[]"
+   },
+   "guidance": {
+    "checks": [
+     "Thresholds (flood categories, design flows) are in the series units and datum."
+    ],
+    "report": [
+     "Caption: variable and units, time step, period, and the source of each threshold line."
+    ],
+    "pitfalls": [
+     "Gaps drawn as lines imply data that do not exist; the figure breaks lines at gaps."
+    ]
+   }
+  },
+  "figure.duration_curve": {
+   "label": "Flow-duration curve on a log axis",
+   "family": "figures",
+   "in": {
+    "file": "series<daily,$s>[$v]"
+   },
+   "out": {
+    "figure": "figure<static,$s>[]"
+   },
+   "guidance": {
+    "checks": [
+     "Daily values; at least one full year."
+    ],
+    "report": [
+     "Caption: period, plotting position, and the number of zero-flow days not shown on the log axis."
+    ],
+    "pitfalls": [
+     "Curves from different periods are not comparable without stating both periods."
+    ]
+   }
+  },
+  "figure.seasonal": {
+   "label": "Month-by-year heatmap or monthly climatology",
+   "family": "figures",
+   "in": {
+    "file": "series<*,$s>[$v]"
+   },
+   "out": {
+    "figure": "figure<static,$s>[]"
+   },
+   "guidance": {
+    "checks": [
+     "Months with too few days are left empty, not filled."
+    ],
+    "report": [
+     "Caption: monthly statistic (mean or total), coverage rule and years."
+    ]
+   }
+  },
+  "figure.scatter_fit": {
+   "label": "Observed versus simulated with 1:1 line and NSE, KGE, bias",
+   "family": "figures",
+   "in": {
+    "file": "$k<*,$s>[$v]",
+    "other": {
+     "type": "$k<*,$s>[$v]",
+     "optional": true
+    }
+   },
+   "out": {
+    "figure": "figure<static,$s>[]"
+   },
+   "guidance": {
+    "report": [
+     "Caption: pairing (by date or row), n, NSE, KGE with r, alpha, beta, and percent bias."
+    ],
+    "pitfalls": [
+     "NSE on high flows hides low-flow error; add log axes or a log-flow NSE when low flows matter."
+    ]
+   }
+  },
   "figure.multipanel": {
    "label": "Multi-panel figure comparing places on shared axes",
    "family": "figures",
@@ -1628,6 +1731,93 @@
    ],
    "validation": [],
    "references": [
+    "Hunter2007"
+   ]
+  },
+  "figure.trend.matplotlib": {
+   "capability": "figure.trend",
+   "label": "Sen slope and Mann-Kendall trend plot",
+   "procedure": "Annual values against year with the Theil-Sen line (median of pairwise slopes, Conover intercept) and the two-sided Mann-Kendall p-value (tie-corrected variance, continuity correction) in the legend.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "scipy.stats.theilslopes"
+    }
+   ],
+   "validation": [],
+   "references": [
+    "Sen1968",
+    "Mann1945",
+    "Kendall1975",
+    "Hunter2007"
+   ]
+  },
+  "figure.hydrograph.matplotlib": {
+   "capability": "figure.hydrograph",
+   "label": "Hydrograph with threshold lines",
+   "procedure": "Discharge or stage against time with lines broken at gaps longer than three time steps, and dashed horizontal lines for flood categories or other thresholds.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "matplotlib.pyplot.plot"
+    }
+   ],
+   "validation": [],
+   "references": [
+    "Hunter2007"
+   ]
+  },
+  "figure.duration_curve.matplotlib": {
+   "capability": "figure.duration_curve",
+   "label": "Flow-duration curve",
+   "procedure": "Daily values ranked from largest to smallest against exceedance probability (Weibull plotting position i/(n+1)) on a log value axis; zero days counted and stated.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "matplotlib.pyplot.semilogy"
+    }
+   ],
+   "validation": [],
+   "references": [
+    "VogelFennessey1994",
+    "Hunter2007"
+   ]
+  },
+  "figure.seasonal.matplotlib": {
+   "capability": "figure.seasonal",
+   "label": "Month-by-year heatmap",
+   "procedure": "Monthly means or totals (months under a day-coverage threshold left empty) drawn as a month-by-year heatmap, or as the median and interquartile range per calendar month.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "matplotlib.pyplot.pcolormesh"
+    }
+   ],
+   "validation": [],
+   "references": [
+    "Hunter2007"
+   ]
+  },
+  "figure.scatter_fit.matplotlib": {
+   "capability": "figure.scatter_fit",
+   "label": "Observed-simulated scatter with fit metrics",
+   "procedure": "Scatter of simulated against observed values with the 1:1 line, annotated with the Nash-Sutcliffe efficiency, the Kling-Gupta efficiency and percent bias.",
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "matplotlib",
+     "function": "matplotlib.pyplot.scatter"
+    }
+   ],
+   "validation": [],
+   "references": [
+    "NashSutcliffe1970",
+    "Gupta2009",
+    "Moriasi2007",
     "Hunter2007"
    ]
   },

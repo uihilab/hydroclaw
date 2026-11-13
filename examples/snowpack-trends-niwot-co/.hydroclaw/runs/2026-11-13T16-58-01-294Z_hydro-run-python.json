@@ -1,0 +1,136 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794589028160-c36e67",
+    "step": "bootstrap_peak",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T16:58:01.294Z",
+  "finishedAt": "2026-11-13T16:59:05.344Z",
+  "exitCode": 0,
+  "params": {
+    "name": "bootstrap_peak",
+    "method_id": "bootstrap.moving_block@python:arch",
+    "packages": [
+      "arch"
+    ],
+    "imports": [
+      "arch"
+    ],
+    "script": "\nimport pandas as pd\nimport numpy as np\np=inputs()\ndf=pd.read_csv(p[\"file\"])\ndc=p.get(\"date_col\",\"date\")\nvc=p.get(\"file_column\") or p.get(\"column\") or p.get(\"col\") or p.get(\"value_col\")\nif dc not in df or vc not in df: fail(\"Missing columns: requested \"+str((dc,vc))+\"; available \"+str(list(df.columns)))\ndates=pd.to_datetime(df[dc],errors=\"coerce\")\nif dates.isna().any(): fail(\"Invalid dates in input\")\nvalues=pd.to_numeric(df[vc],errors=\"coerce\")\n\nfrom scipy.stats import theilslopes\nfrom arch.bootstrap import MovingBlockBootstrap\nvalid=values.notna()\nd=dates[valid]; y=values[valid].to_numpy(float)\norder=np.argsort(d.to_numpy()); d=d.iloc[order]; y=y[order]\nyears=d.dt.year.to_numpy()\nif len(y)<10: fail(\"Fewer than ten complete annual values\")\nif not np.all(np.diff(years)==1): fail(\"Internal annual gaps; bootstrap cannot compress time\")\nx=years-years[0]\nslope,intercept,_,_=theilslopes(y,x,method=\"separate\")\nresid=y-(intercept+slope*x); resid=resid-resid.mean()\nrows=[]; ensembles=[]\nfor block in p.get(\"block_lengths\",[2,3,5]):\n    bs=MovingBlockBootstrap(int(block),resid,seed=int(p.get(\"seed\",663)))\n    slopes=[]\n    for pos,kw in bs.bootstrap(int(p.get(\"n_boot\",5000))):\n        yy=intercept+slope*x+pos[0]\n        slopes.append(float(theilslopes(yy,x,method=\"separate\")[0]))\n    lo,hi=np.quantile(slopes,[0.025,0.975])\n    factor=10.0 if vc==\"peak_doy\" else 10.0/25.4\n    unit=\"days/decade\" if vc==\"peak_doy\" else (\"in/day/decade\" if vc==\"melt_rate_mm_day\" else \"in/decade\")\n    rows.append({\"variable\":vc,\"block_length\":block,\"n\":len(y),\"slope_per_year_si\":float(slope),\"ci_low_per_year_si\":float(lo),\"ci_high_per_year_si\":float(hi),\"slope_per_decade\":float(slope*factor),\"ci_low_per_decade\":float(lo*factor),\"ci_high_per_decade\":float(hi*factor),\"units\":unit})\n    ensembles.extend({\"block_length\":block,\"slope_per_year_si\":s} for s in slopes)\nf=out(\"slope_intervals.csv\"); pd.DataFrame(rows).to_csv(f,index=False)\nrf=out(\"slope_replicates.csv\"); pd.DataFrame(ensembles).to_csv(rf,index=False)\nextremes={\"minimum\":float(y.min()),\"minimum_years\":years[y==y.min()].tolist(),\"maximum\":float(y.max()),\"maximum_years\":years[y==y.max()].tolist()}\ncomplete({\"output_file\":f,\"file\":f,\"replicates\":rf,\"primary\":next(r for r in rows if r[\"block_length\"]==3),\"sensitivity\":rows,\"extreme_years\":extremes,\"method\":\"Centered Theil-Sen residuals; overlapping moving-block resampling; actual annual dates; percentile 95% CI\"})\n",
+    "inputs": {
+      "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+      "value_col": "peak_swe_mm",
+      "file_column": "peak_swe_mm",
+      "column": "peak_swe_mm",
+      "col": "peak_swe_mm",
+      "date_col": "date",
+      "statistic": "sen_slope",
+      "scheme": "moving_block",
+      "block_length": 3,
+      "block_lengths": [
+        2,
+        3,
+        5
+      ],
+      "n_boot": 5000,
+      "seed": 663,
+      "alpha": 0.05,
+      "ci_method": "percentile",
+      "resample": "residuals"
+    },
+    "output_dir": "Analysis/q1/bootstrap_peak",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\bootstrap_peak\\slope_intervals.csv": "692f4afac8f9e4ef4dc20fa6dcd08990a5b175e1d189db4466ee4574a15c4467"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\bootstrap_peak\\slope_intervals.csv",
+    "file": "Analysis\\q1\\bootstrap_peak\\slope_intervals.csv",
+    "replicates": "Analysis\\q1\\bootstrap_peak\\slope_replicates.csv",
+    "primary": {
+      "variable": "peak_swe_mm",
+      "block_length": 3,
+      "n": 33,
+      "slope_per_year_si": -0.47941595441595397,
+      "ci_low_per_year_si": -3.799766007378188,
+      "ci_high_per_year_si": 2.59569166548831,
+      "slope_per_decade": -0.1887464387464386,
+      "ci_low_per_decade": -1.4959708690465308,
+      "ci_high_per_decade": 1.0219258525544528,
+      "units": "in/decade"
+    },
+    "sensitivity": [
+      {
+        "variable": "peak_swe_mm",
+        "block_length": 2,
+        "n": 33,
+        "slope_per_year_si": -0.47941595441595397,
+        "ci_low_per_year_si": -3.360777958875615,
+        "ci_high_per_year_si": 2.3276676126543294,
+        "slope_per_decade": -0.1887464387464386,
+        "ci_low_per_decade": -1.323140928691187,
+        "ci_high_per_decade": 0.9164045719111533,
+        "units": "in/decade"
+      },
+      {
+        "variable": "peak_swe_mm",
+        "block_length": 3,
+        "n": 33,
+        "slope_per_year_si": -0.47941595441595397,
+        "ci_low_per_year_si": -3.799766007378188,
+        "ci_high_per_year_si": 2.59569166548831,
+        "slope_per_decade": -0.1887464387464386,
+        "ci_low_per_decade": -1.4959708690465308,
+        "ci_high_per_decade": 1.0219258525544528,
+        "units": "in/decade"
+      },
+      {
+        "variable": "peak_swe_mm",
+        "block_length": 5,
+        "n": 33,
+        "slope_per_year_si": -0.47941595441595397,
+        "ci_low_per_year_si": -3.8273653222934665,
+        "ci_high_per_year_si": 2.9517239551985415,
+        "slope_per_decade": -0.1887464387464386,
+        "ci_low_per_decade": -1.50683674106042,
+        "ci_high_per_decade": 1.1620960453537565,
+        "units": "in/decade"
+      }
+    ],
+    "extreme_years": {
+      "minimum": 177.8,
+      "minimum_years": [
+        2002
+      ],
+      "maximum": 523.2,
+      "maximum_years": [
+        1996
+      ]
+    },
+    "method": "Centered Theil-Sen residuals; overlapping moving-block resampling; actual annual dates; percentile 95% CI",
+    "script": ".hydroclaw/scripts/20261113T165803Z_bootstrap_peak.py",
+    "script_sha256": "6dae53d77cd6f2c0142db020e2c115af0fe1242c3d9cb52c414737d084379d98",
+    "packages": {
+      "arch": "9.0.0"
+    },
+    "method_id": "bootstrap.moving_block@python:arch",
+    "type": "complete"
+  }
+}

@@ -1,16 +1,17 @@
 # NWS National Water Prediction Service flood categories of a forecast point: action, minor,
 # moderate and major stage and flow; the -9999 flag is missing; ft -> m, ft3/s -> m3/s.
-# Params: lid (NWS location id, e.g. HNTT2).
+# Params: lid (NWS location id, e.g. HNTT2) or site (USGS site number, which NWPS maps to its forecast point).
 import pandas as pd
 import requests
 p = inputs()
-lid = str(p.get('lid') or '').strip().upper()
-if not lid: fail('lid (NWS location id, e.g. HNTT2) is required')
+lid = str(p.get('lid') or p.get('site') or '').strip().upper()   # NWPS also resolves a USGS site number
+if not lid: fail('lid (NWS location id, e.g. HNTT2) or site (USGS site number) is required')
 url = f'https://api.water.noaa.gov/nwps/v1/gauges/{lid}'
 r = requests.get(url, timeout=60)
 if r.status_code == 404: fail(f'NWPS has no gauge {lid}')
 r.raise_for_status()
 g = r.json()
+lid = str(g.get('lid') or lid)   # the forecast point's NWS id, also when a USGS site number was given
 flood = g.get('flood') or {}
 cats = flood.get('categories') or {}
 if not cats: fail(f'NWPS returns no flood categories for {lid}')

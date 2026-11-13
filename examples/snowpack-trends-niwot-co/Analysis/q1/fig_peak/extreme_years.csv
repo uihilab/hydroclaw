@@ -1,0 +1,7 @@
+variable,extreme,water_year,value,units
+peak_swe_mm,minimum,2002,7.0,in
+peak_swe_mm,maximum,1996,20.598425196850396,in
+peak_doy,minimum,2012,156.0,days since water-year start
+peak_doy,maximum,1995,243.0,days since water-year start
+melt_rate_mm_day,minimum,2012,0.15078740157480314,in/day
+melt_rate_mm_day,maximum,2015,0.7889763779527559,in/day

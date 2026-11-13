@@ -1,0 +1,42 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-13T16:23:19.260Z",
+  "finishedAt": "2026-11-13T16:23:21.161Z",
+  "exitCode": 0,
+  "params": {
+    "script": "import inspect\nimport hydro_style\ncomplete({'show_source':inspect.getsource(hydro_style.show), 'unit_source':inspect.getsource(hydro_style.unit), 'label_source':inspect.getsource(hydro_style.label)})",
+    "name": "figure_units_configuration",
+    "inputs": {},
+    "packages": [
+      "matplotlib"
+    ]
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "show_source": "def show(values, quantity, si=None):\n    \"\"\"SI values in the study's units (numbers, numpy arrays and pandas objects).\n    si: the SI unit the values are in when it is not the quantity's own (e.g. 'm²' for area).\"\"\"\n    values = _rescale(values, quantity, si)\n    if system() == 'si':\n        return values\n    _, _, k = QUANTITIES[quantity]\n    return values * 9 / 5 + 32 if k is None else values * k\n",
+    "unit_source": "def unit(quantity):\n    si, us, _ = QUANTITIES[quantity]\n    return us if system() == 'us' else si\n",
+    "label_source": "def label(name, quantity):\n    return f\"{name} ({unit(quantity)})\"\n",
+    "script": ".hydroclaw/scripts/20261113T162320Z_figure_units_configuration.py",
+    "script_sha256": "227c1963862936a40232ac232209e5fc5db46e041e983f783c9b39e6e74ff3c6",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": null,
+    "type": "complete"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "active": "q1",
+  "questions": [
+    {
+      "id": "q1",
+      "places": null,
+      "period": null,
+      "variables": null,
+      "text": "How much water will this river deliver between April and July, given the snowpack and precipitation on 1 April, and how skilful is that forecast in past years?",
+      "auto": true,
+      "createdAt": "2026-11-12T21:03:11.986Z"
+    }
+  ]
+}

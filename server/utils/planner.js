@@ -686,7 +686,7 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, goals, pre
   const own = applyEdits(synthesis ? recipe?.synthesis?.steps || steps || [] : recipe?.steps || steps || composed?.steps || [], edits, editNotes);
   // The study-level steps (map, data overview) go to the synthesis question, or to the only question.
   const studyLevel = projectPath && (synthesis || (places.length <= 1 && !(await readQuestions(projectPath)).questions.some((x) => x.kind === 'synthesis')));
-  const recipeSteps = [...own, ...(studyLevel ? standardSteps(own, synthesis, recipe?.steps || []) : [])].filter((s) => !skip.includes(s.id));
+  const recipeSteps = [...own, ...resultFigures(own, loadGraph({ projectPath })), ...(studyLevel ? standardSteps(own, synthesis, recipe?.steps || []) : [])].filter((s) => !skip.includes(s.id));
   if (!recipeSteps.length) throw new Error('A plan needs a recipe id or at least one step');
 
   const scope = narrowScope(await readScope(projectPath), q);
@@ -982,6 +982,48 @@ function scriptBriefs(plan, recipe) {
     if (s.chosen?.packages?.length) lines.push(`  packages: ${s.chosen.packages.join(', ')}`);
   }
   return lines.join('\n');
+}
+
+/**
+ * An analysis output that no figure step draws gets the figure that suits it, chosen from its
+ * data type (README §2); the first rule that matches wins. from: 'input' draws the series the step
+ * read (a trend table is drawn as the annual series it was fitted to); other: pairs a model output
+ * with the series the step read.
+ */
+const RESULT_FIGURES = [
+  { role: ['return_levels'], capability: 'figure.frequency', port: 'table_file' },
+  { kind: ['grid'], capability: 'figure.map', port: 'file' },
+  { role: ['simulated', 'prediction', 'corrected'], capability: 'figure.comparison', port: 'file', other: 'other' },
+  { role: ['trend'], capability: 'figure.trend', port: 'file', from: 'input' },
+  { kind: ['series'], time: ['annual'], capability: 'figure.trend', port: 'file' },
+  { kind: ['series'], time: ['instant', 'subdaily', 'hourly', 'daily'], vars: ['discharge', 'stage'], capability: 'figure.hydrograph', port: 'file' },
+];
+const NOT_ANALYSIS = /^(fetch|figure|map|qaqc|transform|scope|geo\.fetch)\./;
+
+function resultFigures(own, graph) {
+  const isFigure = (s) => /^(figure|map)\./.test(s.capability || '');
+  const drawn = new Set();
+  for (const s of own.filter(isFigure)) {
+    for (const d of s.dependsOn || []) drawn.add(d);
+    for (const m of JSON.stringify(s.params || {}).matchAll(/\{steps\.(\w+)\./g)) drawn.add(m[1]);
+  }
+  const fits = (want, have) => !want || want.includes(have);
+  const ids = new Set(own.map((s) => s.id));
+  const added = [];
+  for (const s of own) {
+    if (!s.capability || isFigure(s) || NOT_ANALYSIS.test(s.capability) || drawn.has(s.id)) continue;
+    const out = Object.values(graph.capabilities[s.capability]?.out || {}).map((sig) => parseType(sig, graph.aliases)).find((t) => t && t.kind !== 'figure');
+    const rule = out && RESULT_FIGURES.find((r) => fits(r.kind, out.kind) && fits(r.time, out.time) && fits(r.role, out.role)
+      && (!r.vars || out.vars.some((v) => r.vars.includes(v))));
+    const cap = rule && graph.capabilities[rule.capability];
+    const input = (JSON.stringify(s.params || {}).match(/\{steps\.\w+\.output_file\}/) || [])[0];
+    const file = rule?.from === 'input' ? input : `{steps.${s.id}.output_file}`;
+    if (!cap || !file || ids.has(`fig_${s.id}`)) continue;
+    added.push({ id: `fig_${s.id}`, capability: rule.capability, optional: true, paperSection: 'results',
+      purpose: `${cap.label}: ${s.purpose || s.id}`,
+      params: { [rule.port]: file, ...(rule.other && input ? { [rule.other]: input } : {}) }, dependsOn: [s.id] });
+  }
+  return added;
 }
 
 /**

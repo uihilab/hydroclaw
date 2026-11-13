@@ -1822,7 +1822,8 @@
           "package": "lfstat",
           "function": "lfstat::find_droughts",
           "call": "pool_ic(find_droughts(x, threshold='Q80', varying='constant'), tmin=5)"
-        }
+        },
+        {"runtime": "r", "package": "stats", "function": "base::rle", "call": "run theory: rle(x <= threshold), runs merged across gaps of at most inter_event_time steps (r/drought.events.runs.R)"}
       ],
       "validation": [
         {
@@ -1914,7 +1915,7 @@
           "runtime": "python",
           "package": "xclim",
           "function": "xclim.indicators.atmos.max_n_day_precipitation_amount",
-          "call": "max_n_day_precipitation_amount(pr, window=5, freq='YS'); also max_1day_precipitation_amount, daily_pr_intensity, maximum_consecutive_dry_days, maximum_consecutive_wet_days, fraction_over_precip_thresh"
+          "call": "max_n_day_precipitation_amount(pr, window=5, freq='YS'); also max_1day_precipitation_amount, daily_pr_intensity, wetdays, wet_precip_accumulation; CDD and CWD as dry_spell_max_length and wet_spell_max_length with window=1 (xclim 1.0 deprecates maximum_consecutive_dry_days and _wet_days); R95pTOT as the wet-day amount above the base-period percentile"
         },
         {
           "runtime": "python",

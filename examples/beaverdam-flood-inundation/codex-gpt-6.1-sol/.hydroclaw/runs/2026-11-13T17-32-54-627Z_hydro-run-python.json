@@ -1,0 +1,81 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794591152895-a85333",
+    "step": "fetch_usgs_3dep_dem",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T17:32:54.627Z",
+  "finishedAt": "2026-11-13T17:33:14.149Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fetch_usgs_3dep_dem",
+    "method_id": "geo.fetch.3dep@python:py3dep",
+    "packages": [
+      "py3dep",
+      "rioxarray"
+    ],
+    "imports": [
+      "py3dep"
+    ],
+    "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB','PROJ_DATA','GDAL_DATA'): os.environ.pop(k,None)\nimport json\nimport geopandas as gpd\nimport numpy as np\nimport py3dep\nfrom rasterio.enums import Resampling\nfrom shapely.geometry import box, shape\np=inputs()\nres=int(float(p.get('resolution') or 30)); crs=p.get('crs') or 'EPSG:5070'\ng=p.get('geometry')\nif g:\n    s=str(g).strip() if not isinstance(g,dict) else json.dumps(g)\n    if s.startswith('{'):\n        d=json.loads(s); feats=d['features'] if 'features' in d else [d.get('geometry',d)]\n        area=gpd.GeoSeries([shape(f.get('geometry',f)) for f in feats],crs=4326)\n    else:\n        area=gpd.read_file(s).geometry\n        if area.crs is None: area=area.set_crs(4326)\n    area=area.to_crs(4326).union_all()\nelse:\n    b=p.get('bbox')\n    if b is None: fail('fetch.geo.dem needs geometry or bbox')\n    b=[float(x) for x in (b.split(',') if isinstance(b,str) else b)]\n    area=box(*b)\ndem=py3dep.get_dem(area,res,crs=4326)\ndem=dem.rio.clip([area],crs=4326,drop=True,all_touched=True)\ndem=dem.rio.reproject(crs,resolution=res,resampling=Resampling.bilinear)\ndem=dem.where(dem!=dem.rio.nodata) if dem.rio.nodata is not None else dem\nvalid=int(np.isfinite(dem.values).sum())\nif valid==0: fail('3DEP returned no elevation cells for the area')\ndem.name='elevation'; dem.attrs.update(units='m',vertical_datum='NAVD88',source='USGS 3DEP')\npath=out('dem_3dep.tif'); dem.rio.write_nodata(np.nan,encoded=False,inplace=True); dem.rio.to_raster(path)\ncomplete({'output_file':str(path),'rows':valid,'shape':list(dem.shape),'resolution_m':res,'crs':str(dem.rio.crs),\n 'bbox':[float(x) for x in area.bounds],'units':'m above NAVD88','source':'USGS 3DEP via py3dep.get_dem',\n 'min_m':float(np.nanmin(dem.values)),'max_m':float(np.nanmax(dem.values))})\n",
+    "inputs": {
+      "dataset": "usgs-3dep-dem",
+      "bbox": [
+        -77.77,
+        39,
+        -77.63,
+        39.08
+      ],
+      "resolution": 30,
+      "crs": "EPSG:26918"
+    },
+    "output_dir": "Data/geo-dem_usgs-3dep-dem_98eef2"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\geo-dem_usgs-3dep-dem_98eef2\\dem_3dep.tif": "20c1aded0a28d7b317aca36dda3e45a651b9448cdec3a170f6afa63c2608f950"
+  },
+  "result": {
+    "output_file": "Data\\geo-dem_usgs-3dep-dem_98eef2\\dem_3dep.tif",
+    "rows": 119647,
+    "shape": [
+      457,
+      526
+    ],
+    "resolution_m": 30,
+    "crs": "EPSG:26918",
+    "bbox": [
+      -77.77,
+      39,
+      -77.63,
+      39.08
+    ],
+    "units": "m above NAVD88",
+    "source": "USGS 3DEP via py3dep.get_dem",
+    "min_m": 80.43173217773438,
+    "max_m": 250.44558715820312,
+    "script": ".hydroclaw/scripts/20261113T173255Z_fetch_usgs_3dep_dem.py",
+    "script_sha256": "204e2df929699186da789649ab646994be0bf794f081522f2a57a2bd0b36e905",
+    "packages": {
+      "py3dep": "0.19.0",
+      "rioxarray": "0.24.0"
+    },
+    "method_id": "geo.fetch.3dep@python:py3dep",
+    "type": "complete"
+  }
+}

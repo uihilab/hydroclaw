@@ -1,0 +1,54 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794588655753-656a8e",
+    "step": "fig_seasonal",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T16:51:12.405Z",
+  "finishedAt": "2026-11-13T16:51:16.900Z",
+  "exitCode": 1,
+  "params": {
+    "name": "fig_seasonal",
+    "method_id": "figure.seasonal.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib",
+      "pandas"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "# Month-by-year view of a series: a heatmap of monthly values (one column per year, one row per\n# month) or, with mode 'climatology', the median and interquartile range of each calendar month\n# across years. Daily or sub-daily input is aggregated to months ('how': mean, or sum for\n# precipitation-like columns); a month with fewer than min_coverage (0.8) of its days is left empty.\n# Inputs: file (CSV with a date column), column (the one numeric column otherwise), how, mode\n# ('heatmap' or 'climatology'), min_coverage, label, cmap, output_name.\nimport json\nimport numpy as np, pandas as pd\nimport matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt\nfrom matplotlib.ticker import MaxNLocator\nfrom hydro_style import apply_publication_style, finalize_figure, column_label, PALETTE\n\np = inputs()\nMONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']\n\n\ndef table(key):\n    v = p.get(key)\n    if isinstance(v, list): v = v[0] if v else None\n    if isinstance(v, dict): v = v.get('output_file') or v.get('file')\n    if not v: fail(f\"input '{key}' is missing\")\n    return str(v), pd.read_csv(v)\n\n\nf, d = table('file')\ndc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\nif dc is None: fail(f'{f} has no date column')\ncol = p.get('column')\nif col and col not in d.columns: fail(f\"{f} has no column '{col}' ({', '.join(map(str, d.columns))})\")\nif not col:\n    num = [c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) != 1: fail(f\"{f} has {len(num)} numeric columns ({', '.join(map(str, num))}); give 'column'\")\n    col = num[0]\ns = pd.Series(pd.to_numeric(d[col], errors='coerce').values, index=pd.to_datetime(d[dc], errors='coerce')).dropna()\ns = s[s.index.notna()].sort_index()\nprecip = any(k in col.lower() for k in ('precip', 'prcp', 'rain', 'ppt'))\nhow = p.get('how') or ('sum' if precip else 'mean')\nif how not in ('mean', 'sum'): fail(f\"how must be 'mean' or 'sum', not '{how}'\")\ncov = float(p.get('min_coverage', 0.8))\nstep = s.index.to_series().diff().median()\nif step < pd.Timedelta(days=27):\n    daily = s.resample('D').sum(min_count=1) if how == 'sum' else s.resample('D').mean()\n    g = daily.resample('MS')\n    val = g.sum(min_count=1) if how == 'sum' else g.mean()\n    val[(g.count() / val.index.days_in_month) < cov] = np.nan\nelse:\n    val = s.resample('MS').mean()\nval = val.dropna()\nif val.empty: fail(f'no month of {col} meets the coverage of {cov:.0%}')\ntbl = pd.DataFrame({'year': val.index.year, 'month': val.index.month, 'value': val.values})\nyears = np.arange(tbl.year.min(), tbl.year.max() + 1)\nM = np.full((12, len(years)), np.nan)\nM[tbl.month.values - 1, tbl.year.values - years[0]] = tbl.value.values\nlab = column_label(col, p.get('label'))\nlab = f'{lab}, monthly {\"total\" if how == \"sum\" else \"mean\"}'\n\napply_publication_style(font_size=12, axes_linewidth=1.2)\nmode = p.get('mode') or 'heatmap'\nif mode == 'heatmap':\n    fig, ax = plt.subplots(figsize=(max(6, 0.12 * len(years) + 3), 4))\n    m = ax.pcolormesh(np.arange(years[0] - 0.5, years[-1] + 1), np.arange(0.5, 13), M, shading='flat',\n                      cmap=p.get('cmap') or ('YlGnBu' if precip else 'viridis'))\n    ax.set_yticks(range(1, 13)); ax.set_yticklabels(MONTHS); ax.invert_yaxis()\n    ax.set_xlabel('Year'); ax.set_ylabel('Month')\n    ax.xaxis.set_major_locator(MaxNLocator(integer=True))\n    fig.colorbar(m, ax=ax, pad=0.02).set_label(lab)\nelif mode == 'climatology':\n    clim = tbl.groupby('month').value.describe()\n    fig, ax = plt.subplots(figsize=(6, 3.8))\n    ax.fill_between(clim.index, clim['25%'], clim['75%'], color=PALETTE['blue_main'], alpha=0.25, lw=0, label='interquartile range')\n    ax.plot(clim.index, clim['50%'], 'o-', color=PALETTE['blue_main'], ms=4, label=f'median, {years[0]}-{years[-1]}')\n    ax.set_xticks(range(1, 13)); ax.set_xticklabels(MONTHS); ax.set_xlim(0.5, 12.5)\n    ax.set_xlabel('Month'); ax.set_ylabel(lab)\n    ax.legend(loc='upper left', bbox_to_anchor=(0, -0.18), frameon=False, fontsize=9, ncols=2)\nelse:\n    fail(f\"mode must be 'heatmap' or 'climatology', not '{mode}'\")\nname = p.get('output_name') or f'seasonal_{col}'\nwritten = finalize_figure(fig, out(f'{name}.png'), bbox_inches='tight')\ntp = out(f'{name}_monthly.csv'); tbl.to_csv(tp, index=False)\nmed = tbl.groupby('month').value.median()\nres = {'column': col, 'how': how, 'mode': mode, 'months': int(len(tbl)), 'first_year': int(years[0]), 'last_year': int(years[-1]),\n       'wettest_or_highest_month': MONTHS[int(med.idxmax()) - 1], 'median_of_that_month': float(med.max())}\ncomplete({'output_file': written[0], 'figure': written[0], 'outputs': written + [tp], **res})\n",
+    "inputs": {
+      "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+      "date_col": "date",
+      "value_col": "swe_mm",
+      "min_coverage": 0.95,
+      "statistic": "mean",
+      "ylabel": "SWE (in)",
+      "output": "swe_seasonality"
+    },
+    "output_dir": "Analysis/q1/fig_seasonal",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "type": "error",
+    "message": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv has 5 numeric columns (swe_mm, precipitation_cumulative_mm, tavg_c, snow_depth_mm, precipitation_mm); give 'column'"
+  }
+}

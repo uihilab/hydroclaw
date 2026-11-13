@@ -1,0 +1,95 @@
+{
+  "workflowId": "snow-hydrology",
+  "title": "Snow Water Equivalent Analysis",
+  "description": "Analyze SWE trends from SNOTEL stations and SNODAS gridded product. Compute peak SWE dates and melt rates.",
+  "recipe": "snowpack-trends",
+  "skills": [
+    "hydro-mann-kendall",
+    "hydro-plot-timeseries"
+  ],
+  "datasets": [
+    "NRCS SNOTEL",
+    "SNODAS",
+    "MODIS snow cover"
+  ],
+  "outputs": [
+    "SWE climatology map",
+    "Peak SWE trend plot",
+    "Snowmelt timing analysis"
+  ],
+  "launchedAt": "2026-11-12T16:24:13.799Z",
+  "spatial": {
+    "lat_min": 38.7726,
+    "lat_max": 38.9,
+    "lon_min": -105.1,
+    "lon_max": -104.664,
+    "crs": "EPSG:4326"
+  },
+  "datasetsStatus": [
+    {
+      "name": "NRCS SNOTEL",
+      "status": "unknown",
+      "location": null
+    },
+    {
+      "name": "SNODAS",
+      "status": "unknown",
+      "location": null
+    },
+    {
+      "name": "MODIS snow cover",
+      "status": "unknown",
+      "location": null
+    }
+  ],
+  "scopeConfirmed": true,
+  "scope": {
+    "studyArea": {
+      "type": "bbox",
+      "bbox": {
+        "east": -104.664,
+        "north": 38.9,
+        "south": 38.7726,
+        "west": -105.1
+      },
+      "lat": 38.854722,
+      "lon": -104.8775,
+      "name": "Glen Cove (Pikes Peak) & Fountain Creek near Colorado Springs, CO",
+      "site": "07103700",
+      "state": "CO",
+      "stations": [
+        "1057:CO:SNTL"
+      ],
+      "areaKm2": 264.2,
+      "huc": "110200030204"
+    },
+    "period": {
+      "start": "2004-10-01",
+      "end": "2026-09-30"
+    },
+    "datasets": [],
+    "domains": [],
+    "variables": [
+      {
+        "id": "swe"
+      },
+      {
+        "id": "precipitation"
+      },
+      {
+        "id": "temperature"
+      },
+      {
+        "id": "snow_depth"
+      },
+      {
+        "id": "discharge"
+      }
+    ],
+    "strata": [],
+    "units": "us",
+    "updatedAt": "2026-11-12T16:37:30.787Z",
+    "confirmed": true,
+    "confirmedAt": "2026-11-12T16:37:30.787Z"
+  }
+}

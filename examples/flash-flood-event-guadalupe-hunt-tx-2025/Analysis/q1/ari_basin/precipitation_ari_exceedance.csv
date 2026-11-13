@@ -1,0 +1,7 @@
+duration,duration_hours,precipitation,end_of_window,return_period,return_period_flag,reference_ari,reference_depth,precipitation_exceedance_ratio
+1h,1.0,36.1,2025-07-04T09:00:00Z,1.0,below_table,100.0,104.0,0.347
+2h,2.0,67.28,2025-07-04T09:00:00Z,3.4,interpolated,100.0,140.0,0.481
+3h,3.0,91.26,2025-07-04T09:00:00Z,6.85,interpolated,100.0,166.0,0.55
+6h,6.0,114.81,2025-07-04T11:00:00Z,8.15,interpolated,100.0,209.0,0.549
+12h,12.0,147.28,2025-07-04T17:00:00Z,11.59,interpolated,100.0,250.0,0.589
+24h,24.0,149.84,2025-07-04T22:00:00Z,7.73,interpolated,100.0,293.0,0.511

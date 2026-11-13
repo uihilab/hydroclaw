@@ -574,10 +574,11 @@ export async function queryCodex(command, options = {}, ws) {
     }
 
     // Send completion event
+    // In a study each request runs in a new linked thread; the chat keeps its own id.
     sendMessage(ws, {
       type: 'codex-complete',
       sessionId: currentSessionId,
-      actualSessionId: thread.id
+      actualSessionId: fresh ? sessionId : thread.id
     });
 
   } catch (error) {
@@ -638,13 +639,31 @@ export function abortCodexSession(sessionId) {
   }
 
   session.status = 'aborted';
-  try {
-    session.abortController?.abort();
-  } catch (error) {
-    console.warn(`[Codex] Failed to abort session ${sessionId}:`, error);
-  }
+  const abort = () => {
+    try {
+      session.abortController?.abort();
+    } catch (error) {
+      console.warn(`[Codex] Failed to abort session ${sessionId}:`, error);
+    }
+  };
+  // On Windows, aborting ends codex.exe only: the MCP server and the commands it started keep
+  // running. End the whole tree first (after codex.exe exits its children can't be found by parent).
+  if (process.platform === 'win32' && session.startedAt) killCodexTree(session.startedAt).finally(abort);
+  else abort();
 
   return true;
+}
+
+/** End the codex.exe this server started for a turn that began at startedAt, with its children. */
+async function killCodexTree(startedAt) {
+  const { execFile } = await import('child_process');
+  const run = (cmd, args) => new Promise((resolve) => execFile(cmd, args, { windowsHide: true, timeout: 15000 }, (err, out) => resolve(err ? '' : String(out))));
+  const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    `Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid} AND Name='codex.exe'" | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.CreationDate.ToUniversalTime().ToString('o') }`]);
+  const since = new Date(startedAt).getTime() - 2000;
+  const candidates = out.split(/\r?\n/).map((l) => l.trim().split(' ')).filter(([pid, t]) => pid && t && new Date(t).getTime() >= since)
+    .sort((a, b) => new Date(a[1]) - new Date(b[1]));
+  if (candidates.length) await run('taskkill', ['/PID', candidates[0][0], '/T', '/F']);
 }
 
 /**

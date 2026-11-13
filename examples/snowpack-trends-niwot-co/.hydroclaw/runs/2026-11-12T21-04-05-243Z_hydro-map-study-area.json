@@ -1,0 +1,81 @@
+{
+  "skill": "hydro-map-study-area",
+  "skillVersion": "1.0.4",
+  "entrypointSha256": "0a790a3da1267c18e492b24dc775808e9c7dca66741db040e6396abd196dc081",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "map.study_area"
+  ],
+  "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+  "references": [
+    "USGS_NLDI",
+    "NOAACOOPS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794517442821-f5a7f9",
+    "step": "study_map",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T21:04:05.243Z",
+  "finishedAt": "2026-11-12T21:04:11.556Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/study_map",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/study_map/study_map.png": "a82455966f54a9049fe73e790f08aa08463454654b8efba5ad1088ebc68c861a",
+    "Analysis/q1/study_map/places.csv": "5fcbdf0a30f4eb9527a1aef4d9249d9423706522176f9b487e107217159357c5"
+  },
+  "result": {
+    "output_file": "Analysis/q1/study_map/study_map.png",
+    "outputs": [
+      "Analysis/q1/study_map/study_map.png",
+      "Analysis/q1/study_map/places.csv"
+    ],
+    "places": [
+      {
+        "id": "study",
+        "kind": "study area",
+        "name": "Niwot SNOTEL, CO",
+        "lat": 40.04,
+        "lon": -105.54,
+        "basin_km2": null
+      }
+    ],
+    "basemap": "cartopy",
+    "tables": [
+      {
+        "name": "Study places",
+        "columns": [
+          "id",
+          "kind",
+          "name",
+          "lat",
+          "lon",
+          "basin_mi2"
+        ],
+        "rows": [
+          [
+            "study",
+            "study area",
+            "Niwot SNOTEL, CO",
+            40.04,
+            -105.54,
+            null
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

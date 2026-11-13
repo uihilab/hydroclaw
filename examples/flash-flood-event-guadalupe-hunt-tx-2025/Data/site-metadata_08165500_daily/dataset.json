@@ -1,0 +1,15 @@
+{
+  "id": "site-metadata_08165500_daily",
+  "source": "fetch.site.metadata",
+  "request": {
+    "product": "daily",
+    "site": "08165500"
+  },
+  "versions": [],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "site_info"
+    }
+  ]
+}

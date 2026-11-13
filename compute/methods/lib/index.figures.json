@@ -1,0 +1,63 @@
+{
+  "figure.trend.matplotlib@python:matplotlib": {
+    "file": "python/figure.trend.py",
+    "capability": "figure.trend",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "matplotlib",
+      "scipy",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner with HYDROCLAW_FIGURE_CHECKS=strict: Niwot SNOTEL peak SWE, water years 1992-2024 (snowpack-trends-niwot-co metrics): n 33, Sen slope -4.79 mm per decade, Mann-Kendall S -24, p 0.721"
+  },
+  "figure.hydrograph.matplotlib@python:matplotlib": {
+    "file": "python/figure.hydrograph.py",
+    "capability": "figure.hydrograph",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "matplotlib",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner with HYDROCLAW_FIGURE_CHECKS=strict: gulf-compound-flooding q1 daily discharge 1990-2023 (daily_pairs.csv, discharge_m3s): 12223 days, 5 gaps broken, peak 3313 m3/s on 1994-10-19"
+  },
+  "figure.duration_curve.matplotlib@python:matplotlib": {
+    "file": "python/figure.duration_curve.py",
+    "capability": "figure.duration_curve",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "matplotlib",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner with HYDROCLAW_FIGURE_CHECKS=strict: same daily discharge 1990-2023: Q50 83.0, Q95 28.0, Q5 1141 m3/s, no zero days"
+  },
+  "figure.seasonal.matplotlib@python:matplotlib": {
+    "file": "python/figure.seasonal.py",
+    "capability": "figure.seasonal",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "matplotlib",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner with HYDROCLAW_FIGURE_CHECKS=strict: same daily discharge 1990-2023, monthly means with 80% day coverage: 408 months, highest median month March (343 m3/s)"
+  },
+  "figure.scatter_fit.matplotlib@python:matplotlib": {
+    "file": "python/figure.scatter_fit.py",
+    "capability": "figure.scatter_fit",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "matplotlib",
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner with HYDROCLAW_FIGURE_CHECKS=strict: USGS 08165500 Guadalupe at Hunt field measurements against the fitted rating (rating-curve-shifts example rated_discharge.csv), log axes: n 227, NSE 0.976, KGE 0.926, PBIAS -1.9%"
+  }
+}

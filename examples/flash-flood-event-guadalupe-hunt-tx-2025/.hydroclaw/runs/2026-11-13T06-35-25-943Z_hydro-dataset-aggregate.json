@@ -1,0 +1,74 @@
+{
+  "skill": "hydro-dataset-aggregate",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "b9754cfadfd393618430c0a431ddb98f4c2fdbb007ca56e127bb60fe9a4fe311",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "transform.domain_mean"
+  ],
+  "method": "Area-weighted (cos latitude) domain mean with bbox or polygon mask; daily aggregation; xarray + dask",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "qpe_basin",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:35:25.943Z",
+  "finishedAt": "2026-11-13T06:35:30.334Z",
+  "exitCode": 0,
+  "params": {
+    "path": "Data\\radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000\\precipitation_mrms.nc",
+    "format": "netcdf",
+    "variables": {
+      "precipitation": {
+        "var": "precipitation",
+        "units": "mm"
+      }
+    },
+    "domain": {
+      "id": "basin",
+      "geometryFile": "Analysis\\q1\\basin\\basin.geojson"
+    },
+    "freq": "native",
+    "output_name": "basin_mean_precipitation",
+    "output_dir": "Analysis/q1/qpe_basin",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Data\\radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000\\precipitation_mrms.nc": "4c83217fdb51e4b88d119f6094b32e4b2e35af12b49ac900a15347384bea2b9b"
+  },
+  "outputs": {
+    "Analysis\\q1\\qpe_basin\\basin_mean_precipitation.csv": "6b13e7600d78274528cbbe0185188054df0d90ec43611b8f869206a82aa78170"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\qpe_basin\\basin_mean_precipitation.csv",
+    "rows": 889,
+    "period": [
+      "2025-06-03T00:00",
+      "2025-07-10T00:00"
+    ],
+    "domain": "basin",
+    "variables": [
+      "precipitation"
+    ],
+    "metrics": {
+      "mean_precipitation": {
+        "value": 0.296184,
+        "units": "mm"
+      }
+    },
+    "claim_result": {
+      "no_empty_variables": true,
+      "rows": 889
+    },
+    "type": "complete"
+  }
+}

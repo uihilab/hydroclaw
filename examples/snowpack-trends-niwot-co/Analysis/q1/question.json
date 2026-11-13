@@ -1,0 +1,380 @@
+{
+  "id": "q1",
+  "text": "How have peak snow water equivalent, its date and the melt rate changed at this snow station?",
+  "kind": "question",
+  "recipe": "snowpack-trends",
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [],
+      "stations": [
+        "663:CO:SNTL"
+      ],
+      "domains": []
+    },
+    "period": {
+      "start": "1991-10-01",
+      "end": "2024-09-30"
+    },
+    "variables": [
+      {
+        "id": "swe"
+      }
+    ],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74",
+      "folder": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74",
+      "step": "swe",
+      "source": "fetch.snow.station",
+      "request": {
+        "elements": [
+          "WTEQ",
+          "PREC",
+          "TAVG",
+          "SNWD"
+        ],
+        "end": "2024-09-30",
+        "start": "1991-10-01",
+        "station": "663:CO:SNTL"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "swe",
+      "what": "Daily SNOTEL snow water equivalent, precipitation and temperature (station triplet, e.g. 1050:CO:SNTL)",
+      "method": "fetch.snotel@r:snotelr",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74"
+    },
+    {
+      "id": "metrics",
+      "what": "Water-year snowpack metrics; write CSV (date = end of water year, peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day)",
+      "method": "swe.metrics_xclim@python:xclim",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74"
+        ],
+        "steps": [
+          "quality",
+          "range_flags"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/metrics"
+    },
+    {
+      "id": "trend_peak",
+      "what": "Trend in peak SWE",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics",
+          "acf_peak"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_peak"
+    },
+    {
+      "id": "trend_timing",
+      "what": "Trend in the date of peak SWE",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics",
+          "acf_timing"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_timing"
+    },
+    {
+      "id": "trend_melt",
+      "what": "Trend in the melt rate",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics",
+          "acf_melt"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_melt"
+    },
+    {
+      "id": "fig_peak",
+      "what": "Peak SWE by water year",
+      "method": "figure.timeseries.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_peak"
+    },
+    {
+      "id": "quality",
+      "what": "Record length, missing fraction and gaps",
+      "method": "completeness.pandas@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/quality"
+    },
+    {
+      "id": "range_flags",
+      "what": "Range, spike and flat-line checks with flags",
+      "method": "range.flags@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/range_flags"
+    },
+    {
+      "id": "acf_peak",
+      "what": "Autocorrelation function and Ljung-Box test",
+      "method": "acf.ljungbox@python:statsmodels",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/acf_peak"
+    },
+    {
+      "id": "acf_timing",
+      "what": "Autocorrelation function and Ljung-Box test",
+      "method": "acf.ljungbox@python:statsmodels",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/acf_timing"
+    },
+    {
+      "id": "acf_melt",
+      "what": "Autocorrelation function and Ljung-Box test",
+      "method": "acf.ljungbox@python:statsmodels",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/acf_melt"
+    },
+    {
+      "id": "bootstrap_peak",
+      "what": "Bootstrap confidence intervals for a statistic (iid or block)",
+      "method": "bootstrap.moving_block@python:arch",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/bootstrap_peak"
+    },
+    {
+      "id": "bootstrap_timing",
+      "what": "Bootstrap confidence intervals for a statistic (iid or block)",
+      "method": "bootstrap.moving_block@python:arch",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/bootstrap_timing"
+    },
+    {
+      "id": "bootstrap_melt",
+      "what": "Bootstrap confidence intervals for a statistic (iid or block)",
+      "method": "bootstrap.moving_block@python:arch",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/bootstrap_melt"
+    },
+    {
+      "id": "fig_daily",
+      "what": "Time-series figure",
+      "method": "figure.timeseries.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74"
+        ],
+        "steps": [
+          "range_flags"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_daily"
+    },
+    {
+      "id": "fig_seasonal",
+      "what": "Time-series figure",
+      "method": "figure.timeseries.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74"
+        ],
+        "steps": [
+          "range_flags"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_seasonal"
+    },
+    {
+      "id": "fig_trend_peak",
+      "what": "Time-series figure",
+      "method": "figure.timeseries.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics",
+          "trend_peak",
+          "bootstrap_peak"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_trend_peak"
+    },
+    {
+      "id": "fig_trend_timing",
+      "what": "Time-series figure",
+      "method": "figure.timeseries.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics",
+          "trend_timing",
+          "bootstrap_timing"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_trend_timing"
+    },
+    {
+      "id": "fig_trend_melt",
+      "what": "Time-series figure",
+      "method": "figure.timeseries.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics",
+          "trend_melt",
+          "bootstrap_melt"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_trend_melt"
+    },
+    {
+      "id": "publication_map",
+      "what": "Time-series figure",
+      "method": "figure.timeseries.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/publication_map"
+    },
+    {
+      "id": "publication_coverage",
+      "what": "Time-series figure",
+      "method": "figure.timeseries.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/publication_coverage"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/data_overview"
+    }
+  ],
+  "updatedAt": "2026-11-13T17:04:07.925Z"
+}

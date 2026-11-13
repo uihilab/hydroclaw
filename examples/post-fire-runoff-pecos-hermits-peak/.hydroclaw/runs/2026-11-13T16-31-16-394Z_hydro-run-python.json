@@ -1,0 +1,42 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-13T16:31:16.394Z",
+  "finishedAt": "2026-11-13T16:31:17.650Z",
+  "exitCode": 0,
+  "params": {
+    "script": "import inspect, json\nimport hydro_style\np=out('publication_helper_api.json')\nwith open(p,'w') as f: json.dump({k:{'signature':str(inspect.signature(getattr(hydro_style,k))),'doc':inspect.getdoc(getattr(hydro_style,k))} for k in ['apply_publication_style','finalize_figure','show','label']},f)\ncomplete({'output_file':str(p)})",
+    "name": "Publication helper API",
+    "inputs": {},
+    "packages": [
+      "matplotlib"
+    ]
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\outputs\\Publication_helper_API\\publication_helper_api.json": "77e1866c0d9b5cbf21ddb0bd5720dd4f988a2935f7b57d0eba8f811553afcad9"
+  },
+  "result": {
+    "output_file": "Analysis\\outputs\\Publication_helper_API\\publication_helper_api.json",
+    "script": ".hydroclaw/scripts/20261113T163117Z_Publication_helper_API.py",
+    "script_sha256": "d47dce2dd22849e2146388027beae8ffef6fb4cba5c81277033aedf26f79f025",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": null,
+    "type": "complete"
+  }
+}

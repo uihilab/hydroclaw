@@ -1,0 +1,79 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "qpe",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:44.260Z",
+  "finishedAt": "2026-11-13T06:35:24.467Z",
+  "exitCode": 0,
+  "params": {
+    "name": "qpe",
+    "method_id": "fetch.mrms_aws@python:rasterio",
+    "packages": [
+      "rasterio",
+      "xarray",
+      "netCDF4",
+      "geopandas"
+    ],
+    "imports": [
+      "rasterio"
+    ],
+    "script": "# Sub-daily radar and multisensor grids, cropped to a bounding box and written as CF NetCDF (time in UTC).\n#   mrms:   NOAA MRMS GRIB2 files on the AWS open-data bucket noaa-mrms-pds (CONUS, 0.01 degree,\n#           14 Oct 2020 onward); file times are valid (end-of-accumulation) times. Flag values are set to\n#           missing: -3 (no coverage) and -999 for QPE and rates, -99 and -999 for reflectivity, -999 and\n#           -9999 for FLASH products.\n#   stage4: NCEP Stage IV GRIB (HRAP polar-stereographic, about 4 km) from the Iowa Environmental\n#           Mesonet archive; 01h every hour, 06h at 00/06/12/18 UTC, 24h at 12 UTC; 9999 is missing.\n#   ffg:    RFC flash flood guidance 5-km national mosaic (GRIB2, IEM archive), issuances at\n#           00/06/12/18 UTC, one band per duration (1, 3, 6, 12, 24 h); 9999 is missing.\n# Decoding is GDAL's GRIB driver through rasterio. Params: product, bbox, start, end, step_minutes.\nimport gzip, re, io\nimport numpy as np\nimport pandas as pd\nimport xarray as xr\nimport rasterio\nfrom rasterio.io import MemoryFile\nfrom rasterio.windows import from_bounds, Window\nfrom rasterio.warp import transform_bounds\nfrom urllib.request import urlopen\nfrom urllib.error import HTTPError\nfrom urllib.parse import quote\np = inputs()\nmode = str(p.get('source') or \"mrms\" or 'mrms')\nbbox = p.get('bbox')\nif isinstance(bbox, str): bbox = [float(x) for x in bbox.split(',')]\nif isinstance(bbox, dict): bbox = [bbox['west'], bbox['south'], bbox['east'], bbox['north']]\nif not bbox and p.get('geometry'):\n    import geopandas as gpd   # the box of a basin or area polygon, padded by two MRMS cells\n    b = gpd.read_file(p['geometry']).to_crs('EPSG:4326').total_bounds\n    bbox = [b[0] - 0.02, b[1] - 0.02, b[2] + 0.02, b[3] + 0.02]\nif not bbox or len(bbox) != 4: fail('bbox ([west, south, east, north], decimal degrees) or geometry (GeoJSON) is required')\nw, s, e, n = map(float, bbox)\nif not (p.get('start') and p.get('end')): fail('start and end are required (ISO 8601, UTC)')\ndef utc(x):\n    t = pd.Timestamp(x)\n    return t.tz_localize('UTC') if t.tzinfo is None else t.tz_convert('UTC')\nt0, t1 = utc(p['start']), utc(p['end'])\nif t1 < t0: fail('end is before start')\nMAXFILES = 1500\ndef get(url):\n    return urlopen(url, timeout=180).read()\n\ndef crop_geographic(data_bytes, product):\n    # MRMS lat/lon grid: crop the window that covers the box; cell centres from the window transform\n    with MemoryFile(data_bytes) as mf, mf.open() as r:\n        win = from_bounds(w, s, e, n, r.transform).round_offsets().round_lengths()\n        win = win.intersection(Window(0, 0, r.width, r.height))\n        a = r.read(1, window=win).astype('float32'); tr = r.window_transform(win); tags = r.tags(1)\n    lon = tr.c + tr.a * (np.arange(a.shape[1]) + 0.5); lat = tr.f + tr.e * (np.arange(a.shape[0]) + 0.5)\n    return a, lat, lon, tags\n\ndef flag_missing(a, product):\n    pr = product.lower()\n    if 'reflectivity' in pr or 'hsr' in pr: a[a <= -99] = np.nan\n    elif pr.startswith('flash'): a[a <= -999] = np.nan\n    else: a[a < 0] = np.nan\n    return a\n\nVAR = [('flash_qpe_ari', 'return_period', 'yr'), ('flash_qpe_ffg', 'precipitation_exceedance_ratio', '1'),\n       ('unitstreamflow', 'unit_discharge', 'm3 s-1 km-2'), ('streamflow', 'discharge', 'm3 s-1'),\n       ('preciprate', 'precipitation_rate', 'mm h-1'), ('reflectivity', 'radar_reflectivity', 'dBZ'), ('hsr', 'radar_reflectivity', 'dBZ'),\n       ('qpe', 'precipitation', 'mm')]\ndef variable_of(product):\n    pr = product.lower()\n    for key, v, u in VAR:\n        if key in pr: return v, u\n    fail(f'product {product} is not one this fetcher maps to a graph variable (QPE, PrecipRate, reflectivity, FLASH ARI/FFG/CREST)')\n\nif mode == 'mrms':\n    product = str(p.get('product') or 'MultiSensor_QPE_01H_Pass2_00.00')\n    if t0 < pd.Timestamp('2020-10-14', tz='UTC'): fail('The AWS MRMS archive starts on 2020-10-14; earlier MRMS v11 files are in the IEM archive (https://mtarchive.geol.iastate.edu/), which this script does not read')\n    var, unit = variable_of(product)\n    keys = []\n    for day in pd.date_range(t0.floor('D'), t1.floor('D'), freq='D'):\n        token = None\n        while True:   # S3 ListObjectsV2 returns at most 1000 keys per page\n            q = f'https://noaa-mrms-pds.s3.amazonaws.com/?list-type=2&prefix=CONUS/{product}/{day:%Y%m%d}/'\n            if token: q += '&continuation-token=' + quote(token, safe='')\n            xml = get(q).decode()\n            keys += re.findall(r'<Key>([^<]+\\.grib2\\.gz)</Key>', xml)\n            m = re.search(r'<NextContinuationToken>([^<]+)</NextContinuationToken>', xml)\n            if not m: break\n            token = m.group(1)\n    if not keys: fail(f'No {product} files in the AWS archive for {t0:%Y-%m-%d} to {t1:%Y-%m-%d}; check the product name (e.g. MultiSensor_QPE_01H_Pass2_00.00)')\n    times = pd.to_datetime([re.search(r'_(\\d{8}-\\d{6})\\.grib2\\.gz$', k).group(1) for k in keys], format='%Y%m%d-%H%M%S', utc=True)\n    files = pd.DataFrame({'key': keys, 'time': times}).drop_duplicates('time').sort_values('time')\n    files = files[(files.time >= t0) & (files.time <= t1)]\n    step = p.get('step_minutes')\n    if step: files = files.groupby(files.time.dt.floor(f'{int(step)}min')).head(1)\n    elif '_01H' in product and 'QPE' in product.upper() and 'FLASH' not in product.upper(): files = files[files.time.dt.minute == 0]\n    if files.empty: fail(f'No {product} files between {t0} and {t1}')\n    if len(files) > MAXFILES: fail(f'{len(files)} files requested; narrow the period or set step_minutes (limit {MAXFILES})')\n    # files are fetched and decoded in parallel (each is a full CONUS grid); results keep file order\n    from concurrent.futures import ThreadPoolExecutor\n    def one(k):\n        return crop_geographic(gzip.decompress(get('https://noaa-mrms-pds.s3.amazonaws.com/' + k)), product)\n    emit(type='progress', message=f'Downloading {len(files)} {product} files')\n    with ThreadPoolExecutor(max_workers=8) as pool:\n        got = list(pool.map(one, files.key))\n    grids = [flag_missing(a, product) for a, _, _, _ in got]\n    lat, lon = got[0][1], got[0][2]\n    arr = np.stack(grids); tt = files.time.dt.tz_convert(None).to_numpy()\n    ds = xr.Dataset({var: (('time', 'lat', 'lon'), arr)}, coords={'time': tt, 'lat': lat, 'lon': lon})\n    ds['lat'].attrs.update(units='degrees_north', standard_name='latitude'); ds['lon'].attrs.update(units='degrees_east', standard_name='longitude')\n    source = f'NOAA MRMS {product}, AWS noaa-mrms-pds'\n    grid = 'MRMS 0.01 degree lat/lon'\nelif mode in ('stage4', 'ffg'):\n    if mode == 'stage4':\n        dur = str(p.get('product') or '01h').lower().replace('stage4_', '')\n        if dur not in ('01h', '06h', '24h'): fail('Stage IV product must be 01h, 06h or 24h')\n        hours = {'01h': range(24), '06h': (0, 6, 12, 18), '24h': (12,)}[dur]\n        stamps = [t for t in pd.date_range(t0.ceil('h'), t1.floor('h'), freq='h') if t.hour in hours]\n        url = lambda t: f'https://mesonet.agron.iastate.edu/archive/data/{t:%Y/%m/%d}/stage4/ST4.{t:%Y%m%d%H}.{dur}.grib'\n        var, unit = 'precipitation', 'mm'\n        source = f'NCEP Stage IV {dur}, Iowa Environmental Mesonet archive'\n    else:\n        stamps = [t for t in pd.date_range(t0.floor('6h'), t1.floor('h'), freq='6h')]\n        url = lambda t: f'https://mesonet.agron.iastate.edu/archive/data/{t:%Y/%m/%d}/model/ffg/5kmffg_{t:%Y%m%d%H}.grib2'\n        var, unit = 'flash_flood_guidance', 'mm'\n        source = 'RFC flash flood guidance 5-km mosaic, Iowa Environmental Mesonet archive'\n    if not stamps: fail('No file times fall in the period')\n    if len(stamps) > MAXFILES: fail(f'{len(stamps)} files requested; narrow the period (limit {MAXFILES})')\n    grids = []; kept = []; missing = []; durations = None\n    for t in stamps:\n        try:\n            raw = get(url(t))\n        except HTTPError as err:\n            if err.code == 404: missing.append(str(t)); continue\n            raise\n        with MemoryFile(raw) as mf, mf.open() as r:\n            b = transform_bounds('EPSG:4326', r.crs, w, s, e, n, densify_pts=21)\n            win = from_bounds(*b, r.transform).round_offsets().round_lengths().intersection(Window(0, 0, r.width, r.height))\n            bands = []; durs = []\n            for i in range(1, r.count + 1):\n                a = r.read(i, window=win).astype('float32'); a[a >= 9999] = np.nan; a[a < 0] = np.nan\n                bands.append(a); tg = r.tags(i)\n                durs.append(round((int(tg['GRIB_VALID_TIME']) - int(tg['GRIB_REF_TIME'])) / 3600) if mode == 'ffg' else None)\n            tr = r.window_transform(win); crs = r.crs\n        if mode == 'ffg': durations = durs; grids.append(np.stack(bands))\n        else: grids.append(bands[0])\n        kept.append(t)\n    if not grids: fail(f'No files found for the period ({len(missing)} missing)')\n    ny, nx = grids[0].shape[-2:]\n    x = tr.c + tr.a * (np.arange(nx) + 0.5); y = tr.f + tr.e * (np.arange(ny) + 0.5)\n    from pyproj import Transformer\n    X, Y = np.meshgrid(x, y); lon2, lat2 = Transformer.from_crs(crs, 'EPSG:4326', always_xy=True).transform(X, Y)\n    tt = pd.DatetimeIndex(kept).tz_convert(None).to_numpy()\n    if mode == 'ffg':\n        ds = xr.Dataset({var: (('time', 'duration_hours', 'y', 'x'), np.stack(grids))}, coords={'time': tt, 'duration_hours': durations, 'y': y, 'x': x})\n    else:\n        ds = xr.Dataset({var: (('time', 'y', 'x'), np.stack(grids))}, coords={'time': tt, 'y': y, 'x': x})\n    ds = ds.assign_coords(lat=(('y', 'x'), lat2.astype('float32')), lon=(('y', 'x'), lon2.astype('float32')))\n    ds.attrs['crs_wkt'] = crs.to_wkt(); ds.attrs['missing_files'] = ', '.join(missing)\n    grid = 'native projected grid (x, y in m; lat and lon of cell centres as coordinates)'\nelse:\n    fail(f'source {mode} is not mrms, stage4 or ffg')\n\nds[var].attrs.update(units=unit, long_name=var.replace('_', ' '))\nds['time'].attrs['long_name'] = 'valid time (UTC); end of the accumulation period' if var == 'precipitation' else ('issuance time (UTC)' if mode == 'ffg' else 'valid time (UTC)')\nds.attrs.update(source=source, Conventions='CF-1.8', bbox=f'{w},{s},{e},{n}')\npath = out(f'{var}_{mode}.nc')\nds.to_netcdf(path, encoding={var: {'zlib': True, 'complevel': 4}})\nvals = ds[var].values\ncomplete({'output_file': str(path), 'variable': var, 'units': unit, 'source': source, 'grid': grid, 'frames': int(ds.sizes['time']),\n          'shape': {k: int(v) for k, v in ds.sizes.items()}, 'start': str(pd.Timestamp(ds.time.values[0])) + 'Z', 'end': str(pd.Timestamp(ds.time.values[-1])) + 'Z',\n          'missing_fraction': float(np.isnan(vals).mean()), 'maximum': float(np.nanmax(vals)) if np.isfinite(vals).any() else None,\n          'time_zone': 'UTC'})\n",
+    "inputs": {
+      "source": "mrms",
+      "product": "MultiSensor_QPE_01H_Pass2_00.00",
+      "geometry": "Analysis\\q1\\basin\\basin.geojson",
+      "start": "2025-06-03",
+      "end": "2025-07-10"
+    },
+    "output_dir": "Data/radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000\\precipitation_mrms.nc": "4c83217fdb51e4b88d119f6094b32e4b2e35af12b49ac900a15347384bea2b9b"
+  },
+  "result": {
+    "output_file": "Data\\radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000\\precipitation_mrms.nc",
+    "variable": "precipitation",
+    "units": "mm",
+    "source": "NOAA MRMS MultiSensor_QPE_01H_Pass2_00.00, AWS noaa-mrms-pds",
+    "grid": "MRMS 0.01 degree lat/lon",
+    "frames": 889,
+    "shape": {
+      "time": 889,
+      "lat": 31,
+      "lon": 42
+    },
+    "start": "2025-06-03 00:00:00Z",
+    "end": "2025-07-10 00:00:00Z",
+    "missing_fraction": 0,
+    "maximum": 102.30000305175781,
+    "time_zone": "UTC",
+    "script": ".hydroclaw/scripts/20261113T063344Z_qpe.py",
+    "script_sha256": "44312db3e2281feaa68f3fbc40d3e66ce92b9a356da1ed7545d13f9927857c05",
+    "packages": {
+      "rasterio": "1.5.2",
+      "xarray": "2026.9.0",
+      "netCDF4": "1.7.5.1.post1",
+      "geopandas": "1.2.0"
+    },
+    "method_id": "fetch.mrms_aws@python:rasterio",
+    "type": "complete"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "instance_id": "Hydro-snow_hydrology_2026-11-12T16-24-13-467Z",
+  "idea_maturity": "",
+  "created_at": "2026-11-12T16:24:13.467Z",
+  "instance": ".\\instance.json",
+  "category": "",
+  "Data": {
+    "Spatial": ".\\Data\\Spatial",
+    "Timeseries": ".\\Data\\Timeseries",
+    "references": ".\\Data\\references"
+  },
+  "Models": {
+    "Weights": ".\\Models\\Weights",
+    "core_code": ".\\Models\\core_code"
+  },
+  "Analysis": {
+    "Hydrographs": ".\\Analysis\\Hydrographs",
+    "Metrics": ".\\Analysis\\Metrics"
+  },
+  "Reporting": {
+    "paper": ".\\Reporting\\paper"
+  }
+}

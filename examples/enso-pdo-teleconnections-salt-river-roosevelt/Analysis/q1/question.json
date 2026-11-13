@@ -1,0 +1,329 @@
+{
+  "id": "q1",
+  "text": "Do El Niño and La Niña phases and the PDO shift streamflow and precipitation at this gage, and at what lead time?",
+  "kind": "question",
+  "recipe": "enso-pdo-teleconnections",
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "09498500"
+      ],
+      "stations": [],
+      "domains": []
+    },
+    "period": {
+      "start": "1980-10-01",
+      "end": "2023-09-30"
+    },
+    "variables": [],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "climate-index_table_1980-10-01_2023-09-30_e6577a",
+      "folder": "Data/climate-index_table_1980-10-01_2023-09-30_e6577a",
+      "step": "oni",
+      "source": "fetch.climate.index_table",
+      "request": {
+        "end": "2023-09-30",
+        "index": "oni",
+        "start": "1980-10-01"
+      }
+    },
+    {
+      "id": "climate-index_table_1980-10-01_2023-09-30_56556b",
+      "folder": "Data/climate-index_table_1980-10-01_2023-09-30_56556b",
+      "step": "pdo",
+      "source": "fetch.climate.index_table",
+      "request": {
+        "end": "2023-09-30",
+        "index": "pdo",
+        "start": "1980-10-01"
+      }
+    },
+    {
+      "id": "streamflow-daily_09498500_daily_1980-10-01_2023-09-30",
+      "folder": "Data/streamflow-daily_09498500_daily_1980-10-01_2023-09-30",
+      "step": "flow",
+      "source": "fetch.streamflow.daily",
+      "request": {
+        "end": "2023-09-30",
+        "product": "daily",
+        "site": "09498500",
+        "start": "1980-10-01"
+      }
+    },
+    {
+      "id": "climate-daily_precipitation-sum_1980-10-01_2023-09-30_c4159c",
+      "folder": "Data/climate-daily_precipitation-sum_1980-10-01_2023-09-30_c4159c",
+      "step": "climate",
+      "source": "fetch.climate.daily",
+      "request": {
+        "end": "2023-09-30",
+        "lat": 33.619166666666665,
+        "lon": -110.92208333333333,
+        "start": "1980-10-01",
+        "variables": "precipitation_sum"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "oni",
+      "what": "Monthly Oceanic Niño Index (NOAA CPC)",
+      "method": "fetch.index_tables@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/climate-index_table_1980-10-01_2023-09-30_e6577a"
+    },
+    {
+      "id": "pdo",
+      "what": "Monthly Pacific Decadal Oscillation index (NOAA NCEI)",
+      "method": "fetch.index_tables@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/climate-index_table_1980-10-01_2023-09-30_56556b"
+    },
+    {
+      "id": "flow",
+      "what": "Daily mean discharge and gage drainage area",
+      "method": "hydro-fetch-usgs",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-daily_09498500_daily_1980-10-01_2023-09-30"
+    },
+    {
+      "id": "climate",
+      "what": "Daily precipitation at the gage",
+      "method": "hydro-open-meteo-fetch",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/climate-daily_precipitation-sum_1980-10-01_2023-09-30_c4159c"
+    },
+    {
+      "id": "flow_monthly",
+      "what": "Monthly mean discharge",
+      "method": "hydro-resample",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-daily_09498500_daily_1980-10-01_2023-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/flow_monthly"
+    },
+    {
+      "id": "precip_monthly",
+      "what": "Monthly precipitation totals",
+      "method": "hydro-resample",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-daily_precipitation-sum_1980-10-01_2023-09-30_c4159c"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/precip_monthly"
+    },
+    {
+      "id": "flow_anomaly",
+      "what": "Monthly discharge anomalies from the calendar-month means (log space)",
+      "method": "anomaly.fixed_base@python:xarray",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "flow_monthly"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/flow_anomaly"
+    },
+    {
+      "id": "precip_anomaly",
+      "what": "Monthly precipitation anomalies from the calendar-month means",
+      "method": "anomaly.fixed_base@python:xarray",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "precip_monthly"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/precip_anomaly"
+    },
+    {
+      "id": "phases",
+      "what": "El Niño, La Niña and neutral episodes (ONI beyond ±0.5 °C for 5 overlapping seasons)",
+      "method": "phase.cpc_oni@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-index_table_1980-10-01_2023-09-30_e6577a"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/phases"
+    },
+    {
+      "id": "composite",
+      "what": "Discharge anomalies composited by ENSO phase, with significance",
+      "method": "composite.welch@python:scipy",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "flow_anomaly",
+          "phases"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/composite"
+    },
+    {
+      "id": "lag_flow_oni",
+      "what": "Lagged correlation of discharge anomalies with ONI (0-6 months lead)",
+      "method": "lagcorr.pearson_neff@python:xskillscore",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-index_table_1980-10-01_2023-09-30_e6577a"
+        ],
+        "steps": [
+          "flow_anomaly"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/lag_flow_oni"
+    },
+    {
+      "id": "lag_flow_pdo",
+      "what": "Lagged correlation of discharge anomalies with the PDO (0-6 months lead)",
+      "method": "lagcorr.pearson_neff@python:xskillscore",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-index_table_1980-10-01_2023-09-30_56556b"
+        ],
+        "steps": [
+          "flow_anomaly"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/lag_flow_pdo"
+    },
+    {
+      "id": "lag_precip_oni",
+      "what": "Lagged correlation of precipitation anomalies with ONI (0-6 months lead)",
+      "method": "lagcorr.pearson_neff@python:xskillscore",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-index_table_1980-10-01_2023-09-30_e6577a"
+        ],
+        "steps": [
+          "precip_anomaly"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/lag_precip_oni"
+    },
+    {
+      "id": "lag_figure",
+      "what": "Multi-panel figure comparing places on shared axes",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "lag_flow_oni",
+          "lag_flow_pdo",
+          "lag_precip_oni"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/lag_figure"
+    },
+    {
+      "id": "phase_figure",
+      "what": "Multi-panel figure comparing places on shared axes",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "composite"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/phase_figure"
+    },
+    {
+      "id": "monthly_figure",
+      "what": "Multi-panel figure comparing places on shared axes",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "flow_monthly",
+          "precip_monthly"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/monthly_figure"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-index_table_1980-10-01_2023-09-30_e6577a",
+          "climate-index_table_1980-10-01_2023-09-30_56556b",
+          "streamflow-daily_09498500_daily_1980-10-01_2023-09-30",
+          "climate-daily_precipitation-sum_1980-10-01_2023-09-30_c4159c"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/data_overview"
+    }
+  ],
+  "updatedAt": "2026-11-13T16:25:26.808Z"
+}

@@ -17,7 +17,8 @@
 # geodetic and temperature-bias tables and, for projections, the GCM data from its server
 # (cluster.klima.uni-bremen.de). Nothing is read from the step's inputs except the outline ids.
 # Inputs: rgi_ids (RGI 6.0 ids) as a parameter, or outlines = GeoJSON/CSV with an RGIId (rgi_id) column.
-# Params: years ([2000, 2019], mb), start_year (2000) and end_year (2100, runoff), scenario (ssp126,
+# Outputs start with date = 30 September of OGGM's hydrological year (October-September in the
+# Northern Hemisphere), then year. Params: years ([2000, 2019], mb), start_year (2000) and end_year (2100, runoff), scenario (ssp126,
 # ssp370, ssp585; runoff), gcm (mri-esm2-0_r1i1p1f1), border (80).
 import json
 from pathlib import Path
@@ -82,7 +83,7 @@ if a['mode'] == 'mb':
         mb = tasks.fixed_geometry_mass_balance(g, ys=a['ys'], ye=a['ye'])
         ela = tasks.compute_ela(g, ys=a['ys'], ye=a['ye'])
         for y in mb.index:
-            rows.append({'rgi_id': g.rgi_id, 'year': int(y), 'glacier_mass_balance_mm': float(mb[y]), 'equilibrium_line_altitude_m': float(ela.get(y, np.nan))})
+            rows.append({'date': f'{int(y)}-09-30', 'rgi_id': g.rgi_id, 'year': int(y), 'glacier_mass_balance_mm': float(mb[y]), 'equilibrium_line_altitude_m': float(ela.get(y, np.nan))})
         ref = geo.loc[[g.rgi_id]]
         ref = ref[ref.period == '2000-01-01_2020-01-01']
         geod = float(ref.dmdtda.iloc[0]) * 1000 if len(ref) else None
@@ -138,7 +139,7 @@ else:
         for rid in ds.rgi_id.values:
             d = ds.sel(rgi_id=rid)
             runoff = sum(d[v] for v in rv)
-            f = pd.DataFrame({'year': d.time.values.astype(int), 'glacier_volume_km3': d.volume.values / 1e9, 'glacier_area_km2': d.area.values / 1e6,
+            f = pd.DataFrame({'date': [f'{int(t)}-09-30' for t in d.time.values], 'year': d.time.values.astype(int), 'glacier_volume_km3': d.volume.values / 1e9, 'glacier_area_km2': d.area.values / 1e6,
                               'glacier_runoff_m3': runoff.values / 1000.0})
             f['rgi_id'], f['run'] = str(rid), name
             frames.append(f)

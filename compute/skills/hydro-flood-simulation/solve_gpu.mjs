@@ -35,9 +35,35 @@ window.__run = async () => {
     for (let i = 1; i < s.length; i++) if (t <= s[i][0]) { const [t0, q0] = s[i - 1], [t1, q1] = s[i]; return q0 + (q1 - q0) * (t - t0) / (t1 - t0); }
     return s[s.length - 1][1]; };
   const sources = c.sources || [];
+  const rainSeries = c.rain_series || null;
+  const rainAt = (t) => (rainSeries ? interp(rainSeries, t) : 0);
+  let lastRain = null;
+  let openCells = null;
+  const forcing = (t0, t1, cellArea, solidMask, n) => {
+    const r = rainSeries ? 0.5 * (rainAt(t0) + rainAt(t1)) : 0;
+    const inflowRate = new Map();
+    for (const s of sources) {
+      const q = 0.5 * (interp(s.series, t0) + interp(s.series, t1));
+      for (const k of s.cells) inflowRate.set(k, (inflowRate.get(k) || 0) + q / (s.cells.length * cellArea));
+    }
+    if (rainSeries && r !== lastRain) {
+      if (!openCells) { const o = []; for (let i = 0; i < n; i++) if (!solidMask[i]) o.push(i); openCells = Int32Array.from(o); }
+      const rates = new Float32Array(openCells.length).fill(r);
+      for (let j = 0; j < openCells.length; j++) { const add = inflowRate.get(openCells[j]); if (add) rates[j] += add; }
+      lastRain = r;
+      return [openCells, rates, r];
+    }
+    if (!inflowRate.size) return null;
+    const idx = [...inflowRate.keys()];
+    return [idx, idx.map((k) => r + inflowRate.get(k)), r];
+  };
+  
   const maxDepth = new Float32Array(n), arrival = new Float32Array(n).fill(NaN), frames = [], started = performance.now();
+  const maxSpeed = new Float32Array(n), maxDV = new Float32Array(n);   // per-cell maxima for flood hazard
   let steps = 0, state = await solver.readState();
-  const sample = () => { for (let i = 0; i < n; i++) { const h = state[4 * i]; if (h > maxDepth[i]) maxDepth[i] = h; if (h > c.depth_threshold_m && Number.isNaN(arrival[i])) arrival[i] = solver.time; } };
+  const sample = () => { for (let i = 0; i < n; i++) { const h = state[4 * i]; if (h > maxDepth[i]) maxDepth[i] = h;
+    if (h > c.depth_threshold_m) { if (Number.isNaN(arrival[i])) arrival[i] = solver.time;
+      const v = Math.hypot(state[4 * i + 1], state[4 * i + 2]) / h; if (v > maxSpeed[i]) maxSpeed[i] = v; if (h * v > maxDV[i]) maxDV[i] = h * v; } } };
   const frame = async () => {
     const d = new Float32Array(n); let vol = 0, wet = 0, vmax = 0;
     for (let i = 0; i < n; i++) { const h = state[4 * i]; d[i] = h; vol += h * area;
@@ -54,11 +80,9 @@ window.__run = async () => {
       const nextFrame = Math.min(c.duration_s, k * c.frame_s);
       for (let u = 1; u <= perFrame && solver.time < nextFrame - 1e-3; u++) {
         const t1 = Math.min(nextFrame, (k - 1) * c.frame_s + u * (c.frame_s / perFrame));
-        if (sources.length) {
-          const idx = [], rates = [];
-          for (const s of sources) { const q = 0.5 * (interp(s.series, solver.time) + interp(s.series, t1));
-            for (const k of s.cells) { idx.push(k); rates.push(q / (s.cells.length * area)); } }
-          solver.setSources(idx, rates);
+        if (sources.length || rainSeries) {
+          const f = forcing(solver.time, t1, area, solid, n);
+          if (f) solver.setSources(f[0], f[1]);
         }
         if (t1 - solver.time < 1e-3) continue;
         const r = await solver.advance(t1 - solver.time, { batch: 256 }); steps += r.steps;
@@ -68,6 +92,7 @@ window.__run = async () => {
       await frame(); log('t = ' + (solver.time / 3600).toFixed(2) + ' h, ' + steps + ' steps');
     }
     await post('max_depth.f32', maxDepth); await post('arrival_s.f32', arrival);
+    await post('max_speed.f32', maxSpeed); await post('max_dv.f32', maxDV);
     const last = frames[frames.length - 1];
     return { frames, steps, wall_seconds: (performance.now() - started) / 1000, scheme: c.scheme === 'rusanov' ? 'rusanov (GPU)' : 'muscl-fused (GPU)',
       counters: solver.counters, sample_interval_s: c.update_s, mass_error_m3: last.volume_m3 - (last.source_volume_m3 - last.boundary_outflow_m3) };
@@ -85,7 +110,7 @@ const server = http.createServer((req, res) => {
       const body = Buffer.concat(chunks), name = path.basename(url);
       if (name === 'frame') fs.writeSync(framesFd, body);
       else if (name === 'log') process.stderr.write(`${body}\n`);
-      else if (/^(max_depth|arrival_s)\.f32$/.test(name)) fs.writeFileSync(path.join(dir, name), body);
+      else if (/^(max_depth|arrival_s|max_speed|max_dv)\.f32$/.test(name)) fs.writeFileSync(path.join(dir, name), body);
       send(204, '');
     });
     return;

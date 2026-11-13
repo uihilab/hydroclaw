@@ -1,0 +1,16 @@
+{
+  "id": "basin-timeseries_scope.site_daymet_camels-us-forcing-daymet",
+  "source": "fetch.basin.timeseries",
+  "request": {
+    "dataset": "camels-us-forcing-daymet",
+    "product": "daymet",
+    "site": "{scope.site}"
+  },
+  "versions": [],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "fetch_camels_us_forcing_daymet"
+    }
+  ]
+}

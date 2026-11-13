@@ -73,7 +73,7 @@ import computeRoutes from './routes/compute.js';
 import hydroDataRoutes from './routes/hydro-data.js';
 import hydroFetchRoutes from './routes/hydro-fetch.js';
 import hydroIntelligenceRoutes from './routes/hydro-intelligence.js';
-import hydroSwarmRoutes from './routes/hydro-swarm.js';
+import hydroSwarmRoutes, { cancelAgentSwarms } from './routes/hydro-swarm.js';
 import hydroPlanRoutes from './routes/hydro-plan.js';
 import openaiCompatRoutes from './routes/openai-compatible-routes.js';
 
@@ -1268,12 +1268,15 @@ function handleChatConnection(ws, request) {
                     // Use Claude Agents SDK
                     success = await abortClaudeSDKSession(data.sessionId);
                 }
+                // Pipelines the agent launched run in this server, not in the agent: stop them too.
+                const pipelinesStopped = cancelAgentSwarms(data.projectPath).length;
 
                 writer.send({
                     type: 'session-aborted',
                     sessionId: data.sessionId,
                     provider,
-                    success
+                    success: success || pipelinesStopped > 0,
+                    pipelinesStopped
                 });
             } else if (data.type === 'claude-permission-response') {
                 // Relay UI approval decisions back into the SDK control flow.

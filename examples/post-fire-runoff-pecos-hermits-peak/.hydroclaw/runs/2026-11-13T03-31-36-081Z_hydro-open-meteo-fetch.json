@@ -1,0 +1,64 @@
+{
+  "skill": "hydro-open-meteo-fetch",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "7c0000472ad3f1a6b763f88779b2b51ae1a4e510ad7a61b29c02456181eaca89",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.climate.daily"
+  ],
+  "method": "Open-Meteo historical archive (ERA5-based), daily aggregates at a point",
+  "references": [
+    "OpenMeteo",
+    "Hersbach2020"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540695863-552171",
+    "step": "climate",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:31:36.081Z",
+  "finishedAt": "2026-11-13T03:31:37.887Z",
+  "exitCode": 0,
+  "params": {
+    "lat": 35.7086,
+    "lon": -105.6825,
+    "start": "2012-10-01",
+    "end": "2024-09-30",
+    "variables": "precipitation_sum",
+    "output_dir": "Data/climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a\\open_meteo_35.7086_-105.6825.csv": "8d5aefd51be234adede1fa52969309a3ca5450655e991d7c99d7691b9029be7f"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Data\\climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a\\open_meteo_35.7086_-105.6825.csv",
+    "lat": 35.7086,
+    "lon": -105.6825,
+    "start": "2012-10-01",
+    "end": "2024-09-30",
+    "record_days": 4383,
+    "record_years": 12,
+    "variables": [
+      "precip_mm"
+    ],
+    "total_precip_mm": 7076.8,
+    "model": "ERA5 reanalysis (archive)",
+    "claim_result": {
+      "record_gt_1yr": true,
+      "record_gt_10yr": true,
+      "record_gt_30yr": false,
+      "no_all_zero_precip": true,
+      "record_years": 12
+    }
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794589028160-c36e67",
+    "step": "quality",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T16:57:09.337Z",
+  "finishedAt": "2026-11-13T16:57:11.056Z",
+  "exitCode": 0,
+  "params": {
+    "name": "quality",
+    "method_id": "completeness.pandas@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "\nimport pandas as pd\nimport numpy as np\np=inputs()\ndf=pd.read_csv(p[\"file\"])\ndc=p.get(\"date_col\",\"date\")\nvc=p.get(\"file_column\") or p.get(\"column\") or p.get(\"col\") or p.get(\"value_col\")\nif dc not in df or vc not in df: fail(\"Missing columns: requested \"+str((dc,vc))+\"; available \"+str(list(df.columns)))\ndates=pd.to_datetime(df[dc],errors=\"coerce\")\nif dates.isna().any(): fail(\"Invalid dates in input\")\nvalues=pd.to_numeric(df[vc],errors=\"coerce\")\n\nstart=pd.Timestamp(p[\"start\"]); end=pd.Timestamp(p[\"end\"])\nif dates.duplicated().any(): fail(\"Duplicate daily dates require review\")\nseries=pd.Series(values.to_numpy(),index=dates).sort_index().reindex(pd.date_range(start,end,freq=\"D\"))\nmissing=series.isna()\ngroups=(missing!=missing.shift()).cumsum()\nlongest=int(missing.groupby(groups).sum().max())\nwy=series.index.year+(series.index.month>=10)\nannual=series.groupby(wy).agg([\"size\",\"count\"])\nannual[\"coverage\"]=annual[\"count\"]/annual[\"size\"]\nannual.index.name=\"water_year\"\naf=out(\"water_year_coverage.csv\"); annual.to_csv(af)\nsummary={\"start\":str(start.date()),\"end\":str(end.date()),\"expected_days\":len(series),\"observed_days\":int(series.notna().sum()),\"missing_days\":int(missing.sum()),\"missing_fraction\":float(missing.mean()),\"longest_gap_days\":longest,\"complete_water_years\":int((annual.coverage==1).sum())}\nf=out(\"completeness.csv\"); pd.DataFrame([summary]).to_csv(f,index=False)\ncomplete({\"output_file\":f,\"file\":f,\"annual_file\":af,**summary})\n",
+    "inputs": {
+      "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+      "value_col": "swe_mm",
+      "file_column": "swe_mm",
+      "column": "swe_mm",
+      "col": "swe_mm",
+      "date_col": "date",
+      "start": "1991-10-01",
+      "end": "2024-09-30"
+    },
+    "output_dir": "Analysis/q1/quality",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\quality\\completeness.csv": "90f9691bcaff0017a3b27c4b2d1e47e5dbbf726456cb3804e1eaa23e8c9e1e89"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\quality\\completeness.csv",
+    "file": "Analysis\\q1\\quality\\completeness.csv",
+    "annual_file": "Analysis\\q1\\quality\\water_year_coverage.csv",
+    "start": "1991-10-01",
+    "end": "2024-09-30",
+    "expected_days": 12054,
+    "observed_days": 12054,
+    "missing_days": 0,
+    "missing_fraction": 0,
+    "longest_gap_days": 0,
+    "complete_water_years": 33,
+    "script": ".hydroclaw/scripts/20261113T165710Z_quality.py",
+    "script_sha256": "c5863d9ea177f8f4c31838653ee42cb931274a27f164a5b05d9c93b600fbbc24",
+    "packages": {
+      "pandas": "3.1.1"
+    },
+    "method_id": "completeness.pandas@python:pandas",
+    "type": "complete"
+  }
+}

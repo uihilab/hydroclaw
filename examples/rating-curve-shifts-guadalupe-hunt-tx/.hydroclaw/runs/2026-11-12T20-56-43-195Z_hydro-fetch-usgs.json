@@ -1,0 +1,79 @@
+{
+  "skill": "hydro-fetch-usgs",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "cb898535676efe7abba38dfdc8f371951bfeed63fd9de6efec154002d5d6def8",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.daily",
+    "fetch.streamflow.peaks",
+    "fetch.site.metadata",
+    "fetch.streamflow.sites"
+  ],
+  "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+  "references": [
+    "USGS_NWIS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794517002222-3ef3bb",
+    "step": "peaks",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T20:56:43.195Z",
+  "finishedAt": "2026-11-12T20:56:46.049Z",
+  "exitCode": 0,
+  "params": {
+    "product": "peaks",
+    "site": "08165500",
+    "start": "1991-10-01",
+    "end": "2024-09-30",
+    "output_dir": "Data/streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30\\usgs_08165500_peaks.csv": "dc0818b50d618516a635f09af740c5260666c29692bd848fc4b737f11d4ea3b2"
+  },
+  "result": {
+    "type": "complete",
+    "site": "USGS-08165500",
+    "parameter_code": "00060",
+    "source": "USGS Water Data OGC API v1",
+    "site_info": {
+      "name": "Guadalupe Rv at Hunt, TX",
+      "lat": 30.0699307434853,
+      "lon": -99.3217121935161,
+      "state": "Texas",
+      "huc": "121002010108",
+      "drainage_area_mi2": 288,
+      "drainage_area_km2": 745.9,
+      "drainage_area_type": "contributing"
+    },
+    "outputs": [
+      "Data\\streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30\\usgs_08165500_peaks.csv"
+    ],
+    "peaks": {
+      "file": "Data\\streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30\\usgs_08165500_peaks.csv",
+      "n_peaks": 33,
+      "water_years": [
+        1992,
+        2024
+      ],
+      "missing_water_years": [],
+      "qualified_peaks": {
+        "2023": "GHNOTASSCPKQ"
+      }
+    },
+    "output_file": "Data\\streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30\\usgs_08165500_peaks.csv",
+    "claim_result": {
+      "record_gt_10yr": true,
+      "record_gt_30yr": true
+    }
+  }
+}

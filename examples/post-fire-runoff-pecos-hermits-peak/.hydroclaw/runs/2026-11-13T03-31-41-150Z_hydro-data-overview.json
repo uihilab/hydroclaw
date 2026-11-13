@@ -1,0 +1,92 @@
+{
+  "skill": "hydro-data-overview",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "72516cac788a0d0a942787485809b63ec641976c5d89ca190df706ce63001e1b",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.data_coverage"
+  ],
+  "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540695863-552171",
+    "step": "data_overview",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:31:41.150Z",
+  "finishedAt": "2026-11-13T03:31:45.299Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/data_overview",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/data_overview/data_coverage.png": "e8017f3b6152482a787a414207524003715867abfd25031b016398dceef40306",
+    "Analysis/q1/data_overview/datasets.csv": "689dbec7e6b519c79209b24586ea14a6f947c2287c60f807d19e8b784a470007"
+  },
+  "result": {
+    "output_file": "Analysis/q1/data_overview/data_coverage.png",
+    "outputs": [
+      "Analysis/q1/data_overview/data_coverage.png",
+      "Analysis/q1/data_overview/datasets.csv"
+    ],
+    "n_datasets": 2,
+    "min_completeness_pct": 100,
+    "tables": [
+      {
+        "name": "Datasets",
+        "columns": [
+          "label",
+          "source",
+          "interval",
+          "first",
+          "last",
+          "records",
+          "completeness_pct",
+          "longest_gap_days",
+          "version",
+          "retrieved",
+          "questions"
+        ],
+        "rows": [
+          [
+            "Q1  08378500 daily",
+            "fetch.streamflow.daily",
+            "daily",
+            "2012-10-01",
+            "2024-09-30",
+            4383,
+            100,
+            0,
+            "v1",
+            "2026-11-13",
+            "q1"
+          ],
+          [
+            "Q1  climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a climate.daily",
+            "fetch.climate.daily",
+            "daily",
+            "2012-10-01",
+            "2024-09-30",
+            4383,
+            100,
+            0,
+            "v1",
+            "2026-11-13",
+            "q1"
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794501824311-ae4134",
+    "step": "fig_melt_attribution",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T16:45:34.575Z",
+  "finishedAt": "2026-11-12T16:45:37.020Z",
+  "exitCode": 1,
+  "params": {
+    "name": "fig_melt_attribution",
+    "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "import os\nimport pandas as pd\nimport numpy as np\nimport matplotlib.pyplot as plt\nfrom scipy.stats import theilslopes\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, show, label\n\napply_publication_style()\ninp = inputs()\n\nm_path = inp.get(\"file\")\nsfe_path = inp.get(\"sfe_file\")\ndr_path = inp.get(\"drought_file\")\nros_path = inp.get(\"ros_file\")\nlag_path = inp.get(\"lag_file\")\ntim_path = inp.get(\"timing_file\")\n\nfor p, name in [(m_path, \"metrics\"), (sfe_path, \"snowfall_frac\"), (dr_path, \"snow_drought\"), (ros_path, \"rain_on_snow\"), (lag_path, \"snow_flow_lag\"), (tim_path, \"flow_timing\")]:\n    if not p or not os.path.exists(str(p)):\n        fail(f\"Missing required input file for {name}: {p}\")\n\ndf_m = pd.read_csv(m_path)\ndf_sfe = pd.read_csv(sfe_path)\ndf_dr = pd.read_csv(dr_path)\ndf_ros = pd.read_csv(ros_path)\ndf_lag = pd.read_csv(lag_path)\ndf_tim = pd.read_csv(tim_path)\n\nfor d in [df_m, df_sfe, df_dr, df_ros, df_lag, df_tim]:\n    if \"water_year\" not in d.columns and \"Year\" in d.columns:\n        d[\"water_year\"] = d[\"Year\"]\n    elif \"water_year\" not in d.columns and \"date\" in d.columns:\n        d[\"water_year\"] = pd.to_datetime(d[\"date\"]).dt.year\n\ndf = df_m.merge(df_sfe[[\"water_year\", \"snowfall_fraction\", \"snowfall_mm\", \"precip_mm\", \"mean_temp_c\"]], on=\"water_year\", how=\"left\")\ndf = df.merge(df_dr[[\"water_year\", \"drought_type\", \"swe_pct\", \"precip_pct\"]], on=\"water_year\", how=\"left\")\ndf = df.merge(df_ros[[\"water_year\", \"ros_days\", \"ros_melt_mm\"]], on=\"water_year\", how=\"left\")\ndf = df.merge(df_lag[[\"water_year\", \"lag_days\", \"high_flow_doy\", \"annual_mean_q_cms\"]], on=\"water_year\", how=\"left\")\nif \"q50_doy\" in df_tim.columns:\n    df = df.merge(df_tim[[\"water_year\", \"q50_doy\"]], on=\"water_year\", how=\"left\")\nelse:\n    df[\"q50_doy\"] = df[\"high_flow_doy\"]\n\ndf = df.sort_values(\"water_year\").reset_index(drop=True)\nwy = df[\"water_year\"].values\n\nfig, axes = plt.subplots(2, 2, figsize=(12, 8.5))\nax1, ax2, ax3, ax4 = axes.flatten()\n\n# Panel (a): Snowfall fraction & Mean Temperature\nsfe_pct = df[\"snowfall_fraction\"].values * 100.0\nax1.plot(wy, sfe_pct, \"o-\", color=PALETTE[\"blue_main\"], lw=1.8, markersize=5, label=\"Snowfall fraction (%)\")\nif len(wy) >= 3:\n    res = theilslopes(sfe_pct, wy)\n    ax1.plot(wy, res[1] + res[0] * wy, \"--\", color=PALETTE[\"blue_dark\"], lw=1.3, label=f\"Slope ({res[0]*10:.1f} %/dec)\")\nax1.set_xlabel(\"Water year\")\nax1.set_ylabel(\"Snowfall fraction of precip (%)\")\nax1.text(0.02, 0.93, \"(a) Precipitation partitioning\", transform=ax1.transAxes, fontweight=\"bold\", va=\"top\")\nax1.legend(loc=\"lower left\", frameon=False, fontsize=8)\n\n# Panel (b): Snow drought classification (SWE percentile vs Precip percentile)\ncolors_map = {\n    \"normal\": PALETTE[\"grey_mid\"],\n    \"dry_snow_drought\": PALETTE[\"orange_warm\"],\n    \"warm_snow_drought\": PALETTE[\"red_strong\"],\n    \"compound_warm_dry_drought\": PALETTE[\"purple_main\"] if \"purple_main\" in PALETTE else \"#7b3294\"\n}\nfor dtype, grp in df.groupby(\"drought_type\"):\n    c = colors_map.get(dtype, PALETTE[\"blue_main\"])\n    lbl = str(dtype).replace(\"_\", \" \").title()\n    ax2.scatter(grp[\"precip_pct\"], grp[\"swe_pct\"], color=c, s=45, label=f\"{lbl} (n={len(grp)})\", zorder=3)\n    for _, row in grp.iterrows():\n        if row[\"drought_type\"] != \"normal\":\n            ax2.annotate(str(int(row[\"water_year\"])), (row[\"precip_pct\"], row[\"swe_pct\"]), xytext=(4, 3), textcoords=\"offset points\", fontsize=7.5)\nax2.axhline(30, color=PALETTE[\"grey_light\"], ls=\"--\", lw=1)\nax2.axvline(30, color=PALETTE[\"grey_light\"], ls=\"--\", lw=1)\nax2.set_xlabel(\"Oct-Apr precipitation percentile (%)\")\nax2.set_ylabel(\"Peak SWE percentile (%)\")\nax2.text(0.02, 0.93, \"(b) Warm vs. dry snow drought\", transform=ax2.transAxes, fontweight=\"bold\", va=\"top\")\nax2.legend(loc=\"lower right\", frameon=False, fontsize=8)\n\n# Panel (c): Rain-on-snow days and ROS melt contribution\nros_melt_disp = show(df[\"ros_melt_mm\"].fillna(0).values, \"depth\")\nax3.bar(wy - 0.18, df[\"ros_days\"].fillna(0).values, width=0.36, color=PALETTE[\"teal_main\"] if \"teal_main\" in PALETTE else PALETTE[\"blue_light\"], label=\"ROS days (count)\")\nax3_r = ax3.twinx()\nax3_r.plot(wy + 0.18, ros_melt_disp, \"s-\", color=PALETTE[\"red_strong\"], lw=1.4, markersize=4.5, label=\"ROS melt\")\nax3.set_xlabel(\"Water year\")\nax3.set_ylabel(\"Rain-on-snow events (days)\")\nax3_r.set_ylabel(label(\"ROS snowmelt\", \"depth\"))\nax3.text(0.02, 0.93, \"(c) Rain-on-snow frequency & ablation\", transform=ax3.transAxes, fontweight=\"bold\", va=\"top\")\nh1, l1 = ax3.get_legend_handles_labels()\nh2, l2 = ax3_r.get_legend_handles_labels()\nax3.legend(h1 + h2, l1 + l2, loc=\"upper right\", frameon=False, fontsize=8)\n\n# Panel (d): Snowpack-to-streamflow coupling (Peak SWE DOY, Center of Volume Q50 DOY, Lag)\nax4.plot(wy, df[\"peak_doy\"].values, \"o-\", color=PALETTE[\"blue_main\"], lw=1.5, markersize=4.5, label=\"Peak SWE DOY\")\nax4.plot(wy, df[\"q50_doy\"].values, \"s-\", color=PALETTE[\"orange_warm\"], lw=1.5, markersize=4.5, label=\"Streamflow Q50 DOY\")\nax4.plot(wy, df[\"lag_days\"].values, \"^--\", color=PALETTE[\"grey_dark\"], lw=1.3, markersize=4.5, label=\"High-flow lag (days)\")\nax4.set_xlabel(\"Water year\")\nax4.set_ylabel(\"Day of water year / lag (days)\")\nax4.text(0.02, 0.93, \"(d) Fountain Creek runoff timing & lag\", transform=ax4.transAxes, fontweight=\"bold\", va=\"top\")\nax4.legend(loc=\"lower left\", frameon=False, fontsize=8)\n\nfig.tight_layout()\nout_path = out(\"melt_attribution_coupling.png\")\nfinalize_figure(fig, out_path)\n\ncomplete({\n    \"output_file\": out_path,\n    \"mean_snowfall_fraction\": float(np.nanmean(df[\"snowfall_fraction\"])),\n    \"mean_lag_days\": float(np.nanmean(df[\"lag_days\"])),\n    \"total_ros_days\": int(df[\"ros_days\"].sum())\n})\n",
+    "inputs": {
+      "drought_file": "Analysis\\q1\\snow_drought\\snow_drought.csv",
+      "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+      "flow_file": "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv",
+      "lag_file": "Analysis\\q1\\snow_flow_lag\\snowpack_flow_lag.csv",
+      "ros_file": "Analysis\\q1\\rain_on_snow\\rain_on_snow_days.csv",
+      "sfe_file": "Analysis\\q1\\snowfall_frac\\snowfall_fraction.csv",
+      "swe_file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+      "timing_file": "Analysis/q1/flow_timing/flow_timing.csv"
+    },
+    "output_dir": "Analysis/q1/fig_melt_attribution",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "type": "error",
+    "message": "KeyError: \"['precip_mm', 'mean_temp_c'] not in index\"\nTraceback (most recent call last):\n  File \"<hydroclaw>\\compute\\skills\\hydro-run-python\\run.py\", line 77, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261112T164535Z_fig_melt_attribution.py\", line 35, in <module>\n    df = df_m.merge(df_sfe[[\"water_year\", \"snowfall_fraction\", \"snowfall_mm\", \"precip_mm\", \"mean_temp_c\"]], on=\"water_year\", how=\"left\")\n                    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<hydroclaw>\\compute\\.venv\\Lib\\site-packages\\pandas\\core\\frame.py\", line 4119, in __getitem__\n    indexer = self.columns._get_indexer_strict(key, \"columns\")[1]\n              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"<hydroclaw>\\compute\\.venv\\Lib\\site-packages\\pandas\\core\\indexes\\base.py\", line 6212, in _get_indexer_strict\n    self._raise_if_missing(keyarr, indexer, axis_name)\n    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nKeyError: \"['precip_mm', 'mean_temp_c'] not in index\"\n"
+  }
+}

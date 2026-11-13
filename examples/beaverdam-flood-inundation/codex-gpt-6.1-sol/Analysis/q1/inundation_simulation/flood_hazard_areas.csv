@@ -1,0 +1,7 @@
+class,description,area_km2
+H1,"H1 generally safe for people, vehicles and buildings",0.0711
+H2,H2 unsafe for small vehicles,0.0963
+H3,"H3 unsafe for vehicles, children and the elderly",0.2682
+H4,H4 unsafe for people and all vehicles,0.2934
+H5,H5 unsafe for people and vehicles; buildings need engineering design,0.9144
+H6,H6 unsafe for people and vehicles; all buildings vulnerable to failure,0.0423

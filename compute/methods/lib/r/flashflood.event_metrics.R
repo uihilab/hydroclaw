@@ -34,7 +34,9 @@ rain <- NULL
 if (!is.null(p$precipitation)) {
   r <- read.csv(p$precipitation, check.names = FALSE)
   pc <- if ("precipitation" %in% names(r)) "precipitation" else grep("^precipitation", names(r), value = TRUE)[1]
+  # rainfall times may come with or without seconds (domain means are written as YYYY-MM-DDTHH:MM)
   r$t <- as.POSIXct(sub("Z$", "", r$date), format = "%Y-%m-%dT%H:%M:%S", tz = "UTC")
+  r$t[is.na(r$t)] <- as.POSIXct(sub("Z$", "", r$date[is.na(r$t)]), format = "%Y-%m-%dT%H:%M", tz = "UTC")
   r <- r[!is.na(r$t) & is.finite(r[[pc]]), ]
   rstep <- stats::median(as.numeric(diff(sort(unique(r$t))), units = "secs"))
   rain <- data.frame(mid = r$t - rstep / 2, p = r[[pc]])

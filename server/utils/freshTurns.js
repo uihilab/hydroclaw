@@ -54,6 +54,11 @@ export async function linkedThreads(sessionId) {
   return (await readLinks())[sessionId] || [];
 }
 
+/** Every session's linked conversations: { sessionId: [threadId, ...] }. */
+export async function allThreadLinks() {
+  return readLinks();
+}
+
 /** Every linked conversation id, so session lists can leave them out. */
 export async function linkedThreadIds() {
   return new Set(Object.values(await readLinks()).flat());

@@ -1,0 +1,49 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794589350105-e76026",
+    "step": "publication_map",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T17:02:30.720Z",
+  "finishedAt": "2026-11-13T17:02:36.370Z",
+  "exitCode": 1,
+  "params": {
+    "name": "publication_map",
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "\nimport pandas as pd\nimport numpy as np\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\napply_publication_style()\np=inputs()\n\nimport cartopy.crs as ccrs\nimport cartopy.feature as cfeature\nfrom hydro_style import map_gridlines\nlon=float(p[\"lon\"]); lat=float(p[\"lat\"])\nproj=ccrs.PlateCarree()\nfig=plt.figure(figsize=(7.2,4.8))\nax=fig.add_axes([.09,.14,.56,.8],projection=proj)\nax.set_extent([lon-1.6,lon+1.6,lat-1.3,lat+1.3],crs=proj)\nax.add_feature(cfeature.LAND,facecolor=\"#f2f0eb\")\nax.add_feature(cfeature.STATES,linewidth=.7,edgecolor=\"#666666\")\nax.add_feature(cfeature.RIVERS,linewidth=.4,edgecolor=\"#88aacc\")\nax.plot(lon,lat,\"o\",transform=proj,color=PALETTE[\"red_strong\"],ms=6)\nax.annotate(p[\"name\"],(lon,lat),xycoords=ax.transData,xytext=(8,8),textcoords=\"offset points\",fontsize=8)\nmap_gridlines(ax,left=True,bottom=True)\nlocator=fig.add_axes([.71,.56,.27,.35],projection=proj)\nlocator.set_extent([-125,-66,24,50],crs=proj)\nlocator.add_feature(cfeature.LAND,facecolor=\"#f2f0eb\")\nlocator.add_feature(cfeature.COASTLINE,linewidth=.4)\nlocator.add_feature(cfeature.STATES,linewidth=.25,edgecolor=\"#888888\")\nlocator.plot(lon,lat,\"o\",transform=proj,color=PALETTE[\"red_strong\"],ms=3)\nmap_gridlines(locator,left=False,bottom=False)\nfinalize_figure(fig,out(\"study_map.png\"))\ncomplete({\"figure\":out(\"study_map.png\"),\"pdf\":out(\"study_map.pdf\")})\n",
+    "inputs": {
+      "lat": 40.04,
+      "lon": -105.54,
+      "name": "Niwot SNOTEL"
+    },
+    "output_dir": "Analysis/q1/publication_map",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "type": "error",
+    "message": "FigureRuleError: Analysis\\q1\\publication_map\\study_map.png breaks the figure rules: text '39.6°N' runs off the figure; text '40.2°N' runs off the figure; text '40.8°N' runs off the figure\nTraceback (most recent call last):\n  File \"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\skills\\hydro-run-python\\run.py\", line 77, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261113T170231Z_publication_map.py\", line 32, in <module>\n    finalize_figure(fig,out(\"study_map.png\"))\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\skills\\_shared\\hydro_style.py\", line 173, in finalize_figure\n    fig.savefig(str(p), **save_kw)\n    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\skills\\hydro-run-python\\..\\_shared\\hydroclaw.py\", line 148, in savefig\n    figure_checks.after_save(self, fname, kwargs)\n    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^\nfigure_checks.FigureRuleError: Analysis\\q1\\publication_map\\study_map.png breaks the figure rules: text '39.6°N' runs off the figure; text '40.2°N' runs off the figure; text '40.8°N' runs off the figure\n"
+  }
+}

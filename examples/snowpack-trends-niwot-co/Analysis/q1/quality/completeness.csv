@@ -1,0 +1,2 @@
+start,end,expected_days,observed_days,missing_days,missing_fraction,longest_gap_days,complete_water_years
+1991-10-01,2024-09-30,12054,12054,0,0.0,0,33

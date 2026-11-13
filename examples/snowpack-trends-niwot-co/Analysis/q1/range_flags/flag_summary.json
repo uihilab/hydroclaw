@@ -1,0 +1,11 @@
+{
+  "counts": {
+    "flag_missing": 0,
+    "flag_negative": 0,
+    "flag_spike": 26,
+    "flag_flatline_positive": 101,
+    "flag_flatline_zero": 4416
+  },
+  "policy": "Flags retained for review. Zero-SWE plateaus are normal snow-free conditions; positive plateaus and spikes are screening flags, not automatic deletions. No interpolation.",
+  "units": "mm"
+}

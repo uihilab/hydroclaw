@@ -53,7 +53,8 @@
         "start": "{scope.period.start}",
         "end": "{scope.period.end}"
       },
-      "paperSection": "data"
+      "paperSection": "data",
+      "method": "fetch.gridded_subset@python:pygridmet"
     },
     {
       "id": "adjust",
@@ -64,9 +65,9 @@
       ],
       "purpose": "Empirical quantile mapping of each model to the observations on the observation grid (multiplicative for precipitation, additive for temperature), trained on the baseline period",
       "params": {
-        "file": "{steps.projections.output_file}",
+        "file": "{steps.projections.outputs}",
         "obs": "{steps.observed.output_file}",
-        "hist": "{steps.projections.output_file}",
+        "hist": "{steps.projections.outputs}",
         "group": "time.month",
         "nquantiles": 50,
         "train_start": "{scope.period.start}",
@@ -82,8 +83,7 @@
       ],
       "purpose": "Change from 1995-2014 to 2041-2060 per model and scenario, ensemble median and model agreement (relative for precipitation, difference for temperature)",
       "params": {
-        "file": "{steps.adjust.output_file}",
-        "hist": "{steps.adjust.output_file}",
+        "file": "{steps.adjust.outputs}",
         "ref_period": "1995-2014",
         "future_period": "2041-2060",
         "agreement_threshold": 0.8
@@ -98,7 +98,7 @@
       ],
       "purpose": "Annual precipitation extremes (Rx1day, Rx5day, R95pTOT, CDD) for the baseline and future periods",
       "params": {
-        "file": "{steps.adjust.output_file}",
+        "file": "{steps.adjust.outputs}",
         "indices": [
           "rx1day",
           "rx5day",

@@ -1,0 +1,14 @@
+{
+  "value_col": "swe_mm",
+  "input_units": "mm (fetch.snotel contract)",
+  "expected_days": 12054,
+  "valid_days": 12054,
+  "missing_days": 0,
+  "longest_gap_days": 0,
+  "fully_observed_years": 33,
+  "coverage_eligible_years": 33,
+  "provider_quality_columns": [],
+  "provider_flags": {},
+  "provider_flags_status": "not supplied by the fetched table; provider QC cannot be verified",
+  "no_imputation": true
+}

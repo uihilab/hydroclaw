@@ -1,0 +1,30 @@
+{
+  "workflowId": "post-fire-runoff",
+  "recipe": "post-fire-runoff",
+  "title": "Runoff response of the Pecos River before and after the 2022 Hermits Peak fire",
+  "scope": {
+    "studyArea": {
+      "name": "Pecos River near Pecos, NM",
+      "type": "gage",
+      "site": "08378500",
+      "lat": 35.70835,
+      "lon": -105.682702777778,
+      "state": "NM",
+      "areaKm2": 489.5,
+      "huc": "130600010204"
+    },
+    "period": {
+      "start": "2012-10-01",
+      "end": "2024-09-30"
+    },
+    "datasets": [],
+    "domains": [],
+    "variables": [],
+    "strata": [],
+    "units": "us",
+    "updatedAt": "2026-11-13T16:29:31.473Z",
+    "confirmed": true,
+    "confirmedAt": "2026-11-13T16:29:31.473Z"
+  },
+  "scopeConfirmed": true
+}

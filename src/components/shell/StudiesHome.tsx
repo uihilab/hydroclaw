@@ -63,6 +63,30 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
   const [hover, setHover] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Worked examples shipped with HydroClaw; opening one copies it into the workspace as a study.
+  const [examples, setExamples] = useState<{ name: string; title: string; description: string; instances: string[] }[]>([]);
+  const [opening, setOpening] = useState<string | null>(null);
+  useEffect(() => {
+    authenticatedFetch('/api/projects/examples').then((r) => (r.ok ? r.json() : { examples: [] }))
+      .then((d) => setExamples(d.examples || [])).catch(() => setExamples([]));
+  }, []);
+  const openExample = async (name: string, instance: string) => {
+    const key = `${name}/${instance}`;
+    setOpening(key);
+    try {
+      const r = await authenticatedFetch('/api/projects/examples/open', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, instance }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Could not open the example');
+      await (window as any).refreshProjects?.();
+      if (d.project) onOpenStudy(d.project);
+    } catch (e: any) {
+      setNotice(e.message || String(e));
+    } finally {
+      setOpening(null);
+    }
+  };
   // The map's height when the user dragged its edge; null keeps the default layout.
   const [mapHeight, setMapHeight] = useState<number | null>(savedMapHeight);
   const mapBox = useRef<HTMLDivElement>(null);
@@ -225,7 +249,25 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
                   </tr>
                 );
               })}
-              {!projects.length && (
+              {examples.flatMap((ex) => ex.instances.map((inst) => ({ ex, inst, folder: `Example-${ex.name}${inst ? `-${inst}` : ''}` })))
+                .filter(({ folder }) => !projects.some((p) => (p.fullPath || p.path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() === folder))
+                .map(({ ex, inst }) => {
+                  const key = `${ex.name}/${inst}`;
+                  return (
+                    <tr key={`example:${key}`} onClick={() => opening === null && openExample(ex.name, inst)} title={ex.description}
+                      className="group cursor-pointer border-b border-border/70 hover:bg-accent/60">
+                      <td className="py-2 pr-4 font-medium text-foreground">
+                        <span className="hc-caps mr-2 border border-border px-1.5 py-0.5 text-[10.5px] text-muted-foreground">Example</span>
+                        {ex.title}{inst ? <span className="font-normal text-muted-foreground"> · {inst}</span> : null}
+                      </td>
+                      <td className="hidden py-2 pr-4 text-muted-foreground sm:table-cell"><div className="max-w-[10rem] truncate lg:max-w-[18rem]">{ex.description}</div></td>
+                      <td className="hidden py-2 pr-4 text-muted-foreground md:table-cell">finished</td>
+                      <td className="py-2 pr-4 text-[12px] text-muted-foreground">Opens a copy in your studies</td>
+                      <td className="py-2 text-right"><span className="hc-caps hc-link text-[12px]">{opening === key ? 'Opening…' : 'Open'}</span></td>
+                    </tr>
+                  );
+                })}
+              {!projects.length && !examples.length && (
                 <tr><td colSpan={5} className="py-6 text-muted-foreground">No studies yet. Start one with New study.</td></tr>
               )}
             </tbody>

@@ -1,0 +1,539 @@
+{
+  "swarmId": "swarm-1794587584142-bfef9b",
+  "objective": "Pre- and post-fire runoff response",
+  "projectPath": "C:/Users/cerazoramirez/HydroClaw/Example-post-fire-runoff-pecos-hermits-peak",
+  "planFile": ".hydroclaw/questions/q1/plan.json",
+  "questionId": "q1",
+  "status": "complete",
+  "startedAt": "2026-11-13T16:33:04.143Z",
+  "completedAt": "2026-11-13T16:33:48.450Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 60
+  },
+  "startedBy": "agent",
+  "tasks": [
+    {
+      "id": "flow",
+      "skill": "hydro-fetch-usgs",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "product": "daily",
+        "site": "08378500",
+        "start": "2012-10-01",
+        "end": "2024-09-30",
+        "output_dir": "Data/streamflow-daily_08378500_daily_2012-10-01_2024-09-30"
+      },
+      "claimChecks": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "claims": {
+        "passed": [
+          "record_gt_10yr",
+          "daily_completeness_gt_95pct"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T16:33:04.150Z",
+      "completedAt": "2026-11-13T16:33:06.119Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-04-293Z_hydro-fetch-usgs.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "site": "USGS-08378500",
+        "parameter_code": "00060",
+        "source": "USGS Water Data OGC API v1",
+        "site_info": {
+          "name": "PECOS RIVER NEAR PECOS, NM",
+          "lat": 35.70835,
+          "lon": -105.682702777778,
+          "state": "New Mexico",
+          "huc": "130600010204",
+          "drainage_area_mi2": 189,
+          "drainage_area_km2": 489.5,
+          "drainage_area_type": "total"
+        },
+        "outputs": [
+          "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv"
+        ],
+        "daily": {
+          "file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+          "start": "2012-10-01",
+          "end": "2024-09-30",
+          "n_days": 4383,
+          "missing_days": 0,
+          "completeness": 1,
+          "fraction_approved": 1,
+          "record_years": 12
+        },
+        "output_file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+        "claim_result": {
+          "record_gt_10yr": true,
+          "record_gt_30yr": false,
+          "daily_completeness_gt_95pct": true
+        }
+      }
+    },
+    {
+      "id": "qaqc",
+      "skill": "hydro-qaqc-streamflow",
+      "capability": "qaqc.streamflow",
+      "purpose": "Screen negative values, gaps and outliers; fill gaps up to 7 days",
+      "runtime": "python",
+      "dependsOn": [
+        "flow"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+        "max_gap_days": 7,
+        "output_dir": "Analysis/q1/qaqc",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "no_negative_flow",
+        "gap_fraction_lt_05"
+      ],
+      "claims": {
+        "passed": [
+          "no_negative_flow",
+          "gap_fraction_lt_05"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T16:33:06.133Z",
+      "completedAt": "2026-11-13T16:33:10.293Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-09-869Z_hydro-qaqc-streamflow.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "input_file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+        "output_file": "Analysis\\q1\\qaqc\\usgs_08378500_daily_qaqc.csv",
+        "total_days": 4383,
+        "record_years": 12,
+        "negative_values_removed": 0,
+        "gaps_detected": 0,
+        "gaps_filled": 0,
+        "outliers_flagged": 0,
+        "gap_fraction": 0,
+        "min_flow": 9.24,
+        "max_flow": 1210,
+        "claim_result": {
+          "no_negative_flow": true,
+          "gap_fraction_lt_05": true,
+          "record_gt_10yr": true,
+          "record_gt_20yr": false,
+          "record_gt_30yr": false,
+          "record_years": 12
+        }
+      }
+    },
+    {
+      "id": "climate",
+      "skill": "hydro-open-meteo-fetch",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation at the gage",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "lat": 35.70835,
+        "lon": -105.682702777778,
+        "start": "2012-10-01",
+        "end": "2024-09-30",
+        "variables": "precipitation_sum",
+        "output_dir": "Data/climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:33:04.151Z",
+      "completedAt": "2026-11-13T16:33:05.775Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-04-308Z_hydro-open-meteo-fetch.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Data\\climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf\\open_meteo_35.7084_-105.6827.csv",
+        "lat": 35.70835,
+        "lon": -105.682702777778,
+        "start": "2012-10-01",
+        "end": "2024-09-30",
+        "record_days": 4383,
+        "record_years": 12,
+        "variables": [
+          "precip_mm"
+        ],
+        "total_precip_mm": 7076.8,
+        "model": "ERA5 reanalysis (archive)",
+        "claim_result": {
+          "record_gt_1yr": true,
+          "record_gt_10yr": true,
+          "record_gt_30yr": false,
+          "no_all_zero_precip": true,
+          "record_years": 12
+        }
+      }
+    },
+    {
+      "id": "events",
+      "skill": "hydro-run-r",
+      "capability": "events.rainfall_runoff",
+      "purpose": "Rainfall-runoff events with quickflow volume, peak and runoff coefficient; write CSV (date, rain_mm, quickflow_mm, peak_cfs, runoff_coefficient)",
+      "runtime": "r",
+      "dependsOn": [
+        "qaqc",
+        "climate",
+        "flow"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "events",
+        "method_id": "ev.hydroevents_baseflow@r:hydroEvents",
+        "packages": [
+          "hydroEvents"
+        ],
+        "script": "# Rainfall-runoff events (hydroEvents; Wasko and Guo 2022): Lyne-Hollick baseflow\n# (hydroEvents::baseflowB, alpha bf_alpha), flow events where quickflow dominates\n# (hydroEvents::eventBaseflow, BFI threshold 0.5), each paired with the rainfall from\n# pairing_window_days before its start to its end. Quickflow depth is the event's flow above\n# baseflow over the drainage area; the runoff coefficient is quickflow depth over event rainfall.\n# Inputs: file (daily flow: date + flow in cfs, or m3/s when the column ends in _cms or _m3s),\n# precipitation (daily: date + mm); params drainage_area_km2, bf_alpha, min_quickflow (mm), pairing_window_days.\np <- inputs()\nrd <- function(key, pat) {\n  if (is.null(p[[key]])) fail(sprintf(\"input '%s' is missing\", key))\n  d <- read.csv(p[[key]], check.names = FALSE)\n  dc <- names(d)[tolower(names(d)) %in% c(\"date\", \"datetime\", \"time\")][1]\n  if (is.na(dc)) fail(sprintf(\"input '%s' has no date column\", key))\n  vc <- if (!is.null(p[[paste0(key, \"_column\")]])) p[[paste0(key, \"_column\")]] else {\n    num <- setdiff(names(d)[vapply(d, is.numeric, logical(1))], dc)\n    hit <- grep(pat, num, value = TRUE)\n    if (length(hit) >= 1) hit[1] else if (length(num) == 1) num else\n      fail(sprintf(\"input '%s' has %d numeric columns (%s); give %s_column\", key, length(num), paste(num, collapse = \", \"), key)) }\n  data.frame(date = as.Date(substr(as.character(d[[dc]]), 1, 10)), v = suppressWarnings(as.numeric(d[[vc]])), col = vc)\n}\nq <- rd(\"file\", \"flow|discharge|_cfs|_cms\"); P <- rd(\"precipitation\", \"precip|rain\")\narea <- if (is.null(p$drainage_area_km2)) fail(\"give drainage_area_km2\") else as.numeric(p$drainage_area_km2)\nalpha <- if (is.null(p$bf_alpha)) 0.925 else as.numeric(p$bf_alpha)\nwin <- if (is.null(p$pairing_window_days)) 3 else as.integer(p$pairing_window_days)\nm <- merge(q[, 1:2], P[, 1:2], by = \"date\"); m <- m[order(m$date), ]; names(m) <- c(\"date\", \"q\", \"p\")\ngaps <- sum(is.na(m$q)); if (gaps) m$q <- stats::approx(seq_along(m$q), m$q, seq_along(m$q), rule = 2)$y\nm$p[is.na(m$p)] <- 0\nif (nrow(m) < 365) fail(sprintf(\"flow and precipitation share only %d days\", nrow(m)))\nto_m3s <- if (grepl(\"_cms$|_m3s$|m3_s\", q$col[1])) 1 else 0.0283168466\nbfo <- hydroEvents::baseflowB(m$q, alpha = alpha)\nbf <- as.numeric(bfo$bf); bfi <- as.numeric(bfo$bfi)\nev <- hydroEvents::eventBaseflow(m$q, BFI_Th = 0.5, bfi = bfi)\nif (!NROW(ev)) fail(\"hydroEvents found no quickflow events\")\nrows <- lapply(seq_len(nrow(ev)), function(i) {\n  k <- ev$srt[i]:ev$end[i]; kp <- max(1, ev$srt[i] - win):ev$end[i]\n  qf_mm <- sum(pmax(m$q[k] - bf[k], 0)) * to_m3s * 86400 / (area * 1e6) * 1000\n  rain <- sum(m$p[kp]); j <- k[which.max(m$q[k])]\n  data.frame(date = m$date[ev$srt[i]], end_date = m$date[ev$end[i]], rain_mm = rain, quickflow_mm = qf_mm,\n             peak = m$q[j], peak_date = m$date[j], runoff_coefficient = if (rain > 0) qf_mm / rain else NA_real_)\n})\ntab <- do.call(rbind, rows)\nif (!is.null(p$min_quickflow)) tab <- tab[tab$quickflow_mm >= as.numeric(p$min_quickflow), ]\nnames(tab)[names(tab) == \"peak\"] <- if (to_m3s == 1) \"peak_cms\" else \"peak_cfs\"\npath <- out(\"rainfall_runoff_events.csv\"); write.csv(tab, path, row.names = FALSE)\ncomplete(list(output_file = path, events = nrow(tab), events_with_rain = sum(tab$rain_mm > 0),\n  median_runoff_coefficient = stats::median(tab$runoff_coefficient, na.rm = TRUE),\n  baseflow_index = sum(bf) / sum(m$q), bf_alpha = alpha, pairing_window_days = win, drainage_area_km2 = area,\n  flow_days_interpolated = gaps, days = nrow(m)))\n",
+        "inputs": {
+          "file": "Analysis\\q1\\qaqc\\usgs_08378500_daily_qaqc.csv",
+          "precipitation": "Data\\climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf\\open_meteo_35.7084_-105.6827.csv",
+          "drainage_area_km2": 489.5,
+          "pairing_window_days": 3
+        },
+        "output_dir": "Analysis/q1/events",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:33:10.298Z",
+      "completedAt": "2026-11-13T16:33:14.756Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-12-045Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/events/rainfall_runoff_events.csv",
+        "events": 75,
+        "events_with_rain": 75,
+        "median_runoff_coefficient": 0.0865845037199529,
+        "baseflow_index": 0.664291415000174,
+        "bf_alpha": 0.925,
+        "pairing_window_days": 3,
+        "drainage_area_km2": 489.5,
+        "flow_days_interpolated": 0,
+        "days": 4383,
+        "script": ".hydroclaw/scripts/20261113T163314Z_events.R",
+        "packages": {
+          "hydroEvents": "0.13.0"
+        },
+        "method_id": "ev.hydroevents_baseflow@r:hydroEvents",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "before_after",
+      "skill": "hydro-run-python",
+      "capability": "stats.two_sample",
+      "purpose": "Runoff coefficients of events before and after the fire (Mann-Whitney U, two-sided)",
+      "runtime": "python",
+      "dependsOn": [
+        "events"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "before_after",
+        "method_id": "twosample.mann_whitney@python:scipy",
+        "packages": [
+          "scipy"
+        ],
+        "imports": [
+          "scipy"
+        ],
+        "script": "# HydroClaw generic method caller (Python). The library entry's call spec names one\n# function of an established package and how the step's inputs map onto its arguments;\n# this caller reads the step's data files, makes that one call and writes the result.\n# No method code is written per method, and none by the agent.\n#\n# Spec: { \"function\": \"pkg.module.fn\", \"args\": [ref, ...], \"kwargs\": {name: ref},\n#         \"result\": \"record\" | \"series\" | \"frame\", \"name\": \"<output column or file stem>\",\n#         \"fields\": {out_name: \"attr.path\"} (optional, for record results) }\n# Refs: \"$values:<key>[:<column>]\"  1-D float array of a column of the CSV given as input <key>, gaps dropped\n#       \"$series:<key>[:<column>]\"  pandas Series indexed by date, gaps kept\n#       \"$frame:<key>\"              the whole table\n#       \"$dates:<key>\"              the date column\n#       \"$param:<name>\"             a capability parameter (left out when the step does not give it)\n#       \"$prob:<name>\", \"$exceed:<name>\"  1-1/T and 1/T of the return periods in a parameter\n#       \"$values:<key>@<other>\"     values of <key> on the dates where <other> also has a value\n#       \"$before:<key>\", \"$after:<key>\"   values before / from the split_date parameter\n#       \"$values:<key>:<col>&<col2>\"  values of <col> on rows where <col2> also has a value\n#       \"$t:<key>\"                  days since the first value, on the same rows as $values\n#       \"$neg:<key>:<col>\"          the column times -1\n#       \"$one_minus:<name>\", \"$conf:<name>\"  1 - p of a parameter (probabilities, confidence level)\n#       \"$npfn:<name>\"              the numpy statistic a parameter names (\"mean\", \"median\")\n#       \"$path:<key>\"               an input file's absolute path (raster and vector tools)\n#       \"$out:<file name>\"          an output file of the step; result \"file\" reports it\n#       \"$prev\"                     the previous call's result (in \"then\")\n# Column names may carry a unit suffix: \"skew_surge\" finds skew_surge_m.\n#       anything else               a literal\n# \"then\": [{\"function\": ..., \"args\", \"kwargs\"} | {\"method\": name, \"args\", \"kwargs\"} | {\"attr\": name} |\n#          {\"splat\": true, \"function\": ...}]   further calls on the result (\"splat\" passes a tuple result as\n#          leading arguments), e.g. fit a distribution, then compute its quantiles.\nimport importlib, json, os\nimport numpy as np\nimport pandas as pd\n\nSPEC = json.loads(\"{\\\"function\\\":\\\"scipy.stats.mannwhitneyu\\\",\\\"args\\\":[\\\"$before:file\\\",\\\"$after:file\\\"],\\\"kwargs\\\":{\\\"alternative\\\":\\\"$param:alternative\\\"},\\\"name\\\":\\\"mann_whitney_split\\\"}\")\np = inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\nimport re as _re\n_named = {b for m in _re.findall(r'\\$\\w+:([^\"\\]]+)', json.dumps(SPEC)) for b in _re.split(r'[:@&]', m)}\nIGNORED = sorted(k for k in p if k not in _named and not k.endswith('_column') and k not in ('column', 'split_date'))\n_complete = complete\n\n\ndef complete(result):\n    _complete({**result, **({'ignored_params': IGNORED} if IGNORED else {})})\n_tables = {}\n\n\ndef table(key):\n    if key not in _tables:\n        path = p.get(key)\n        if not path:\n            fail(f\"input '{key}' is missing; this method reads it\")\n        try:\n            d = pd.read_csv(path)\n        except Exception as e:\n            fail(f\"cannot read input '{key}' ({path}): {e}\")\n        dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n        if dc is not None:\n            d[dc] = pd.to_datetime(d[dc], errors='coerce')\n            d = d.set_index(dc).sort_index()\n        _tables[key] = d\n    return _tables[key]\n\n\ndef column(key, col=None):\n    d = table(key)\n    col = col or p.get(f'{key}_column') or p.get('column')\n    if col and col not in d.columns:\n        # files name columns with a unit suffix (skew_surge_m for skew_surge)\n        cand = [c for c in d.columns if str(c).startswith(col + '_')]\n        if len(cand) == 1:\n            col = cand[0]\n        elif p.get(f'{key}_column') in d.columns:\n            # the call spec's default column is absent: the plan names the file's own column\n            col = p.get(f'{key}_column')\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return pd.to_numeric(d[col], errors='coerce'), col\n    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) > 1:\n        # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n        stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]\n        named = [c for c in num if str(c) == stem or str(c).startswith(stem + '_')]\n        if len(named) == 1:\n            return d[named[0]], named[0]\n    if len(num) != 1:\n        fail(f\"input '{key}' has {len(num)} numeric columns ({', '.join(map(str, num))}); give the column to use as '{key}_column'\")\n    return d[num[0]], num[0]\n\n\nMISSING = object()\n\n\ndef resolve(ref):\n    if isinstance(ref, list):\n        return [resolve(r) for r in ref]\n    if isinstance(ref, dict):\n        return {k: v for k, v in ((k, resolve(r)) for k, r in ref.items()) if v is not MISSING}\n    if not isinstance(ref, str) or not ref.startswith('$'):\n        return ref\n    if ref == '$prev':\n        return STATE['prev']\n    kind, _, rest = ref[1:].partition(':')\n    key, _, col = rest.partition(':')\n    if kind == 'param':\n        return p[key] if p.get(key) is not None else MISSING\n    if kind == 'prob':      # non-exceedance probabilities of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 - 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'exceed':    # exceedance probabilities 1/T of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'one_minus':  # 1 - p, e.g. exceedance to non-exceedance probability\n        return MISSING if p.get(key) is None else 1 - np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'conf':      # confidence level 1 - alpha\n        return MISSING if p.get(key) is None else 1 - float(p[key])\n    if kind == 'npfn':      # a numpy statistic named by a parameter (\"mean\", \"median\", \"std\")\n        if p.get(key) is None:\n            return MISSING\n        if not hasattr(np, str(p[key])):\n            fail(f\"'{key}' must name a numpy statistic, got {p[key]}\")\n        return getattr(np, str(p[key]))\n    if kind == 'path':      # an input file's absolute path (raster and vector tools read files themselves)\n        if not p.get(key):\n            fail(f\"input '{key}' is missing; this method reads it\")\n        return os.path.abspath(p[key])\n    if kind == 'out':       # an output file of this step (absolute path in the output folder)\n        path = os.path.abspath(out(key))\n        STATE['outs'].append(path)\n        return path\n    if kind == 'frame':\n        return table(key)\n    if kind == 'dates':\n        return table(key).index\n    key, _, other = key.partition('@')   # \"<key>@<other>\": only dates where both inputs have values\n    col, _, partner = col.partition('&')  # \"<column>&<column2>\": only rows where both columns have values\n    s, _ = column(key, col or None)\n    if partner:\n        s = s[column(key, partner)[0].notna()]\n    if kind == 'neg':       # the column times -1 (e.g. depth to height z for TEOS-10)\n        return -s.dropna().to_numpy(dtype=float)\n    if other:\n        o, _ = column(other)\n        both = pd.concat([s, o], axis=1, join='inner').dropna()\n        if len(both) < 3:\n            fail(f\"inputs '{key}' and '{other}' share fewer than 3 dates with values\")\n        s = both.iloc[:, 0]\n    if kind in ('before', 'after'):     # split at the split_date parameter\n        if not p.get('split_date'):\n            fail(\"this method compares two periods; give 'split_date' or a second input\")\n        cut = pd.Timestamp(p['split_date'])\n        s = s[s.index < cut] if kind == 'before' else s[s.index >= cut]\n        kind = 'values'\n    if kind == 'series':\n        return s\n    if kind == 't':         # time in days since the first value, on the same dates as $values\n        idx = s.dropna().index\n        if not isinstance(idx, pd.DatetimeIndex):\n            fail(f\"input '{key}' has no date column\")\n        return ((idx - idx[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float)\n    if kind == 'values':\n        v = s.dropna().to_numpy(dtype=float)\n        if not len(v):\n            fail(f\"input '{key}' has no values\")\n        return v\n    fail(f'unknown reference {ref}')\n\n\nSTATE = {'prev': None, 'outs': []}\n\n\ndef function(name):\n    parts = name.split('.')\n    for i in range(len(parts) - 1, 0, -1):\n        try:\n            obj = importlib.import_module('.'.join(parts[:i]))\n        except ImportError:\n            continue\n        for a in parts[i:]:\n            obj = getattr(obj, a)\n        return obj\n    fail(f'cannot import {name}')\n\n\ndef plain(x, depth=0):\n    if depth > 4:\n        return str(x)\n    if isinstance(x, (np.floating, np.integer, np.bool_)):\n        return x.item()\n    if isinstance(x, np.ndarray):\n        return x.tolist()\n    if isinstance(x, (pd.Series, pd.Index)):\n        return x.tolist()\n    if isinstance(x, (str, int, float, bool)) or x is None:\n        return x\n    if isinstance(x, type) or callable(x):\n        return None\n    if isinstance(x, dict):\n        return {str(k): plain(v, depth + 1) for k, v in x.items()}\n    if isinstance(x, (list, tuple)) and not hasattr(x, '_asdict'):\n        return [plain(v, depth + 1) for v in x]\n    if hasattr(x, '_asdict'):\n        return {k: plain(v, depth + 1) for k, v in x._asdict().items() if not k.startswith('_')}\n    # scipy result objects: their public numeric attributes\n    fields = {k: getattr(x, k) for k in ('statistic', 'pvalue', 'df', 'statistic_location', 'statistic_sign') if hasattr(x, k)}\n    if not fields and hasattr(x, '__dict__'):\n        fields = {k: v for k, v in vars(x).items() if not k.startswith('_')}\n    fields = {k: plain(v, depth + 1) for k, v in fields.items()}\n    return {k: v for k, v in fields.items() if v is not None} if fields else str(x)\n\n\nargs = [a for a in resolve(SPEC.get('args', [])) if a is not MISSING]\nkwargs = resolve(SPEC.get('kwargs', {}))\nfn = function(SPEC['function'])\ntry:\n    res = fn(*args, **kwargs)\nexcept Exception as e:\n    fail(f\"{SPEC['function']} failed: {type(e).__name__}: {e}\")\nfor step in SPEC.get('then', []):\n    STATE['prev'] = res\n    what = step.get('function') or step.get('method') or step.get('attr')\n    try:\n        if 'attr' in step:\n            res = res[step['attr']] if isinstance(res, dict) else getattr(res, step['attr'])\n            continue\n        a = [x for x in resolve(step.get('args', [])) if x is not MISSING]\n        k = resolve(step.get('kwargs', {}))\n        if 'method' in step:\n            res = getattr(res, step['method'])(*a, **k)\n        else:\n            lead = list(res) if step.get('splat') else []\n            res = function(step['function'])(*lead, *a, **k)\n    except Exception as e:\n        fail(f\"{what} failed: {type(e).__name__}: {e}\")\n\nname = SPEC.get('name', 'result')\nkind = SPEC.get('result', 'record')\nif kind == 'file':      # the tool wrote its result to the \"$out:\" path(s)\n    made = [f for f in STATE['outs'] if os.path.exists(f)]\n    if not made:\n        fail(f\"{SPEC['function']} wrote none of its output files ({', '.join(STATE['outs'])}); returned {res!r}\")\n    complete({'output_file': made[-1], 'outputs': made, 'function': SPEC['function']})\nif kind == 'series':\n    ref = next((r for r in SPEC.get('args', []) if isinstance(r, str) and r[:8] in ('$values:', '$series:')), None)\n    if ref is None:\n        fail('a series result needs a $values or $series argument')\n    bits = ref.split(':')\n    s, col = column(bits[1].split('@')[0], bits[2] if len(bits) > 2 else None)\n    if isinstance(res, pd.Series) and len(res) == len(s):\n        res = res.to_numpy()\n    vals = np.asarray(res, dtype=float).ravel()\n    base = s.dropna() if len(vals) == s.dropna().size else s\n    if len(vals) != len(base):\n        fail(f\"{SPEC['function']} returned {len(vals)} values for {len(base)} inputs\")\n    frame = pd.DataFrame({col: base.to_numpy(), name: vals}, index=base.index)\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index_label='date' if isinstance(frame.index, pd.DatetimeIndex) else 'index')\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nif kind == 'frame':\n    if isinstance(res, pd.Series):\n        res = res.to_frame(name)\n    if isinstance(res, dict):\n        res = pd.DataFrame({k: np.atleast_1d(np.asarray(plain(v), dtype=object)) for k, v in res.items()})\n    if isinstance(res, tuple) and len({np.size(a) for a in res}) == 1:   # (x, y, ...) arrays become columns\n        res = pd.DataFrame({f'c{i}': np.ravel(a) for i, a in enumerate(res)})\n    if not isinstance(res, pd.DataFrame) and np.ndim(res) == 1:\n        res = pd.DataFrame({name: np.asarray(res)})\n    frame = res if isinstance(res, pd.DataFrame) else pd.DataFrame(np.asarray(res))\n    if SPEC.get('columns') and frame.shape[1] == len(SPEC['columns']):\n        frame.columns = SPEC['columns']\n    if SPEC.get('index_from'):      # e.g. the return periods the rows belong to\n        idx = resolve(SPEC['index_from'])\n        if idx is not MISSING and len(np.atleast_1d(idx)) == len(frame):\n            frame.insert(0, SPEC['index_from'].split(':')[-1], np.atleast_1d(idx))\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index=not isinstance(frame.index, pd.RangeIndex))\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nrec = plain(res)\nif SPEC.get('fields'):\n    def pick(o, path):\n        for a in path.split('.'):\n            o = o[int(a)] if isinstance(o, list) else o.get(a) if isinstance(o, dict) else None\n        return o\n    rec = {k: pick(rec, v) for k, v in SPEC['fields'].items()}\nif not isinstance(rec, dict):\n    rec = {name: rec}\npath = out(f'{name}.json')\nwith open(path, 'w') as f:\n    json.dump(rec, f, indent=1, default=str)\ncomplete({**{k: v for k, v in rec.items() if isinstance(v, (int, float, str, bool)) or v is None}, 'output_file': path, 'function': SPEC['function']})\n",
+        "inputs": {
+          "file": "Analysis/q1/events/rainfall_runoff_events.csv",
+          "test": "mann_whitney",
+          "alternative": "two-sided",
+          "file_column": "runoff_coefficient",
+          "split_date": "2022-04-06",
+          "col": "runoff_coefficient"
+        },
+        "output_dir": "Analysis/q1/before_after",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:33:14.756Z",
+      "completedAt": "2026-11-13T16:33:29.338Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-16-537Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "statistic": 328,
+        "pvalue": 0.10754926990678532,
+        "output_file": "Analysis\\q1\\before_after\\mann_whitney_split.json",
+        "function": "scipy.stats.mannwhitneyu",
+        "ignored_params": [
+          "col",
+          "test"
+        ],
+        "script": ".hydroclaw/scripts/20261113T163321Z_before_after.py",
+        "script_sha256": "98643a9fbde23451b9d93f84266deb3b4c3f7457cfb24cfe567125e554d4fc81",
+        "packages": {
+          "scipy": "1.18.1"
+        },
+        "method_id": "twosample.mann_whitney@python:scipy",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "before_after_peaks",
+      "skill": "hydro-run-python",
+      "capability": "stats.two_sample",
+      "purpose": "Event peak discharge before and after the fire (Mann-Whitney U, two-sided)",
+      "runtime": "python",
+      "dependsOn": [
+        "events"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "before_after_peaks",
+        "method_id": "twosample.mann_whitney@python:scipy",
+        "packages": [
+          "scipy"
+        ],
+        "imports": [
+          "scipy"
+        ],
+        "script": "# HydroClaw generic method caller (Python). The library entry's call spec names one\n# function of an established package and how the step's inputs map onto its arguments;\n# this caller reads the step's data files, makes that one call and writes the result.\n# No method code is written per method, and none by the agent.\n#\n# Spec: { \"function\": \"pkg.module.fn\", \"args\": [ref, ...], \"kwargs\": {name: ref},\n#         \"result\": \"record\" | \"series\" | \"frame\", \"name\": \"<output column or file stem>\",\n#         \"fields\": {out_name: \"attr.path\"} (optional, for record results) }\n# Refs: \"$values:<key>[:<column>]\"  1-D float array of a column of the CSV given as input <key>, gaps dropped\n#       \"$series:<key>[:<column>]\"  pandas Series indexed by date, gaps kept\n#       \"$frame:<key>\"              the whole table\n#       \"$dates:<key>\"              the date column\n#       \"$param:<name>\"             a capability parameter (left out when the step does not give it)\n#       \"$prob:<name>\", \"$exceed:<name>\"  1-1/T and 1/T of the return periods in a parameter\n#       \"$values:<key>@<other>\"     values of <key> on the dates where <other> also has a value\n#       \"$before:<key>\", \"$after:<key>\"   values before / from the split_date parameter\n#       \"$values:<key>:<col>&<col2>\"  values of <col> on rows where <col2> also has a value\n#       \"$t:<key>\"                  days since the first value, on the same rows as $values\n#       \"$neg:<key>:<col>\"          the column times -1\n#       \"$one_minus:<name>\", \"$conf:<name>\"  1 - p of a parameter (probabilities, confidence level)\n#       \"$npfn:<name>\"              the numpy statistic a parameter names (\"mean\", \"median\")\n#       \"$path:<key>\"               an input file's absolute path (raster and vector tools)\n#       \"$out:<file name>\"          an output file of the step; result \"file\" reports it\n#       \"$prev\"                     the previous call's result (in \"then\")\n# Column names may carry a unit suffix: \"skew_surge\" finds skew_surge_m.\n#       anything else               a literal\n# \"then\": [{\"function\": ..., \"args\", \"kwargs\"} | {\"method\": name, \"args\", \"kwargs\"} | {\"attr\": name} |\n#          {\"splat\": true, \"function\": ...}]   further calls on the result (\"splat\" passes a tuple result as\n#          leading arguments), e.g. fit a distribution, then compute its quantiles.\nimport importlib, json, os\nimport numpy as np\nimport pandas as pd\n\nSPEC = json.loads(\"{\\\"function\\\":\\\"scipy.stats.mannwhitneyu\\\",\\\"args\\\":[\\\"$before:file\\\",\\\"$after:file\\\"],\\\"kwargs\\\":{\\\"alternative\\\":\\\"$param:alternative\\\"},\\\"name\\\":\\\"mann_whitney_split\\\"}\")\np = inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\nimport re as _re\n_named = {b for m in _re.findall(r'\\$\\w+:([^\"\\]]+)', json.dumps(SPEC)) for b in _re.split(r'[:@&]', m)}\nIGNORED = sorted(k for k in p if k not in _named and not k.endswith('_column') and k not in ('column', 'split_date'))\n_complete = complete\n\n\ndef complete(result):\n    _complete({**result, **({'ignored_params': IGNORED} if IGNORED else {})})\n_tables = {}\n\n\ndef table(key):\n    if key not in _tables:\n        path = p.get(key)\n        if not path:\n            fail(f\"input '{key}' is missing; this method reads it\")\n        try:\n            d = pd.read_csv(path)\n        except Exception as e:\n            fail(f\"cannot read input '{key}' ({path}): {e}\")\n        dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n        if dc is not None:\n            d[dc] = pd.to_datetime(d[dc], errors='coerce')\n            d = d.set_index(dc).sort_index()\n        _tables[key] = d\n    return _tables[key]\n\n\ndef column(key, col=None):\n    d = table(key)\n    col = col or p.get(f'{key}_column') or p.get('column')\n    if col and col not in d.columns:\n        # files name columns with a unit suffix (skew_surge_m for skew_surge)\n        cand = [c for c in d.columns if str(c).startswith(col + '_')]\n        if len(cand) == 1:\n            col = cand[0]\n        elif p.get(f'{key}_column') in d.columns:\n            # the call spec's default column is absent: the plan names the file's own column\n            col = p.get(f'{key}_column')\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return pd.to_numeric(d[col], errors='coerce'), col\n    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) > 1:\n        # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n        stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]\n        named = [c for c in num if str(c) == stem or str(c).startswith(stem + '_')]\n        if len(named) == 1:\n            return d[named[0]], named[0]\n    if len(num) != 1:\n        fail(f\"input '{key}' has {len(num)} numeric columns ({', '.join(map(str, num))}); give the column to use as '{key}_column'\")\n    return d[num[0]], num[0]\n\n\nMISSING = object()\n\n\ndef resolve(ref):\n    if isinstance(ref, list):\n        return [resolve(r) for r in ref]\n    if isinstance(ref, dict):\n        return {k: v for k, v in ((k, resolve(r)) for k, r in ref.items()) if v is not MISSING}\n    if not isinstance(ref, str) or not ref.startswith('$'):\n        return ref\n    if ref == '$prev':\n        return STATE['prev']\n    kind, _, rest = ref[1:].partition(':')\n    key, _, col = rest.partition(':')\n    if kind == 'param':\n        return p[key] if p.get(key) is not None else MISSING\n    if kind == 'prob':      # non-exceedance probabilities of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 - 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'exceed':    # exceedance probabilities 1/T of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'one_minus':  # 1 - p, e.g. exceedance to non-exceedance probability\n        return MISSING if p.get(key) is None else 1 - np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'conf':      # confidence level 1 - alpha\n        return MISSING if p.get(key) is None else 1 - float(p[key])\n    if kind == 'npfn':      # a numpy statistic named by a parameter (\"mean\", \"median\", \"std\")\n        if p.get(key) is None:\n            return MISSING\n        if not hasattr(np, str(p[key])):\n            fail(f\"'{key}' must name a numpy statistic, got {p[key]}\")\n        return getattr(np, str(p[key]))\n    if kind == 'path':      # an input file's absolute path (raster and vector tools read files themselves)\n        if not p.get(key):\n            fail(f\"input '{key}' is missing; this method reads it\")\n        return os.path.abspath(p[key])\n    if kind == 'out':       # an output file of this step (absolute path in the output folder)\n        path = os.path.abspath(out(key))\n        STATE['outs'].append(path)\n        return path\n    if kind == 'frame':\n        return table(key)\n    if kind == 'dates':\n        return table(key).index\n    key, _, other = key.partition('@')   # \"<key>@<other>\": only dates where both inputs have values\n    col, _, partner = col.partition('&')  # \"<column>&<column2>\": only rows where both columns have values\n    s, _ = column(key, col or None)\n    if partner:\n        s = s[column(key, partner)[0].notna()]\n    if kind == 'neg':       # the column times -1 (e.g. depth to height z for TEOS-10)\n        return -s.dropna().to_numpy(dtype=float)\n    if other:\n        o, _ = column(other)\n        both = pd.concat([s, o], axis=1, join='inner').dropna()\n        if len(both) < 3:\n            fail(f\"inputs '{key}' and '{other}' share fewer than 3 dates with values\")\n        s = both.iloc[:, 0]\n    if kind in ('before', 'after'):     # split at the split_date parameter\n        if not p.get('split_date'):\n            fail(\"this method compares two periods; give 'split_date' or a second input\")\n        cut = pd.Timestamp(p['split_date'])\n        s = s[s.index < cut] if kind == 'before' else s[s.index >= cut]\n        kind = 'values'\n    if kind == 'series':\n        return s\n    if kind == 't':         # time in days since the first value, on the same dates as $values\n        idx = s.dropna().index\n        if not isinstance(idx, pd.DatetimeIndex):\n            fail(f\"input '{key}' has no date column\")\n        return ((idx - idx[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float)\n    if kind == 'values':\n        v = s.dropna().to_numpy(dtype=float)\n        if not len(v):\n            fail(f\"input '{key}' has no values\")\n        return v\n    fail(f'unknown reference {ref}')\n\n\nSTATE = {'prev': None, 'outs': []}\n\n\ndef function(name):\n    parts = name.split('.')\n    for i in range(len(parts) - 1, 0, -1):\n        try:\n            obj = importlib.import_module('.'.join(parts[:i]))\n        except ImportError:\n            continue\n        for a in parts[i:]:\n            obj = getattr(obj, a)\n        return obj\n    fail(f'cannot import {name}')\n\n\ndef plain(x, depth=0):\n    if depth > 4:\n        return str(x)\n    if isinstance(x, (np.floating, np.integer, np.bool_)):\n        return x.item()\n    if isinstance(x, np.ndarray):\n        return x.tolist()\n    if isinstance(x, (pd.Series, pd.Index)):\n        return x.tolist()\n    if isinstance(x, (str, int, float, bool)) or x is None:\n        return x\n    if isinstance(x, type) or callable(x):\n        return None\n    if isinstance(x, dict):\n        return {str(k): plain(v, depth + 1) for k, v in x.items()}\n    if isinstance(x, (list, tuple)) and not hasattr(x, '_asdict'):\n        return [plain(v, depth + 1) for v in x]\n    if hasattr(x, '_asdict'):\n        return {k: plain(v, depth + 1) for k, v in x._asdict().items() if not k.startswith('_')}\n    # scipy result objects: their public numeric attributes\n    fields = {k: getattr(x, k) for k in ('statistic', 'pvalue', 'df', 'statistic_location', 'statistic_sign') if hasattr(x, k)}\n    if not fields and hasattr(x, '__dict__'):\n        fields = {k: v for k, v in vars(x).items() if not k.startswith('_')}\n    fields = {k: plain(v, depth + 1) for k, v in fields.items()}\n    return {k: v for k, v in fields.items() if v is not None} if fields else str(x)\n\n\nargs = [a for a in resolve(SPEC.get('args', [])) if a is not MISSING]\nkwargs = resolve(SPEC.get('kwargs', {}))\nfn = function(SPEC['function'])\ntry:\n    res = fn(*args, **kwargs)\nexcept Exception as e:\n    fail(f\"{SPEC['function']} failed: {type(e).__name__}: {e}\")\nfor step in SPEC.get('then', []):\n    STATE['prev'] = res\n    what = step.get('function') or step.get('method') or step.get('attr')\n    try:\n        if 'attr' in step:\n            res = res[step['attr']] if isinstance(res, dict) else getattr(res, step['attr'])\n            continue\n        a = [x for x in resolve(step.get('args', [])) if x is not MISSING]\n        k = resolve(step.get('kwargs', {}))\n        if 'method' in step:\n            res = getattr(res, step['method'])(*a, **k)\n        else:\n            lead = list(res) if step.get('splat') else []\n            res = function(step['function'])(*lead, *a, **k)\n    except Exception as e:\n        fail(f\"{what} failed: {type(e).__name__}: {e}\")\n\nname = SPEC.get('name', 'result')\nkind = SPEC.get('result', 'record')\nif kind == 'file':      # the tool wrote its result to the \"$out:\" path(s)\n    made = [f for f in STATE['outs'] if os.path.exists(f)]\n    if not made:\n        fail(f\"{SPEC['function']} wrote none of its output files ({', '.join(STATE['outs'])}); returned {res!r}\")\n    complete({'output_file': made[-1], 'outputs': made, 'function': SPEC['function']})\nif kind == 'series':\n    ref = next((r for r in SPEC.get('args', []) if isinstance(r, str) and r[:8] in ('$values:', '$series:')), None)\n    if ref is None:\n        fail('a series result needs a $values or $series argument')\n    bits = ref.split(':')\n    s, col = column(bits[1].split('@')[0], bits[2] if len(bits) > 2 else None)\n    if isinstance(res, pd.Series) and len(res) == len(s):\n        res = res.to_numpy()\n    vals = np.asarray(res, dtype=float).ravel()\n    base = s.dropna() if len(vals) == s.dropna().size else s\n    if len(vals) != len(base):\n        fail(f\"{SPEC['function']} returned {len(vals)} values for {len(base)} inputs\")\n    frame = pd.DataFrame({col: base.to_numpy(), name: vals}, index=base.index)\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index_label='date' if isinstance(frame.index, pd.DatetimeIndex) else 'index')\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nif kind == 'frame':\n    if isinstance(res, pd.Series):\n        res = res.to_frame(name)\n    if isinstance(res, dict):\n        res = pd.DataFrame({k: np.atleast_1d(np.asarray(plain(v), dtype=object)) for k, v in res.items()})\n    if isinstance(res, tuple) and len({np.size(a) for a in res}) == 1:   # (x, y, ...) arrays become columns\n        res = pd.DataFrame({f'c{i}': np.ravel(a) for i, a in enumerate(res)})\n    if not isinstance(res, pd.DataFrame) and np.ndim(res) == 1:\n        res = pd.DataFrame({name: np.asarray(res)})\n    frame = res if isinstance(res, pd.DataFrame) else pd.DataFrame(np.asarray(res))\n    if SPEC.get('columns') and frame.shape[1] == len(SPEC['columns']):\n        frame.columns = SPEC['columns']\n    if SPEC.get('index_from'):      # e.g. the return periods the rows belong to\n        idx = resolve(SPEC['index_from'])\n        if idx is not MISSING and len(np.atleast_1d(idx)) == len(frame):\n            frame.insert(0, SPEC['index_from'].split(':')[-1], np.atleast_1d(idx))\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index=not isinstance(frame.index, pd.RangeIndex))\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nrec = plain(res)\nif SPEC.get('fields'):\n    def pick(o, path):\n        for a in path.split('.'):\n            o = o[int(a)] if isinstance(o, list) else o.get(a) if isinstance(o, dict) else None\n        return o\n    rec = {k: pick(rec, v) for k, v in SPEC['fields'].items()}\nif not isinstance(rec, dict):\n    rec = {name: rec}\npath = out(f'{name}.json')\nwith open(path, 'w') as f:\n    json.dump(rec, f, indent=1, default=str)\ncomplete({**{k: v for k, v in rec.items() if isinstance(v, (int, float, str, bool)) or v is None}, 'output_file': path, 'function': SPEC['function']})\n",
+        "inputs": {
+          "file": "Analysis/q1/events/rainfall_runoff_events.csv",
+          "test": "mann_whitney",
+          "alternative": "two-sided",
+          "file_column": "peak_cfs",
+          "split_date": "2022-04-06",
+          "col": "peak_cfs"
+        },
+        "output_dir": "Analysis/q1/before_after_peaks",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:33:14.757Z",
+      "completedAt": "2026-11-13T16:33:29.336Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-16-661Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "statistic": 422.5,
+        "pvalue": 0.7206172972078819,
+        "output_file": "Analysis\\q1\\before_after_peaks\\mann_whitney_split.json",
+        "function": "scipy.stats.mannwhitneyu",
+        "ignored_params": [
+          "col",
+          "test"
+        ],
+        "script": ".hydroclaw/scripts/20261113T163321Z_before_after_peaks.py",
+        "script_sha256": "98643a9fbde23451b9d93f84266deb3b4c3f7457cfb24cfe567125e554d4fc81",
+        "packages": {
+          "scipy": "1.18.1"
+        },
+        "method_id": "twosample.mann_whitney@python:scipy",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "fig_events",
+      "skill": "hydro-run-python",
+      "capability": "figure.multipanel",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "events",
+        "qaqc",
+        "climate"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "fig_events",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nimport matplotlib.dates as mdates\nfrom scipy.stats import bootstrap\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\np = inputs()\ne = pd.read_csv(p[\"file\"], parse_dates=[\"date\",\"end_date\",\"peak_date\"])\nq = pd.read_csv(p[\"discharge\"], parse_dates=[\"date\"])\nr = pd.read_csv(p[\"precipitation\"], parse_dates=[\"date\"])\nsplit = pd.Timestamp(p[\"split_date\"])\nstart, end = pd.Timestamp(p[\"start\"]), pd.Timestamp(p[\"end\"])\nrequired = [\"rain_mm\",\"quickflow_mm\",\"peak_cfs\",\"runoff_coefficient\"]\nif e.empty or any(c not in e for c in required): fail(\"Event table is empty or lacks the required columns.\")\nraincol = next((c for c in [\"precipitation_sum\",\"precipitation_mm\",\"precip_mm\",\"precipitation\"] if c in r),None)\nflowcol = next((c for c in [\"flow_cfs\",\"discharge_cfs\",\"discharge\"] if c in q),None)\nif raincol is None or flowcol is None: fail(\"Daily input columns are unrecognized; inspect their headers.\")\ne[\"peak_si\"] = pd.to_numeric(e[\"peak_cfs\"])*0.028316846592\nq[\"q_si\"] = pd.to_numeric(q[flowcol])*0.028316846592 if \"cfs\" in flowcol else pd.to_numeric(q[flowcol])\nr[\"rain_si\"] = pd.to_numeric(r[raincol])\nfor df in [e,q,r]:\n    if df.date.min() < start or df.date.max() > end: fail(\"Input dates lie outside the study period.\")\nif q.q_si.isna().all() or r.rain_si.isna().all(): fail(\"No usable daily discharge or precipitation.\")\ne[\"period\"] = np.where(e.end_date < split,\"Before\",np.where(e.date >= split,\"After\",\"Straddles\"))\ne[\"wy\"] = e.date.dt.year + (e.date.dt.month >= 10).astype(int)\ne[\"summer\"] = e.date.dt.month.isin([7,8,9])\ne[\"flag\"] = e.runoff_coefficient > 1\ncolors = {\"Before\":PALETTE[\"blue_main\"],\"After\":PALETTE[\"red_strong\"],\"Straddles\":\"#777777\"}\ne[\"peak_display\"] = show(e.peak_si.to_numpy(),\"discharge\")\ne[\"rain_display\"] = show(e.rain_mm.to_numpy(),\"depth\")\ne[\"quickflow_display\"] = show(e.quickflow_mm.to_numpy(),\"depth\")\napply_publication_style(font_size=11,axes_linewidth=1.1)\nplt.rcParams.update({\"legend.fontsize\":10,\"axes.grid\":False,\"savefig.facecolor\":\"white\"})\nfigures=[]\ncaptions=[]\ndef panel(ax, letter):\n    ax.text(0.015,0.97,letter+\"  Pecos\",transform=ax.transAxes,ha=\"left\",va=\"top\",fontweight=\"bold\",fontsize=11,bbox={\"facecolor\":\"white\",\"alpha\":0.8,\"edgecolor\":\"none\",\"pad\":2})\n    ax.grid(axis=\"y\",alpha=.18,zorder=0)\ndef save(fig,name,caption):\n    paths=finalize_figure(fig,out(name+\".png\"),formats=[\"png\",\"pdf\"],dpi=300,pad=1.8)\n    figures.append(str(out(name+\".png\")))\n    captions.append({\"figure\":name+\".png\",\"caption\":caption})\ndef dates(ax):\n    locator=mdates.AutoDateLocator(minticks=5,maxticks=9)\n    ax.xaxis.set_major_locator(locator)\n    ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))\n    ax.set_xlabel(\"Date\")\ndef groups(ax,x,y,frame=e,legend=False):\n    for name in [\"Before\",\"After\",\"Straddles\"]:\n        d=frame[frame.period==name]\n        if len(d): ax.scatter(d[x],d[y],s=30,color=colors[name],label=name,alpha=.8,edgecolors=\"white\",linewidths=.4,zorder=3)\n    if legend: ax.legend(loc=\"upper right\",frameon=False)\ndef breakpoint(ax):\n    ax.axvline(split,color=\"#444444\",ls=\"--\",lw=1,label=\"Fire start\")\n# Full daily records preserve observed variation and the complete time extent.\nfig,axs=plt.subplots(2,1,figsize=(12,6.2),sharex=True)\naxs[0].plot(q.date,show(q.q_si.to_numpy(),\"discharge\"),lw=.8,color=colors[\"Before\"])\naxs[0].set_ylabel(label(\"Daily mean discharge\",\"discharge\"))\naxs[1].bar(r.date,show(r.rain_si.to_numpy(),\"depth\"),width=1,color=\"#667f91\",linewidth=0)\naxs[1].set_ylabel(label(\"Daily precipitation\",\"depth\"))\nfor i,ax in enumerate(axs):\n    panel(ax,chr(97+i)); breakpoint(ax)\n    ax.set_ylim(bottom=0)\naxs[0].legend(loc=\"upper right\",frameon=False)\ndates(axs[1])\nsave(fig,\"daily_context\",\"Daily mean USGS discharge and Open-Meteo precipitation sampled at the gage over the full study period. Dashed line: 6 April 2022, the Hermits Peak fire start, used as a chronological breakpoint. Point precipitation is not a catchment mean; no causal wildfire effect is inferred. Daily discharge cannot resolve instantaneous flood peaks.\")\n# Event dots; log coefficients retain values above one and expose the lower range.\nfig,axs=plt.subplots(2,1,figsize=(12,6.5),sharex=True)\ngroups(axs[0],\"date\",\"runoff_coefficient\",legend=True)\naxs[0].set_yscale(\"log\"); axs[0].set_ylabel(\"Event runoff coefficient (dimensionless)\")\naxs[0].axhline(1,color=\"#777777\",lw=.8,ls=\":\",label=\"Coefficient = 1\")\nflag=e[e.flag]\naxs[0].scatter(flag.date,flag.runoff_coefficient,s=80,facecolors=\"none\",edgecolors=\"#222222\",linewidths=1.2,zorder=4)\ngroups(axs[1],\"date\",\"peak_display\")\naxs[1].set_ylabel(label(\"Event peak daily mean discharge\",\"discharge\")); axs[1].set_ylim(bottom=0)\nfor i,ax in enumerate(axs): panel(ax,chr(97+i)); breakpoint(ax)\nfor ax,col in [(axs[0],\"runoff_coefficient\"),(axs[1],\"peak_display\")]:\n    d=e.loc[e[col].idxmax()]\n    ax.annotate(d.peak_date.strftime(\"%Y-%m-%d\"),(d.date,d[col]),xytext=(7,-17),textcoords=\"offset points\",fontsize=9)\ndates(axs[1])\nsave(fig,\"event_runoff_coefficients\",\"Individual separated events, colored before or after 6 April 2022; gray events straddle the breakpoint and are excluded from comparisons. The coefficient axis is logarithmic and retains all values, including coefficients above one (outlined), which can reflect snowmelt, spatially mismatched precipitation or event pairing. Bottom: maximum daily mean discharge within each event, not an instantaneous peak. Labels identify the largest events.\")\n# Rainfall response and seasonality diagnose confounding rather than fit a causal model.\nfig,axs=plt.subplots(1,2,figsize=(12,5))\ngroups(axs[0],\"rain_display\",\"quickflow_display\",legend=True)\naxs[0].set_xlabel(label(\"Paired event precipitation\",\"depth\")); axs[0].set_ylabel(label(\"Event quickflow depth\",\"depth\"))\naxs[0].set_xscale(\"log\"); axs[0].set_yscale(\"log\")\ngroups(axs[1],\"rain_display\",\"peak_display\")\naxs[1].set_xlabel(label(\"Paired event precipitation\",\"depth\")); axs[1].set_ylabel(label(\"Event peak daily mean discharge\",\"discharge\"))\naxs[1].set_xscale(\"log\"); axs[1].set_yscale(\"log\")\nfor i,ax in enumerate(axs): panel(ax,chr(97+i))\nsave(fig,\"rainfall_response\",\"Event quickflow depth and peak daily mean discharge against paired point precipitation. Both axes are logarithmic, with every event retained. Colors indicate chronological period. This diagnostic exposes differences in event rainfall and response; it is not a fitted fire-effect model.\")\nfig,axs=plt.subplots(2,1,figsize=(11,6.3),sharex=True)\nfor name in [\"Before\",\"After\",\"Straddles\"]:\n    d=e[e.period==name]\n    if len(d):\n        x=d.date.dt.month.to_numpy()+.18*np.sin(np.arange(len(d))*2.399)\n        axs[0].scatter(x,d.runoff_coefficient,s=28,color=colors[name],label=name,alpha=.8)\n        axs[1].scatter(x,d.peak_display,s=28,color=colors[name],alpha=.8)\naxs[0].set_yscale(\"log\"); axs[0].set_ylabel(\"Event runoff coefficient (dimensionless)\")\naxs[1].set_ylabel(label(\"Event peak daily mean discharge\",\"discharge\")); axs[1].set_ylim(bottom=0)\naxs[1].set_xticks(range(1,13),[\"Jan\",\"Feb\",\"Mar\",\"Apr\",\"May\",\"Jun\",\"Jul\",\"Aug\",\"Sep\",\"Oct\",\"Nov\",\"Dec\"])\naxs[1].set_xlabel(\"Event start month\"); axs[0].legend(loc=\"upper right\",frameon=False)\nfor i,ax in enumerate(axs): panel(ax,chr(97+i))\nsave(fig,\"event_seasonality\",\"Event response by start month, with deterministic horizontal offsets for legibility. Coefficients above one are retained. Spring responses can include snowmelt; a July-September comparison is supplied separately as a seasonal sensitivity check. Counts differ between periods and these plots are not event-frequency estimates.\")\n# Uncertainty: percentile bootstrap resampling whole water years, via scipy.\nsummary=[]\nfor subset,mask in [(\"All events\",np.ones(len(e),dtype=bool)),(\"Jul-Sep\",e.summer.to_numpy())]:\n    for metric in [\"runoff_coefficient\",\"peak_si\"]:\n        for name in [\"Before\",\"After\"]:\n            d=e[mask & (e.period==name)].dropna(subset=[metric])\n            values=d[metric].to_numpy()\n            yrs=d.wy.unique()\n            if not len(values): fail(\"No events in comparison group \"+subset+\" \"+name)\n            blocks={j:d.loc[d.wy==year,metric].to_numpy() for j,year in enumerate(yrs)}\n            def statistic(ids):\n                return np.median(np.concatenate([blocks[int(j)] for j in ids]))\n            if len(yrs)>1:\n                b=bootstrap((np.arange(len(yrs)),),statistic,vectorized=False,n_resamples=4999,method=\"percentile\",rng=np.random.default_rng(347))\n                lo,hi=float(b.confidence_interval.low),float(b.confidence_interval.high)\n            else: lo,hi=np.nan,np.nan\n            med=float(np.median(values))\n            if metric==\"peak_si\":\n                med,lo,hi=show(np.array([med,lo,hi]),\"discharge\")\n            summary.append({\"subset\":subset,\"metric\":\"peak_daily_mean_discharge\" if metric==\"peak_si\" else metric,\"period\":name,\"events\":len(d),\"water_years_with_events\":len(yrs),\"median\":med,\"ci_low\":lo,\"ci_high\":hi,\"unit\":\"ft3/s\" if metric==\"peak_si\" else \"dimensionless\"})\ns=pd.DataFrame(summary)\ns.to_csv(out(\"before_after_summary.csv\"),index=False)\nfig,axs=plt.subplots(2,2,figsize=(11,7.2),sharex=True)\nfor row,metric in enumerate([\"runoff_coefficient\",\"peak_daily_mean_discharge\"]):\n    for col,subset in enumerate([\"All events\",\"Jul-Sep\"]):\n        ax=axs[row,col]\n        mask=np.ones(len(e),dtype=bool) if subset==\"All events\" else e.summer.to_numpy()\n        for x,name in enumerate([\"Before\",\"After\"]):\n            d=e[mask & (e.period==name)]\n            vals=d.runoff_coefficient if row==0 else d.peak_display\n            ax.scatter(x+.14*np.sin(np.arange(len(d))*2.399),vals,s=19,alpha=.45,color=colors[name],edgecolors=\"none\")\n            z=s[(s.metric==metric)&(s.subset==subset)&(s.period==name)].iloc[0]\n            ax.errorbar(x+.27,z[\"median\"],yerr=np.array([[max(0,z[\"median\"]-z.ci_low)],[max(0,z.ci_high-z[\"median\"])]]),fmt=\"D\",color=colors[name],ecolor=\"#222222\",capsize=4,markersize=6,zorder=5)\n            ax.text(.04+x*.5,.81,\"n=\"+str(len(d)),transform=ax.transAxes,color=colors[name],fontsize=10)\n        if row==0: ax.set_yscale(\"log\")\n        else: ax.set_ylim(bottom=0)\n        ax.set_xticks([0,1],[\"Before\",\"After\"]); ax.set_xlabel(\"Period\")\n        ax.set_ylabel(\"Event runoff coefficient (dimensionless)\" if row==0 else label(\"Event peak daily mean discharge\",\"discharge\"))\n        panel(ax,chr(97+row*2+col))\n        ax.text(.5,1.015,subset,transform=ax.transAxes,ha=\"center\",fontsize=11)\nsave(fig,\"before_after_comparison\",\"Individual events (dots), medians (diamonds) and 95% percentile bootstrap intervals (bars). Columns: all events and July-September events. Whole water years with events are resampled within each period (4,999 replicates), preserving within-year event clustering. The small number of post-breakpoint years limits uncertainty assessment. Events straddling 6 April 2022 are excluded; coefficients above one are retained. Differences are descriptive and do not establish a wildfire effect.\")\n# Identify extreme events in an auditable table, in display units.\ncols=[\"date\",\"end_date\",\"peak_date\",\"period\",\"rain_display\",\"quickflow_display\",\"peak_display\",\"runoff_coefficient\",\"flag\"]\ne.sort_values(\"peak_si\",ascending=False)[cols].head(10).to_csv(out(\"largest_events.csv\"),index=False)\ne[cols+[\"wy\",\"summer\"]].to_csv(out(\"events_with_diagnostics.csv\"),index=False)\ne[e.flag][cols].to_csv(out(\"coefficients_above_one.csv\"),index=False)\nwith open(out(\"figure_captions.json\"),\"w\") as f: json.dump(captions,f,indent=2)\nwith open(out(\"README.md\"),\"w\") as f:\n    f.write(\"# Pecos runoff figures\\n\\nAll figures are saved as 300-dpi PNG and vector PDF. Data and captions come only from the plan inputs.\\n\\n\")\n    for c in captions: f.write(\"## \"+c[\"figure\"]+\"\\n\\n\"+c[\"caption\"]+\"\\n\\n\")\n    f.write(\"## Interpretation and units\\n\\nDischarge: ft3/s. Precipitation and runoff depth: inches. Coefficients: dimensionless. The event CSV originally contains cfs and mm; values are converted to SI before display conversion. Chronological comparison does not demonstrate burned-basin exposure or causation. Confirm overlap of the fire footprint with the contributing basin and use catchment-average precipitation before attributing response differences to fire. No observations or coefficients above one are removed. The original Lyne-Hollick event separation is reused unchanged. July-September is a diagnostic subset, not a snowmelt classification. Bootstrap intervals are conditional on observed water years and may be unstable with few post-breakpoint years. Partial water years are retained as chronological groups.\\n\")\ncomplete({\"output_file\":str(out(\"event_runoff_coefficients.png\")),\"figures\":figures,\"summary_file\":str(out(\"before_after_summary.csv\")),\"metrics\":{\"events\":len(e),\"before_events\":int((e.period==\"Before\").sum()),\"after_events\":int((e.period==\"After\").sum()),\"straddling_events\":int((e.period==\"Straddles\").sum()),\"coefficients_above_one\":int(e.flag.sum())}})\n",
+        "inputs": {
+          "file": "Analysis/q1/events/rainfall_runoff_events.csv",
+          "discharge": "Analysis\\q1\\qaqc\\usgs_08378500_daily_qaqc.csv",
+          "precipitation": "Data\\climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf\\open_meteo_35.7084_-105.6827.csv",
+          "split_date": "2022-04-06",
+          "start": "2012-10-01",
+          "end": "2024-09-30"
+        },
+        "output_dir": "Analysis/q1/fig_events",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:33:17.730Z",
+      "completedAt": "2026-11-13T16:33:48.450Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-20-953Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\fig_events\\event_runoff_coefficients.png",
+        "figures": [
+          "Analysis\\q1\\fig_events\\daily_context.png",
+          "Analysis\\q1\\fig_events\\event_runoff_coefficients.png",
+          "Analysis\\q1\\fig_events\\rainfall_response.png",
+          "Analysis\\q1\\fig_events\\event_seasonality.png",
+          "Analysis\\q1\\fig_events\\before_after_comparison.png"
+        ],
+        "summary_file": "Analysis\\q1\\fig_events\\before_after_summary.csv",
+        "metrics": {
+          "events": 75,
+          "before_events": 59,
+          "after_events": 15,
+          "straddling_events": 1,
+          "coefficients_above_one": 6
+        },
+        "script": ".hydroclaw/scripts/20261113T163324Z_fig_events.py",
+        "script_sha256": "88835679c0ea4671444ef818c85f27e4d44e76d3d9d1b2cafdf6d1ccdc7c5fe1",
+        "packages": {
+          "matplotlib": "3.11.2"
+        },
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "study_map",
+      "skill": "hydro-map-study-area",
+      "capability": "map.study_area",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:33:04.151Z",
+      "completedAt": "2026-11-13T16:33:19.288Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-05-864Z_hydro-map-study-area.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/study_map/study_map.png",
+        "outputs": [
+          "Analysis/q1/study_map/study_map.png",
+          "Analysis/q1/study_map/places.csv"
+        ],
+        "places": [
+          {
+            "id": "08378500",
+            "kind": "USGS gage",
+            "name": "PECOS RIVER NEAR PECOS, NM",
+            "lat": 35.70835,
+            "lon": -105.6827028,
+            "basin_km2": 445
+          }
+        ],
+        "basemap": "cartopy",
+        "tables": [
+          {
+            "name": "Study places",
+            "columns": [
+              "id",
+              "kind",
+              "name",
+              "lat",
+              "lon",
+              "basin_mi2"
+            ],
+            "rows": [
+              [
+                "08378500",
+                "USGS gage",
+                "PECOS RIVER NEAR PECOS, NM",
+                35.7084,
+                -105.6827,
+                171.8
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    },
+    {
+      "id": "data_overview",
+      "skill": "hydro-data-overview",
+      "capability": "figure.data_coverage",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "runtime": "python",
+      "dependsOn": [
+        "flow",
+        "climate"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T16:33:06.133Z",
+      "completedAt": "2026-11-13T16:33:17.730Z",
+      "error": "Skill 'hydro-data-overview' failed: exited with code 1. read_csv\u001b[0m\r\n    return _read(filepath_or_buffer, kwds)\r\n  File \u001b[35m\"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Lib\\site-packages\\pandas\\io\\parsers\\readers.py\"\u001b[0m, line \u001b[35m423\u001b[0m, in \u001b[35m_read\u001b[0m\r\n    parser = TextFileReader(filepath_or_buffer, **kwds)\r\n  File \u001b[35m\"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Lib\\site-packages\\pandas\\io\\parsers\\readers.py\"\u001b[0m, line \u001b[35m2721\u001b[0m, in \u001b[35m__init__\u001b[0m\r\n    self._engine = \u001b[31mself._make_engine\u001b[0m\u001b[1;31m(f, self.engine)\u001b[0m\r\n                   \u001b[31m~~~~~~~~~~~~~~~~~\u001b[0m\u001b[1;31m^^^^^^^^^^^^^^^^\u001b[0m\r\n  File \u001b[35m\"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Lib\\site-packages\\pandas\\io\\parsers\\readers.py\"\u001b[0m, line \u001b[35m2988\u001b[0m, in \u001b[35m_make_engine\u001b[0m\r\n    self.handles = \u001b[31mget_handle\u001b[0m\u001b[1;31m(\u001b[0m\r\n                   \u001b[31m~~~~~~~~~~\u001b[0m\u001b[1;31m^\u001b[0m\r\n        \u001b[1;31mf,\u001b[0m\r\n        \u001b[1;31m^^\u001b[0m\r\n    ...<6 lines>...\r\n        \u001b[1;31mstorage_options=self.options.get(\"storage_options\", None),\u001b[0m\r\n        \u001b[1;31m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m\r\n    \u001b[1;31m)\u001b[0m\r\n    \u001b[1;31m^\u001b[0m\r\n  File \u001b[35m\"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Lib\\site-packages\\pandas\\io\\common.py\"\u001b[0m, line \u001b[35m954\u001b[0m, in \u001b[35mget_handle\u001b[0m\r\n    handle = open(handle, ioargs.mode)\r\n\u001b[1;35mFileNotFoundError\u001b[0m: \u001b[35m[Errno 2] No such file or directory: 'Data\\\\climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a\\\\open_meteo_35.7086_-105.6825.csv'\u001b[0m\r\n",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-10-267Z_hydro-data-overview.json",
+      "cached": false,
+      "output": null
+    }
+  ]
+}

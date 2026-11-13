@@ -1,0 +1,61 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794589350105-e76026",
+    "step": "fig_seasonal",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T17:02:33.325Z",
+  "finishedAt": "2026-11-13T17:02:35.625Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fig_seasonal",
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "\nimport pandas as pd\nimport numpy as np\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\napply_publication_style()\np=inputs()\n\ndf=pd.read_csv(p[\"file\"])\ndt=pd.to_datetime(df[p.get(\"date_col\",\"date\")])\nv=pd.to_numeric(df[p[\"column\"]],errors=\"coerce\")\nmonthly=pd.DataFrame({\"year\":dt.dt.year+(dt.dt.month>=10),\"month\":dt.dt.month,\"swe\":v})\nmonthly[\"month_wy\"]=(monthly.month-10)%12\nmeans=monthly.groupby([\"year\",\"month_wy\"]).swe.mean().unstack().reindex(columns=range(12))\nmeans.to_csv(out(\"monthly_mean_swe_mm.csv\"))\nzz=np.asarray(show(means.to_numpy(),\"depth\"))\nfig,(ax,cl)=plt.subplots(2,1,figsize=(7.2,6),gridspec_kw={\"height_ratios\":[2.5,1.2]},sharex=True)\nmesh=ax.pcolormesh(np.arange(13)-.5,np.arange(len(means)+1)-.5,zz,cmap=\"Blues\",shading=\"flat\")\nticks=np.arange(0,len(means),5)\nax.set_yticks(ticks,means.index[ticks]); ax.set_ylabel(\"Water year\")\ncb=fig.colorbar(mesh,ax=ax,pad=.02); cb.set_label(label(\"Monthly mean SWE\",\"depth\"))\nfor row in zz: cl.plot(range(12),row,color=PALETTE[\"blue_main\"],alpha=.14,lw=.6)\ncl.plot(range(12),np.nanmedian(zz,axis=0),color=PALETTE[\"blue_main\"],lw=2,label=\"Median of water years\")\ncl.set_ylabel(label(\"SWE\",\"depth\")); cl.set_xlabel(\"Month\")\ncl.set_xticks(range(12),[\"Oct\",\"Nov\",\"Dec\",\"Jan\",\"Feb\",\"Mar\",\"Apr\",\"May\",\"Jun\",\"Jul\",\"Aug\",\"Sep\"])\ncl.legend(frameon=False,fontsize=8); cl.margins(y=.1)\nfig.tight_layout()\nfinalize_figure(fig,out(\"seasonal_swe.png\"))\ncomplete({\"figure\":out(\"seasonal_swe.png\"),\"pdf\":out(\"seasonal_swe.pdf\"),\"monthly_file\":out(\"monthly_mean_swe_mm.csv\")})\n",
+    "inputs": {
+      "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+      "value_col": "swe_mm",
+      "file_column": "swe_mm",
+      "column": "swe_mm",
+      "col": "swe_mm",
+      "date_col": "date",
+      "variable": "snow_water_equivalent"
+    },
+    "output_dir": "Analysis/q1/fig_seasonal",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "figure": "Analysis\\q1\\fig_seasonal\\seasonal_swe.png",
+    "pdf": "Analysis\\q1\\fig_seasonal\\seasonal_swe.pdf",
+    "monthly_file": "Analysis\\q1\\fig_seasonal\\monthly_mean_swe_mm.csv",
+    "script": ".hydroclaw/scripts/20261113T170234Z_fig_seasonal.py",
+    "script_sha256": "f2274797f50b97e6c0b79bec3839089e8c15eb0308af7aba44717992f055abf8",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "type": "complete"
+  }
+}

@@ -322,6 +322,32 @@
     ],
     "tested": "2026-11-12, through the runner: forecast point USGS 06614800 Michigan River near Cameron Pass (1.54 mi2) April-July volume, predictors 1 April SWE and WYTD precipitation at SNOTEL Joe Wright (551) and Lake Irene (565), WY1991-2024 (34 years): 1 component by LOO RMSE, jackknife SE 0.42 million m3 on a 2.16 million m3 mean, LOO NSE 0.39; fitted and LOO values equal scikit-learn StandardScaler+PCA+LinearRegression to 0.5 m3"
   },
+  "geo.gapfill.temporal@python:xarray": {
+    "file": "python/rs.modis_snow.py",
+    "capability": "rs.gapfill.cloud",
+    "mode": "gapfill",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "xarray",
+      "netCDF4"
+    ],
+    "tested": "2026-11-12, through the runner: MODIS MOD10A1 v6.1 NDSI_Snow_Cover (Planetary Computer modis-10A1-061, groupby solar day), 500 m EPSG:32613, -105.8,39.9,-105.4,40.2, 1-20 May 2023: missing (cloud and flags) 78.9 % before, 69.5 % after the 2-day nearest filter; clear pixels unchanged"
+  },
+  "geo.fsc.salomonson_appel@python:xarray": {
+    "file": "python/rs.modis_snow.py",
+    "capability": "rs.snow.cover_fraction",
+    "mode": "fsc",
+    "needs": [
+      "path"
+    ],
+    "packages": [
+      "xarray",
+      "netCDF4"
+    ],
+    "tested": "2026-11-12, through the runner: the gap-filled MOD10A1 grid above: FSC equals -0.01 + 1.45 NDSI clipped to 0-1 on every pixel; mean FSC on clear pixels of 1 May 2023 0.49"
+  },
   "fi.xclim@python:xclim": {
     "file": "python/snow.xclim.py",
     "capability": "frozen.degree_day_index",

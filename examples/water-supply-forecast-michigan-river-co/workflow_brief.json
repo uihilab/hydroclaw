@@ -1,0 +1,24 @@
+{
+  "workflowId": "water-supply-forecast",
+  "recipe": "water-supply-forecast",
+  "title": "April–July water-supply forecast for the Michigan River near Cameron Pass, Colorado",
+  "scope": {
+    "studyArea": {
+      "name": "Michigan River near Cameron Pass, CO",
+      "type": "gage",
+      "site": "06614800",
+      "lat": 40.4961,
+      "lon": -105.8644,
+      "state": "CO",
+      "stations": [
+        "551:CO:SNTL",
+        "565:CO:SNTL"
+      ]
+    },
+    "period": {
+      "start": "1990-10-01",
+      "end": "2024-09-30"
+    }
+  },
+  "scopeConfirmed": true
+}

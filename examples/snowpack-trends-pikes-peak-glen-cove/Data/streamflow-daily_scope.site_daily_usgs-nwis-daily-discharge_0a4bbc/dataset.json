@@ -1,0 +1,18 @@
+{
+  "id": "streamflow-daily_scope.site_daily_usgs-nwis-daily-discharge_0a4bbc",
+  "source": "fetch.streamflow.daily",
+  "request": {
+    "dataset": "usgs-nwis-daily-discharge",
+    "parameter_code": "00060",
+    "product": "daily",
+    "site": "{scope.site}",
+    "source": "nwis"
+  },
+  "versions": [],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "fetch_usgs_nwis_daily_discharge"
+    }
+  ]
+}

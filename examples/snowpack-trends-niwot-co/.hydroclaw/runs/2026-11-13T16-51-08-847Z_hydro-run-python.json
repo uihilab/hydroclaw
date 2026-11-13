@@ -1,0 +1,69 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794588655753-656a8e",
+    "step": "range_flags",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T16:51:08.847Z",
+  "finishedAt": "2026-11-13T16:51:11.094Z",
+  "exitCode": 0,
+  "params": {
+    "name": "range_flags",
+    "method_id": "range.flags@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import json\nimport numpy as np\nimport pandas as pd\np=inputs(); d=pd.read_csv(p[\"file\"])\ndc=p.get(\"date_col\",\"date\"); vc=p[\"value_col\"]\nif dc not in d or vc not in d: fail(\"Required date/SWE column missing: \"+\", \".join(d.columns))\nd[dc]=pd.to_datetime(d[dc],errors=\"coerce\")\nif d[dc].isna().any() or d[dc].duplicated().any(): fail(\"Invalid or duplicate daily dates\")\nd=d.sort_values(dc).reset_index(drop=True)\nx=pd.to_numeric(d[vc],errors=\"coerce\")\nd[\"flag_missing\"]=x.isna()\nd[\"flag_negative\"]=x.lt(float(p.get(\"min\",0)))\ndelta=x.diff().where(d[dc].diff().dt.days.eq(1))\nsd=delta.std()\nd[\"flag_spike\"]=delta.abs().gt(float(p.get(\"spike_sd\",6))*sd) if np.isfinite(sd) and sd>0 else False\nruns=(x.ne(x.shift())|d[dc].diff().dt.days.ne(1)).cumsum()\nlengths=x.groupby(runs).transform(\"size\")\nd[\"flag_flatline_positive\"]=x.gt(0)&lengths.ge(int(p.get(\"flatline_days\",14)))\nd[\"flag_flatline_zero\"]=x.eq(0)&lengths.ge(int(p.get(\"flatline_days\",14)))\ncounts={c:int(d[c].sum()) for c in d if c.startswith(\"flag_\")}\npath=out(\"swe_flagged.csv\"); d.to_csv(path,index=False)\nwith open(out(\"flag_summary.json\"),\"w\") as f: json.dump({\"counts\":counts,\"policy\":\"Flags retained for review. Zero-SWE plateaus are normal snow-free conditions; positive plateaus and spikes are screening flags, not automatic deletions. No interpolation.\",\"units\":\"mm\"},f,indent=2)\nif counts[\"flag_negative\"]: fail(\"Negative SWE values found; see swe_flagged.csv. Review before metrics.\")\ncomplete({\"output_file\":str(path),\"value_col\":vc,\"flag_counts\":counts,\"observations_removed\":0})",
+    "inputs": {
+      "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+      "date_col": "date",
+      "value_col": "swe_mm",
+      "min": 0,
+      "spike_sd": 6,
+      "flatline_days": 14
+    },
+    "output_dir": "Analysis/q1/range_flags",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\range_flags\\swe_flagged.csv": "38910de52a045b1f574ffa7db7506713c0e14e3cb79c5e387ab2f8f064119ca2"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\range_flags\\swe_flagged.csv",
+    "value_col": "swe_mm",
+    "flag_counts": {
+      "flag_missing": 0,
+      "flag_negative": 0,
+      "flag_spike": 26,
+      "flag_flatline_positive": 101,
+      "flag_flatline_zero": 4416
+    },
+    "observations_removed": 0,
+    "script": ".hydroclaw/scripts/20261113T165109Z_range_flags.py",
+    "script_sha256": "dc8a6e8a01fa505f2168162227fa8779ec1a9fbe462bdf468cbe8c2659b1f97c",
+    "packages": {
+      "pandas": "3.1.1"
+    },
+    "method_id": "range.flags@python:pandas",
+    "type": "complete"
+  }
+}

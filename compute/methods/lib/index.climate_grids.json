@@ -1,0 +1,101 @@
+{
+  "$comment": "Gridded climate methods (bias adjustment, change signal, ETCCDI precipitation extremes, climatology, anomalies) and the map figure. Inputs are CF NetCDF grids or date-indexed CSV series; file inputs take one path, a list, or a fetch step's outputs.",
+  "bc.eqm@python:xsdba": {
+    "file": "python/bc.eqm.xsdba.py",
+    "capability": "downscale.bias_adjust",
+    "needs": [
+      "file",
+      "obs"
+    ],
+    "packages": [
+      "xsdba",
+      "xclim",
+      "xarray",
+      "netCDF4",
+      "cftime"
+    ]
+  },
+  "change.delta_agreement@python:xclim": {
+    "file": "python/change.delta_agreement.py",
+    "capability": "climate.change_signal",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim",
+      "xarray",
+      "netCDF4",
+      "cftime"
+    ]
+  },
+  "etccdi.precipitation@python:xclim": {
+    "file": "python/etccdi.precipitation.py",
+    "capability": "climate.extremes.precipitation",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xclim",
+      "xarray",
+      "netCDF4",
+      "cftime"
+    ],
+    "tested": "2026-11-12: gridMET pr 1991-2020, bbox -120.35,38.8,-120.05,39.05 (6x8 cells), base 1991-2020: area-mean Rx1day 97.87 mm and CDD 57.09 d equal an independent numpy computation; R95pTOT 350.8 vs 351.1 mm, PRCPTOT 1323.1 vs 1323.8 mm (Feb 29 dropped on the 365-day axis), Rx5day 211.2 vs 210.4 mm"
+  },
+  "climatology.xarray@python:xarray": {
+    "file": "python/climatology.xarray.py",
+    "mode": "climatology",
+    "capability": "transform.climatology",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xarray",
+      "netCDF4",
+      "pandas"
+    ],
+    "tested": "2026-11-12: CHIRPS v2.0 monthly 1991-2020, 14x17 cells, bbox -120.6,38.6,-119.8,39.3 (Sierra Nevada): area-mean normals equal an independent xarray mean within 0.01 mm (Jan 159.47, Jul 6.76 mm/month)"
+  },
+  "anomaly.fixed_base@python:xarray": {
+    "file": "python/climatology.xarray.py",
+    "mode": "anomaly",
+    "capability": "transform.anomaly",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "xarray",
+      "netCDF4",
+      "pandas"
+    ],
+    "tested": "2026-11-12: USGS 08066500 daily flow 1990-2023 (CSV series, base 1991-2020, by month): equal to pandas groupby-month anomalies (max difference 0.0); CHIRPS v2.0 monthly grid 1991-2020, bbox -120.6,38.6,-119.8,39.3, against the climatology file: area-mean anomaly over the base 0.0, sd 65.5 mm/month"
+  },
+  "figure.map.cartopy@python:cartopy": [
+    {
+      "file": "python/figure.map.cartopy.py",
+      "capability": "figure.map",
+      "needs": [
+        "file"
+      ],
+      "packages": [
+        "cartopy",
+        "matplotlib",
+        "geopandas",
+        "rioxarray"
+      ],
+      "tested": "2026-11-12: CHIRPS 1991-2020 monthly normals NetCDF (12 panels, YlGnBu, shared limits) and USGS principal aquifers GeoJSON (22 polygons, bbox -121.5,38,-119.5,40) rendered; the grid map flagged a longitude label touching the colour-bar label, colour-bar pad widened afterwards (not rerun). Points (CSV lat/lon or sites join) and GeoTIFF branches not yet run"
+    },
+    {
+      "file": "python/figure.map.cartopy.py",
+      "capability": "figure.map",
+      "needs": [
+        "points"
+      ],
+      "packages": [
+        "cartopy",
+        "matplotlib",
+        "geopandas"
+      ]
+    }
+  ]
+}

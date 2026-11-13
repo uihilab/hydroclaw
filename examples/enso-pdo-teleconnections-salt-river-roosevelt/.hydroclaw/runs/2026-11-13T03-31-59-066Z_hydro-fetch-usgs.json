@@ -1,0 +1,78 @@
+{
+  "skill": "hydro-fetch-usgs",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "cb898535676efe7abba38dfdc8f371951bfeed63fd9de6efec154002d5d6def8",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.daily",
+    "fetch.streamflow.peaks",
+    "fetch.site.metadata",
+    "fetch.streamflow.sites"
+  ],
+  "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+  "references": [
+    "USGS_NWIS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540718760-9cc734",
+    "step": "flow",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:31:59.066Z",
+  "finishedAt": "2026-11-13T03:32:02.409Z",
+  "exitCode": 0,
+  "params": {
+    "product": "daily",
+    "site": "09498500",
+    "start": "1980-10-01",
+    "end": "2023-09-30",
+    "output_dir": "Data/streamflow-daily_09498500_daily_1980-10-01_2023-09-30"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-daily_09498500_daily_1980-10-01_2023-09-30\\usgs_09498500_daily.csv": "847d9a3920c3eacd70dfe534842f4386d58fb76ab9ba41d37f1cec3ec4b3a888"
+  },
+  "result": {
+    "type": "complete",
+    "site": "USGS-09498500",
+    "parameter_code": "00060",
+    "source": "USGS Water Data OGC API v1",
+    "site_info": {
+      "name": "SALT RIVER NEAR ROOSEVELT, AZ",
+      "lat": 33.619166666666665,
+      "lon": -110.92208333333333,
+      "state": "Arizona",
+      "huc": "150601030905",
+      "drainage_area_mi2": 4306,
+      "drainage_area_km2": 11152.5,
+      "drainage_area_type": "total"
+    },
+    "outputs": [
+      "Data\\streamflow-daily_09498500_daily_1980-10-01_2023-09-30\\usgs_09498500_daily.csv"
+    ],
+    "daily": {
+      "file": "Data\\streamflow-daily_09498500_daily_1980-10-01_2023-09-30\\usgs_09498500_daily.csv",
+      "start": "1980-10-01",
+      "end": "2023-09-30",
+      "n_days": 15705,
+      "missing_days": 0,
+      "completeness": 1,
+      "fraction_approved": 1,
+      "record_years": 43
+    },
+    "output_file": "Data\\streamflow-daily_09498500_daily_1980-10-01_2023-09-30\\usgs_09498500_daily.csv",
+    "claim_result": {
+      "record_gt_10yr": true,
+      "record_gt_30yr": true,
+      "daily_completeness_gt_95pct": true
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "id": "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7",
+  "source": "fetch.streamflow.instantaneous",
+  "request": {
+    "end": "2025-07-10",
+    "parameter_code": "00065",
+    "site": "08165500",
+    "start": "2025-06-03"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T06:33:35.561Z",
+      "files": {
+        "stage_instantaneous.csv": {
+          "sha256": "3df5c19f6fee547ea3f7bdd2f325e91a696c93f7364decff8ae8902e9d05acaf",
+          "bytes": 896921
+        }
+      },
+      "records": null,
+      "period": {
+        "start": "2025-06-03T00:00:00Z",
+        "end": "2025-07-10T23:55:00Z"
+      },
+      "tool": {
+        "method": "fetch.nwis_instantaneous@python:dataretrieval",
+        "packages": {
+          "dataretrieval": "1.4.0"
+        },
+        "script_sha256": "4ee6a3052c50ca6393faccfbc7109ac92665a507bcdf22b3f86e981ec81c2216"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T06-33-30-985Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "stage_iv"
+    }
+  ],
+  "current": "v1"
+}

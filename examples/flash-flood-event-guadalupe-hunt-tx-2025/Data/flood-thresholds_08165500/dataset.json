@@ -1,0 +1,37 @@
+{
+  "id": "flood-thresholds_08165500",
+  "source": "fetch.flood.thresholds",
+  "request": {
+    "site": "08165500"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T06:33:38.253Z",
+      "files": {
+        "flood_categories_HNTT2.csv": {
+          "sha256": "088241a291f05689b221d39eda44b40cac8771d7d7affbac217bd77a669516c5",
+          "bytes": 304
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": "fetch.nwps_flood_categories@python:requests",
+        "packages": {
+          "requests": "2.34.2",
+          "pandas": "3.1.1"
+        },
+        "script_sha256": "23f7e08eeb6c1a747088151420ab25ada9d14aa8f3e482060ccc64daec9761ef"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T06-33-35-950Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "categories"
+    }
+  ],
+  "current": "v1"
+}

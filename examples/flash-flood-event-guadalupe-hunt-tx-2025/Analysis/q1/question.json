@@ -1,0 +1,523 @@
+{
+  "id": "q1",
+  "text": "How extreme was this flash flood at the gage: how fast and how high did it rise, how rare was the rain that caused it against NOAA Atlas 14 and flash flood guidance, how long was the river above NWS flood categories, and what was reported?",
+  "kind": "question",
+  "recipe": "flash-flood-event",
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "08165300",
+        "08165500",
+        "08166000",
+        "08166140",
+        "08166200",
+        "08166250"
+      ],
+      "stations": [],
+      "domains": [
+        "south_fork_hunt",
+        "hunt_ingram",
+        "ingram_kerrville",
+        "kerrville_center_point"
+      ]
+    },
+    "period": {
+      "start": "2025-06-03",
+      "end": "2025-07-10"
+    },
+    "variables": [
+      {
+        "id": "precipitation"
+      },
+      {
+        "id": "soil_moisture"
+      },
+      {
+        "id": "discharge"
+      },
+      {
+        "id": "water_level"
+      },
+      {
+        "id": "inundation_extent"
+      }
+    ],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d",
+      "folder": "Data/streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d",
+      "step": "q_iv",
+      "source": "fetch.streamflow.instantaneous",
+      "request": {
+        "end": "2025-07-10",
+        "parameter_code": "00060",
+        "site": "08165500",
+        "start": "2025-06-03"
+      }
+    },
+    {
+      "id": "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7",
+      "folder": "Data/streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7",
+      "step": "stage_iv",
+      "source": "fetch.streamflow.instantaneous",
+      "request": {
+        "end": "2025-07-10",
+        "parameter_code": "00065",
+        "site": "08165500",
+        "start": "2025-06-03"
+      }
+    },
+    {
+      "id": "site-metadata_08165500_daily",
+      "folder": "Data/site-metadata_08165500_daily",
+      "step": "site_info",
+      "source": "fetch.site.metadata",
+      "request": {
+        "product": "daily",
+        "site": "08165500"
+      }
+    },
+    {
+      "id": "radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000",
+      "folder": "Data/radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000",
+      "step": "qpe",
+      "source": "fetch.radar.grids",
+      "request": {
+        "end": "2025-07-10",
+        "geometry": "{steps.basin.output_file}",
+        "product": "MultiSensor_QPE_01H_Pass2_00.00",
+        "source": "mrms",
+        "start": "2025-06-03"
+      }
+    },
+    {
+      "id": "precipitation-frequency_2289ee",
+      "folder": "Data/precipitation-frequency_2289ee",
+      "step": "atlas14",
+      "source": "fetch.precipitation.frequency",
+      "request": {
+        "data": "depth",
+        "lat": 30.0622,
+        "lon": -99.3214,
+        "series": "pds",
+        "type": "pf",
+        "units": "metric",
+        "url": "https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv"
+      }
+    },
+    {
+      "id": "flash_flood_guidance_525474",
+      "folder": "Data/flash_flood_guidance_525474",
+      "step": "ffg",
+      "source": "fetch.flash_flood_guidance",
+      "request": {
+        "lat": 30.0622,
+        "lon": -99.3214,
+        "valid": "2025-06-03"
+      }
+    },
+    {
+      "id": "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b7c739",
+      "folder": "Data/streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b7c739",
+      "step": "p_gage",
+      "source": "fetch.streamflow.instantaneous",
+      "request": {
+        "end": "2025-07-10",
+        "parameter_code": "00045",
+        "site": "08165500",
+        "start": "2025-06-03"
+      }
+    },
+    {
+      "id": "flood-thresholds_08165500",
+      "folder": "Data/flood-thresholds_08165500",
+      "step": "categories",
+      "source": "fetch.flood.thresholds",
+      "request": {
+        "site": "08165500"
+      }
+    },
+    {
+      "id": "storm_reports_2025-06-03_2025-07-10_15c85b",
+      "folder": "Data/storm_reports_2025-06-03_2025-07-10_15c85b",
+      "step": "reports",
+      "source": "fetch.storm_reports",
+      "request": {
+        "end": "2025-07-10",
+        "event_types": [
+          "Flash Flood"
+        ],
+        "start": "2025-06-03"
+      }
+    },
+    {
+      "id": "streamflow-daily_08165500_daily_b86a0d",
+      "folder": "Data/streamflow-daily_08165500_daily_b86a0d",
+      "step": "q_daily",
+      "source": "fetch.streamflow.daily",
+      "request": {
+        "parameter_code": "00060",
+        "product": "daily",
+        "site": "08165500"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "q_iv",
+      "what": "Instantaneous discharge at the gage over the event window (USGS continuous values, UTC, m3/s)",
+      "method": "fetch.nwis_instantaneous@python:dataretrieval",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d"
+    },
+    {
+      "id": "stage_iv",
+      "what": "Instantaneous gage height over the event window (UTC, m)",
+      "method": "fetch.nwis_instantaneous@python:dataretrieval",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7"
+    },
+    {
+      "id": "basin",
+      "what": "Drainage basin upstream of the gage (NLDI) as GeoJSON, for the radar box and the basin average",
+      "method": "py-pynhd",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/basin"
+    },
+    {
+      "id": "site_info",
+      "what": "Gage metadata and drainage area (km2) for unit peak discharge",
+      "method": "hydro-fetch-usgs",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/site-metadata_08165500_daily"
+    },
+    {
+      "id": "qpe",
+      "what": "MRMS MultiSensor QPE Pass 2 hourly accumulations over the basin box for the event window (AWS open data, 0.01 degree)",
+      "method": "fetch.mrms_aws@python:rasterio",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "basin"
+        ],
+        "questions": []
+      },
+      "folder": "Data/radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000"
+    },
+    {
+      "id": "qpe_basin",
+      "what": "Basin-average hourly MRMS QPE: mean of the 0.01-degree cells whose centres fall in the basin polygon, cos(latitude) weighted, at the native hourly step",
+      "method": "hydro-dataset-aggregate",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000"
+        ],
+        "steps": [
+          "basin"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/qpe_basin"
+    },
+    {
+      "id": "atlas14",
+      "what": "NOAA Atlas 14 partial-duration depths at the gage (PFDS), 5 minutes to 60 days, 1 to 1000 years, with 90% bounds",
+      "method": "fetch.atlas14_pfds@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/precipitation-frequency_2289ee"
+    },
+    {
+      "id": "ffg",
+      "what": "RFC flash flood guidance (1, 3, 6, 12, 24 h) at the gage for the issuance in effect at the start of the event window",
+      "method": "fetch.ffg_iem_point@python:requests",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/flash_flood_guidance_525474"
+    },
+    {
+      "id": "ari_basin",
+      "what": "Maximum 1- to 24-hour basin-average MRMS accumulations and their recurrence intervals against the Atlas 14 point table (no areal reduction factor, so the ARI is a lower bound)",
+      "method": "ari.atlas14_interpolation@python:numpy",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "precipitation-frequency_2289ee"
+        ],
+        "steps": [
+          "qpe_basin"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/ari_basin"
+    },
+    {
+      "id": "ffg_basin",
+      "what": "Ratio of the maximum 1-, 3- and 6-hour basin-average accumulations to flash flood guidance",
+      "method": "ffg.ratio@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "flash_flood_guidance_525474"
+        ],
+        "steps": [
+          "qpe_basin"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/ffg_basin"
+    },
+    {
+      "id": "p_gage",
+      "what": "Rainfall measured at the gage (USGS parameter 00045), where the gage has a rain gauge; optional because most gages do not",
+      "method": "fetch.nwis_instantaneous@python:dataretrieval",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b7c739"
+    },
+    {
+      "id": "ari_gage",
+      "what": "Maximum 1- to 24-hour sliding accumulations of the gage's own rainfall and their recurrence intervals against Atlas 14 at the gage; optional, needs the gage rain gauge",
+      "method": "ari.atlas14_interpolation@python:numpy",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b7c739",
+          "precipitation-frequency_2289ee"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/ari_gage"
+    },
+    {
+      "id": "ffg_gage",
+      "what": "Ratio of the gage's maximum 1-, 3- and 6-hour rainfall to flash flood guidance; optional, needs the gage rain gauge",
+      "method": "ffg.ratio@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b7c739",
+          "flash_flood_guidance_525474"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/ffg_gage"
+    },
+    {
+      "id": "events",
+      "what": "Flood events in the window with rise time, rate of rise, unit peak discharge, Saharia flashiness and lag from the basin-rainfall centroid to the peak",
+      "method": "events.hydrograph_metrics@r:hydroEvents",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d",
+          "site-metadata_08165500_daily"
+        ],
+        "steps": [
+          "qpe_basin"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/events"
+    },
+    {
+      "id": "categories",
+      "what": "NWS flood categories (action, minor, moderate, major stage and flow) of the forecast point at the gage (NWPS, looked up by the USGS site number)",
+      "method": "fetch.nwps_flood_categories@python:requests",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/flood-thresholds_08165500"
+    },
+    {
+      "id": "stage_exceed",
+      "what": "Onset, duration above and time to peak for each NWS flood category",
+      "method": "stage_exceedance.pot@r:hydroEvents",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7",
+          "flood-thresholds_08165500"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/stage_exceed"
+    },
+    {
+      "id": "reports",
+      "what": "NCEI Storm Events flash-flood reports over the event window (times converted to UTC)",
+      "method": "fetch.storm_events_ncei@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/storm_reports_2025-06-03_2025-07-10_15c85b"
+    },
+    {
+      "id": "reports_match",
+      "what": "Storm reports inside the basin and within 6 hours before an event start to its end, matched to the gauged events",
+      "method": "reports.match.space_time@python:geopandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "storm_reports_2025-06-03_2025-07-10_15c85b"
+        ],
+        "steps": [
+          "events",
+          "basin"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/reports_match"
+    },
+    {
+      "id": "q_daily",
+      "what": "Daily mean discharge for the gage's record, for the Richards-Baker flashiness index",
+      "method": "hydro-fetch-usgs",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-daily_08165500_daily_b86a0d"
+    },
+    {
+      "id": "flashiness",
+      "what": "Richards-Baker flashiness index of the daily record, overall and by water year",
+      "method": "flashiness.richards_baker@python:pandas",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-daily_08165500_daily_b86a0d"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/flashiness"
+    },
+    {
+      "id": "fig_q",
+      "what": "Instantaneous discharge over the event",
+      "method": "hydro-plot-timeseries",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_q"
+    },
+    {
+      "id": "fig_stage",
+      "what": "Instantaneous gage height over the event",
+      "method": "hydro-plot-timeseries",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_stage"
+    },
+    {
+      "id": "fig_rain",
+      "what": "Basin-average hourly MRMS rainfall over the event",
+      "method": "hydro-plot-timeseries",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "qpe_basin"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_rain"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d",
+          "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7",
+          "site-metadata_08165500_daily",
+          "radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000",
+          "precipitation-frequency_2289ee",
+          "flash_flood_guidance_525474",
+          "streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b7c739",
+          "flood-thresholds_08165500",
+          "storm_reports_2025-06-03_2025-07-10_15c85b",
+          "streamflow-daily_08165500_daily_b86a0d"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/data_overview"
+    }
+  ],
+  "updatedAt": "2026-11-13T06:33:28.548Z"
+}

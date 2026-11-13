@@ -1,0 +1,83 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794517002222-3ef3bb",
+    "step": "fit",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T20:57:20.506Z",
+  "finishedAt": "2026-11-12T20:57:25.017Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fit",
+    "method_id": "rc.power_law@python:scipy",
+    "packages": [
+      "scipy",
+      "matplotlib"
+    ],
+    "imports": [
+      "scipy"
+    ],
+    "script": "# Stage-discharge rating Q = a (h - h0)^b fitted to field measurements by nonlinear least squares on\n# ln Q (scipy.optimize.curve_fit; h0 fixed when given, else estimated below the lowest measured\n# stage). Reports parameter standard errors and the residual standard deviation s of ln Q (95% band\n# exp(+-1.96 s)); writes the model (JSON, read by rating.curve.apply), the measurements with rated\n# discharge, and a plot. Input: file (date, stage and discharge columns, found by name or given as\n# stage_col / discharge_col). Params: segments (1), h0, start, end.\nimport json, numpy as np, pandas as pd\nfrom scipy.optimize import curve_fit\nimport matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt\np = inputs()\nif not p.get('file'): fail(\"input 'file' (field measurements) is missing\")\nif int(p.get('segments') or 1) != 1: fail('only a single-control rating (segments = 1) is implemented; fit each control by its stage range')\nd = pd.read_csv(p['file'])\ndef pick(want, pat):\n    if want:\n        if want not in d.columns: fail(f\"no column '{want}' (columns: {', '.join(d.columns)})\")\n        return want\n    hit = [c for c in d.columns if any(k in c.lower() for k in pat) and pd.api.types.is_numeric_dtype(d[c])]\n    hit = [c for c in hit if c.endswith(('_ft', '_cfs'))] or hit\n    if not hit: fail(f\"no column named like {pat} (columns: {', '.join(d.columns)})\")\n    return hit[0]\nhc = pick(p.get('stage_col'), ('stage', 'gage_height', 'gh_'))\nqc = pick(p.get('discharge_col'), ('discharge', 'flow', 'q_cfs', 'q_cms'))\ndc = next((c for c in d.columns if c.lower() in ('date', 'datetime', 'time')), None)\nif dc:\n    d[dc] = pd.to_datetime(d[dc], errors='coerce', utc=True).dt.tz_localize(None)\n    if p.get('start'): d = d[d[dc] >= pd.Timestamp(p['start'])]\n    if p.get('end'): d = d[d[dc] <= pd.Timestamp(p['end'])]\nd = d[(pd.to_numeric(d[qc], errors='coerce') > 0) & pd.to_numeric(d[hc], errors='coerce').notna()].copy()\nif len(d) < 10: fail(f'only {len(d)} measurements with positive discharge and a stage')\nh = d[hc].to_numpy(float); lq = np.log(d[qc].to_numpy(float)); hmin, hmax = h.min(), h.max()\nif p.get('h0') is not None:\n    h0 = float(p['h0'])\n    if h0 >= hmin: fail(f'h0 {h0} is not below the lowest measured stage {hmin}')\n    par, cov = curve_fit(lambda x, lna, b: lna + b * np.log(x - h0), h, lq, p0=(lq.mean(), 2.0))\n    lna, b = par; se = list(np.sqrt(np.diag(cov))) + [0.0]\nelse:\n    span = max(hmax - hmin, 1.0); hi = hmin - 1e-3 * span; lo = hmin - 10 * span\n    g = hmin - 0.2 * span; b0, l0 = np.polyfit(np.log(h - g), lq, 1)\n    par, cov = curve_fit(lambda x, lna, b, h0: lna + b * np.log(np.clip(x - h0, 1e-9, None)), h, lq,\n                         p0=(l0, min(max(b0, 0.6), 9.0), g), bounds=([-np.inf, 0.5, lo], [np.inf, 10.0, hi]), maxfev=20000)\n    lna, b, h0 = par; se = list(np.sqrt(np.diag(cov)))\n    if abs(h0 - lo) < 1e-6 * span or abs(h0 - hi) < 1e-6 * span: fail(f'the zero-flow stage h0 hit its bound ({h0:.3f}); give h0 or check the measurements')\nrated = np.exp(lna) * (h - h0) ** b\nk = 2 if p.get('h0') is not None else 3\ns = float(np.sqrt(np.sum((lq - np.log(rated)) ** 2) / (len(h) - k)))\nmodel = {'form': 'Q = a (h - h0)^b', 'a': float(np.exp(lna)), 'b': float(b), 'h0': float(h0), 'se_ln_a': float(se[0]), 'se_b': float(se[1]),\n         'se_h0': float(se[2]), 'h0_fixed': p.get('h0') is not None, 'sigma_ln_q': s, 'band_95_factor': float(np.exp(1.96 * s)),\n         'n': int(len(d)), 'stage_min': float(hmin), 'stage_max': float(hmax), 'stage_column': hc, 'discharge_column': qc,\n         'r2_ln': float(1 - np.sum((lq - np.log(rated)) ** 2) / np.sum((lq - lq.mean()) ** 2))}\nif dc: model.update(first=str(d[dc].min().date()), last=str(d[dc].max().date()))\nmp = out('rating_model.json'); json.dump(model, open(mp, 'w'), indent=1)\nd['rated'] = rated; d['residual_pct'] = 100 * (d[qc] - rated) / rated\ntp = out('rating_fit.csv'); d[[c for c in (dc, hc, qc) if c] + ['rated', 'residual_pct']].to_csv(tp, index=False)\nfig, ax = plt.subplots(figsize=(5, 4), dpi=200)\nax.scatter(d[qc], h, s=6, c='0.35', label=f'Measurements (n = {len(d)})')\nhh = np.linspace(max(hmin, h0 + 1e-6), hmax, 200); qq = np.exp(lna) * (hh - h0) ** b\nax.plot(qq, hh, 'C0', label='Rating')\nax.fill_betweenx(hh, qq / model['band_95_factor'], qq * model['band_95_factor'], color='C0', alpha=0.15, lw=0, label='95% band')\nax.set_xscale('log'); ax.set_xlabel(qc); ax.set_ylabel(hc); ax.legend(frameon=False, fontsize=8); fig.tight_layout()\nfp = out('rating_curve.png'); fig.savefig(fp); plt.close(fig)\ncomplete({'output_file': mp, 'outputs': [mp, tp, fp], **{k: v for k, v in model.items() if isinstance(v, (int, float, str, bool))}})\n",
+    "inputs": {
+      "file": "Data\\streamflow-measurements_08165500_1991-10-01_2024-09-30\\field_measurements.csv",
+      "segments": 1
+    },
+    "output_dir": "Analysis/q1/fit",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\fit\\rating_model.json": "ec02cbdb5895b06dd7d1392811f6ebf6bf047e1e1106d0a2fb6d1d6c99ba8fd8",
+    "Analysis\\q1\\fit\\rating_fit.csv": "f84e6acc3e5cd3b2223723e35632281cbe3d70a1b7ffe0a1e658c88707d7a949",
+    "Analysis\\q1\\fit\\rating_curve.png": "fbef0eeeda00a412f3c71a621d744bcda892de2ddc411a6ced008041e273336e"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\fit\\rating_model.json",
+    "outputs": [
+      "Analysis\\q1\\fit\\rating_model.json",
+      "Analysis\\q1\\fit\\rating_fit.csv",
+      "Analysis\\q1\\fit\\rating_curve.png"
+    ],
+    "form": "Q = a (h - h0)^b",
+    "a": 234.90248253515549,
+    "b": 1.8261053802787504,
+    "h0": 7.446682084035197,
+    "se_ln_a": 0.0330114828801047,
+    "se_b": 0.09535256567268038,
+    "se_h0": 0.017646009983201278,
+    "h0_fixed": false,
+    "sigma_ln_q": 0.18526412216649682,
+    "band_95_factor": 1.4378050493880608,
+    "n": 227,
+    "stage_min": 7.58,
+    "stage_max": 9.135,
+    "stage_column": "gage_height_ft",
+    "discharge_column": "discharge_cfs",
+    "r2_ln": 0.9435330461494209,
+    "first": "1991-10-08",
+    "last": "2024-09-05",
+    "script": ".hydroclaw/scripts/20261112T205721Z_fit.py",
+    "script_sha256": "9be434b977548526791df14b17507c5e0b27cd6e45ef3d134641b3ad166d8e79",
+    "packages": {
+      "scipy": "1.18.1",
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "rc.power_law@python:scipy",
+    "type": "complete"
+  }
+}

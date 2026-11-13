@@ -1,0 +1,26 @@
+{
+  "workflowId": "watershed-delineation",
+  "recipe": "watershed-delineation",
+  "title": "Watershed delineation and morphometry of Fourmile Creek at Orodell, Colorado",
+  "scope": {
+    "studyArea": {
+      "name": "Fourmile Creek at Orodell, CO",
+      "type": "gage",
+      "site": "06727500",
+      "lat": 40.0186,
+      "lon": -105.3261,
+      "state": "CO",
+      "bbox": {
+        "west": -105.5,
+        "south": 39.95,
+        "east": -105.25,
+        "north": 40.1
+      }
+    },
+    "period": {
+      "start": "1991-10-01",
+      "end": "2024-09-30"
+    }
+  },
+  "scopeConfirmed": true
+}

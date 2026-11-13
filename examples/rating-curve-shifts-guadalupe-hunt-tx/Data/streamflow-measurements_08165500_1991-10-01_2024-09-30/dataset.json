@@ -1,0 +1,41 @@
+{
+  "id": "streamflow-measurements_08165500_1991-10-01_2024-09-30",
+  "source": "fetch.streamflow.measurements",
+  "request": {
+    "end": "2024-09-30",
+    "site": "08165500",
+    "start": "1991-10-01"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-12T20:57:19.869Z",
+      "files": {
+        "field_measurements.csv": {
+          "sha256": "5f23664ed50880d710f28c20930d2deebf24f961ffeb500edb46b9e7047e08f0",
+          "bytes": 35316
+        }
+      },
+      "records": null,
+      "period": {
+        "start": "1991-10-08T21:00:00Z",
+        "end": "2024-09-05T17:26:34Z"
+      },
+      "tool": {
+        "method": "fetch.nwis_field_measurements@python:dataretrieval",
+        "packages": {
+          "dataretrieval": "1.4.0"
+        },
+        "script_sha256": "3d771b1cb1a81753c33804055933b406dfda4ca1f8f38241aad0727970bb2170"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-12T20-57-01-929Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "measurements"
+    }
+  ],
+  "current": "v1"
+}

@@ -1,0 +1,56 @@
+{
+  "id": "streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a",
+  "source": "fetch.streamflow.peaks",
+  "request": {
+    "bbox": [
+      -77.77,
+      39,
+      -77.63,
+      39.08
+    ],
+    "end": "2014-05-16T22:00:00Z",
+    "inflow_csv": "Analysis/q1/check_inflow/inflow_15min_utc.csv",
+    "site": "01643880",
+    "site_lat": 39.0377222,
+    "site_lon": -77.72225,
+    "sites": [
+      "01643880",
+      "01643805",
+      "01644000"
+    ],
+    "start": "2014-05-16T06:00:00Z"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T17:45:21.881Z",
+      "files": {
+        "stage_marks_15min_utc.csv": {
+          "sha256": "16bf5279cd7f7b03d29b25b16e5a5b93b50ac79f6c66eca413a4f5ee0ee99563",
+          "bytes": 5427
+        },
+        "surface_water_marks.json": {
+          "sha256": "d3fa871a51a17e21bd840f76e484e2894a8545b894021bb9d136fba4c3575701",
+          "bytes": 25259
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": "fetch.nwis_peaks@python:dataretrieval",
+        "packages": {
+          "dataretrieval": "1.4.0"
+        },
+        "script_sha256": "2c8ad9920573427862d708a34eaf3ff8b8fdb0541e540a43b6251ba945c2e8ac"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T17-45-16-137Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "fetch_surface_marks"
+    }
+  ],
+  "current": "v1"
+}

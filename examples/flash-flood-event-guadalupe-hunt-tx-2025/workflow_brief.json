@@ -1,0 +1,114 @@
+{
+  "workflowId": "flash-flood-event",
+  "recipe": "flash-flood-event",
+  "title": "July 2025 flash flood on the upper Guadalupe River, Kerr County, Texas",
+  "scope": {
+    "studyArea": {
+      "name": "Flood-affected upper Guadalupe River corridor in Kerr County: South Fork near Hunt/Camp Mystic; Hunt–Ingram; Ingram–Kerrville; Kerrville–Center Point. Upstream North Fork, South Fork and Johnson Creek catchments provide hydrologic context; impact assessment is limited to the affected river corridor.",
+      "state": "TX",
+      "sites": [
+        "08165300",
+        "08165500",
+        "08166000",
+        "08166140",
+        "08166200",
+        "08166250"
+      ],
+      "bbox": {
+        "west": -99.8,
+        "south": 29.8,
+        "east": -99,
+        "north": 30.2
+      },
+      "type": "bbox",
+      "site": "08165500",
+      "lat": 30.0622,
+      "lon": -99.3214
+    },
+    "period": {
+      "start": "2025-06-03",
+      "end": "2025-07-10"
+    },
+    "datasets": [
+      {
+        "id": "mrms-multisensor-qpe-01h-pass2",
+        "role": "evaluated"
+      },
+      {
+        "id": "mrms-radaronly-qpe-01h",
+        "role": "evaluated"
+      },
+      {
+        "id": "usgs-nwis-iv-discharge",
+        "role": "observation"
+      },
+      {
+        "id": "usgs-nwis-iv-stage",
+        "role": "observation"
+      },
+      {
+        "id": "ghcnd",
+        "role": "observation"
+      },
+      {
+        "id": "ncei-storm-events",
+        "role": "observation"
+      }
+    ],
+    "domains": [
+      {
+        "id": "south_fork_hunt",
+        "name": "South Fork Guadalupe River near Hunt, including Camp Mystic",
+        "bbox": {
+          "west": -99.46,
+          "south": 29.96,
+          "east": -99.32,
+          "north": 30.08
+        }
+      },
+      {
+        "id": "hunt_ingram",
+        "name": "Guadalupe River from Hunt to Ingram",
+        "site": "08165500"
+      },
+      {
+        "id": "ingram_kerrville",
+        "name": "Guadalupe River from Ingram through Kerrville",
+        "site": "08166200"
+      },
+      {
+        "id": "kerrville_center_point",
+        "name": "Guadalupe River from Kerrville through Center Point",
+        "bbox": {
+          "west": -99.18,
+          "south": 29.9,
+          "east": -99,
+          "north": 30.07
+        }
+      }
+    ],
+    "variables": [
+      {
+        "id": "precipitation"
+      },
+      {
+        "id": "soil_moisture"
+      },
+      {
+        "id": "discharge"
+      },
+      {
+        "id": "water_level"
+      },
+      {
+        "id": "inundation_extent"
+      }
+    ],
+    "strata": [],
+    "units": "us",
+    "updatedAt": "2026-11-12T17:16:03.500Z",
+    "confirmed": true,
+    "confirmedAt": "2026-11-12T17:11:44.975Z"
+  },
+  "scopeConfirmed": true
+}

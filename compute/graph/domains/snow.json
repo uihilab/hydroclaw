@@ -1617,7 +1617,7 @@
     "swe.metrics_xclim": {
       "capability": "snow.metrics",
       "label": "Water-year snowpack metrics with xclim snow indicators",
-      "procedure": "For each water year compute peak SWE and its day of year, the snow-season start and end (first day of a run of at least 14 days with SWE at or above the threshold, 4 kg m-2 by default, and the first day of an equal run below it) and their difference as season length, and the largest 3-day SWE loss; years with less than the minimum coverage are left empty.",
+      "procedure": "For each water year (dated by its last day) report peak SWE, its date and day of water year, the melt-out date (first day after the peak with SWE at or below the snow-free threshold) and day of water year, and the mean melt rate from peak to melt-out (SWE lost over the days between the two dates); xclim adds the snow-season start and end (first day of a run of at least 14 days with SWE at or above 4 kg m-2, and of an equal run below it), season length and the largest 3-day SWE loss. Years with less than the minimum coverage are left empty.",
       "references": [
         "Bourgault2023",
         "TrujilloMolotch2014"
@@ -1637,7 +1637,7 @@
       "validation": [
         {
           "kind": "cross_implementation",
-          "source": "peak SWE and peak date against swe.water_year_metrics (pandas) on the same SNOTEL record"
+          "source": "peak SWE and peak date against a direct pandas water-year maximum on the same SNOTEL record"
         }
       ]
     },
@@ -2000,7 +2000,7 @@
       "validation": [
         {
           "kind": "check_values",
-          "source": "Xie and Gough (2013) Eq. 1 with their Table 1 case 1 (homogeneous silt: k 1.57 W m-1 K-1, gravimetric water 0.30, dry density 1300 kg m-3, L 3.35e5 J kg-1) and thawing index 1230 degC d: thaw depth 1.60 m, computed by HydroClaw from the paper's equation (the paper prints no depth for this case, so this checks the code against the equation, not against a published value)"
+          "source": "Xie and Gough (2013) Eq. 1 with their Table 1 case 1 (homogeneous silt: k 1.57 W m-1 K-1, gravimetric water 0.30, dry density 1300 kg m-3, L 3.35e5 J kg-1) and thawing index 1230 degC d: thaw depth 1.60 m by the equation"
         }
       ]
     }

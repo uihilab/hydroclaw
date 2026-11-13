@@ -1,0 +1,73 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "reports",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:39.182Z",
+  "finishedAt": "2026-11-13T06:33:42.800Z",
+  "exitCode": 0,
+  "params": {
+    "name": "reports",
+    "method_id": "fetch.storm_events_ncei@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "# NOAA NCEI Storm Events Database: the latest details file of each year in the period, filtered by\n# event type, state and bounding box. BEGIN/END times are local standard time with the offset in\n# CZ_TIMEZONE (e.g. CST-6); they are converted to UTC. Damage strings (10.00K, 1.5M, 2B) become US dollars.\n# Params: start, end, event_types (default Flash Flood), state, bbox.\nimport re\nimport numpy as np\nimport pandas as pd\nfrom urllib.request import urlopen\np = inputs()\nif not (p.get('start') and p.get('end')): fail('start and end are required')\nt0 = pd.Timestamp(p['start']).tz_localize(None) if pd.Timestamp(p['start']).tzinfo else pd.Timestamp(p['start'])\nt1 = pd.Timestamp(p['end']).tz_localize(None) if pd.Timestamp(p['end']).tzinfo else pd.Timestamp(p['end'])\nif len(str(p['end'])) <= 10: t1 = t1 + pd.Timedelta(days=1)\ntypes = p.get('event_types') or ['Flash Flood']\ntypes = [types] if isinstance(types, str) else list(types)\nstate = str(p['state']).upper() if p.get('state') else None\nbbox = p.get('bbox')\nif isinstance(bbox, str): bbox = [float(x) for x in bbox.split(',')]\nBASE = 'https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/'\nlisting = urlopen(BASE, timeout=120).read().decode()\nframes = []; files = []\nfor y in range(t0.year, t1.year + 1):\n    names = sorted(set(re.findall(rf'StormEvents_details-ftp_v1\\.0_d{y}_c(\\d{{8}})\\.csv\\.gz', listing)))\n    if not names: fail(f'No Storm Events details file for {y} in {BASE} (the latest months lag by about 75 days)')\n    name = f'StormEvents_details-ftp_v1.0_d{y}_c{names[-1]}.csv.gz'\n    files.append(name)\n    d = pd.read_csv(BASE + name, compression='gzip', low_memory=False)\n    d = d[d['EVENT_TYPE'].isin(types)]\n    if state: d = d[d['STATE'].str.upper() == state]\n    frames.append(d)\nd = pd.concat(frames, ignore_index=True)\nif d.empty: fail(f'No {types} reports{\" in \" + state if state else \"\"} in {files}')\ndef local_to_utc(dt, tz):\n    t = pd.to_datetime(dt, format='%d-%b-%y %H:%M:%S', errors='coerce')\n    off = tz.astype(str).str.extract(r'([+-]?\\d+)$')[0].astype(float)\n    return t - pd.to_timedelta(off, unit='h')\nd['begin_utc'] = local_to_utc(d['BEGIN_DATE_TIME'], d['CZ_TIMEZONE'])\nd['end_utc'] = local_to_utc(d['END_DATE_TIME'], d['CZ_TIMEZONE'])\nd = d[(d['end_utc'] >= t0) & (d['begin_utc'] < t1)]\nlat = pd.to_numeric(d['BEGIN_LAT'], errors='coerce'); lon = pd.to_numeric(d['BEGIN_LON'], errors='coerce')\nno_coords = int((lat.isna() | lon.isna()).sum())\nif bbox:\n    w, s, e, n = map(float, bbox)\n    d = d[(lon >= w) & (lon <= e) & (lat >= s) & (lat <= n)]\nif d.empty: fail('No reports inside the period and area')\ndef dollars(x):\n    m = re.match(r'^\\s*([0-9.]+)\\s*([KMB]?)\\s*$', str(x))\n    return float(m.group(1)) * {'': 1, 'K': 1e3, 'M': 1e6, 'B': 1e9}[m.group(2)] if m else np.nan\nres = pd.DataFrame({'date': d['begin_utc'].dt.strftime('%Y-%m-%dT%H:%M:%SZ'), 'end': d['end_utc'].dt.strftime('%Y-%m-%dT%H:%M:%SZ'),\n    'event_id': d['EVENT_ID'], 'episode_id': d['EPISODE_ID'], 'event_type': d['EVENT_TYPE'], 'state': d['STATE'], 'cz_type': d['CZ_TYPE'], 'cz_name': d['CZ_NAME'],\n    'wfo': d['WFO'], 'lat': d['BEGIN_LAT'], 'lon': d['BEGIN_LON'], 'end_lat': d['END_LAT'], 'end_lon': d['END_LON'], 'flood_cause': d.get('FLOOD_CAUSE'),\n    'deaths_direct': d['DEATHS_DIRECT'], 'injuries_direct': d['INJURIES_DIRECT'], 'damage_property_usd': d['DAMAGE_PROPERTY'].map(dollars),\n    'damage_crops_usd': d['DAMAGE_CROPS'].map(dollars), 'local_time_zone': d['CZ_TIMEZONE'], 'source': d['SOURCE'],\n    'episode_narrative': d['EPISODE_NARRATIVE'], 'event_narrative': d['EVENT_NARRATIVE']}).sort_values('date')\npath = out('storm_events.csv'); res.to_csv(path, index=False)\ncomplete({'output_file': str(path), 'reports': int(len(res)), 'episodes': int(res.episode_id.nunique()), 'event_types': types, 'state': state,\n          'files': files, 'time_zone': 'UTC (converted from CZ_TIMEZONE)', 'reports_without_coordinates_before_bbox': no_coords,\n          'deaths_direct': int(res.deaths_direct.sum()), 'start': res.date.iloc[0], 'end': res.date.iloc[-1], 'source': BASE})\n",
+    "inputs": {
+      "start": "2025-06-03",
+      "end": "2025-07-10",
+      "event_types": [
+        "Flash Flood"
+      ]
+    },
+    "output_dir": "Data/storm_reports_2025-06-03_2025-07-10_15c85b"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\storm_reports_2025-06-03_2025-07-10_15c85b\\storm_events.csv": "fc3ccc762faeaa267c4dfb2ba1fbc52441a866efa0d74a1aaf613d1ad999405f"
+  },
+  "result": {
+    "output_file": "Data\\storm_reports_2025-06-03_2025-07-10_15c85b\\storm_events.csv",
+    "reports": 1449,
+    "episodes": 355,
+    "event_types": [
+      "Flash Flood"
+    ],
+    "state": null,
+    "files": [
+      "StormEvents_details-ftp_v1.0_d2025_c20260819.csv.gz"
+    ],
+    "time_zone": "UTC (converted from CZ_TIMEZONE)",
+    "reports_without_coordinates_before_bbox": 0,
+    "deaths_direct": 154,
+    "start": "2025-06-02T22:30:00Z",
+    "end": "2025-07-10T22:15:00Z",
+    "source": "https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/",
+    "script": ".hydroclaw/scripts/20261113T063339Z_reports.py",
+    "script_sha256": "544a90a90ceae239f755dc0709183bba71df45cec886a6cbe335bbff471bb6ec",
+    "packages": {
+      "pandas": "3.1.1"
+    },
+    "method_id": "fetch.storm_events_ncei@python:pandas",
+    "type": "complete"
+  }
+}

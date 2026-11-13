@@ -1,0 +1,20 @@
+{
+  "skillId": "hydro-fetch-usgs",
+  "ranAt": "2026-11-13T03:31:38.060Z",
+  "claimResult": {
+    "record_gt_10yr": true,
+    "record_gt_30yr": false,
+    "daily_completeness_gt_95pct": true
+  },
+  "swarmId": "swarm-1794540695863-552171",
+  "taskId": "flow",
+  "checks": {
+    "passed": [
+      "record_gt_10yr",
+      "daily_completeness_gt_95pct"
+    ],
+    "failed": [],
+    "valid": true
+  },
+  "provenance": ".hydroclaw/runs/2026-11-13T03-31-36-101Z_hydro-fetch-usgs.json"
+}

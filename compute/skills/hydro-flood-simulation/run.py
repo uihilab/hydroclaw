@@ -54,7 +54,7 @@ def param(name, default=None, cast=str):
         fail(f'{name.lower()} must be a {cast.__name__}, got {v!r}')
 
 
-def read_dem(path, max_cells):
+def read_dem(path, max_cells, resolution_m=None):
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.vrt import WarpedVRT
@@ -71,7 +71,14 @@ def read_dem(path, max_cells):
         b = rasterio.warp.transform_bounds(src.crs, 'EPSG:4326', *src.bounds)
         utm = query_utm_crs_info(datum_name='WGS 84', area_of_interest=AreaOfInterest(*b))[0]
         ds = WarpedVRT(src, crs=f'EPSG:{utm.code}', resampling=Resampling.bilinear)
-    factor = max(1, int(np.ceil(np.sqrt(ds.width * ds.height / max_cells))))
+    if resolution_m:
+        # the requested cell size, as a whole multiple of the DEM's own (10 m from 3DEP 1/3 arc-second)
+        factor = max(1, int(round(resolution_m / abs(ds.transform.a))))
+        if (ds.width // factor) * (ds.height // factor) > MAX_GRID_CELLS:
+            fail(f'{ds.width // factor} x {ds.height // factor} cells at {resolution_m} m is more than {MAX_GRID_CELLS:,}: '
+                 'clip the DEM to the floodplain reach of interest or give a coarser resolution_m')
+    else:
+        factor = max(1, int(np.ceil(np.sqrt(ds.width * ds.height / max_cells))))
     w, h = ds.width // factor, ds.height // factor
     z = ds.read(1, out_shape=(h, w), resampling=Resampling.average, masked=True).astype('float64')
     transform = ds.transform * ds.transform.scale(ds.width / w, ds.height / h)
@@ -131,10 +138,17 @@ def main():
     if not dem_path:
         fail('dem (a GeoTIFF of bed elevation) is required')
     inflow, rain = param('INFLOW') or param('FILE'), param('RAIN_MM_HR', 0.0, float)
-    if not inflow and not rain:
-        fail('give an inflow hydrograph (inflow, inflow_lon, inflow_lat) and/or rain_mm_hr; nothing is assumed')
+    # More inflow hydrographs: a JSON list of {"file", "lon", "lat", "flow_col"?, "flow_units"?}
+    inflows = json.loads(param('INFLOWS') or '[]')
+    if inflow:
+        inflows = [{'file': inflow, 'lon': param('INFLOW_LON', None, float), 'lat': param('INFLOW_LAT', None, float),
+                    'flow_col': param('FLOW_COL'), 'flow_units': param('FLOW_UNITS')}] + inflows
+    rain_file = param('RAIN_FILE')
+    if not inflows and not rain and not rain_file:
+        fail('give an inflow hydrograph (inflow or inflows) and/or rain (rain_mm_hr or rain_file); nothing is assumed')
     manning = param('MANNING', 0.035, float)
     max_cells = param('MAX_CELLS', 40000, int)
+    resolution_m = param('RESOLUTION_M', 0.0, float) or None
     frame_min = param('FRAME_MINUTES', 15.0, float)
     thr = param('DEPTH_THRESHOLD_M', 0.05, float)
     boundary = param('BOUNDARY', 'outflow')
@@ -142,7 +156,7 @@ def main():
     outdir = Path(param('OUTPUT_DIR', 'Analysis/outputs/flood_simulation'))
     outdir.mkdir(parents=True, exist_ok=True)
 
-    z, transform, crs, factor = read_dem(dem_path, max_cells)
+    z, transform, crs, factor = read_dem(dem_path, max_cells, resolution_m)
     dx, dy = abs(transform.a), abs(transform.e)
     mask = np.ma.getmaskarray(z) | ~np.isfinite(z.filled(np.nan))
     if mask.all():
@@ -180,11 +194,16 @@ def main():
               'edge_cells_trimmed': int(trimmed), 'interior_nodata_cells': int(mask.sum()),
               'rain_mm_hr': rain or None}
     duration = param('DURATION_HOURS', None, float)
-    if inflow:
-        lon, lat = param('INFLOW_LON', None, float), param('INFLOW_LAT', None, float)
+    if rain_file:
+        cfg['rain_series'], rain_total = rain_series(rain_file, param('START'), param('END'))
+        record.update(rain_file=rain_file, rain_total_mm=rain_total)
+    cfg['sources'] = []
+    entered = []
+    for spec in inflows:
+        lon, lat, inflow = spec.get('lon'), spec.get('lat'), spec.get('file')
         if lon is None or lat is None:
-            fail('inflow_lon and inflow_lat give where the inflow enters')
-        series, col, units, t0, t1, note = hydrograph(inflow, param('FLOW_COL'), param('FLOW_UNITS'), param('START'), param('END'), scale)
+            fail(f'inflow {inflow}: give lon and lat (inflow_lon, inflow_lat) where it enters')
+        series, col, units, t0, t1, note = hydrograph(inflow, spec.get('flow_col'), spec.get('flow_units'), param('START'), param('END'), scale)
         from pyproj import Transformer
         x, y = Transformer.from_crs('EPSG:4326', crs, always_xy=True).transform(lon, lat)
         col_i, row_i = ~transform * (x, y)
@@ -197,10 +216,12 @@ def main():
         rr, cc = np.unravel_index(np.argmin(win), win.shape)
         rr, cc = rr + r0, cc + c0
         cells = [(h - 1 - r) * w + c for r in range(max(0, rr - 1), min(h, rr + 2)) for c in range(max(0, cc - 1), min(w, cc + 2)) if not mask[r, c]]
-        cfg['sources'] = [{'cells': cells, 'series': series}]
+        cfg['sources'].append({'cells': cells, 'series': series})
         duration = duration or series[-1][0] / 3600
-        record.update(inflow=inflow, inflow_column=col, inflow_units=units, inflow_window=[t0, t1], time_scale=scale,
-                      inflow_cell_elevation_m=round(float(bed[rr, cc]), 2), peak_inflow_m3s=max(q for _, q in series))
+        entered.append({'file': inflow, 'column': col, 'units': units, 'lon': lon, 'lat': lat,
+                        'cell_elevation_m': round(float(bed[rr, cc]), 2), 'peak_m3s': max(q for _, q in series)})
+        record.update(inflow=inflows[0]['file'], inflow_window=[t0, t1], time_scale=scale, inflows=entered,
+                      peak_inflow_m3s=round(sum(e['peak_m3s'] for e in entered), 2))
         if note:
             record['inflow_note'] = note
     if not duration:
@@ -224,6 +245,9 @@ def main():
                 emit(type='progress', message=f'no WebGPU adapter ({p.stderr.strip()[-200:]}); using the CPU reference solver')
                 p = None
         if p is None:
+            if w * h > CPU_MAX_CELLS:
+                fail(f'no WebGPU adapter, and {w} x {h} cells is too many for the CPU reference solver '
+                     f'(at most {CPU_MAX_CELLS:,}): run where a GPU is available or give a coarser resolution_m')
             p = subprocess.run([node, str(HERE / 'solve.mjs'), str(work)], capture_output=True, text=True)
         if p.returncode != 0:
             fail(f'FluxCell solver failed: {(p.stderr or p.stdout).strip()[-1500:]}')
@@ -232,6 +256,8 @@ def main():
         frames = np.fromfile(work / 'frames.f32', dtype='<f4').reshape(-1, h, w)[:, ::-1, :]
         maxd = np.fromfile(work / 'max_depth.f32', dtype='<f4').reshape(h, w)[::-1, :]
         arr = np.fromfile(work / 'arrival_s.f32', dtype='<f4').reshape(h, w)[::-1, :] / 3600
+        vmax_c = np.fromfile(work / 'max_speed.f32', dtype='<f4').reshape(h, w)[::-1, :]
+        dv_c = np.fromfile(work / 'max_dv.f32', dtype='<f4').reshape(h, w)[::-1, :]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -240,10 +266,22 @@ def main():
     prof = {'driver': 'GTiff', 'width': w, 'height': h, 'count': 1, 'dtype': 'float32', 'crs': crs,
             'transform': transform, 'nodata': np.nan, 'compress': 'deflate'}
     files = {}
-    for name, a in (('max_depth_m.tif', np.where(mask, np.nan, maxd)), ('arrival_time_h.tif', np.where(mask, np.nan, arr))):
+    wet = (maxd > thr) & ~mask
+    haz = hazard_class(maxd, vmax_c, dv_c, wet)
+    for name, a in (('max_depth_m.tif', np.where(mask, np.nan, maxd)), ('arrival_time_h.tif', np.where(mask, np.nan, arr)),
+                    ('max_velocity_m_s.tif', np.where(wet, vmax_c, np.nan)), ('max_depth_velocity_m2_s.tif', np.where(wet, dv_c, np.nan))):
         with rasterio.open(outdir / name, 'w', **prof) as dst:
             dst.write(a.astype('float32'), 1)
         files[name] = str(outdir / name)
+    with rasterio.open(outdir / 'flood_hazard_class.tif', 'w', **dict(prof, dtype='uint8', nodata=0)) as dst:
+        dst.write(haz, 1)
+    files['flood_hazard_class.tif'] = str(outdir / 'flood_hazard_class.tif')
+    cell_km2 = abs(transform.a * transform.e) / 1e6
+    hz = pd.DataFrame({'class': [f'H{k}' for k in range(1, 7)], 'description': HAZARD_TEXT,
+                       'area_km2': [round(float((haz == k).sum() * cell_km2), 4) for k in range(1, 7)]})
+    hz.to_csv(outdir / 'flood_hazard_areas.csv', index=False)
+    files['flood_hazard_areas.csv'] = str(outdir / 'flood_hazard_areas.csv')
+    files['flood_extent.geojson'] = extent_geojson(wet, transform, crs, outdir / 'flood_extent.geojson')
     ts = pd.DataFrame(run['frames'])
     ts.insert(1, 'time_h', ts['time_s'] / 3600)
     ts.to_csv(outdir / 'flood_timeseries.csv', index=False)
@@ -260,6 +298,9 @@ def main():
         dst.descriptions = tuple(names)
     files['depth_frames_m.tif'] = str(outdir / 'depth_frames_m.tif')
     files.update(figures(bed, frames, maxd, ts, thr, dx, outdir))
+    files.update(hazard_map(bed, haz, dx, transform, crs, outdir))
+    hwm_event = param('HWM_EVENT', '')
+    validation = validate_hwm(hwm_event, bed, maxd, wet, transform, crs, outdir, files) if hwm_event else None
 
     supplied = ts['source_volume_m3'].iloc[-1]
     complete({**record, 'scheme': run['scheme'], 'steps': run['steps'], 'wall_seconds': round(run['wall_seconds'], 1),
@@ -267,13 +308,205 @@ def main():
               'depth_frames': files['depth_frames_m.tif'], 'file': files['flood_timeseries.csv'],
               'peak_flooded_area_km2': round(float(ts['flooded_area_km2'].max()), 4),
               'max_depth_m': round(float(np.nanmax(maxd)), 3),
+              'max_velocity_m_s': round(float(np.nanmax(np.where(wet, vmax_c, np.nan))), 3) if wet.any() else 0.0,
+              'cell_size_m': round(dx, 2),
+              'hazard_area_km2': {r['class']: r['area_km2'] for _, r in hz.iterrows()},
+              'extent': files['flood_extent.geojson'], 'hazard': files['flood_hazard_class.tif'],
+              **({'hwm_validation': validation} if validation else {}),
               'inflow_volume_m3': round(float(supplied), 1),
               'boundary_outflow_m3': round(float(ts['boundary_outflow_m3'].iloc[-1]), 1),
               'relative_mass_error': float(run['mass_error_m3'] / supplied) if supplied else None,
               'assumptions': [f'uniform Manning n = {manning}', f'{boundary} boundaries on all edges',
                               f'DEM averaged {factor} x {factor}' if factor > 1 else 'DEM at native resolution',
-                              'bare-earth DEM: no buildings, culverts or channel bathymetry below the water surface'],
+                              'bare-earth DEM: no buildings, culverts or channel bathymetry below the water surface',
+                              'hazard classes from each cell\'s maximum depth, velocity and depth x velocity over the run, which need not occur at the same time (conservative)'],
               'files': files, 'output_file': files['max_depth_m.tif']})
+
+
+# Grid limits: GPU runs take millions of cells; the CPU reference solver is for small grids.
+MAX_GRID_CELLS = 16_000_000
+CPU_MAX_CELLS = 250_000
+
+# General flood hazard vulnerability curves of Australian Rainfall and Runoff (Smith et al. 2014;
+# Ball et al. 2019, Book 6 Chapter 7): limits of depth (m), velocity (m/s) and depth x velocity (m2/s).
+HAZARD_LIMITS = [(0.3, 2.0, 0.3), (0.5, 2.0, 0.6), (1.2, 2.0, 0.6), (2.0, 2.0, 1.0), (4.0, 4.0, 4.0)]
+HAZARD_TEXT = ['H1 generally safe for people, vehicles and buildings',
+               'H2 unsafe for small vehicles',
+               'H3 unsafe for vehicles, children and the elderly',
+               'H4 unsafe for people and all vehicles',
+               'H5 unsafe for people and vehicles; buildings need engineering design',
+               'H6 unsafe for people and vehicles; all buildings vulnerable to failure']
+HAZARD_COLORS = ['#c7e9b4', '#7fcdbb', '#fed976', '#fd8d3c', '#e31a1c', '#800026']
+
+
+def hazard_class(d, v, dv, wet):
+    """ARR hazard class 1-6 per flooded cell (0 where dry): the first class whose limits all hold."""
+    out = np.zeros(d.shape, dtype='uint8')
+    left = wet.copy()
+    for k, (dl, vl, dvl) in enumerate(HAZARD_LIMITS, start=1):
+        hit = left & (d <= dl) & (v <= vl) & (dv <= dvl)
+        out[hit] = k
+        left &= ~hit
+    out[left] = 6
+    return out
+
+
+def extent_geojson(wet, transform, crs, path):
+    """The flooded area (maximum depth above the threshold) as polygons in longitude/latitude."""
+    import json as _json
+    from rasterio.features import shapes
+    from rasterio.warp import transform_geom
+    feats = [{'type': 'Feature', 'properties': {'flooded': True},
+              'geometry': transform_geom(crs, 'EPSG:4326', g, precision=6)}
+             for g, val in shapes(wet.astype('uint8'), mask=wet, transform=transform) if val == 1]
+    Path(path).write_text(_json.dumps({'type': 'FeatureCollection', 'features': feats}))
+    return str(path)
+
+
+def hazard_map(bed, haz, dx, transform, crs, outdir):
+    """Hazard classes over a hillshade, in the DEM's projection (on a basemap in the figure viewer)."""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LightSource, ListedColormap, BoundaryNorm
+    from matplotlib.patches import Patch
+    shade = LightSource(azdeg=315, altdeg=45).hillshade(np.nan_to_num(bed, nan=np.nanmin(bed)), vert_exag=2, dx=dx, dy=dx)
+    h, w = haz.shape
+    x0, y1 = transform * (0, 0)
+    x1, y0 = transform * (w, h)
+    try:
+        import cartopy.crs as ccrs
+        epsg = crs.to_epsg()
+        proj = ccrs.epsg(epsg) if epsg else None
+    except Exception:
+        proj = None
+    fig = plt.figure(figsize=(7, 6))
+    ax = fig.add_subplot(projection=proj) if proj is not None else fig.add_subplot()
+    ext = [x0, x1, y0, y1]
+    kw = {'transform': proj} if proj is not None else {}
+    ax.imshow(shade, cmap='gray', extent=ext, origin='upper', **kw)
+    cm = ListedColormap(HAZARD_COLORS)
+    ax.imshow(np.ma.masked_equal(haz, 0), cmap=cm, norm=BoundaryNorm(np.arange(0.5, 7.5), cm.N), extent=ext, origin='upper', interpolation='nearest', **kw)
+    present = sorted(set(np.unique(haz)) - {0})
+    ax.legend(handles=[Patch(color=HAZARD_COLORS[k - 1], label=HAZARD_TEXT[k - 1]) for k in present],
+              loc='upper left', bbox_to_anchor=(1.02, 1), fontsize=8, frameon=False, title='Flood hazard (ARR)')
+    ax.set_title(f'Flood hazard classes at {dx:.0f} m')
+    fig.savefig(outdir / 'flood_hazard.png', dpi=200, bbox_inches='tight')
+    plt.close(fig)
+    return {'flood_hazard.png': str(outdir / 'flood_hazard.png')}
+
+
+STN_API = 'https://api.waterdata.usgs.gov/stnservices'
+
+
+def validate_hwm(event, bed, maxd, wet, transform, crs, outdir, files):
+    """Simulated maximum water surface against the surveyed high-water marks of a USGS STN event.
+
+    Each mark's NAVD88 elevation is compared with the bed elevation plus the maximum depth of the
+    cell that holds it (marks outside the grid, or of another vertical datum, are left out), and
+    each mark is checked for lying inside the simulated flood extent (Bales and Wagner 2009).
+    """
+    import urllib.request
+    import pandas as pd
+    from pyproj import Transformer
+    # STN refuses requests without a named client
+    get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'HydroClaw flood validation', 'Accept': 'application/json'}), timeout=120)
+    with get(f'{STN_API}/hwms/?event={int(event)}') as r:
+        marks = json.loads(r.read().decode())
+    with get(f'{STN_API}/verticaldatums/') as r:
+        datums = {d['id']: d.get('abbreviation') or d.get('name') for d in json.loads(r.read().decode())}
+    to_grid = Transformer.from_crs('EPSG:4326', crs, always_xy=True)
+    inv = ~transform
+    h, w = maxd.shape
+    rows = []
+    for m in marks:
+        if m.get('elev_ft') is None or m.get('latitude_dd') is None:
+            continue
+        x, y = to_grid.transform(m['longitude_dd'], m['latitude_dd'])
+        c, r_ = inv * (x, y)
+        c, r_ = int(c), int(r_)
+        if not (0 <= r_ < h and 0 <= c < w) or not np.isfinite(bed[r_, c]):
+            continue
+        datum = datums.get(m.get('vdatum'), str(m.get('vdatum')))
+        if 'NAVD' not in str(datum).upper():
+            continue
+        obs = float(m['elev_ft']) * 0.3048
+        sim = float(bed[r_, c] + maxd[r_, c]) if wet[r_, c] else np.nan
+        rows.append({'hwm_id': m['id'], 'longitude': m['longitude_dd'], 'latitude': m['latitude_dd'],
+                     'quality': m.get('hwm_quality'), 'observed_wse_m': round(obs, 3), 'ground_m': round(float(bed[r_, c]), 3),
+                     'simulated_wse_m': round(sim, 3) if np.isfinite(sim) else None, 'inside_extent': bool(wet[r_, c]),
+                     'residual_m': round(sim - obs, 3) if np.isfinite(sim) else None})
+    if not rows:
+        return {'event': int(event), 'marks_in_domain': 0, 'note': 'no NAVD88 high-water marks of this event fall inside the model grid'}
+    t = pd.DataFrame(rows)
+    t.to_csv(outdir / 'hwm_comparison.csv', index=False)
+    files['hwm_comparison.csv'] = str(outdir / 'hwm_comparison.csv')
+    res = t['residual_m'].dropna()
+    out = {'event': int(event), 'marks_in_domain': len(t), 'marks_inside_extent': int(t['inside_extent'].sum()),
+           'hit_rate': round(float(t['inside_extent'].mean()), 3), 'compared': len(res),
+           'bias_m': round(float(res.mean()), 3) if len(res) else None,
+           'rmse_m': round(float(np.sqrt((res ** 2).mean())), 3) if len(res) else None,
+           'mae_m': round(float(res.abs().mean()), 3) if len(res) else None,
+           'within_0_3_m': round(float((res.abs() <= 0.3).mean()), 3) if len(res) else None,
+           'file': files['hwm_comparison.csv']}
+    if len(res):
+        import matplotlib
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+        d = t.dropna(subset=['residual_m'])
+        fig, ax = plt.subplots(figsize=(5.5, 5.2))
+        ax.scatter(d['observed_wse_m'], d['simulated_wse_m'], s=14, color='#1f4e79', label=f'High-water marks (n = {len(d)})')
+        lo, hi = float(min(d['observed_wse_m'].min(), d['simulated_wse_m'].min())), float(max(d['observed_wse_m'].max(), d['simulated_wse_m'].max()))
+        ax.plot([lo, hi], [lo, hi], color='k', lw=1, label='1:1')
+        ax.set_xlabel('Observed high-water elevation (m NAVD88)')
+        ax.set_ylabel('Simulated maximum water surface (m NAVD88)')
+        ax.set_title(f"Bias {out['bias_m']:+.2f} m, RMSE {out['rmse_m']:.2f} m; {out['hit_rate']:.0%} of marks inside the extent", fontsize=9)
+        ax.legend(frameon=False, fontsize=8)
+        fig.savefig(outdir / 'hwm_validation.png', dpi=200, bbox_inches='tight')
+        plt.close(fig)
+        files['hwm_validation.png'] = str(outdir / 'hwm_validation.png')
+    return out
+
+
+def rain_series(path, start, end):
+    """Rain as [[t (s from start), rate (m/s)], ...] from a CSV of depth per interval (date, mm).
+
+    Each value is the depth fallen in the interval that ends at its time (MRMS and gauge
+    convention); the rate holds over that interval.
+    """
+    import pandas as pd
+    d = pd.read_csv(path)
+    tc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)
+    num = [c for c in d.columns if c != tc and pd.api.types.is_numeric_dtype(d[c])]
+    vc = next((c for c in num if 'precip' in str(c).lower() or 'rain' in str(c).lower()), num[0] if num else None)
+    if tc is None or vc is None:
+        fail(f'rain_file {path}: needs a date column and a rain depth column (mm)')
+    t = pd.to_datetime(d[tc], utc=True)
+    if not start:
+        fail('rain_file needs start (the simulation start time)')
+    t0 = pd.Timestamp(start)
+    t0 = t0.tz_convert('UTC') if t0.tzinfo else t0.tz_localize('UTC')
+    s = pd.Series(pd.to_numeric(d[vc], errors='coerce').values, index=t).sort_index()
+    if end:
+        t1 = pd.Timestamp(end)
+        t1 = t1.tz_convert('UTC') if t1.tzinfo else t1.tz_localize('UTC')
+        s = s[(s.index > t0) & (s.index <= t1 + pd.Timedelta(hours=1))]
+    else:
+        s = s[s.index > t0]
+    if s.isna().any():
+        fail(f'rain_file {path}: {int(s.isna().sum())} missing values in the run window; nothing is assumed')
+    out, prev = [], t0
+    for ti, mm in s.items():
+        dt = (ti - prev).total_seconds()
+        if dt <= 0:
+            continue
+        rate = float(mm) / 1000 / dt
+        a, b = (prev - t0).total_seconds(), (ti - t0).total_seconds()
+        out += [[a, rate], [b, rate]]
+        prev = ti
+    if not out:
+        fail(f'rain_file {path}: no values after start {start}')
+    return out, round(float(s.sum()), 2)
 
 
 def figures(bed, frames, maxd, ts, thr, dx, outdir):

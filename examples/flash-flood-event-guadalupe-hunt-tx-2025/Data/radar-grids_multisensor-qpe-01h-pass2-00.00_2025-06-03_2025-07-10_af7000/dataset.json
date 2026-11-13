@@ -1,0 +1,46 @@
+{
+  "id": "radar-grids_multisensor-qpe-01h-pass2-00.00_2025-06-03_2025-07-10_af7000",
+  "source": "fetch.radar.grids",
+  "request": {
+    "end": "2025-07-10",
+    "geometry": "{steps.basin.output_file}",
+    "product": "MultiSensor_QPE_01H_Pass2_00.00",
+    "source": "mrms",
+    "start": "2025-06-03"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T06:35:24.476Z",
+      "files": {
+        "precipitation_mrms.nc": {
+          "sha256": "4c83217fdb51e4b88d119f6094b32e4b2e35af12b49ac900a15347384bea2b9b",
+          "bytes": 172104
+        }
+      },
+      "records": null,
+      "period": {
+        "start": "2025-06-03 00:00:00Z",
+        "end": "2025-07-10 00:00:00Z"
+      },
+      "tool": {
+        "method": "fetch.mrms_aws@python:rasterio",
+        "packages": {
+          "rasterio": "1.5.2",
+          "xarray": "2026.9.0",
+          "netCDF4": "1.7.5.1.post1",
+          "geopandas": "1.2.0"
+        },
+        "script_sha256": "44312db3e2281feaa68f3fbc40d3e66ce92b9a356da1ed7545d13f9927857c05"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T06-33-44-260Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "qpe"
+    }
+  ],
+  "current": "v1"
+}

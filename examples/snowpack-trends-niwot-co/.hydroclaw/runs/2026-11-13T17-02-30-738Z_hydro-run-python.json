@@ -1,0 +1,56 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794589350105-e76026",
+    "step": "publication_coverage",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T17:02:30.738Z",
+  "finishedAt": "2026-11-13T17:02:32.752Z",
+  "exitCode": 0,
+  "params": {
+    "name": "publication_coverage",
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "\nimport pandas as pd\nimport numpy as np\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\napply_publication_style()\np=inputs()\n\ndf=pd.read_csv(p[\"file\"])\ndt=pd.to_datetime(df[p.get(\"date_col\",\"date\")])\nv=pd.to_numeric(df[p[\"column\"]],errors=\"coerce\")\nwy=dt.dt.year+(dt.dt.month>=10)\nfraction=v.notna().groupby(wy).mean()\nfig,ax=plt.subplots(figsize=(7.2,3.2))\nax.bar(fraction.index,fraction*100,color=PALETTE[\"blue_main\"],width=.82)\nax.set_xlabel(\"Water year\"); ax.set_ylabel(\"Daily SWE coverage (%)\")\nax.margins(x=.02,y=.08)\nfinalize_figure(fig,out(\"data_coverage.png\"))\ncomplete({\"figure\":out(\"data_coverage.png\"),\"pdf\":out(\"data_coverage.pdf\")})\n",
+    "inputs": {
+      "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+      "column": "swe_mm",
+      "date_col": "date"
+    },
+    "output_dir": "Analysis/q1/publication_coverage",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "figure": "Analysis\\q1\\publication_coverage\\data_coverage.png",
+    "pdf": "Analysis\\q1\\publication_coverage\\data_coverage.pdf",
+    "script": ".hydroclaw/scripts/20261113T170231Z_publication_coverage.py",
+    "script_sha256": "c46dc8b74342622e88476875676664d507d3873a96c3036e896a4ae4e21020e0",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "type": "complete"
+  }
+}

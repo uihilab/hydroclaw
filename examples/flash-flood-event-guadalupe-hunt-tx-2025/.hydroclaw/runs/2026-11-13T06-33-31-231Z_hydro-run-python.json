@@ -1,0 +1,69 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "atlas14",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:31.231Z",
+  "finishedAt": "2026-11-13T06:33:35.077Z",
+  "exitCode": 0,
+  "params": {
+    "name": "atlas14",
+    "method_id": "fetch.atlas14_pfds@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import pandas as pd\nimport numpy as np\nimport io, json, re\nfrom urllib.request import urlopen, Request\nfrom urllib.parse import urlencode, urlparse\np=inputs()\nurl=str(p['url']).strip(); lat=float(p['lat']) if p.get('lat') is not None else None; lon=float(p['lon']) if p.get('lon') is not None else None\nextra={k:v for k,v in p.items() if k not in ('url','lat','lon','start','end') and isinstance(v,(str,int,float))}\ndef get(u,accept=None):\n    return urlopen(Request(u,headers={'Accept':accept} if accept else {}),timeout=120).read().decode('utf-8','replace')\nhost=urlparse(url).netloc\n\nif 'usdmdataservices.unl.edu' in host:\n    # U.S. Drought Monitor county statistics: county FIPS of the point from the Census Bureau geocoder.\n    if lat is None or lon is None: fail('lat and lon are required for the USDM county statistics')\n    g=json.loads(get('https://geocoding.geo.census.gov/geocoder/geographies/coordinates?'+urlencode({'x':lon,'y':lat,'benchmark':'Public_AR_Current','vintage':'Current_Current','layers':'Counties','format':'json'})))\n    counties=g['result']['geographies'].get('Counties') or []\n    if not counties: fail('The Census geocoder found no U.S. county at lat=%s lon=%s'%(lat,lon))\n    fips=counties[0]['GEOID']; county=counties[0]['NAME']\n    start=pd.Timestamp(p.get('start') or '2000-01-01'); end=pd.Timestamp(p.get('end') or pd.Timestamp.today().normalize())\n    q={'aoi':fips,'startdate':'%d/%d/%d'%(start.month,start.day,start.year),'enddate':'%d/%d/%d'%(end.month,end.day,end.year),'statisticsType':1}\n    base=url.rstrip('/')+'/'\n    a=pd.read_csv(io.StringIO(get(base+'GetDroughtSeverityStatisticsByAreaPercent?'+urlencode(q),'text/csv')),dtype={'FIPS':str})\n    b=pd.read_csv(io.StringIO(get(base+'GetDSCI?'+urlencode(q),'text/csv')),dtype={'FIPS':str})\n    if a.empty: fail('USDM returned no county statistics for '+county+' in the requested period')\n    a['date']=pd.to_datetime(a['MapDate'].astype(str),format='%Y%m%d'); b['date']=pd.to_datetime(b['MapDate'].astype(str),format='%Y%m%d')\n    d=a.merge(b[['date','DSCI']],on='date',how='left').sort_values('date')\n    result=pd.DataFrame({'date':d['date'].dt.strftime('%Y-%m-%d'),'d1_pct':d['D1'],'dsci':d['DSCI'],'none_pct':d['None'],'d0_pct':d['D0'],'d2_pct':d['D2'],'d3_pct':d['D3'],'d4_pct':d['D4']})\n    path=out('usdm_county_'+fips+'.csv'); result.to_csv(path,index=False)\n    complete({'output_file':str(path),'rows':len(result),'fips':fips,'county':county,'lat':lat,'lon':lon,'start':result.date.iloc[0],'end':result.date.iloc[-1],\n              'requested_start':str(start.date()),'requested_end':str(end.date()),'units':'percent of county area (cumulative: dN_pct = DN or worse); DSCI 0-500',\n              'source':base+'GetDroughtSeverityStatisticsByAreaPercent and GetDSCI (statisticsType=1)'})\n\nelif 'hdsc.nws.noaa.gov' in host and 'fe_text' in url:\n    # NOAA Atlas 14 PFDS: the mean table plus the 90% interval tables (fe_text_lwr / fe_text_uppr).\n    if lat is None or lon is None: fail('lat and lon are required for NOAA Atlas 14 PFDS')\n    q=urlencode({'lat':lat,'lon':lon,**extra})\n    def table(u):\n        text=get(u+'?'+q)\n        lines=text.splitlines(); i=next((k for k,l in enumerate(lines) if l.startswith('by duration for ARI')),None)\n        if i is None: fail('NOAA Atlas 14 returned no estimates for lat=%s lon=%s (outside Atlas 14 coverage?): '%(lat,lon)+' '.join(lines[:3])[:200])\n        aris=[int(v) for v in lines[i].split(':,')[1].split(',')]\n        rows=[]\n        for l in lines[i+1:]:\n            m=re.match(r'^\\s*([0-9]+-(?:min|hr|day)):,\\s*(.*)$',l)\n            if not m: break\n            for ari,v in zip(aris,m.group(2).split(',')): rows.append((m.group(1),ari,float(v)))\n        return pd.DataFrame(rows,columns=['duration','return_period_yr','value']),lines\n    mean,lines=table(url)\n    header={l.split(':',1)[0].strip():l.split(':',1)[1].strip() for l in lines[:12] if ':' in l}\n    unit='in' if str(extra.get('units','english'))=='english' else 'mm'\n    if str(extra.get('data','depth'))=='intensity': unit+='_per_hr'\n    name=str(extra.get('data','depth'))+'_'+unit\n    result=mean.rename(columns={'value':name})\n    if url.endswith('fe_text_mean.csv'):\n        for tag,col in (('lwr','lower_'+unit),('uppr','upper_'+unit)):\n            b,_=table(url.replace('fe_text_mean.csv','fe_text_'+tag+'.csv'))\n            result=result.merge(b.rename(columns={'value':col}),on=['duration','return_period_yr'],how='left')\n    path=out('atlas14_pfds.csv'); result.to_csv(path,index=False)\n    complete({'output_file':str(path),'rows':len(result),'lat':lat,'lon':lon,'units':unit,'series':extra.get('series'),'atlas':header.get('NOAA Atlas 14 Volume 8 Version 2',None) or next((l for l in lines[:3] if 'Atlas 14' in l),None),\n              'project_area':header.get('Project area'),'interval':'90% confidence bounds' if 'lower_'+unit in result else None,'source':url+'?'+q})\n\nelse:\n    # A plain published table (CSV or whitespace-delimited text); rows nearest the location are kept when it has coordinates.\n    full=url+('?'+urlencode(extra) if extra else '')\n    text=get(full)\n    d=pd.read_csv(io.StringIO(text),sep=None,engine='python',comment='#')\n    if d.shape[1]==1: d=pd.read_csv(io.StringIO(text),sep=r'\\s+',comment='#')\n    if d.empty: fail('The table at '+full+' has no rows')\n    cols={c.lower():c for c in d.columns}\n    la=next((cols[c] for c in ('lat','latitude','y') if c in cols),None); lo=next((cols[c] for c in ('lon','long','longitude','x') if c in cols),None)\n    note=None\n    if la and lo and lat is not None and lon is not None:\n        dist=((pd.to_numeric(d[la],errors='coerce')-lat)**2+(pd.to_numeric(d[lo],errors='coerce')-lon)**2)**0.5\n        d=d[dist==dist.min()]; note='rows at the nearest coordinates, %.4f deg (lat/lon distance) from the request'%float(dist.min())\n    path=out('table.csv'); d.to_csv(path,index=False)\n    complete({'output_file':str(path),'rows':len(d),'columns':list(map(str,d.columns))[:30],'lat':lat,'lon':lon,'selection':note,'source':full})\n",
+    "inputs": {
+      "lat": 30.0622,
+      "lon": -99.3214,
+      "series": "pds",
+      "data": "depth",
+      "units": "metric",
+      "type": "pf",
+      "url": "https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv"
+    },
+    "output_dir": "Data/precipitation-frequency_2289ee"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\precipitation-frequency_2289ee\\atlas14_pfds.csv": "d9ab88d5dc6499f6e57717d9dba6edbc4971a91556eac5342a15a9a4ad503059"
+  },
+  "result": {
+    "output_file": "Data\\precipitation-frequency_2289ee\\atlas14_pfds.csv",
+    "rows": 190,
+    "lat": 30.0622,
+    "lon": -99.3214,
+    "units": "mm",
+    "series": "pds",
+    "atlas": "NOAA Atlas 14 Volume 11 Version 2",
+    "project_area": "Texas",
+    "interval": "90% confidence bounds",
+    "source": "https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv?lat=30.0622&lon=-99.3214&series=pds&data=depth&units=metric&type=pf",
+    "script": ".hydroclaw/scripts/20261113T063332Z_atlas14.py",
+    "script_sha256": "3952a3ef0679f3c0079664307c7b73371e57e4a3307eadbc6d8c1ec3e6959826",
+    "packages": {
+      "pandas": "3.1.1"
+    },
+    "method_id": "fetch.atlas14_pfds@python:pandas",
+    "type": "complete"
+  }
+}

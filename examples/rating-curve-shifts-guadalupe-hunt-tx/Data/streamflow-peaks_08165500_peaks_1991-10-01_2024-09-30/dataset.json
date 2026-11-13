@@ -1,0 +1,37 @@
+{
+  "id": "streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30",
+  "source": "fetch.streamflow.peaks",
+  "request": {
+    "end": "2024-09-30",
+    "product": "peaks",
+    "site": "08165500",
+    "start": "1991-10-01"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-12T20:56:46.894Z",
+      "files": {
+        "usgs_08165500_peaks.csv": {
+          "sha256": "dc0818b50d618516a635f09af740c5260666c29692bd848fc4b737f11d4ea3b2",
+          "bytes": 865
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": null,
+        "packages": null,
+        "script_sha256": null
+      },
+      "provenance": ".hydroclaw/runs/2026-11-12T20-56-43-195Z_hydro-fetch-usgs.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "peaks"
+    }
+  ],
+  "current": "v1"
+}

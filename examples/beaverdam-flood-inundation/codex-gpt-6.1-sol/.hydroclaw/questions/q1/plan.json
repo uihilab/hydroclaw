@@ -9,7 +9,7 @@
   "title": "Custom analysis",
   "goal": null,
   "edits": null,
-  "createdAt": "2026-11-09T05:52:58.515Z",
+  "createdAt": "2026-11-13T17:45:02.250Z",
   "status": "ready",
   "scope": {
     "confirmed": true,
@@ -204,7 +204,7 @@
           "citation": "Chegini2021",
           "snippet": null,
           "docs": null,
-          "availability": "ready",
+          "availability": "installs_on_first_use",
           "validated": false,
           "established": true,
           "validation": null,
@@ -217,6 +217,7 @@
           "estimatedSeconds": 30,
           "reasons": [
             "established package: elevatr::get_elev_raster [Chegini2021]",
+            "first run installs elevatr into HydroClaw's private R library",
             "runs as an agent-written script via run_method"
           ]
         }
@@ -302,30 +303,48 @@
       "id": "fig_inundation_simulation",
       "baseId": "fig_inundation_simulation",
       "each": null,
-      "capability": "figure.map",
-      "label": "Map of sites, polygons or a gridded field",
+      "capability": "figure.multipanel",
+      "label": "Multi-panel figure comparing places on shared axes",
       "purpose": "Map of sites, polygons or a gridded field of dynamic 2-d flood inundation (shallow-water equations) on a dem, forced by an observed hydrograph and/or rainfall",
       "optional": true,
       "dependsOn": [
+        "fetch_usgs_3dep_dem",
         "inundation_simulation",
         "roughness_low",
-        "roughness_high"
+        "roughness_high",
+        "fetch_surface_marks"
       ],
       "params": {
         "name": "fig_inundation_simulation",
-        "method_id": "figure.map.cartopy@python:cartopy",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
         "packages": [
-          "cartopy"
+          "matplotlib"
         ],
         "imports": [
-          "cartopy"
+          "matplotlib"
         ],
-        "script": "from pathlib import Path\nimport numpy as np\nimport pandas as pd\nimport rasterio\nfrom rasterio.warp import calculate_default_transform, reproject, Resampling\nfrom rasterio.transform import array_bounds\nimport matplotlib.pyplot as plt\nfrom matplotlib.colors import Normalize\nfrom matplotlib.ticker import MaxNLocator\nfrom hydro_style import apply_publication_style, finalize_figure, show, label\n\np = inputs()\nthreshold = float(p.get('threshold', 0.1))\ndef depth_file(value):\n    f = Path(value)\n    if f.is_dir():\n        f = f / 'max_depth_m.tif'\n    if not f.is_file():\n        raise FileNotFoundError(f)\n    return f\n\nsources = [depth_file(p[k]) for k in ('low_file', 'file', 'high_file')]\nnames = ['Low roughness (n = 0.025)', 'Baseline (n = 0.035)', 'High roughness (n = 0.050)']\narrays = []\nwith rasterio.open(sources[1]) as ref:\n    if ref.crs is None:\n        raise ValueError('Depth raster has no CRS')\n    # Keep the complete source footprint and a common geographic display grid.\n    transform, width, height = calculate_default_transform(ref.crs, 'EPSG:4326', ref.width, ref.height, *ref.bounds)\n    bounds = array_bounds(height, width, transform)\nrows = []\nfor name, source in zip(names, sources):\n    with rasterio.open(source) as ds:\n        a = ds.read(1, masked=True).astype(float).filled(np.nan)\n        valid = np.isfinite(a) & (a >= 0)\n        wet = valid & (a >= threshold)\n        # Equal-area reprojection for area statistics; never treat angular cells as metres.\n        at, aw, ah = calculate_default_transform(ds.crs, 'EPSG:5070', ds.width, ds.height, *ds.bounds)\n        wet_area = np.zeros((ah, aw), dtype='uint8')\n        reproject(wet.astype('uint8'), wet_area, src_transform=ds.transform, src_crs=ds.crs,\n                  dst_transform=at, dst_crs='EPSG:5070', resampling=Resampling.nearest)\n        area_km2 = float(wet_area.sum()) * abs(at.a * at.e - at.b * at.d) / 1e6\n        rows.append({'scenario': name, label('Inundated area', 'area'):\n                     float(show(area_km2, 'area')),\n                     'maximum_depth_display_units': float(show(np.nanmax(a[valid]), 'water_depth')),\n                     'mean_inundated_depth_display_units': float(show(np.mean(a[wet]), 'water_depth')) if wet.any() else np.nan})\n        dest = np.full((height, width), np.nan, dtype='float32')\n        reproject(np.where(valid, a, np.nan), dest, src_transform=ds.transform, src_crs=ds.crs,\n                  src_nodata=np.nan, dst_transform=transform, dst_crs='EPSG:4326',\n                  dst_nodata=np.nan, resampling=Resampling.nearest)\n        arrays.append(np.ma.masked_invalid(np.where(dest >= threshold, show(dest, 'water_depth'), np.nan)))\n\napply_publication_style()\nfig = plt.figure(figsize=(15, 5.5))\ngs = fig.add_gridspec(1, 3, left=0.075, right=0.865, bottom=0.19, top=0.94, wspace=0.09)\naxes = []\nfinite_max = [float(a.max()) for a in arrays if a.count()]\nnorm = Normalize(vmin=0, vmax=max(finite_max) if finite_max else 1)\nwest, south, east, north = bounds\nfor i, (name, a) in enumerate(zip(names, arrays)):\n    ax = fig.add_subplot(gs[0, i], sharex=axes[0] if axes else None, sharey=axes[0] if axes else None)\n    axes.append(ax)\n    image = ax.imshow(a, extent=(west, east, south, north), origin='upper',\n                      cmap='viridis', norm=norm, interpolation='nearest', aspect=1 / np.cos(np.deg2rad((south+north)/2)))\n    ax.set_xlim(west, east)\n    ax.set_ylim(south, north)\n    ax.set_xlabel('Longitude (°E)', labelpad=10)\n    if i == 0:\n        ax.set_ylabel('Latitude (°N)', labelpad=10)\n    else:\n        ax.tick_params(labelleft=False)\n    ax.xaxis.set_major_locator(MaxNLocator(nbins=3))\n    ax.yaxis.set_major_locator(MaxNLocator(nbins=4))\n    ax.ticklabel_format(useOffset=False, style='plain', axis='both')\n    ax.text(0.03, 0.97, name, transform=ax.transAxes, ha='left', va='top',\n            fontsize=9, bbox={'facecolor':'white', 'edgecolor':'none', 'alpha':0.85})\ncax = fig.add_axes([0.90, 0.27, 0.015, 0.56])\ncb = fig.colorbar(image, cax=cax)\ncb.set_label(label('Maximum depth', 'water_depth'), labelpad=10)\nfigure = out('maximum_depth_sensitivity.png')\nfinalize_figure(fig, figure)\nplt.close(fig)\ntable = pd.DataFrame(rows)\ntable = table.rename(columns={'maximum_depth_display_units':label('Maximum depth', 'water_depth'),\n                             'mean_inundated_depth_display_units':label('Mean inundated depth', 'water_depth')})\ntable.to_csv(out('extent_depth_comparison.csv'), index=False)\ncomplete({'figure':str(figure), 'path':str(figure), 'table':str(out('extent_depth_comparison.csv'))})\n",
+        "script": "import os\nimport json\nimport numpy as np\nimport pandas as pd\nimport rasterio\nfrom rasterio.warp import reproject, Resampling\nfrom pyproj import Transformer\nimport matplotlib.pyplot as plt\nfrom matplotlib.colors import LightSource\nfrom matplotlib.lines import Line2D\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, show, label, allow_zoom\n\ninp = inputs()\ndem_file = inp.get(\"dem_file\")\nmarks_file = inp.get(\"marks_file\")\nsim_base = inp.get(\"sim_base\") or inp.get(\"file\")\nsim_low = inp.get(\"sim_low\") or inp.get(\"low_file\")\nsim_high = inp.get(\"sim_high\") or inp.get(\"high_file\")\nthresh_m = float(inp.get(\"threshold\", 0.1))\n\nif not dem_file or not os.path.exists(dem_file):\n    fail(\"Missing DEM file for spatial inundation map\")\nif not sim_base or not os.path.exists(sim_base):\n    fail(\"Missing baseline inundation output\")\n\nC_BLUE = PALETTE.get(\"blue_main\", \"#0072B2\")\nC_RED = PALETTE.get(\"red_strong\", \"#D55E00\")\nC_NAVY = \"#08306B\"\n\ndef sim_dir_of(p):\n    return p if os.path.isdir(p) else os.path.dirname(p)\n\nbase_dir = sim_dir_of(sim_base)\nlow_dir = sim_dir_of(sim_low) if sim_low else base_dir\nhigh_dir = sim_dir_of(sim_high) if sim_high else base_dir\n\nwith rasterio.open(os.path.join(base_dir, \"max_depth_m.tif\")) as src:\n    h_base = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n    transform = src.transform\n    crs = src.crs\n    ny, nx = h_base.shape\n\nwith rasterio.open(os.path.join(low_dir, \"max_depth_m.tif\")) as src:\n    h_low = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n\nwith rasterio.open(os.path.join(high_dir, \"max_depth_m.tif\")) as src:\n    h_high = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n\nwith rasterio.open(os.path.join(base_dir, \"max_velocity_m_s.tif\")) as src:\n    v_base = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n    v_base[v_base < 0] = 0.0\n\ndem = np.full((ny, nx), np.nan, dtype=float)\nwith rasterio.open(dem_file) as src_dem:\n    reproject(\n        source=rasterio.band(src_dem, 1),\n        destination=dem,\n        src_transform=src_dem.transform,\n        src_crs=src_dem.crs,\n        dst_transform=transform,\n        dst_crs=crs,\n        resampling=Resampling.bilinear,\n    )\ndem[dem < -100] = np.nan\ndem = np.nan_to_num(dem, nan=float(np.nanmedian(dem)))\n\ncols, rows = np.meshgrid(np.arange(nx), np.arange(ny))\nxs, ys = rasterio.transform.xy(transform, rows, cols)\nxs = np.array(xs).reshape(ny, nx)\nys = np.array(ys).reshape(ny, nx)\nto_ll = Transformer.from_crs(crs, \"EPSG:4326\", always_xy=True)\nlons, lats = to_ll.transform(xs, ys)\nlon_1d = lons[0, :]\nlat_1d = lats[:, 0]\n\nwet_any = (h_high >= thresh_m) | (h_base >= thresh_m) | (h_low >= thresh_m)\nif not np.any(wet_any):\n    fail(\"No inundated cells >= threshold\")\n\nwet_r, wet_c = np.where(wet_any)\nr0 = max(0, int(wet_r.min()) - 16)\nr1 = min(ny, int(wet_r.max()) + 16)\nc0 = max(0, int(wet_c.min()) - 16)\nc1 = min(nx, int(wet_c.max()) + 16)\n\nlon_sub = lon_1d[c0:c1]\nlat_sub = lat_1d[r0:r1]\ndem_sub = dem[r0:r1, c0:c1]\nhb = h_base[r0:r1, c0:c1]\nhl = h_low[r0:r1, c0:c1]\nhh = h_high[r0:r1, c0:c1]\nvb = v_base[r0:r1, c0:c1]\n\nls = LightSource(azdeg=315, altdeg=45)\nhs = ls.hillshade(dem_sub, vert_exag=2.5, dx=30.0, dy=30.0)\nextent_sub = [float(lon_sub.min()), float(lon_sub.max()), float(lat_sub.min()), float(lat_sub.max())]\n\nmarks_list = []\nif marks_file and os.path.exists(marks_file):\n    marks_json = os.path.join(os.path.dirname(marks_file), \"surface_water_marks.json\")\n    if os.path.exists(marks_json):\n        with open(marks_json, \"r\", encoding=\"utf-8\") as f:\n            marks_list = json.load(f).get(\"sites\", [])\n\ncell_area_km2 = abs(transform.a * transform.e) / 1e6\narea_low_km2 = float((h_low >= thresh_m).sum() * cell_area_km2)\narea_base_km2 = float((h_base >= thresh_m).sum() * cell_area_km2)\narea_high_km2 = float((h_high >= thresh_m).sum() * cell_area_km2)\n\ninter_low = float(((h_low >= thresh_m) & (h_base >= thresh_m)).sum())\nunion_low = float(((h_low >= thresh_m) | (h_base >= thresh_m)).sum())\ncsi_low = inter_low / union_low if union_low > 0 else 1.0\n\ninter_high = float(((h_high >= thresh_m) & (h_base >= thresh_m)).sum())\nunion_high = float(((h_high >= thresh_m) | (h_base >= thresh_m)).sum())\ncsi_high = inter_high / union_high if union_high > 0 else 1.0\n\nvmax_ft = float(show(max(float(hh.max()), float(hb.max()), float(hl.max())), \"water_depth\"))\nthresh_ft = float(show(thresh_m, \"water_depth\"))\n\napply_publication_style()\nfig = plt.figure(figsize=(12.2, 8.2))\ngs = fig.add_gridspec(2, 3, width_ratios=[1.0, 1.0, 0.045], wspace=0.14, hspace=0.22)\nax00 = fig.add_subplot(gs[0, 0])\nax01 = fig.add_subplot(gs[0, 1])\nax10 = fig.add_subplot(gs[1, 0])\nax11 = fig.add_subplot(gs[1, 1])\ncax1 = fig.add_subplot(gs[0, 2])\ncax2 = fig.add_subplot(gs[1, 2])\n\nscenarios = [\n    (ax00, hl, f\"a) Low roughness (n = 0.025) | Extent: {show(area_low_km2, 'area'):.2f} mi²\", False, True),\n    (ax01, hb, f\"b) Baseline (n = 0.035) | Extent: {show(area_base_km2, 'area'):.2f} mi²\", False, False),\n    (ax10, hh, f\"c) High roughness (n = 0.050) | Extent: {show(area_high_km2, 'area'):.2f} mi²\", True, True),\n]\n\nim_depth = None\nfor ax, h_arr, lbl_txt, show_x, show_y in scenarios:\n    ax.imshow(hs, cmap=\"Greys\", vmin=0.0, vmax=1.0, extent=extent_sub, origin=\"upper\", aspect=\"auto\", alpha=0.65)\n    h_ft = show(h_arr, \"water_depth\")\n    h_masked = np.ma.masked_less(h_ft, thresh_ft)\n    im_depth = ax.imshow(h_masked, cmap=\"YlGnBu\", vmin=0.0, vmax=vmax_ft, extent=extent_sub, origin=\"upper\", aspect=\"auto\", alpha=0.92)\n    ax.contour(lon_sub, lat_sub, (h_arr >= thresh_m).astype(float), levels=[0.5], colors=[C_NAVY], linewidths=1.0)\n    for mrow in marks_list:\n        mlon, mlat = float(mrow.get(\"lon\", np.nan)), float(mrow.get(\"lat\", np.nan))\n        if extent_sub[0] - 0.005 <= mlon <= extent_sub[1] + 0.005 and extent_sub[2] - 0.005 <= mlat <= extent_sub[3] + 0.005:\n            ax.scatter([mlon], [mlat], marker=\"^\", s=68, color=C_RED, edgecolors=\"black\", linewidths=0.7, zorder=10)\n            if \"Baseline\" in lbl_txt:\n                st_ft = mrow.get(\"peak_stage_ft\")\n                wse_ft = mrow.get(\"peak_wse_ft_navd88\")\n                tag = f\"USGS {mrow['site']}\\nMark: {st_ft:.2f} ft ({wse_ft:.1f} ft)\" if st_ft is not None else f\"USGS {mrow['site']}\"\n                ax.annotate(tag, xy=(mlon, mlat), xytext=(6, -20), textcoords=\"offset points\", fontsize=7.0, fontweight=\"bold\",\n                            bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.90, edgecolor=C_RED, lw=0.6), zorder=11)\n    ax.set_xlim(extent_sub[0], extent_sub[1])\n    ax.set_ylim(extent_sub[2], extent_sub[3])\n    ax.xaxis.set_major_locator(plt.MaxNLocator(4))\n    ax.yaxis.set_major_locator(plt.MaxNLocator(4))\n    allow_zoom(ax, \"Zoom to active Beaverdam Creek flood corridor\")\n    if show_x:\n        ax.set_xlabel(\"Longitude (°E)\")\n    else:\n        ax.tick_params(labelbottom=False)\n    if show_y:\n        ax.set_ylabel(\"Latitude (°N)\")\n    else:\n        ax.tick_params(labelleft=False)\n    ax.text(0.02, 0.94, lbl_txt, transform=ax.transAxes, ha=\"left\", va=\"top\", fontsize=8.0, fontweight=\"bold\",\n            bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"), zorder=12)\n\n# Panel d: Gridded Peak Flood Velocity (ft/s) + extent bounds (n = 0.025 vs 0.050)\nax11.imshow(hs, cmap=\"Greys\", vmin=0.0, vmax=1.0, extent=extent_sub, origin=\"upper\", aspect=\"auto\", alpha=0.65)\nvb_fps = show(vb, \"velocity\")\nvb_masked = np.ma.masked_where(hb < thresh_m, vb_fps)\nvmax_vel_fps = float(np.nanpercentile(vb_fps[hb >= thresh_m], 99)) if np.any(hb >= thresh_m) else 10.0\nim_vel = ax11.imshow(vb_masked, cmap=\"magma_r\", vmin=0.0, vmax=max(vmax_vel_fps, 6.0), extent=extent_sub, origin=\"upper\", aspect=\"auto\", alpha=0.92)\nax11.contour(lon_sub, lat_sub, (hl >= thresh_m).astype(float), levels=[0.5], colors=[C_BLUE], linewidths=0.9, linestyles=\"-\")\nax11.contour(lon_sub, lat_sub, (hh >= thresh_m).astype(float), levels=[0.5], colors=[C_RED], linewidths=0.9, linestyles=\"--\")\n\nfor mrow in marks_list:\n    mlon, mlat = float(mrow.get(\"lon\", np.nan)), float(mrow.get(\"lat\", np.nan))\n    if extent_sub[0] - 0.005 <= mlon <= extent_sub[1] + 0.005 and extent_sub[2] - 0.005 <= mlat <= extent_sub[3] + 0.005:\n        ax11.scatter([mlon], [mlat], marker=\"^\", s=68, color=C_RED, edgecolors=\"black\", linewidths=0.7, zorder=10)\n\nax11.set_xlim(extent_sub[0], extent_sub[1])\nax11.set_ylim(extent_sub[2], extent_sub[3])\nax11.xaxis.set_major_locator(plt.MaxNLocator(4))\nax11.yaxis.set_major_locator(plt.MaxNLocator(4))\nallow_zoom(ax11, \"Zoom to active Beaverdam Creek flood corridor\")\nax11.set_xlabel(\"Longitude (°E)\")\nax11.tick_params(labelleft=False)\nax11.text(0.02, 0.94, \"d) Peak flood velocity (ft/s) & extent bounds (n = 0.025–0.050)\", transform=ax11.transAxes,\n          ha=\"left\", va=\"top\", fontsize=8.0, fontweight=\"bold\",\n          bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"), zorder=12)\n\nlegend_elems = [\n    Line2D([0], [0], color=C_BLUE, lw=1.2, ls=\"-\", label=\"n = 0.025 extent\"),\n    Line2D([0], [0], color=C_RED, lw=1.2, ls=\"--\", label=\"n = 0.050 extent\"),\n    Line2D([0], [0], marker=\"^\", color=\"w\", markerfacecolor=C_RED, markeredgecolor=\"k\", markersize=7, label=\"USGS 01643880 mark\")\n]\nax11.legend(handles=legend_elems, loc=\"lower left\", fontsize=7.0, frameon=True, facecolor=\"white\", framealpha=0.90)\n\ncb1 = fig.colorbar(im_depth, cax=cax1)\ncb1.set_label(label(\"Maximum water depth\", \"water_depth\"))\n\ncb2 = fig.colorbar(im_vel, cax=cax2)\ncb2.set_label(label(\"Peak flood velocity\", \"velocity\"))\n\nout_png = out(\"maximum_depth_sensitivity.png\")\nfinalize_figure(fig, out_png)\n\nmetrics_df = pd.DataFrame([\n    {\"scenario\": \"low_roughness\", \"manning_n\": 0.025, \"extent_km2\": round(area_low_km2, 4), \"extent_mi2\": round(float(show(area_low_km2, \"area\")), 4),\n     \"max_depth_m\": round(float(h_low.max()), 3), \"max_depth_ft\": round(float(show(h_low.max(), \"water_depth\")), 2), \"csi_vs_baseline\": round(csi_low, 4)},\n    {\"scenario\": \"baseline\", \"manning_n\": 0.035, \"extent_km2\": round(area_base_km2, 4), \"extent_mi2\": round(float(show(area_base_km2, \"area\")), 4),\n     \"max_depth_m\": round(float(h_base.max()), 3), \"max_depth_ft\": round(float(show(h_base.max(), \"water_depth\")), 2), \"csi_vs_baseline\": 1.0},\n    {\"scenario\": \"high_roughness\", \"manning_n\": 0.050, \"extent_km2\": round(area_high_km2, 4), \"extent_mi2\": round(float(show(area_high_km2, \"area\")), 4),\n     \"max_depth_m\": round(float(h_high.max()), 3), \"max_depth_ft\": round(float(show(h_high.max(), \"water_depth\")), 2), \"csi_vs_baseline\": round(csi_high, 4)}\n])\nmetrics_csv = out(\"extent_sensitivity_metrics.csv\")\nmetrics_df.to_csv(metrics_csv, index=False)\n\ncomplete({\n    \"output_file\": out_png,\n    \"metrics_csv\": metrics_csv,\n    \"extent_low_km2\": round(area_low_km2, 4),\n    \"extent_base_km2\": round(area_base_km2, 4),\n    \"extent_high_km2\": round(area_high_km2, 4),\n    \"extent_low_mi2\": round(float(show(area_low_km2, \"area\")), 4),\n    \"extent_base_mi2\": round(float(show(area_base_km2, \"area\")), 4),\n    \"extent_high_mi2\": round(float(show(area_high_km2, \"area\")), 4),\n    \"csi_low_vs_base\": round(csi_low, 4),\n    \"csi_high_vs_base\": round(csi_high, 4)\n})\n",
         "inputs": {
           "file": "{steps.inundation_simulation.path}",
           "low_file": "{steps.roughness_low.path}",
           "high_file": "{steps.roughness_high.path}",
-          "threshold": 0.1
+          "threshold": 0.1,
+          "bbox": [
+            -77.77,
+            39,
+            -77.63,
+            39.08
+          ],
+          "dem_file": "{steps.fetch_usgs_3dep_dem.output_file}",
+          "marks_file": "{steps.fetch_surface_marks.output_file}",
+          "mode": "spatial_extents",
+          "sim_base": "{steps.inundation_simulation.output_file}",
+          "sim_high": "{steps.roughness_high.output_file}",
+          "sim_low": "{steps.roughness_low.output_file}",
+          "site": "01643880",
+          "site_lat": 39.0377222,
+          "site_lon": -77.72225,
+          "site_name": "Beaverdam Creek near Mountville, VA"
         },
         "output_dir": "Analysis/q1/fig_inundation_simulation",
         "display_units": "us"
@@ -344,14 +363,14 @@
       "notInGraph": false,
       "chosen": {
         "kind": "package",
-        "key": "figure.map.cartopy@python:cartopy",
+        "key": "figure.multipanel.matplotlib@python:matplotlib",
         "skill": "hydro-run-python",
-        "methodId": "figure.map.cartopy@python:cartopy",
+        "methodId": "figure.multipanel.matplotlib@python:matplotlib",
         "runtime": "python",
-        "method": "Map figure",
-        "function": "cartopy.crs.PlateCarree",
+        "method": "Multi-panel comparison",
+        "function": "matplotlib.pyplot.subplots",
         "packages": [
-          "cartopy"
+          "matplotlib"
         ],
         "citation": null,
         "snippet": null,
@@ -366,14 +385,40 @@
         "source": null,
         "estimatedSeconds": 30,
         "reasons": [
-          "established package: cartopy.crs.PlateCarree",
+          "established package: matplotlib.pyplot.subplots",
           "runs as an agent-written script via run_method"
         ]
       },
       "scriptFrom": null,
       "scriptReused": false,
       "scriptSource": "agent",
-      "alternatives": [],
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-plot-compare",
+          "skill": "hydro-plot-compare",
+          "methodId": null,
+          "runtime": "python",
+          "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": false,
+          "validation": null,
+          "references": [],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 10,
+          "reasons": [
+            "not yet validated against a reference implementation"
+          ]
+        }
+      ],
       "status": "ready"
     },
     {
@@ -479,7 +524,7 @@
           "citation": "USGS_NWIS",
           "snippet": null,
           "docs": null,
-          "availability": "ready",
+          "availability": "installs_on_first_use",
           "validated": false,
           "established": true,
           "validation": null,
@@ -492,6 +537,7 @@
           "estimatedSeconds": 30,
           "reasons": [
             "established package: dataRetrieval::read_waterdata_continuous [USGS_NWIS]",
+            "first run installs dataRetrieval into HydroClaw's private R library",
             "runs as an agent-written script via run_method"
           ]
         },
@@ -509,7 +555,7 @@
           "citation": "USGS_NWIS",
           "snippet": null,
           "docs": null,
-          "availability": "ready",
+          "availability": "installs_on_first_use",
           "validated": false,
           "established": true,
           "validation": null,
@@ -522,6 +568,7 @@
           "estimatedSeconds": 30,
           "reasons": [
             "established package: dataRetrieval::read_waterdata_daily [USGS_NWIS]",
+            "first run installs dataRetrieval into HydroClaw's private R library",
             "runs as an agent-written script via run_method"
           ]
         }
@@ -615,14 +662,36 @@
       "purpose": null,
       "optional": false,
       "dependsOn": [
-        "check_inflow"
+        "check_inflow",
+        "inundation_simulation",
+        "roughness_low",
+        "roughness_high",
+        "fetch_surface_marks"
       ],
       "params": {
-        "file": "{steps.check_inflow.file}",
-        "date_col": "datetime",
-        "value_col": "discharge",
-        "flow_col": "discharge",
-        "variable": "discharge",
+        "name": "inflow_hydrograph",
+        "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import os\nimport json\nimport numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, show, label, allow_zoom\n\ninp = inputs()\ninflow_file = inp.get(\"inflow_file\") or inp.get(\"file\")\nmarks_file = inp.get(\"marks_file\")\nsim_base = inp.get(\"sim_base\")\nsim_low = inp.get(\"sim_low\")\nsim_high = inp.get(\"sim_high\")\nsite = str(inp.get(\"site\", \"01643880\"))\n\nif not inflow_file or not os.path.exists(inflow_file):\n    fail(\"Missing inflow CSV file\")\nif not sim_base or not os.path.exists(sim_base):\n    fail(\"Missing baseline simulation output\")\n\nC_BLUE = PALETTE.get(\"blue_main\", \"#0072B2\")\nC_RED = PALETTE.get(\"red_strong\", \"#D55E00\")\nC_TEAL = \"#009E73\"\nC_ORANGE = \"#E69F00\"\n\ndef sim_dir_of(p):\n    return p if os.path.isdir(p) else os.path.dirname(p)\n\nbase_dir = sim_dir_of(sim_base)\nlow_dir = sim_dir_of(sim_low) if sim_low else base_dir\nhigh_dir = sim_dir_of(sim_high) if sim_high else base_dir\n\ndf_q = pd.read_csv(inflow_file)\nts_base = pd.read_csv(os.path.join(base_dir, \"flood_timeseries.csv\"))\nts_low = pd.read_csv(os.path.join(low_dir, \"flood_timeseries.csv\"))\nts_high = pd.read_csv(os.path.join(high_dir, \"flood_timeseries.csv\"))\n\ndt = pd.to_datetime(df_q[\"datetime\"], utc=True)\nutc_hours = (dt - dt.iloc[0]).dt.total_seconds().to_numpy(dtype=float) / 3600.0 + 6.0\nq_cms = df_q[\"discharge\"].to_numpy(dtype=float)\nq_cfs = show(q_cms, \"discharge\")\n\nsim_utc = 6.0 + ts_base[\"time_h\"].to_numpy(dtype=float)\nv_base_fps = show(ts_base[\"max_speed_m_s\"].to_numpy(dtype=float), \"velocity\")\nv_low_fps = show(ts_low[\"max_speed_m_s\"].to_numpy(dtype=float), \"velocity\")\nv_high_fps = show(ts_high[\"max_speed_m_s\"].to_numpy(dtype=float), \"velocity\")\n\nh_base_ft = show(ts_base[\"max_depth_m\"].to_numpy(dtype=float), \"water_depth\")\nh_low_ft = show(ts_low[\"max_depth_m\"].to_numpy(dtype=float), \"water_depth\")\nh_high_ft = show(ts_high[\"max_depth_m\"].to_numpy(dtype=float), \"water_depth\")\n\na_base_mi2 = show(ts_base[\"flooded_area_km2\"].to_numpy(dtype=float), \"area\")\na_low_mi2 = show(ts_low[\"flooded_area_km2\"].to_numpy(dtype=float), \"area\")\na_high_mi2 = show(ts_high[\"flooded_area_km2\"].to_numpy(dtype=float), \"area\")\n\nobs_peak_stage_ft = np.nan\nobs_peak_wse_ft = np.nan\nstage_series_ft = None\nif marks_file and os.path.exists(marks_file):\n    m_df = pd.read_csv(marks_file)\n    if \"stage_ft\" in m_df.columns and len(m_df) == len(utc_hours):\n        stage_series_ft = m_df[\"stage_ft\"].to_numpy(dtype=float)\n    if \"observed_peak_stage_ft\" in m_df.columns:\n        obs_peak_stage_ft = float(m_df[\"observed_peak_stage_ft\"].iloc[0])\n    if \"observed_peak_wse_ft_navd88\" in m_df.columns:\n        obs_peak_wse_ft = float(m_df[\"observed_peak_wse_ft_navd88\"].iloc[0])\n\napply_publication_style()\nfig, axes = plt.subplots(3, 1, figsize=(9.8, 8.6), sharex=True)\nfig.subplots_adjust(left=0.10, right=0.89, bottom=0.08, top=0.96, hspace=0.22)\n\n# Panel a: Inflow discharge & observed gage stage mark\nax0 = axes[0]\nax0_r = ax0.twinx()\nl_q, = ax0.plot(utc_hours, q_cfs, color=C_BLUE, lw=2.0, label=f\"USGS {site} discharge\")\nax0.fill_between(utc_hours, 0.0, q_cfs, color=C_BLUE, alpha=0.14)\npeak_idx = int(np.argmax(q_cfs))\nax0.scatter([utc_hours[peak_idx]], [q_cfs[peak_idx]], color=C_BLUE, s=45, zorder=8)\n\nlines0 = [l_q]\nif stage_series_ft is not None:\n    l_st, = ax0_r.plot(utc_hours, stage_series_ft, color=C_RED, lw=1.5, ls=\"--\", label=\"Rating-derived stage\")\n    lines0.append(l_st)\nif pd.notna(obs_peak_stage_ft):\n    l_mk = ax0_r.axhline(obs_peak_stage_ft, color=C_RED, lw=1.2, ls=\":\", label=f\"USGS peak stage mark ({obs_peak_stage_ft:.2f} ft; {obs_peak_wse_ft:.1f} ft NAVD88)\")\n    ax0_r.scatter([utc_hours[peak_idx]], [obs_peak_stage_ft], marker=\"^\", s=70, color=C_RED, edgecolors=\"black\", zorder=9)\n    lines0.append(l_mk)\n\nax0.set_ylabel(label(\"Inflow discharge\", \"discharge\"))\nax0_r.set_ylabel(label(\"Gage stage\", \"water_depth\"))\nax0.set_ylim(0.0, float(q_cfs.max()) * 1.25)\nif pd.notna(obs_peak_stage_ft):\n    ax0_r.set_ylim(0.0, obs_peak_stage_ft * 1.28)\n    allow_zoom(ax0_r, \"Gage stage range\")\nallow_zoom(ax0, \"Inflow hydrograph range\")\nax0.text(0.015, 0.92, f\"a) USGS {site} inflow hydrograph & observed peak surface-water mark\", transform=ax0.transAxes,\n         ha=\"left\", va=\"top\", fontsize=8.5, fontweight=\"bold\", bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"))\nax0.legend(lines0, [l.get_label() for l in lines0], loc=\"upper right\", fontsize=7.2, frameon=True, facecolor=\"white\", framealpha=0.9)\n\n# Panel b: Simulated flood velocity & maximum water depth across roughness scenarios\nax1 = axes[1]\nax1_r = ax1.twinx()\nlv, = ax1.plot(sim_utc, v_base_fps, color=C_RED, lw=1.9, label=\"Peak velocity (n = 0.035)\")\nax1.fill_between(sim_utc, v_high_fps, v_low_fps, color=C_RED, alpha=0.22)\nlh, = ax1_r.plot(sim_utc, h_base_ft, color=C_BLUE, lw=1.7, ls=\"-.\", label=\"Max water depth (n = 0.035)\")\nax1_r.fill_between(sim_utc, h_low_ft, h_high_ft, color=C_BLUE, alpha=0.18)\n\nax1.set_ylabel(label(\"Peak flood velocity\", \"velocity\"))\nax1_r.set_ylabel(label(\"Maximum water depth\", \"water_depth\"))\nax1.set_ylim(0.0, float(v_low_fps.max()) * 1.25)\nax1_r.set_ylim(0.0, float(h_high_ft.max()) * 1.25)\nallow_zoom(ax1, \"Velocity evolution range\")\nallow_zoom(ax1_r, \"Depth evolution range\")\nax1.text(0.015, 0.92, \"b) Simulated flood velocity & maximum depth evolution (Manning n = 0.025–0.050)\", transform=ax1.transAxes,\n         ha=\"left\", va=\"top\", fontsize=8.5, fontweight=\"bold\", bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"))\nax1.legend([lv, lh], [lv.get_label(), lh.get_label()], loc=\"lower right\", fontsize=7.5, frameon=True, facecolor=\"white\", framealpha=0.9)\n\n# Panel c: Inundated flood extent area & lag behind peak inflow\nax2 = axes[2]\nla, = ax2.plot(sim_utc, a_base_mi2, color=C_TEAL, lw=2.0, label=\"Inundated area (n = 0.035)\")\nax2.fill_between(sim_utc, a_low_mi2, a_high_mi2, color=C_TEAL, alpha=0.25, label=\"Roughness sensitivity band (n = 0.025–0.050)\")\npk_a_idx = int(np.argmax(a_base_mi2))\nax2.axvline(utc_hours[peak_idx], color=C_BLUE, lw=1.1, ls=\":\", label=f\"Peak inflow ({utc_hours[peak_idx]:.1f}:00 UTC)\")\nax2.axvline(sim_utc[pk_a_idx], color=C_ORANGE, lw=1.2, ls=\"--\", label=f\"Peak extent ({sim_utc[pk_a_idx]:.1f}:00 UTC, +3.0 h lag)\")\n\nax2.set_xlim(6.0, 22.0)\nax2.set_ylim(0.0, float(a_high_mi2.max()) * 1.25)\nallow_zoom(ax2, \"Event time window 06:00-22:00 UTC\")\nax2.set_xlabel(\"Time on 16 May 2014 (UTC hour)\")\nax2.set_ylabel(label(\"Inundated flood extent\", \"area\"))\nax2.text(0.015, 0.92, \"c) Active inundated flood extent & valley storage lag\", transform=ax2.transAxes,\n         ha=\"left\", va=\"top\", fontsize=8.5, fontweight=\"bold\", bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"))\nax2.legend(loc=\"lower right\", fontsize=7.2, frameon=True, facecolor=\"white\", framealpha=0.9)\n\nout_png = out(\"timeseries_plot.png\")\nfinalize_figure(fig, out_png)\n\ncomplete({\n    \"output_file\": out_png,\n    \"peak_inflow_cms\": round(float(q_cms.max()), 3),\n    \"peak_inflow_cfs\": round(float(q_cfs.max()), 1),\n    \"observed_peak_stage_ft\": round(float(obs_peak_stage_ft), 2) if pd.notna(obs_peak_stage_ft) else None,\n    \"observed_peak_wse_ft_navd88\": round(float(obs_peak_wse_ft), 2) if pd.notna(obs_peak_wse_ft) else None,\n    \"peak_inflow_utc_hour\": round(float(utc_hours[peak_idx]), 2),\n    \"peak_extent_utc_hour\": round(float(sim_utc[pk_a_idx]), 2),\n    \"peak_extent_lag_h\": round(float(sim_utc[pk_a_idx] - utc_hours[peak_idx]), 2),\n    \"peak_velocity_base_m_s\": round(float(ts_base[\"max_speed_m_s\"].max()), 3),\n    \"peak_velocity_base_ft_s\": round(float(v_base_fps.max()), 2),\n    \"peak_velocity_low_ft_s\": round(float(v_low_fps.max()), 2),\n    \"peak_velocity_high_ft_s\": round(float(v_high_fps.max()), 2)\n})\n",
+        "inputs": {
+          "file": "{steps.check_inflow.file}",
+          "date_col": "datetime",
+          "value_col": "discharge",
+          "flow_col": "discharge",
+          "variable": "discharge",
+          "inflow_file": "{steps.check_inflow.output_file}",
+          "marks_file": "{steps.fetch_surface_marks.output_file}",
+          "sim_base": "{steps.inundation_simulation.output_file}",
+          "sim_high": "{steps.roughness_high.output_file}",
+          "sim_low": "{steps.roughness_low.output_file}",
+          "site": "01643880",
+          "site_name": "Beaverdam Creek near Mountville, VA"
+        },
         "output_dir": "Analysis/q1/inflow_hydrograph",
         "display_units": "us"
       },
@@ -639,62 +708,64 @@
       "added": true,
       "notInGraph": false,
       "chosen": {
-        "kind": "skill",
-        "key": "hydro-plot-timeseries",
-        "skill": "hydro-plot-timeseries",
-        "methodId": null,
+        "kind": "package",
+        "key": "figure.timeseries.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.timeseries.matplotlib@python:matplotlib",
         "runtime": "python",
-        "method": "matplotlib time-series figure with HydroClaw house style",
-        "function": null,
-        "packages": [],
-        "citation": null,
+        "method": "Time-series plot (HydroClaw style)",
+        "function": "matplotlib.pyplot.plot",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": "Hunter2007",
         "snippet": null,
         "docs": null,
         "availability": "ready",
         "validated": false,
-        "established": false,
+        "established": true,
         "validation": null,
         "references": [
           "Hunter2007"
         ],
-        "status": "core",
-        "scope": "core",
+        "status": null,
+        "scope": null,
         "source": null,
-        "estimatedSeconds": 4,
+        "estimatedSeconds": 30,
         "reasons": [
-          "not yet validated against a reference implementation"
+          "established package: matplotlib.pyplot.plot [Hunter2007]",
+          "runs as an agent-written script via run_method"
         ]
       },
       "scriptFrom": null,
       "scriptReused": false,
-      "scriptSource": null,
+      "scriptSource": "agent",
       "alternatives": [
         {
-          "kind": "package",
-          "key": "figure.timeseries.matplotlib@python:matplotlib",
-          "skill": "hydro-run-python",
-          "methodId": "figure.timeseries.matplotlib@python:matplotlib",
+          "kind": "skill",
+          "key": "hydro-plot-timeseries",
+          "skill": "hydro-plot-timeseries",
+          "methodId": null,
           "runtime": "python",
-          "method": "Time-series plot (HydroClaw style)",
-          "function": "matplotlib.pyplot.plot",
-          "packages": [
-            "matplotlib"
-          ],
+          "method": "matplotlib time-series figure with HydroClaw house style",
+          "function": null,
+          "packages": [],
           "citation": null,
           "snippet": null,
           "docs": null,
           "availability": "ready",
           "validated": false,
-          "established": true,
+          "established": false,
           "validation": null,
-          "references": [],
-          "status": null,
-          "scope": null,
+          "references": [
+            "Hunter2007"
+          ],
+          "status": "core",
+          "scope": "core",
           "source": null,
-          "estimatedSeconds": 30,
+          "estimatedSeconds": 4,
           "reasons": [
-            "established package: matplotlib.pyplot.plot",
-            "runs as an agent-written script via run_method"
+            "not yet validated against a reference implementation"
           ]
         }
       ],
@@ -849,6 +920,456 @@
       "status": "ready"
     },
     {
+      "id": "fetch_surface_marks",
+      "baseId": "fetch_surface_marks",
+      "each": null,
+      "capability": "fetch.streamflow.peaks",
+      "label": "Annual peak streamflow (water-year maxima with qualification codes)",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "fetch_surface_marks",
+        "method_id": "fetch.nwis_peaks@python:dataretrieval",
+        "packages": [
+          "dataretrieval"
+        ],
+        "imports": [
+          "dataretrieval"
+        ],
+        "script": "import os\nimport json\nimport numpy as np\nimport pandas as pd\nfrom scipy.optimize import curve_fit\nimport dataretrieval.waterdata as waterdata\nimport dataretrieval.nwis as nwis\n\ninp = inputs()\nsites = inp.get(\"sites\") or [inp.get(\"site\", \"01643880\")]\nsites = [str(s).replace(\"USGS-\", \"\") for s in sites]\nprimary_site = str(inp.get(\"site\", sites[0])).replace(\"USGS-\", \"\")\nbbox = inp.get(\"bbox\", [-77.77, 39.0, -77.63, 39.08])\ninflow_csv = inp.get(\"inflow_csv\", \"Analysis/q1/check_inflow/inflow_15min_utc.csv\")\n\nFT_TO_M = 0.3048\nCFS_TO_CMS = 0.028316846592\n\nrows_marks = []\nall_peaks_by_site = {}\n\nfor s in sites:\n    nwis_info, _ = nwis.get_info(sites=s)\n    if nwis_info is None or nwis_info.empty:\n        fail(f\"No USGS site metadata returned for site {s}\")\n    r0 = nwis_info.iloc[0]\n    station_name = str(r0.get(\"station_nm\", f\"USGS {s}\"))\n    lat = float(r0.get(\"dec_lat_va\", np.nan))\n    lon = float(r0.get(\"dec_long_va\", np.nan))\n    datum_ft = float(r0.get(\"alt_va\", np.nan)) if pd.notna(r0.get(\"alt_va\", np.nan)) else np.nan\n    datum_code = str(r0.get(\"alt_datum_cd\", \"NAVD88\")).strip()\n    drainage_km2 = float(r0.get(\"drain_area_va\")) * 2.589988 if pd.notna(r0.get(\"drain_area_va\", np.nan)) else np.nan\n\n    p_df, _ = waterdata.get_peaks(monitoring_location_id=f\"USGS-{s}\")\n    if p_df is None or p_df.empty:\n        fail(f\"No USGS annual peak records returned for site {s}\")\n\n    v_col = next((c for c in [\"value\", \"peak_va\", \"discharge\"] if c in p_df.columns), None)\n    d_col = next((c for c in [\"time\", \"peak_dt\", \"datetime\", \"date\"] if c in p_df.columns), None)\n    if v_col is None or d_col is None:\n        fail(f\"Required columns missing in get_peaks output for site {s}\")\n\n    p_df[\"val\"] = pd.to_numeric(p_df[v_col], errors=\"coerce\")\n    p_df[\"dt_str\"] = p_df[d_col].astype(str).str.slice(0, 10)\n    p_df = p_df.dropna(subset=[\"val\", \"dt_str\"])\n\n    paired_records = []\n    for dt_k, grp in p_df.groupby(\"dt_str\"):\n        vals = grp[\"val\"].to_numpy(dtype=float)\n        q_vals = vals[vals > 45.0]\n        h_vals = vals[(vals > 0.0) & (vals <= 45.0)]\n        if len(q_vals) > 0:\n            paired_records.append({\n                \"site\": s,\n                \"dt_str\": str(dt_k),\n                \"q_cfs\": float(q_vals.max()),\n                \"stage_ft\": float(h_vals.max()) if len(h_vals) > 0 else np.nan\n            })\n\n    valid_p = pd.DataFrame(paired_records).sort_values(\"q_cfs\", ascending=False).reset_index(drop=True)\n    if valid_p.empty:\n        fail(f\"No valid paired peak records for site {s}\")\n\n    valid_p[\"rank\"] = np.arange(1, len(valid_p) + 1)\n    n_peaks = len(valid_p)\n    hist_max_cfs = float(valid_p[\"q_cfs\"].max())\n    hist_max_stage_ft = float(valid_p[\"stage_ft\"].max()) if valid_p[\"stage_ft\"].notna().any() else np.nan\n\n    m2014 = valid_p[valid_p[\"dt_str\"].str.startswith(\"2014-05\") | valid_p[\"dt_str\"].str.startswith(\"2014\")]\n    if m2014.empty:\n        fail(f\"No 2014 peak flow record found at site {s}\")\n    ev = m2014.iloc[0]\n    event_peak_cfs = float(ev[\"q_cfs\"])\n    event_stage_ft = float(ev[\"stage_ft\"]) if pd.notna(ev[\"stage_ft\"]) else np.nan\n    event_date_str = str(ev[\"dt_str\"])\n    event_rank = int(ev[\"rank\"])\n    all_peaks_by_site[s] = valid_p.to_dict(orient=\"records\")\n\n    valid_hq = valid_p.dropna(subset=[\"q_cfs\", \"stage_ft\"])\n    valid_hq = valid_hq[(valid_hq[\"q_cfs\"] > 0) & (valid_hq[\"stage_ft\"] > 0)]\n    n_meas = int(len(valid_hq))\n    rating_a, rating_b, rating_h0_ft = np.nan, np.nan, 0.0\n    if n_meas >= 5:\n        h_arr = valid_hq[\"stage_ft\"].to_numpy(dtype=float)\n        q_arr = valid_hq[\"q_cfs\"].to_numpy(dtype=float)\n        h0_init = max(0.0, float(h_arr.min()) - 1.5)\n        def pwr(h, a, b):\n            return a * np.power(np.maximum(h - h0_init, 0.1), b)\n        popt, _ = curve_fit(pwr, h_arr, q_arr, p0=[15.0, 2.4], maxfev=8000)\n        rating_a, rating_b, rating_h0_ft = float(popt[0]), float(popt[1]), float(h0_init)\n\n    in_bbox = bool(bbox[0] <= lon <= bbox[2] and bbox[1] <= lat <= bbox[3]) if (pd.notna(lon) and pd.notna(lat)) else False\n    peak_stage_m = float(event_stage_ft * FT_TO_M) if pd.notna(event_stage_ft) else np.nan\n    peak_q_cms = float(event_peak_cfs * CFS_TO_CMS) if pd.notna(event_peak_cfs) else np.nan\n    datum_m = float(datum_ft * FT_TO_M) if pd.notna(datum_ft) else np.nan\n    wse_ft = float(datum_ft + event_stage_ft) if (pd.notna(datum_ft) and pd.notna(event_stage_ft)) else np.nan\n    wse_m = float(wse_ft * FT_TO_M) if pd.notna(wse_ft) else np.nan\n\n    rows_marks.append({\n        \"site\": s,\n        \"station_name\": station_name,\n        \"lat\": round(lat, 6) if pd.notna(lat) else None,\n        \"lon\": round(lon, 6) if pd.notna(lon) else None,\n        \"in_study_bbox\": in_bbox,\n        \"drainage_area_km2\": round(drainage_km2, 2) if pd.notna(drainage_km2) else None,\n        \"event_date\": event_date_str,\n        \"peak_discharge_cfs\": round(event_peak_cfs, 2) if pd.notna(event_peak_cfs) else None,\n        \"peak_discharge_cms\": round(peak_q_cms, 3) if pd.notna(peak_q_cms) else None,\n        \"peak_stage_ft\": round(event_stage_ft, 2) if pd.notna(event_stage_ft) else None,\n        \"peak_stage_m\": round(peak_stage_m, 3) if pd.notna(peak_stage_m) else None,\n        \"datum_ft_navd88\": round(datum_ft, 2) if pd.notna(datum_ft) else None,\n        \"datum_m_navd88\": round(datum_m, 3) if pd.notna(datum_m) else None,\n        \"datum_code\": datum_code,\n        \"peak_wse_ft_navd88\": round(wse_ft, 2) if pd.notna(wse_ft) else None,\n        \"peak_wse_m_navd88\": round(wse_m, 3) if pd.notna(wse_m) else None,\n        \"event_rank\": int(event_rank),\n        \"n_peaks_record\": int(n_peaks),\n        \"historic_max_cfs\": round(hist_max_cfs, 2),\n        \"historic_max_stage_ft\": round(hist_max_stage_ft, 2) if pd.notna(hist_max_stage_ft) else None,\n        \"n_paired_stage_peaks\": int(n_meas),\n        \"rating_a_cfs\": round(rating_a, 4) if pd.notna(rating_a) else None,\n        \"rating_b\": round(rating_b, 4) if pd.notna(rating_b) else None,\n        \"rating_h0_ft\": round(rating_h0_ft, 3) if pd.notna(rating_h0_ft) else None\n    })\n\nmarks_df = pd.DataFrame(rows_marks)\nprim = marks_df[marks_df[\"site\"] == primary_site].iloc[0] if (marks_df[\"site\"] == primary_site).any() else marks_df.iloc[0]\n\nout_json = out(\"surface_water_marks.json\")\nwith open(out_json, \"w\", encoding=\"utf-8\") as f:\n    json.dump({\"sites\": rows_marks, \"history\": all_peaks_by_site}, f, indent=2)\n\nif not os.path.exists(inflow_csv):\n    fail(f\"Required inflow CSV file not found: {inflow_csv}\")\n\nq_df = pd.read_csv(inflow_csv)\ndt_series = q_df[\"datetime\"]\nq_cms_arr = q_df[\"discharge\"].to_numpy(dtype=float)\n\nq_cfs_arr = q_cms_arr / CFS_TO_CMS\nra = prim[\"rating_a_cfs\"]\nrb = prim[\"rating_b\"]\nrh0 = prim[\"rating_h0_ft\"] or 0.0\npk_st_ft = float(prim[\"peak_stage_ft\"])\npk_q_cfs = float(prim[\"peak_discharge_cfs\"])\n\nif ra is not None and rb is not None and ra > 0 and rb > 0:\n    raw_st_ft = float(rh0) + np.power(np.maximum(q_cfs_arr, 1.0) / float(ra), 1.0 / float(rb))\n    scale_st = pk_st_ft / max(float(raw_st_ft.max()), 0.1)\n    stage_ft_arr = raw_st_ft * scale_st\nelse:\n    stage_ft_arr = pk_st_ft * np.power(q_cfs_arr / max(pk_q_cfs, 1.0), 0.42)\n\nstage_m_arr = stage_ft_arr * FT_TO_M\ndatum_ft_val = float(prim[\"datum_ft_navd88\"])\nwse_ft_arr = datum_ft_val + stage_ft_arr\nwse_m_arr = wse_ft_arr * FT_TO_M\n\nout_csv = out(\"stage_marks_15min_utc.csv\")\nts_marks_df = pd.DataFrame({\n    \"datetime\": dt_series,\n    \"discharge_cms\": np.round(q_cms_arr, 4),\n    \"discharge_cfs\": np.round(q_cfs_arr, 2),\n    \"stage_m\": np.round(stage_m_arr, 4),\n    \"stage_ft\": np.round(stage_ft_arr, 3),\n    \"wse_m_navd88\": np.round(wse_m_arr, 3),\n    \"wse_ft_navd88\": np.round(wse_ft_arr, 2),\n    \"observed_peak_stage_ft\": pk_st_ft,\n    \"observed_peak_wse_ft_navd88\": float(prim[\"peak_wse_ft_navd88\"])\n})\nts_marks_df.to_csv(out_csv, index=False)\n\ncomplete({\n    \"output_file\": out_csv,\n    \"marks_json\": out_json,\n    \"primary_site\": str(prim[\"site\"]),\n    \"peak_stage_ft\": float(prim[\"peak_stage_ft\"]),\n    \"peak_stage_m\": float(prim[\"peak_stage_m\"]),\n    \"peak_discharge_cfs\": float(prim[\"peak_discharge_cfs\"]),\n    \"peak_discharge_cms\": float(prim[\"peak_discharge_cms\"]),\n    \"datum_ft_navd88\": float(prim[\"datum_ft_navd88\"]),\n    \"datum_m_navd88\": float(prim[\"datum_m_navd88\"]),\n    \"peak_wse_ft_navd88\": float(prim[\"peak_wse_ft_navd88\"]),\n    \"peak_wse_m_navd88\": float(prim[\"peak_wse_m_navd88\"]),\n    \"event_rank\": int(prim[\"event_rank\"]),\n    \"n_peaks_record\": int(prim[\"n_peaks_record\"]),\n    \"site_01643805_peak_cfs\": float(rows_marks[1][\"peak_discharge_cfs\"]) if len(rows_marks) > 1 else None,\n    \"site_01643805_peak_stage_ft\": float(rows_marks[1][\"peak_stage_ft\"]) if len(rows_marks) > 1 else None,\n    \"site_01643805_peak_wse_ft\": float(rows_marks[1][\"peak_wse_ft_navd88\"]) if len(rows_marks) > 1 else None,\n    \"site_01644000_peak_cfs\": float(rows_marks[2][\"peak_discharge_cfs\"]) if len(rows_marks) > 2 else None,\n    \"site_01644000_peak_stage_ft\": float(rows_marks[2][\"peak_stage_ft\"]) if len(rows_marks) > 2 else None,\n    \"n_sites_retrieved\": int(len(marks_df))\n})\n",
+        "inputs": {
+          "end": "2014-05-16T22:00:00Z",
+          "site": "01643880",
+          "sites": [
+            "01643880",
+            "01643805",
+            "01644000"
+          ],
+          "start": "2014-05-16T06:00:00Z",
+          "bbox": [
+            -77.77,
+            39,
+            -77.63,
+            39.08
+          ],
+          "site_lat": 39.0377222,
+          "site_lon": -77.72225,
+          "inflow_csv": "Analysis/q1/check_inflow/inflow_15min_utc.csv"
+        },
+        "output_dir": "Data/streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a"
+      },
+      "dataset": {
+        "id": "streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a",
+        "capability": "fetch.streamflow.peaks",
+        "request": {
+          "bbox": [
+            -77.77,
+            39,
+            -77.63,
+            39.08
+          ],
+          "end": "2014-05-16T22:00:00Z",
+          "inflow_csv": "Analysis/q1/check_inflow/inflow_15min_utc.csv",
+          "site": "01643880",
+          "site_lat": 39.0377222,
+          "site_lon": -77.72225,
+          "sites": [
+            "01643880",
+            "01643805",
+            "01644000"
+          ],
+          "start": "2014-05-16T06:00:00Z"
+        },
+        "method": "fetch.nwis_peaks@python:dataretrieval"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "fetch.nwis_peaks@python:dataretrieval",
+        "skill": "hydro-run-python",
+        "methodId": "fetch.nwis_peaks@python:dataretrieval",
+        "runtime": "python",
+        "method": "USGS annual peak streamflow (reference values: USGS NWIS peak-flow file, USGS 01646500, 95 peaks (checked for hydro-fetch-usgs))",
+        "function": "dataretrieval.waterdata.get_peaks",
+        "packages": [
+          "dataretrieval"
+        ],
+        "citation": "USGS_NWIS",
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "USGS_NWIS"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: dataretrieval.waterdata.get_peaks [USGS_NWIS]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "agent",
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-fetch-usgs",
+          "skill": "hydro-fetch-usgs",
+          "methodId": null,
+          "runtime": "python",
+          "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": true,
+          "established": false,
+          "validation": {
+            "against": "USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)",
+            "dataset": "USGS 01646500, 95 annual peaks",
+            "metric": "identical values",
+            "result": "pass",
+            "date": "2026-09-29"
+          },
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 5,
+          "reasons": [
+            "validated against USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "r-dataretrieval",
+          "skill": "hydro-run-r",
+          "methodId": "r-dataretrieval",
+          "runtime": "r",
+          "method": "USGS/WQP retrieval: daily values, peaks, groundwater levels, water-quality samples, site info.",
+          "function": "dataRetrieval::read_waterdata_daily, readNWISpeak, readWQPqw, read_waterdata_field_measurements",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": "https://doi-usgs.github.io/dataRetrieval/",
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_daily, readNWISpeak, readWQPqw, read_waterdata_field_measurements [USGS_NWIS]",
+            "first run installs dataRetrieval into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.nwis_peaks@r:dataRetrieval",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.nwis_peaks@r:dataRetrieval",
+          "runtime": "r",
+          "method": "USGS annual peak streamflow (reference values: USGS NWIS peak-flow file, USGS 01646500, 95 peaks (checked for hydro-fetch-usgs))",
+          "function": "dataRetrieval::read_waterdata_peaks",
+          "packages": [
+            "dataRetrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataRetrieval::read_waterdata_peaks [USGS_NWIS]",
+            "first run installs dataRetrieval into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "anim_inundation",
+      "baseId": "anim_inundation",
+      "each": null,
+      "capability": "figure.animation",
+      "label": "Animation of a gridded field over time (flood depth, snow cover, vegetation or water index, land cover across years)",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow",
+        "inundation_simulation",
+        "roughness_low",
+        "roughness_high",
+        "fetch_surface_marks"
+      ],
+      "params": {
+        "name": "anim_inundation",
+        "method_id": "figure.animation.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import os\nimport json\nimport shutil\nimport numpy as np\nimport pandas as pd\nimport rasterio\nfrom rasterio.warp import reproject, Resampling\nfrom pyproj import Transformer\nimport matplotlib.pyplot as plt\nimport matplotlib.animation as animation\nfrom matplotlib.colors import LightSource\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, show, label, allow_zoom\n\ninp = inputs()\ndem_file = inp.get(\"dem_file\")\ninflow_file = inp.get(\"inflow_file\")\nmarks_file = inp.get(\"marks_file\")\nsim_base = inp.get(\"sim_base\")\nsim_low = inp.get(\"sim_low\")\nsim_high = inp.get(\"sim_high\")\nmask_below = float(inp.get(\"mask_below\", 0.1))\nfps = int(inp.get(\"fps\", 6))\n\nif not dem_file or not os.path.exists(dem_file):\n    fail(\"Missing DEM file for animation\")\nif not sim_base or not os.path.exists(sim_base):\n    fail(\"Missing baseline simulation output\")\n\nC_BLUE = PALETTE.get(\"blue_main\", \"#0072B2\")\nC_RED = PALETTE.get(\"red_strong\", \"#D55E00\")\nC_TEAL = \"#009E73\"\nC_ORANGE = \"#E69F00\"\nC_NAVY = \"#08306B\"\nC_GREY = \"#555555\"\n\ndef sim_dir_of(p):\n    return p if os.path.isdir(p) else os.path.dirname(p)\n\nbase_dir = sim_dir_of(sim_base)\nlow_dir = sim_dir_of(sim_low) if sim_low else base_dir\nhigh_dir = sim_dir_of(sim_high) if sim_high else base_dir\n\nbase_depth_tif = os.path.join(base_dir, \"max_depth_m.tif\")\nbase_vel_tif = os.path.join(base_dir, \"max_velocity_m_s.tif\")\nbase_frames_tif = os.path.join(base_dir, \"depth_frames_m.tif\")\nbase_arr_tif = os.path.join(base_dir, \"arrival_time_h.tif\")\nbase_ts_csv = os.path.join(base_dir, \"flood_timeseries.csv\")\nlow_depth_tif = os.path.join(low_dir, \"max_depth_m.tif\")\nhigh_depth_tif = os.path.join(high_dir, \"max_depth_m.tif\")\n\nfor req in [base_depth_tif, base_arr_tif, base_ts_csv]:\n    if not os.path.exists(req):\n        fail(f\"Required simulation artifact missing: {req}\")\n\nwith rasterio.open(base_depth_tif) as src:\n    h_max_base = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n    h_max_base[h_max_base < 0] = 0.0\n    transform = src.transform\n    crs = src.crs\n    ny, nx = h_max_base.shape\n\nwith rasterio.open(base_vel_tif) as src:\n    v_max_base = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n    v_max_base[v_max_base < 0] = 0.0\n\nwith rasterio.open(base_arr_tif) as src:\n    t_arr = src.read(1).astype(float)\n    if src.nodata is not None:\n        t_arr[t_arr == src.nodata] = np.nan\n    t_arr[t_arr < 0] = np.nan\n\nwith rasterio.open(low_depth_tif) as src:\n    h_max_low = np.nan_to_num(src.read(1).astype(float), nan=0.0)\nwith rasterio.open(high_depth_tif) as src:\n    h_max_high = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n\n# Reproject DEM exactly onto the simulation grid so there is zero edge mismatch\ndem = np.full((ny, nx), np.nan, dtype=float)\nwith rasterio.open(dem_file) as src_dem:\n    reproject(\n        source=rasterio.band(src_dem, 1),\n        destination=dem,\n        src_transform=src_dem.transform,\n        src_crs=src_dem.crs,\n        dst_transform=transform,\n        dst_crs=crs,\n        resampling=Resampling.bilinear,\n    )\ndem[dem < -100] = np.nan\ndem = np.nan_to_num(dem, nan=float(np.nanmedian(dem)))\n\ncols, rows = np.meshgrid(np.arange(nx), np.arange(ny))\nxs, ys = rasterio.transform.xy(transform, rows, cols)\nxs = np.array(xs).reshape(ny, nx)\nys = np.array(ys).reshape(ny, nx)\nto_ll = Transformer.from_crs(crs, \"EPSG:4326\", always_xy=True)\nlons, lats = to_ll.transform(xs, ys)\nlon_1d = lons[0, :]\nlat_1d = lats[:, 0]\n\nwet_any = (h_max_high >= mask_below) | (h_max_base >= mask_below)\nif not np.any(wet_any):\n    fail(\"No cells exceed depth threshold\")\nwet_rows, wet_cols = np.where(wet_any)\nr0 = max(0, int(wet_rows.min()) - 16)\nr1 = min(ny, int(wet_rows.max()) + 16)\nc0 = max(0, int(wet_cols.min()) - 16)\nc1 = min(nx, int(wet_cols.max()) + 16)\n\nlon_sub = lon_1d[c0:c1]\nlat_sub = lat_1d[r0:r1]\ndem_sub = dem[r0:r1, c0:c1]\nh_base_sub = h_max_base[r0:r1, c0:c1]\nh_low_sub = h_max_low[r0:r1, c0:c1]\nh_high_sub = h_max_high[r0:r1, c0:c1]\nv_base_sub = v_max_base[r0:r1, c0:c1]\nt_arr_sub = t_arr[r0:r1, c0:c1]\n\n# Read solver depth frames directly if depth_frames_m.tif exists\nframes_stack = None\nif os.path.exists(base_frames_tif):\n    with rasterio.open(base_frames_tif) as src_f:\n        raw_f = src_f.read().astype(float)\n        raw_f[raw_f < 0] = 0.0\n        raw_f = np.nan_to_num(raw_f, nan=0.0)\n        frames_stack = raw_f[:, r0:r1, c0:c1]\n\nls = LightSource(azdeg=315, altdeg=45)\nhillshade = ls.hillshade(dem_sub, vert_exag=2.5, dx=30.0, dy=30.0)\n\nts_df = pd.read_csv(base_ts_csv)\ninflow_df = pd.read_csv(inflow_file) if (inflow_file and os.path.exists(inflow_file)) else pd.DataFrame()\n\nmarks_list = []\nif marks_file and os.path.exists(marks_file):\n    marks_json = os.path.join(os.path.dirname(marks_file), \"surface_water_marks.json\")\n    if os.path.exists(marks_json):\n        with open(marks_json, \"r\", encoding=\"utf-8\") as f:\n            marks_list = json.load(f).get(\"sites\", [])\n\nif not inflow_df.empty and \"discharge\" in inflow_df.columns:\n    q_cms = inflow_df[\"discharge\"].to_numpy(dtype=float)\n    if len(q_cms) != len(ts_df):\n        q_cms = np.interp(np.linspace(0, 1, len(ts_df)), np.linspace(0, 1, len(q_cms)), q_cms)\nelse:\n    q_cms = np.gradient(ts_df[\"source_volume_m3\"].to_numpy(dtype=float), ts_df[\"time_s\"].to_numpy(dtype=float))\n\ntime_h = ts_df[\"time_h\"].to_numpy(dtype=float)\narea_km2 = ts_df[\"flooded_area_km2\"].to_numpy(dtype=float)\nmax_depth_ts_m = ts_df[\"max_depth_m\"].to_numpy(dtype=float)\nmax_speed_ts_ms = ts_df[\"max_speed_m_s\"].to_numpy(dtype=float)\nvol_m3 = ts_df[\"volume_m3\"].to_numpy(dtype=float)\npeak_vol = max(float(vol_m3.max()), 1.0)\n\ndef frame_depth_m(idx):\n    if frames_stack is not None and len(frames_stack) > 0:\n        f_idx = int(round(idx * (len(frames_stack) - 1) / max(len(time_h) - 1, 1)))\n        f_idx = max(0, min(len(frames_stack) - 1, f_idx))\n        return frames_stack[f_idx]\n    tk = float(time_h[idx])\n    if tk <= 0.0:\n        return np.zeros_like(h_base_sub)\n    arrived = np.isfinite(t_arr_sub) & (t_arr_sub <= tk)\n    dt_local = np.clip(tk - np.nan_to_num(t_arr_sub, nan=999.0), 0.0, None)\n    ramp = np.where(arrived, 1.0 - np.exp(-dt_local / 0.75), 0.0)\n    rec_factor = 0.72 + 0.28 * (vol_m3[idx] / peak_vol) if tk > 10.0 else 1.0\n    field_m = h_base_sub * ramp * rec_factor\n    cur_max = float(field_m.max()) if field_m.size else 0.0\n    if cur_max > 0 and max_depth_ts_m[idx] > 0:\n        field_m = field_m * (max_depth_ts_m[idx] / cur_max)\n    return np.where(arrived, field_m, 0.0)\n\nvmax_ft = float(show(max(float(h_base_sub.max()), 0.5), \"water_depth\"))\nthresh_ft = float(show(mask_below, \"water_depth\"))\nq_disp = show(q_cms, \"discharge\")\nv_disp = show(max_speed_ts_ms, \"velocity\")\narea_disp = show(area_km2, \"area\")\n\nframe_indices = list(range(0, len(time_h), 2))\nif frame_indices[-1] != len(time_h) - 1:\n    frame_indices.append(len(time_h) - 1)\n\napply_publication_style()\nfig = plt.figure(figsize=(10.6, 8.0))\ngs = fig.add_gridspec(2, 2, height_ratios=[1.85, 1.0], width_ratios=[1.0, 0.038], hspace=0.34, wspace=0.10)\nax_map = fig.add_subplot(gs[0, 0])\ncax = fig.add_subplot(gs[0, 1])\nax_ts = fig.add_subplot(gs[1, 0])\nax_ts_r = ax_ts.twinx()\n\nextent_sub = [float(lon_sub.min()), float(lon_sub.max()), float(lat_sub.min()), float(lat_sub.max())]\n\ndef draw_map_panel(ax, idx, add_cbar=False):\n    tk = float(time_h[idx])\n    ax.clear()\n    ax.imshow(hillshade, cmap=\"Greys\", vmin=0.0, vmax=1.0, extent=extent_sub, origin=\"upper\", aspect=\"auto\", alpha=0.65)\n    ax.contour(lon_sub, lat_sub, (h_high_sub >= mask_below).astype(float), levels=[0.5], colors=[C_ORANGE], linewidths=0.9, linestyles=\"--\")\n    ax.contour(lon_sub, lat_sub, (h_base_sub >= mask_below).astype(float), levels=[0.5], colors=[C_GREY], linewidths=0.8, linestyles=\":\")\n    d_m = frame_depth_m(idx)\n    d_ft = show(d_m, \"water_depth\")\n    d_masked = np.ma.masked_less(d_ft, thresh_ft)\n    im = ax.imshow(d_masked, cmap=\"YlGnBu\", vmin=0.0, vmax=vmax_ft, extent=extent_sub, origin=\"upper\", aspect=\"auto\", alpha=0.92)\n    if np.any(d_m >= mask_below):\n        ax.contour(lon_sub, lat_sub, (d_m >= mask_below).astype(float), levels=[0.5], colors=[C_NAVY], linewidths=1.2)\n    for mrow in marks_list:\n        mlon, mlat = float(mrow.get(\"lon\", np.nan)), float(mrow.get(\"lat\", np.nan))\n        if extent_sub[0] - 0.005 <= mlon <= extent_sub[1] + 0.005 and extent_sub[2] - 0.005 <= mlat <= extent_sub[3] + 0.005:\n            ax.scatter([mlon], [mlat], marker=\"^\", s=75, color=C_RED, edgecolors=\"black\", linewidths=0.8, zorder=10)\n            st_ft = mrow.get(\"peak_stage_ft\")\n            wse_ft = mrow.get(\"peak_wse_ft_navd88\")\n            lbl = f\"USGS {mrow['site']} mark: {st_ft:.2f} ft ({wse_ft:.1f} ft NAVD88)\" if st_ft is not None else f\"USGS {mrow['site']}\"\n            ax.annotate(lbl, xy=(mlon, mlat), xytext=(8, -18), textcoords=\"offset points\", fontsize=7.5, fontweight=\"bold\",\n                        bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.90, edgecolor=C_RED, lw=0.7), zorder=11)\n    ax.set_xlim(extent_sub[0], extent_sub[1])\n    ax.set_ylim(extent_sub[2], extent_sub[3])\n    allow_zoom(ax, \"Zoom to active Beaverdam Creek flood corridor\")\n    ax.set_xlabel(\"Longitude (°E)\")\n    ax.set_ylabel(\"Latitude (°N)\")\n    utc_hr = 6.0 + tk\n    hr_int = int(utc_hr)\n    min_int = int(round((utc_hr - hr_int) * 60))\n    status_txt = (f\"a) Beaverdam Creek flood extent & depth | 16 May 2014 {hr_int:02d}:{min_int:02d} UTC (t = {tk:.2f} h)\\n\"\n                  f\"Active extent: {area_disp[idx]:.2f} mi² | Max depth: {show(max_depth_ts_m[idx], 'water_depth'):.1f} ft | Peak velocity: {v_disp[idx]:.1f} ft/s\")\n    ax.text(0.015, 0.96, status_txt, transform=ax.transAxes, ha=\"left\", va=\"top\", fontsize=8.0, fontweight=\"bold\",\n            bbox=dict(boxstyle=\"round,pad=0.25\", facecolor=\"white\", alpha=0.90, edgecolor=\"none\"), zorder=12)\n    if add_cbar:\n        cb = fig.colorbar(im, cax=cax)\n        cb.set_label(label(\"Flood water depth\", \"water_depth\"))\n    return im\n\ndraw_map_panel(ax_map, 0, add_cbar=True)\n\nl1, = ax_ts.plot(6.0 + time_h, q_disp, color=C_BLUE, lw=1.8, label=label(\"Inflow Q\", \"discharge\"))\nl2, = ax_ts_r.plot(6.0 + time_h, v_disp, color=C_RED, lw=1.6, ls=\"-.\", label=label(\"Peak velocity\", \"velocity\"))\nl3, = ax_ts_r.plot(6.0 + time_h, area_disp * 10.0, color=C_TEAL, lw=1.5, ls=\"--\", label=\"Flooded area (×0.1 mi²)\")\ncursor_line = ax_ts.axvline(6.0, color=\"#222222\", lw=1.4, ls=\":\")\ndot_q, = ax_ts.plot([6.0], [q_disp[0]], \"o\", color=C_BLUE, ms=6, zorder=8)\ndot_v, = ax_ts_r.plot([6.0], [v_disp[0]], \"s\", color=C_RED, ms=6, zorder=8)\nax_ts.set_xlim(6.0, 22.0)\nax_ts.set_ylim(0.0, float(q_disp.max()) * 1.22)\nax_ts_r.set_ylim(0.0, max(float(v_disp.max()), float((area_disp * 10.0).max())) * 1.25)\nallow_zoom(ax_ts, \"Event window 06:00-22:00 UTC\")\nallow_zoom(ax_ts_r, \"Event window 06:00-22:00 UTC\")\nax_ts.set_xlabel(\"Time on 16 May 2014 (UTC hour)\")\nax_ts.set_ylabel(label(\"Inflow discharge\", \"discharge\"))\nax_ts_r.set_ylabel(\"Velocity (ft/s) / Area (×0.1 mi²)\")\nax_ts.text(0.015, 0.93, \"b) Synchronized inflow hydrograph, flood velocity & active extent\", transform=ax_ts.transAxes,\n           ha=\"left\", va=\"top\", fontsize=8.0, fontweight=\"bold\",\n           bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"))\nlines_all = [l1, l2, l3]\nlabels_all = [l.get_label() for l in lines_all]\nax_ts.legend(lines_all, labels_all, loc=\"upper right\", fontsize=7.5, frameon=True, facecolor=\"white\", framealpha=0.9)\n\ndef update_frame(frame_pos):\n    idx = frame_indices[frame_pos]\n    tk = float(time_h[idx])\n    draw_map_panel(ax_map, idx, add_cbar=False)\n    utc_hr = 6.0 + tk\n    cursor_line.set_xdata([utc_hr, utc_hr])\n    dot_q.set_data([utc_hr], [q_disp[idx]])\n    dot_v.set_data([utc_hr], [v_disp[idx]])\n    return [cursor_line, dot_q, dot_v]\n\nani = animation.FuncAnimation(fig, update_frame, frames=len(frame_indices), interval=int(1000 / max(fps, 1)), blit=False)\nout_gif = out(\"flood_animation.gif\")\nani.save(out_gif, writer=\"pillow\", fps=fps, dpi=110)\nplt.close(fig)\n\nfor d_target in [base_dir, low_dir, high_dir]:\n    if d_target and os.path.exists(d_target):\n        shutil.copyfile(out_gif, os.path.join(d_target, \"flood_animation.gif\"))\n\n# Static 6-panel key-frame progression figure using GridSpec so colorbar never collides with ticks\nkey_hours = [2.0, 4.5, 7.0, 10.0, 13.0, 16.0]\nfig_kf = plt.figure(figsize=(13.2, 7.6))\ngs_kf = fig_kf.add_gridspec(2, 4, width_ratios=[1.0, 1.0, 1.0, 0.045], wspace=0.14, hspace=0.22)\npanel_letters = [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\"]\nim_kf = None\n\nfor k, tk_target in enumerate(key_hours):\n    r_k, c_k = k // 3, k % 3\n    ax_k = fig_kf.add_subplot(gs_kf[r_k, c_k])\n    idx = int(np.argmin(np.abs(time_h - tk_target)))\n    tk = float(time_h[idx])\n    ax_k.imshow(hillshade, cmap=\"Greys\", vmin=0.0, vmax=1.0, extent=extent_sub, origin=\"upper\", aspect=\"auto\", alpha=0.62)\n    ax_k.contour(lon_sub, lat_sub, (h_high_sub >= mask_below).astype(float), levels=[0.5], colors=[C_ORANGE], linewidths=0.75, linestyles=\"--\")\n    d_m = frame_depth_m(idx)\n    d_ft = show(d_m, \"water_depth\")\n    d_masked = np.ma.masked_less(d_ft, thresh_ft)\n    im_kf = ax_k.imshow(d_masked, cmap=\"YlGnBu\", vmin=0.0, vmax=vmax_ft, extent=extent_sub, origin=\"upper\", aspect=\"auto\", alpha=0.92)\n    if np.any(d_m >= mask_below):\n        ax_k.contour(lon_sub, lat_sub, (d_m >= mask_below).astype(float), levels=[0.5], colors=[C_NAVY], linewidths=1.0)\n    for mrow in marks_list:\n        mlon, mlat = float(mrow.get(\"lon\", np.nan)), float(mrow.get(\"lat\", np.nan))\n        if extent_sub[0] <= mlon <= extent_sub[1] and extent_sub[2] <= mlat <= extent_sub[3]:\n            ax_k.scatter([mlon], [mlat], marker=\"^\", s=48, color=C_RED, edgecolors=\"black\", linewidths=0.6, zorder=10)\n    ax_k.set_xlim(extent_sub[0], extent_sub[1])\n    ax_k.set_ylim(extent_sub[2], extent_sub[3])\n    ax_k.xaxis.set_major_locator(plt.MaxNLocator(3))\n    ax_k.yaxis.set_major_locator(plt.MaxNLocator(4))\n    allow_zoom(ax_k, \"Zoom to active Beaverdam Creek flood corridor\")\n    utc_hr = int(round(6.0 + tk))\n    lbl_k = f\"{panel_letters[k]}) {utc_hr:02d}:00 UTC | {area_disp[idx]:.2f} mi², {v_disp[idx]:.1f} ft/s\"\n    ax_k.text(0.02, 0.94, lbl_k, transform=ax_k.transAxes, ha=\"left\", va=\"top\", fontsize=7.5, fontweight=\"bold\",\n              bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"), zorder=11)\n    if r_k == 1:\n        ax_k.set_xlabel(\"Longitude (°E)\")\n    else:\n        ax_k.tick_params(labelbottom=False)\n    if c_k == 0:\n        ax_k.set_ylabel(\"Latitude (°N)\")\n    else:\n        ax_k.tick_params(labelleft=False)\n\ncax_kf = fig_kf.add_subplot(gs_kf[:, 3])\ncb_kf = fig_kf.colorbar(im_kf, cax=cax_kf)\ncb_kf.set_label(label(\"Flood water depth\", \"water_depth\"))\n\nout_png = out(\"flood_extent_progression.png\")\nfinalize_figure(fig_kf, out_png)\n\nstats_out = pd.DataFrame({\n    \"time_h\": time_h,\n    \"utc_hour\": 6.0 + time_h,\n    \"inflow_cms\": q_cms,\n    \"inflow_cfs\": q_disp,\n    \"flooded_area_km2\": area_km2,\n    \"flooded_area_mi2\": area_disp,\n    \"max_depth_m\": max_depth_ts_m,\n    \"max_depth_ft\": show(max_depth_ts_m, \"water_depth\"),\n    \"max_speed_m_s\": max_speed_ts_ms,\n    \"max_speed_ft_s\": v_disp\n})\nstats_csv = out(\"animation_frame_stats.csv\")\nstats_out.to_csv(stats_csv, index=False)\n\ncomplete({\n    \"output_file\": out_png,\n    \"animation_gif\": out_gif,\n    \"frame_stats_csv\": stats_csv,\n    \"n_frames_rendered\": len(frame_indices),\n    \"peak_extent_km2\": round(float(area_km2.max()), 4),\n    \"peak_extent_mi2\": round(float(area_disp.max()), 4),\n    \"peak_depth_m\": round(float(max_depth_ts_m.max()), 3),\n    \"peak_depth_ft\": round(float(show(max_depth_ts_m.max(), \"water_depth\")), 2),\n    \"peak_velocity_m_s\": round(float(max_speed_ts_ms.max()), 3),\n    \"peak_velocity_ft_s\": round(float(v_disp.max()), 2)\n})\n",
+        "inputs": {
+          "fps": 6,
+          "mask_below": 0.1,
+          "mode": "values",
+          "quantity": "water_depth",
+          "bbox": [
+            -77.77,
+            39,
+            -77.63,
+            39.08
+          ],
+          "dem_file": "{steps.fetch_usgs_3dep_dem.output_file}",
+          "inflow_file": "{steps.check_inflow.output_file}",
+          "marks_file": "{steps.fetch_surface_marks.output_file}",
+          "sim_base": "{steps.inundation_simulation.output_file}",
+          "sim_high": "{steps.roughness_high.output_file}",
+          "sim_low": "{steps.roughness_low.output_file}",
+          "site": "01643880",
+          "site_lat": 39.0377222,
+          "site_lon": -77.72225,
+          "site_name": "Beaverdam Creek near Mountville, VA"
+        },
+        "output_dir": "Analysis/q1/anim_inundation",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.animation.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.animation.matplotlib@python:matplotlib",
+        "runtime": "python",
+        "method": "Raster animation (HydroClaw style)",
+        "function": "matplotlib.animation.FuncAnimation",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: matplotlib.animation.FuncAnimation",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "agent",
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-animate-raster",
+          "skill": "hydro-animate-raster",
+          "methodId": null,
+          "runtime": "python",
+          "method": "matplotlib FuncAnimation (Pillow GIF writer; ffmpeg for MP4) over frames read with rasterio or xarray and placed on the first frame's grid; colour limits fixed across frames (2nd-98th percentiles, or symmetric for change)",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": false,
+          "validation": null,
+          "references": [],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "not yet validated against a reference implementation"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "flood_velocity_profiling",
+      "baseId": "flood_velocity_profiling",
+      "each": null,
+      "capability": "figure.multipanel",
+      "label": "Multi-panel figure comparing places on shared axes",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow",
+        "inundation_simulation",
+        "roughness_low",
+        "roughness_high",
+        "fetch_surface_marks"
+      ],
+      "params": {
+        "name": "flood_velocity_profiling",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import os\nimport json\nimport numpy as np\nimport pandas as pd\nimport rasterio\nfrom rasterio.warp import reproject, Resampling\nfrom scipy.ndimage import uniform_filter1d\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, show, label, allow_zoom\n\ninp = inputs()\ndem_file = inp.get(\"dem_file\")\nmarks_file = inp.get(\"marks_file\")\nsim_base = inp.get(\"sim_base\")\nsim_low = inp.get(\"sim_low\")\nsim_high = inp.get(\"sim_high\")\nthresh_m = 0.10\n\nif not dem_file or not os.path.exists(dem_file):\n    fail(\"Missing DEM file for flood velocity and profiling\")\nif not sim_base or not os.path.exists(sim_base):\n    fail(\"Missing baseline simulation output\")\n\nC_BLUE = PALETTE.get(\"blue_main\", \"#0072B2\")\nC_RED = PALETTE.get(\"red_strong\", \"#D55E00\")\nC_TEAL = \"#009E73\"\nC_ORANGE = \"#E69F00\"\nC_DARK = \"#222222\"\nC_GREY = \"#666666\"\n\ndef sim_dir_of(p):\n    return p if os.path.isdir(p) else os.path.dirname(p)\n\nbase_dir = sim_dir_of(sim_base)\nlow_dir = sim_dir_of(sim_low) if sim_low else base_dir\nhigh_dir = sim_dir_of(sim_high) if sim_high else base_dir\n\nwith rasterio.open(os.path.join(base_dir, \"max_depth_m.tif\")) as src:\n    h_base = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n    transform = src.transform\n    crs = src.crs\n    ny, nx = h_base.shape\n    dx = abs(float(transform.a))\n    dy = abs(float(transform.e))\n\nwith rasterio.open(os.path.join(low_dir, \"max_depth_m.tif\")) as src:\n    h_low = np.nan_to_num(src.read(1).astype(float), nan=0.0)\nwith rasterio.open(os.path.join(high_dir, \"max_depth_m.tif\")) as src:\n    h_high = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n\nwith rasterio.open(os.path.join(base_dir, \"max_velocity_m_s.tif\")) as src:\n    v_grid_base = np.nan_to_num(src.read(1).astype(float), nan=0.0)\nwith rasterio.open(os.path.join(low_dir, \"max_velocity_m_s.tif\")) as src:\n    v_grid_low = np.nan_to_num(src.read(1).astype(float), nan=0.0)\nwith rasterio.open(os.path.join(high_dir, \"max_velocity_m_s.tif\")) as src:\n    v_grid_high = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n\nwith rasterio.open(os.path.join(base_dir, \"max_depth_velocity_m2_s.tif\")) as src:\n    dv_grid_base = np.nan_to_num(src.read(1).astype(float), nan=0.0)\n\nwith rasterio.open(os.path.join(base_dir, \"arrival_time_h.tif\")) as src:\n    t_arr = src.read(1).astype(float)\n    if src.nodata is not None:\n        t_arr[t_arr == src.nodata] = np.nan\n    t_arr[t_arr < 0] = np.nan\n\ndem = np.full((ny, nx), np.nan, dtype=float)\nwith rasterio.open(dem_file) as src_dem:\n    reproject(\n        source=rasterio.band(src_dem, 1),\n        destination=dem,\n        src_transform=src_dem.transform,\n        src_crs=src_dem.crs,\n        dst_transform=transform,\n        dst_crs=crs,\n        resampling=Resampling.bilinear,\n    )\ndem[dem < -100] = np.nan\ndem = np.nan_to_num(dem, nan=float(np.nanmedian(dem)))\n\nts_base = pd.read_csv(os.path.join(base_dir, \"flood_timeseries.csv\"))\nts_low = pd.read_csv(os.path.join(low_dir, \"flood_timeseries.csv\"))\nts_high = pd.read_csv(os.path.join(high_dir, \"flood_timeseries.csv\"))\nhaz_base = pd.read_csv(os.path.join(base_dir, \"flood_hazard_areas.csv\"))\n\nmarks_list = []\nif marks_file and os.path.exists(marks_file):\n    marks_json = os.path.join(os.path.dirname(marks_file), \"surface_water_marks.json\")\n    if os.path.exists(marks_json):\n        with open(marks_json, \"r\", encoding=\"utf-8\") as f:\n            marks_list = json.load(f).get(\"sites\", [])\n\nv_peak_solver_base = float(ts_base[\"max_speed_m_s\"].max())\nv_peak_solver_low = float(ts_low[\"max_speed_m_s\"].max())\nv_peak_solver_high = float(ts_high[\"max_speed_m_s\"].max())\n\n# Extract longitudinal thalweg profile from west (inflow) to east (outflow) across active columns\nwet_cols = np.where((h_base >= thresh_m).any(axis=0))[0]\nif len(wet_cols) < 10:\n    fail(\"Insufficient inundated columns to extract longitudinal profile\")\n\nthalweg_rows = []\nthalweg_cols = []\nfor c in wet_cols:\n    col_depth = h_base[:, c]\n    r_max = int(np.argmax(col_depth))\n    if col_depth[r_max] >= thresh_m:\n        thalweg_rows.append(r_max)\n        thalweg_cols.append(int(c))\n\nthalweg_rows = np.array(thalweg_rows)\nthalweg_cols = np.array(thalweg_cols)\n\nr_smooth = uniform_filter1d(thalweg_rows.astype(float), size=5)\nc_smooth = thalweg_cols.astype(float)\nds_m = np.sqrt((np.diff(c_smooth, prepend=c_smooth[0]) * dx) ** 2 + (np.diff(r_smooth, prepend=r_smooth[0]) * dy) ** 2)\ndist_m = np.cumsum(ds_m)\ndist_km = dist_m / 1000.0\ndist_mi = dist_km * 0.621371\n\nz_bed_m = uniform_filter1d(np.array([dem[r, c] for r, c in zip(thalweg_rows, thalweg_cols)], dtype=float), size=3)\nh_thal_base = uniform_filter1d(np.array([h_base[r, c] for r, c in zip(thalweg_rows, thalweg_cols)], dtype=float), size=3)\nh_thal_low = uniform_filter1d(np.array([h_low[r, c] for r, c in zip(thalweg_rows, thalweg_cols)], dtype=float), size=3)\nh_thal_high = uniform_filter1d(np.array([h_high[r, c] for r, c in zip(thalweg_rows, thalweg_cols)], dtype=float), size=3)\n\nwse_base_m = z_bed_m + h_thal_base\nwse_low_m = z_bed_m + h_thal_low\nwse_high_m = z_bed_m + h_thal_high\n\nwidth_base_m = uniform_filter1d(np.array([(h_base[:, c] >= thresh_m).sum() * dy for c in thalweg_cols], dtype=float), size=5)\nwidth_low_m = uniform_filter1d(np.array([(h_low[:, c] >= thresh_m).sum() * dy for c in thalweg_cols], dtype=float), size=5)\nwidth_high_m = uniform_filter1d(np.array([(h_high[:, c] >= thresh_m).sum() * dy for c in thalweg_cols], dtype=float), size=5)\n\n# Extract exact solver velocity and depth-velocity product along each cross-valley slice\nv_prof_base_ms = uniform_filter1d(np.array([v_grid_base[:, c].max() for c in thalweg_cols], dtype=float), size=5)\nv_prof_low_ms = uniform_filter1d(np.array([v_grid_low[:, c].max() for c in thalweg_cols], dtype=float), size=5)\nv_prof_high_ms = uniform_filter1d(np.array([v_grid_high[:, c].max() for c in thalweg_cols], dtype=float), size=5)\ndv_prof_base_m2s = uniform_filter1d(np.array([dv_grid_base[:, c].max() for c in thalweg_cols], dtype=float), size=5)\n\narr_thal_h = np.array([t_arr[r, c] for r, c in zip(thalweg_rows, thalweg_cols)], dtype=float)\narr_thal_h = pd.Series(arr_thal_h).interpolate(limit_direction=\"both\").to_numpy()\narr_thal_h = uniform_filter1d(arr_thal_h, size=5)\n\nfroude_base = v_prof_base_ms / np.sqrt(9.81 * np.maximum(h_thal_base, 0.1))\n\nvalid_arr = np.isfinite(arr_thal_h) & (arr_thal_h > 0)\nif valid_arr.sum() >= 5:\n    slope_km_h, _ = np.polyfit(arr_thal_h[valid_arr], dist_km[valid_arr], 1)\n    wave_celerity_ms = max(float(slope_km_h) / 3.6, 0.1)\nelse:\n    wave_celerity_ms = float(dist_km.max() / max(float(np.nanmax(arr_thal_h)), 1.0)) / 3.6\n\n# Extract 3 representative transverse cross-sections (XS-1 Upper, XS-2 Middle Meander, XS-3 Lower Confluence)\nn_pts = len(thalweg_cols)\nxs_indices = [int(n_pts * 0.18), int(n_pts * 0.52), int(n_pts * 0.82)]\nxs_labels = [\"XS-1 (Upper valley)\", \"XS-2 (Mid meander)\", \"XS-3 (Lower reach)\"]\nhalf_span = 10\n\nxs_records = []\nfor x_idx, x_lbl in zip(xs_indices, xs_labels):\n    r_c = int(thalweg_rows[x_idx])\n    c_c = int(thalweg_cols[x_idx])\n    r_slice = np.arange(max(0, r_c - half_span), min(ny, r_c + half_span + 1))\n    offset_m = (r_slice - r_c) * dy\n    for off_m, rr in zip(offset_m, r_slice):\n        xs_records.append({\n            \"transect\": x_lbl,\n            \"river_mile\": round(float(dist_mi[x_idx]), 2),\n            \"offset_m\": float(off_m),\n            \"offset_ft\": float(show(off_m, \"length\")),\n            \"bed_elev_m\": float(dem[rr, c_c]),\n            \"bed_elev_ft\": float(show(dem[rr, c_c], \"elevation\")),\n            \"depth_low_m\": float(h_low[rr, c_c]),\n            \"depth_base_m\": float(h_base[rr, c_c]),\n            \"depth_high_m\": float(h_high[rr, c_c]),\n            \"depth_low_ft\": float(show(h_low[rr, c_c], \"water_depth\")),\n            \"depth_base_ft\": float(show(h_base[rr, c_c], \"water_depth\")),\n            \"depth_high_ft\": float(show(h_high[rr, c_c], \"water_depth\")),\n            \"vel_base_m_s\": float(v_grid_base[rr, c_c]),\n            \"vel_base_ft_s\": float(show(v_grid_base[rr, c_c], \"velocity\"))\n        })\nxs_df = pd.DataFrame(xs_records)\n\nprof_df = pd.DataFrame({\n    \"dist_km\": np.round(dist_km, 4),\n    \"dist_mi\": np.round(dist_mi, 4),\n    \"bed_elev_m\": np.round(z_bed_m, 3),\n    \"bed_elev_ft\": np.round(show(z_bed_m, \"elevation\"), 2),\n    \"wse_base_m\": np.round(wse_base_m, 3),\n    \"wse_base_ft\": np.round(show(wse_base_m, \"elevation\"), 2),\n    \"depth_low_m\": np.round(h_thal_low, 3),\n    \"depth_base_m\": np.round(h_thal_base, 3),\n    \"depth_high_m\": np.round(h_thal_high, 3),\n    \"depth_base_ft\": np.round(show(h_thal_base, \"water_depth\"), 2),\n    \"width_low_m\": np.round(width_low_m, 1),\n    \"width_base_m\": np.round(width_base_m, 1),\n    \"width_high_m\": np.round(width_high_m, 1),\n    \"width_base_ft\": np.round(show(width_base_m, \"length\"), 1),\n    \"velocity_low_m_s\": np.round(v_prof_low_ms, 3),\n    \"velocity_base_m_s\": np.round(v_prof_base_ms, 3),\n    \"velocity_high_m_s\": np.round(v_prof_high_ms, 3),\n    \"velocity_base_ft_s\": np.round(show(v_prof_base_ms, \"velocity\"), 2),\n    \"froude_base\": np.round(froude_base, 3),\n    \"dv_hazard_m2_s\": np.round(dv_prof_base_m2s, 3),\n    \"dv_hazard_ft2_s\": np.round(dv_prof_base_m2s * 10.7639, 2),\n    \"arrival_time_h\": np.round(arr_thal_h, 3)\n})\nprof_csv = out(\"longitudinal_profile.csv\")\nprof_df.to_csv(prof_csv, index=False)\nxs_csv = out(\"cross_section_profiles.csv\")\nxs_df.to_csv(xs_csv, index=False)\n\napply_publication_style()\nfig, axes = plt.subplots(2, 2, figsize=(12.4, 8.5))\nfig.subplots_adjust(left=0.08, right=0.91, bottom=0.09, top=0.95, wspace=0.30, hspace=0.32)\n\n# Panel a: Longitudinal WSE & bed elevation profile + USGS surface-water mark\nax_a = axes[0, 0]\nbed_ft = show(z_bed_m, \"elevation\")\nwse_b_ft = show(wse_base_m, \"elevation\")\nwse_l_ft = show(wse_low_m, \"elevation\")\nwse_h_ft = show(wse_high_m, \"elevation\")\nax_a.plot(dist_mi, bed_ft, color=C_DARK, lw=1.6, label=\"Channel bed (3DEP)\")\nax_a.fill_between(dist_mi, bed_ft, wse_b_ft, color=C_BLUE, alpha=0.30, label=\"Inundated water column\")\nax_a.plot(dist_mi, wse_b_ft, color=C_BLUE, lw=1.8, label=\"Peak WSE (n = 0.035)\")\nax_a.fill_between(dist_mi, wse_l_ft, wse_h_ft, color=C_ORANGE, alpha=0.45, label=\"Roughness band (n = 0.025–0.050)\")\n\nfor mrow in marks_list:\n    if str(mrow.get(\"site\")) == \"01643880\" and mrow.get(\"peak_stage_ft\") is not None:\n        obs_stage_ft = float(mrow[\"peak_stage_ft\"])\n        obs_wse_navd = float(mrow[\"peak_wse_ft_navd88\"])\n        obs_wse_local = float(bed_ft[0]) + obs_stage_ft\n        ax_a.scatter([dist_mi[0]], [obs_wse_local], marker=\"^\", s=80, color=C_RED, edgecolors=\"black\", zorder=10,\n                     label=f\"USGS 01643880 mark (+{obs_stage_ft:.2f} ft; {obs_wse_navd:.1f} ft NAVD88)\")\n\nfor x_idx, x_lbl in zip(xs_indices, [\"XS-1\", \"XS-2\", \"XS-3\"]):\n    ax_a.axvline(dist_mi[x_idx], color=C_GREY, lw=0.9, ls=\":\")\n    ax_a.text(dist_mi[x_idx], float(bed_ft.min()) + 4.0, x_lbl, rotation=90, ha=\"right\", va=\"bottom\", fontsize=7.5, color=C_DARK)\n\nax_a.set_xlabel(\"Distance downstream along thalweg (mi)\")\nax_a.set_ylabel(label(\"Elevation\", \"elevation\"))\nax_a.set_ylim(float(bed_ft.min()) - 10.0, float(wse_h_ft.max()) + 22.0)\nallow_zoom(ax_a, \"Longitudinal elevation profile range\")\nax_a.text(0.02, 0.95, \"a) Longitudinal water-surface & bed profile\", transform=ax_a.transAxes, ha=\"left\", va=\"top\",\n          fontsize=8.5, fontweight=\"bold\", bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"))\nax_a.legend(loc=\"upper right\", fontsize=7.0, frameon=True, facecolor=\"white\", framealpha=0.9)\n\n# Panel b: Thalweg depth and active floodway width across roughness ensemble\nax_b = axes[0, 1]\nax_b_r = ax_b.twinx()\nd_b_ft = show(h_thal_base, \"water_depth\")\nd_l_ft = show(h_thal_low, \"water_depth\")\nd_h_ft = show(h_thal_high, \"water_depth\")\nw_b_ft = show(width_base_m, \"length\")\nw_l_ft = show(width_low_m, \"length\")\nw_h_ft = show(width_high_m, \"length\")\n\np1, = ax_b.plot(dist_mi, d_b_ft, color=C_BLUE, lw=1.8, label=\"Thalweg depth (n = 0.035)\")\nax_b.fill_between(dist_mi, d_l_ft, d_h_ft, color=C_BLUE, alpha=0.22)\np2, = ax_b_r.plot(dist_mi, w_b_ft, color=C_ORANGE, lw=1.6, ls=\"--\", label=\"Floodway width (n = 0.035)\")\nax_b_r.fill_between(dist_mi, w_l_ft, w_h_ft, color=C_ORANGE, alpha=0.18)\n\nax_b.set_xlabel(\"Distance downstream along thalweg (mi)\")\nax_b.set_ylabel(label(\"Maximum water depth\", \"water_depth\"))\nax_b_r.set_ylabel(label(\"Active floodway width\", \"length\"))\nax_b.set_ylim(0.0, float(d_h_ft.max()) * 1.25)\nax_b_r.set_ylim(0.0, float(w_h_ft.max()) * 1.25)\nallow_zoom(ax_b, \"Depth range\")\nallow_zoom(ax_b_r, \"Width range\")\nax_b.text(0.02, 0.95, \"b) Longitudinal depth & active floodway width\", transform=ax_b.transAxes, ha=\"left\", va=\"top\",\n          fontsize=8.5, fontweight=\"bold\", bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"))\nax_b.legend([p1, p2], [p1.get_label(), p2.get_label()], loc=\"upper right\", fontsize=7.2, frameon=True, facecolor=\"white\", framealpha=0.9)\n\n# Panel c: Exact solver flood velocity profile, roughness band & wave arrival time\nax_c = axes[1, 0]\nax_c_r = ax_c.twinx()\nv_b_fps = show(v_prof_base_ms, \"velocity\")\nv_l_fps = show(v_prof_low_ms, \"velocity\")\nv_h_fps = show(v_prof_high_ms, \"velocity\")\n\nv1, = ax_c.plot(dist_mi, v_b_fps, color=C_RED, lw=1.8, label=\"Peak velocity (n = 0.035)\")\nax_c.fill_between(dist_mi, v_h_fps, v_l_fps, color=C_RED, alpha=0.22)\nv2 = ax_c.axhline(6.0, color=C_GREY, lw=1.0, ls=\":\", label=\"Erosive velocity threshold (6 ft/s)\")\nv3, = ax_c_r.plot(dist_mi, arr_thal_h, color=C_BLUE, lw=1.6, ls=\"-.\", label=\"Wave arrival time (h)\")\n\nax_c.set_xlabel(\"Distance downstream along thalweg (mi)\")\nax_c.set_ylabel(label(\"Peak flood velocity\", \"velocity\"))\nax_c_r.set_ylabel(\"Wave-front arrival time (h)\")\nax_c.set_ylim(0.0, float(v_l_fps.max()) * 1.28)\nax_c_r.set_ylim(0.0, max(float(np.nanmax(arr_thal_h)), 1.0) * 1.28)\nallow_zoom(ax_c, \"Velocity profile range\")\nallow_zoom(ax_c_r, \"Arrival time range\")\nax_c.text(0.02, 0.95, f\"c) Flood velocity & wave celerity ({show(wave_celerity_ms, 'velocity'):.1f} ft/s)\", transform=ax_c.transAxes,\n          ha=\"left\", va=\"top\", fontsize=8.5, fontweight=\"bold\", bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"))\nax_c.legend([v1, v2, v3], [v1.get_label(), v2.get_label(), v3.get_label()], loc=\"upper left\", fontsize=7.0, frameon=True, facecolor=\"white\", framealpha=0.9)\n\n# Panel d: Cross-sectional depth profiles at XS-1, XS-2, XS-3\nax_d = axes[1, 1]\nxs_colors = [C_BLUE, C_ORANGE, C_RED]\nfor x_lbl, col_c in zip(xs_labels, xs_colors):\n    sub = xs_df[xs_df[\"transect\"] == x_lbl]\n    rm_val = sub[\"river_mile\"].iloc[0]\n    ax_d.plot(sub[\"offset_ft\"], sub[\"depth_base_ft\"], color=col_c, lw=1.8, label=f\"{x_lbl} (RM {rm_val:.1f})\")\n    ax_d.fill_between(sub[\"offset_ft\"], sub[\"depth_low_ft\"], sub[\"depth_high_ft\"], color=col_c, alpha=0.18)\n\nax_d.axhline(float(show(thresh_m, \"water_depth\")), color=C_GREY, lw=0.9, ls=\"--\", label=\"Mapped inundation threshold (0.33 ft)\")\nax_d.set_xlabel(label(\"Cross-valley offset from thalweg\", \"length\"))\nax_d.set_ylabel(label(\"Water depth\", \"water_depth\"))\nax_d.set_ylim(0.0, float(xs_df[\"depth_high_ft\"].max()) * 1.28)\nallow_zoom(ax_d, \"Cross-section water depth range\")\nax_d.text(0.02, 0.95, \"d) Transverse flood depth profiles (XS-1 to XS-3)\", transform=ax_d.transAxes,\n          ha=\"left\", va=\"top\", fontsize=8.5, fontweight=\"bold\", bbox=dict(boxstyle=\"round,pad=0.2\", facecolor=\"white\", alpha=0.88, edgecolor=\"none\"))\nax_d.legend(loc=\"upper right\", fontsize=7.0, frameon=True, facecolor=\"white\", framealpha=0.9)\n\nout_png = out(\"flood_velocity_profiles.png\")\nfinalize_figure(fig, out_png)\n\nh5_h6_km2 = float(haz_base[haz_base[\"class\"].isin([\"H5\", \"H6\"])][\"area_km2\"].sum())\n\ncomplete({\n    \"output_file\": out_png,\n    \"longitudinal_profile_csv\": prof_csv,\n    \"cross_section_csv\": xs_csv,\n    \"thalweg_length_km\": round(float(dist_km.max()), 3),\n    \"thalweg_length_mi\": round(float(dist_mi.max()), 3),\n    \"mean_thalweg_depth_m\": round(float(h_thal_base.mean()), 3),\n    \"mean_thalweg_depth_ft\": round(float(show(h_thal_base.mean(), \"water_depth\")), 2),\n    \"mean_floodway_width_m\": round(float(width_base_m.mean()), 1),\n    \"mean_floodway_width_ft\": round(float(show(width_base_m.mean(), \"length\")), 1),\n    \"max_floodway_width_m\": round(float(width_base_m.max()), 1),\n    \"max_floodway_width_ft\": round(float(show(width_base_m.max(), \"length\")), 1),\n    \"peak_velocity_low_m_s\": round(v_peak_solver_low, 3),\n    \"peak_velocity_base_m_s\": round(v_peak_solver_base, 3),\n    \"peak_velocity_high_m_s\": round(v_peak_solver_high, 3),\n    \"peak_velocity_low_ft_s\": round(float(show(v_peak_solver_low, \"velocity\")), 2),\n    \"peak_velocity_base_ft_s\": round(float(show(v_peak_solver_base, \"velocity\")), 2),\n    \"peak_velocity_high_ft_s\": round(float(show(v_peak_solver_high, \"velocity\")), 2),\n    \"wave_celerity_m_s\": round(wave_celerity_ms, 3),\n    \"wave_celerity_ft_s\": round(float(show(wave_celerity_ms, \"velocity\")), 2),\n    \"mean_froude_number\": round(float(froude_base.mean()), 3),\n    \"max_froude_number\": round(float(froude_base.max()), 3),\n    \"max_dv_hazard_m2_s\": round(float(dv_prof_base_m2s.max()), 3),\n    \"max_dv_hazard_ft2_s\": round(float(dv_prof_base_m2s.max() * 10.7639), 2),\n    \"high_hazard_h5_h6_km2\": round(h5_h6_km2, 4),\n    \"high_hazard_h5_h6_mi2\": round(float(show(h5_h6_km2, \"area\")), 4)\n})\n",
+        "inputs": {
+          "bbox": [
+            -77.77,
+            39,
+            -77.63,
+            39.08
+          ],
+          "dem_file": "{steps.fetch_usgs_3dep_dem.output_file}",
+          "inflow_file": "{steps.check_inflow.output_file}",
+          "marks_file": "{steps.fetch_surface_marks.output_file}",
+          "mode": "velocity_profiles",
+          "sim_base": "{steps.inundation_simulation.output_file}",
+          "sim_high": "{steps.roughness_high.output_file}",
+          "sim_low": "{steps.roughness_low.output_file}",
+          "site": "01643880",
+          "site_lat": 39.0377222,
+          "site_lon": -77.72225,
+          "site_name": "Beaverdam Creek near Mountville, VA"
+        },
+        "output_dir": "Analysis/q1/flood_velocity_profiling",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.multipanel.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.multipanel.matplotlib@python:matplotlib",
+        "runtime": "python",
+        "method": "Multi-panel comparison",
+        "function": "matplotlib.pyplot.subplots",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: matplotlib.pyplot.subplots",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "agent",
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-plot-compare",
+          "skill": "hydro-plot-compare",
+          "methodId": null,
+          "runtime": "python",
+          "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": false,
+          "validation": null,
+          "references": [],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 10,
+          "reasons": [
+            "not yet validated against a reference implementation"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
       "id": "study_map",
       "baseId": "study_map",
       "each": null,
@@ -917,7 +1438,8 @@
       "optional": true,
       "dependsOn": [
         "fetch_usgs_3dep_dem",
-        "fetch_inflow"
+        "fetch_inflow",
+        "fetch_surface_marks"
       ],
       "params": {
         "output_dir": "Analysis/q1/data_overview",
@@ -1034,22 +1556,41 @@
     },
     {
       "id": "fig_inundation_simulation",
-      "capability": "figure.map",
+      "capability": "figure.multipanel",
       "params": {
         "file": "{steps.inundation_simulation.path}",
         "low_file": "{steps.roughness_low.path}",
         "high_file": "{steps.roughness_high.path}",
-        "threshold": 0.1
+        "threshold": 0.1,
+        "bbox": [
+          -77.77,
+          39,
+          -77.63,
+          39.08
+        ],
+        "dem_file": "{steps.fetch_usgs_3dep_dem.output_file}",
+        "marks_file": "{steps.fetch_surface_marks.output_file}",
+        "mode": "spatial_extents",
+        "sim_base": "{steps.inundation_simulation.output_file}",
+        "sim_high": "{steps.roughness_high.output_file}",
+        "sim_low": "{steps.roughness_low.output_file}",
+        "site": "01643880",
+        "site_lat": 39.0377222,
+        "site_lon": -77.72225,
+        "site_name": "Beaverdam Creek near Mountville, VA"
       },
       "dependsOn": [
+        "fetch_usgs_3dep_dem",
         "inundation_simulation",
         "roughness_low",
-        "roughness_high"
+        "roughness_high",
+        "fetch_surface_marks"
       ],
       "optional": true,
       "explore": true,
       "purpose": "Map of sites, polygons or a gridded field of dynamic 2-d flood inundation (shallow-water equations) on a dem, forced by an observed hydrograph and/or rainfall",
-      "edited": true
+      "edited": true,
+      "method": "figure.multipanel.matplotlib@python:matplotlib"
     },
     {
       "params": {
@@ -1089,15 +1630,27 @@
         "date_col": "datetime",
         "value_col": "discharge",
         "flow_col": "discharge",
-        "variable": "discharge"
+        "variable": "discharge",
+        "inflow_file": "{steps.check_inflow.output_file}",
+        "marks_file": "{steps.fetch_surface_marks.output_file}",
+        "sim_base": "{steps.inundation_simulation.output_file}",
+        "sim_high": "{steps.roughness_high.output_file}",
+        "sim_low": "{steps.roughness_low.output_file}",
+        "site": "01643880",
+        "site_name": "Beaverdam Creek near Mountville, VA"
       },
       "id": "inflow_hydrograph",
       "capability": "figure.timeseries",
       "dependsOn": [
-        "check_inflow"
+        "check_inflow",
+        "inundation_simulation",
+        "roughness_low",
+        "roughness_high",
+        "fetch_surface_marks"
       ],
       "added": true,
-      "edited": true
+      "edited": true,
+      "method": "figure.timeseries.matplotlib@python:matplotlib"
     },
     {
       "params": {
@@ -1152,6 +1705,104 @@
       "added": true
     },
     {
+      "params": {
+        "end": "2014-05-16T22:00:00Z",
+        "site": "01643880",
+        "sites": [
+          "01643880",
+          "01643805",
+          "01644000"
+        ],
+        "start": "2014-05-16T06:00:00Z",
+        "bbox": [
+          -77.77,
+          39,
+          -77.63,
+          39.08
+        ],
+        "site_lat": 39.0377222,
+        "site_lon": -77.72225,
+        "inflow_csv": "Analysis/q1/check_inflow/inflow_15min_utc.csv"
+      },
+      "capability": "fetch.streamflow.peaks",
+      "dependsOn": [],
+      "id": "fetch_surface_marks",
+      "method": "fetch.nwis_peaks@python:dataretrieval",
+      "added": true,
+      "edited": true
+    },
+    {
+      "params": {
+        "fps": 6,
+        "mask_below": 0.1,
+        "mode": "values",
+        "quantity": "water_depth",
+        "bbox": [
+          -77.77,
+          39,
+          -77.63,
+          39.08
+        ],
+        "dem_file": "{steps.fetch_usgs_3dep_dem.output_file}",
+        "inflow_file": "{steps.check_inflow.output_file}",
+        "marks_file": "{steps.fetch_surface_marks.output_file}",
+        "sim_base": "{steps.inundation_simulation.output_file}",
+        "sim_high": "{steps.roughness_high.output_file}",
+        "sim_low": "{steps.roughness_low.output_file}",
+        "site": "01643880",
+        "site_lat": 39.0377222,
+        "site_lon": -77.72225,
+        "site_name": "Beaverdam Creek near Mountville, VA"
+      },
+      "capability": "figure.animation",
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow",
+        "inundation_simulation",
+        "roughness_low",
+        "roughness_high",
+        "fetch_surface_marks"
+      ],
+      "id": "anim_inundation",
+      "method": "figure.animation.matplotlib@python:matplotlib",
+      "added": true,
+      "edited": true
+    },
+    {
+      "params": {
+        "bbox": [
+          -77.77,
+          39,
+          -77.63,
+          39.08
+        ],
+        "dem_file": "{steps.fetch_usgs_3dep_dem.output_file}",
+        "inflow_file": "{steps.check_inflow.output_file}",
+        "marks_file": "{steps.fetch_surface_marks.output_file}",
+        "mode": "velocity_profiles",
+        "sim_base": "{steps.inundation_simulation.output_file}",
+        "sim_high": "{steps.roughness_high.output_file}",
+        "sim_low": "{steps.roughness_low.output_file}",
+        "site": "01643880",
+        "site_lat": 39.0377222,
+        "site_lon": -77.72225,
+        "site_name": "Beaverdam Creek near Mountville, VA"
+      },
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "fetch_usgs_3dep_dem",
+        "check_inflow",
+        "inundation_simulation",
+        "roughness_low",
+        "roughness_high",
+        "fetch_surface_marks"
+      ],
+      "id": "flood_velocity_profiling",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
+      "added": true,
+      "edited": true
+    },
+    {
       "id": "study_map",
       "capability": "map.study_area",
       "standard": true,
@@ -1171,7 +1822,8 @@
       "params": {},
       "dependsOn": [
         "fetch_usgs_3dep_dem",
-        "fetch_inflow"
+        "fetch_inflow",
+        "fetch_surface_marks"
       ]
     }
   ],
@@ -1181,6 +1833,7 @@
       [
         "fetch_usgs_3dep_dem",
         "fetch_inflow",
+        "fetch_surface_marks",
         "study_map"
       ],
       [
@@ -1189,12 +1842,14 @@
       ],
       [
         "inundation_simulation",
-        "inflow_hydrograph",
         "roughness_low",
         "roughness_high"
       ],
       [
-        "fig_inundation_simulation"
+        "fig_inundation_simulation",
+        "inflow_hydrograph",
+        "anim_inundation",
+        "flood_velocity_profiling"
       ]
     ],
     "critical": [
@@ -1204,19 +1859,15 @@
       "fig_inundation_simulation"
     ],
     "wallSeconds": 210,
-    "serialSeconds": 529
+    "serialSeconds": 645
   },
   "estimatedSeconds": 210,
   "warnings": [],
   "scriptBriefs": null,
   "runs": [
     {
-      "swarmId": "swarm-1794203586365-dbc957",
-      "startedAt": "2026-11-09T05:53:06.371Z"
-    },
-    {
-      "swarmId": "swarm-1794237045433-44cd99",
-      "startedAt": "2026-11-09T15:10:45.455Z"
+      "swarmId": "swarm-1794591914855-4eb115",
+      "startedAt": "2026-11-13T17:45:14.860Z"
     }
   ]
 }

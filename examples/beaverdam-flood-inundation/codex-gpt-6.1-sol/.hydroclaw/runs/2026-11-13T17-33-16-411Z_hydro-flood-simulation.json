@@ -1,0 +1,129 @@
+{
+  "skill": "hydro-flood-simulation",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "d892f3a0704d367c3717bfd832495c763a1cfb97622bef816de58bcf5288b79e",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "flood.inundation.simulation"
+  ],
+  "method": "FluxCell 0.9.0 shallow-water equations: MUSCL-Hancock reconstruction, HLLC Riemann solver, Manning friction, hydrostatic reconstruction for wetting and drying; fused WebGPU kernel on the GPU (headless browser via Playwright), f64 CPU reference when no GPU adapter is available (vendored in fluxcell/)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794591152895-a85333",
+    "step": "roughness_low",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T17:33:16.411Z",
+  "finishedAt": "2026-11-13T17:35:58.961Z",
+  "exitCode": 0,
+  "params": {
+    "path": "Data\\geo-dem_usgs-3dep-dem_98eef2\\dem_3dep.tif",
+    "file": "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv",
+    "inflow_lon": -77.7223,
+    "inflow_lat": 39.0377,
+    "flow_col": "discharge",
+    "flow_units": "m3/s",
+    "start": "2014-05-16T06:00:00Z",
+    "end": "2014-05-16T22:00:00Z",
+    "duration_hours": 16,
+    "time_scale": 1,
+    "frame_minutes": 15,
+    "boundary": "outflow",
+    "depth_threshold_m": 0.1,
+    "max_cells": 250000,
+    "manning": 0.025,
+    "output_dir": "Analysis/q1/roughness_low",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Data\\geo-dem_usgs-3dep-dem_98eef2\\dem_3dep.tif": "20c1aded0a28d7b317aca36dda3e45a651b9448cdec3a170f6afa63c2608f950",
+    "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv": "36915e7c9031ddf6207f78c609d99301eac6c59efe94e157d4fd5fa11caa6722"
+  },
+  "outputs": {
+    "Analysis\\q1\\roughness_low\\max_depth_m.tif": "b1b8aef0c472bbbd67c7b41568f0d8db3b53a8e97ac9e37c63cb00b73700f1a4"
+  },
+  "result": {
+    "dem": "Data\\geo-dem_usgs-3dep-dem_98eef2\\dem_3dep.tif",
+    "grid": "396 x 284 cells",
+    "cell_size_m": 30,
+    "dem_average_factor": 1,
+    "crs": "EPSG:26918",
+    "manning_n": 0.025,
+    "boundary": "outflow",
+    "edge_cells_trimmed": 127918,
+    "interior_nodata_cells": 0,
+    "rain_mm_hr": null,
+    "inflow": "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv",
+    "inflow_window": [
+      "2014-05-16 06:00:00+00:00",
+      "2014-05-16 22:00:00+00:00"
+    ],
+    "time_scale": 1,
+    "inflows": [
+      {
+        "file": "Analysis\\q1\\check_inflow\\inflow_15min_utc.csv",
+        "column": "discharge",
+        "units": "m3/s",
+        "lon": -77.7223,
+        "lat": 39.0377,
+        "cell_elevation_m": 94.9,
+        "peak_m3s": 159.9901832448
+      }
+    ],
+    "peak_inflow_m3s": 159.99,
+    "scheme": "muscl-fused (GPU)",
+    "steps": 107406,
+    "wall_seconds": 132.4,
+    "simulated_hours": 16,
+    "frames": 65,
+    "depth_frames": "Analysis\\q1\\roughness_low\\depth_frames_m.tif",
+    "file": "Analysis\\q1\\roughness_low\\flood_timeseries.csv",
+    "peak_flooded_area_km2": 1.5579,
+    "max_depth_m": 4.316,
+    "max_velocity_m_s": 3.331,
+    "hazard_area_km2": {
+      "H1": 0.0882,
+      "H2": 0.108,
+      "H3": 0.2313,
+      "H4": 0.2736,
+      "H5": 0.8658,
+      "H6": 0.0576
+    },
+    "extent": "Analysis\\q1\\roughness_low\\flood_extent.geojson",
+    "hazard": "Analysis\\q1\\roughness_low\\flood_hazard_class.tif",
+    "inflow_volume_m3": 3553166.8,
+    "boundary_outflow_m3": 2377844.5,
+    "relative_mass_error": -1.8771834067559693e-8,
+    "assumptions": [
+      "uniform Manning n = 0.025",
+      "outflow boundaries on all edges",
+      "DEM at native resolution",
+      "bare-earth DEM: no buildings, culverts or channel bathymetry below the water surface",
+      "hazard classes from each cell's maximum depth, velocity and depth x velocity over the run, which need not occur at the same time (conservative)"
+    ],
+    "files": {
+      "max_depth_m.tif": "Analysis\\q1\\roughness_low\\max_depth_m.tif",
+      "arrival_time_h.tif": "Analysis\\q1\\roughness_low\\arrival_time_h.tif",
+      "max_velocity_m_s.tif": "Analysis\\q1\\roughness_low\\max_velocity_m_s.tif",
+      "max_depth_velocity_m2_s.tif": "Analysis\\q1\\roughness_low\\max_depth_velocity_m2_s.tif",
+      "flood_hazard_class.tif": "Analysis\\q1\\roughness_low\\flood_hazard_class.tif",
+      "flood_hazard_areas.csv": "Analysis\\q1\\roughness_low\\flood_hazard_areas.csv",
+      "flood_extent.geojson": "Analysis\\q1\\roughness_low\\flood_extent.geojson",
+      "flood_timeseries.csv": "Analysis\\q1\\roughness_low\\flood_timeseries.csv",
+      "depth_frames_m.tif": "Analysis\\q1\\roughness_low\\depth_frames_m.tif",
+      "max_depth.png": "Analysis\\q1\\roughness_low\\max_depth.png",
+      "flood_animation.gif": "Analysis\\q1\\roughness_low\\flood_animation.gif",
+      "flood_hazard.png": "Analysis\\q1\\roughness_low\\flood_hazard.png"
+    },
+    "output_file": "Analysis\\q1\\roughness_low\\max_depth_m.tif",
+    "type": "complete"
+  }
+}

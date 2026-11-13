@@ -1,0 +1,43 @@
+{
+  "id": "storm_reports_2025-06-03_2025-07-10_15c85b",
+  "source": "fetch.storm_reports",
+  "request": {
+    "end": "2025-07-10",
+    "event_types": [
+      "Flash Flood"
+    ],
+    "start": "2025-06-03"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T06:33:42.814Z",
+      "files": {
+        "storm_events.csv": {
+          "sha256": "fc3ccc762faeaa267c4dfb2ba1fbc52441a866efa0d74a1aaf613d1ad999405f",
+          "bytes": 1160582
+        }
+      },
+      "records": null,
+      "period": {
+        "start": "2025-06-02T22:30:00Z",
+        "end": "2025-07-10T22:15:00Z"
+      },
+      "tool": {
+        "method": "fetch.storm_events_ncei@python:pandas",
+        "packages": {
+          "pandas": "3.1.1"
+        },
+        "script_sha256": "544a90a90ceae239f755dc0709183bba71df45cec886a6cbe335bbff471bb6ec"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T06-33-39-182Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "reports"
+    }
+  ],
+  "current": "v1"
+}

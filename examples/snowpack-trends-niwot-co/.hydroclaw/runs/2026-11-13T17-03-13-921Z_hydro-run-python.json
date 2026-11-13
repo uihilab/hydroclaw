@@ -1,0 +1,67 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794589393171-6d62a8",
+    "step": "fig_trend_peak",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T17:03:13.921Z",
+  "finishedAt": "2026-11-13T17:03:15.911Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fig_trend_peak",
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "\nimport pandas as pd\nimport numpy as np\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\napply_publication_style()\np=inputs()\n\nimport json\ndf=pd.read_csv(p[\"file\"])\nc=p[\"column\"]\ndates=pd.to_datetime(df[p.get(\"date_col\",\"date\")])\ny=pd.to_numeric(df[c],errors=\"coerce\").to_numpy()\nvalid=np.isfinite(y); y=y[valid]; years=dates.dt.year.to_numpy()[valid]\nwith open(p[\"trend_file\"]) as h: trend=json.load(h)\nci=pd.read_csv(p[\"interval_file\"]); ci=ci.loc[ci.block_length==3].iloc[0]\nif c==\"peak_doy\":\n    yy=y; ylabel=\"Peak timing (water-year day)\"; factor=1\nelif c==\"melt_rate_mm_day\":\n    yy=show(y,\"depth\"); ylabel=label(\"Mean melt rate\",\"depth\").replace(\")\",\"/day)\"); factor=float(show(1.0,\"depth\"))\nelse:\n    yy=show(y,\"depth\"); ylabel=label(\"Peak SWE\",\"depth\"); factor=float(show(1.0,\"depth\"))\nslope=float(ci.slope_per_year_si)\nintercept=float(np.median(y)-slope*np.median(years-years[0]))\nfitted=(intercept+slope*(years-years[0]))*factor\nfig,ax=plt.subplots(figsize=(7.2,4.5))\nax.plot(years,yy,\"o-\",color=PALETTE[\"blue_main\"],lw=1.0,ms=4,label=\"Annual value\")\nax.plot(years,fitted,color=PALETTE[\"red_strong\"],lw=1.8,label=\"Sen trend\")\nax.set_xlabel(\"Water year\"); ax.set_ylabel(ylabel); ax.margins(x=.03,y=.12)\nax.legend(loc=\"lower center\",bbox_to_anchor=(.5,1.01),ncol=2,frameon=False,fontsize=9)\npv=trend[\"modified_mann_kendall\"][\"p_value\"]\ntext=f\"Sen slope: {ci.slope_per_decade:.3g} {ci.units}; 95% CI [{ci.ci_low_per_decade:.3g}, {ci.ci_high_per_decade:.3g}]\\nHamed–Rao Mann–Kendall p = {pv:.3g}\\\\n95% CI: residual bootstrap with 3-year moving blocks\"\nfig.text(.16,.025,text,fontsize=7,ha=\"left\",va=\"bottom\")\nfig.subplots_adjust(bottom=.30,left=.16,right=.98,top=.87)\nname=p[\"output_name\"]\nfinalize_figure(fig,out(name+\".png\"))\ncomplete({\"figure\":out(name+\".png\"),\"pdf\":out(name+\".pdf\"),\"slope_per_decade\":float(ci.slope_per_decade),\"ci_low\":float(ci.ci_low_per_decade),\"ci_high\":float(ci.ci_high_per_decade),\"units\":ci.units,\"p_hamed_rao\":pv})\n",
+    "inputs": {
+      "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+      "trend_file": "Analysis\\q1\\trend_peak\\snowpack_metrics_trend.json",
+      "value_col": "peak_swe_mm",
+      "file_column": "peak_swe_mm",
+      "column": "peak_swe_mm",
+      "col": "peak_swe_mm",
+      "date_col": "date",
+      "interval_file": "Analysis\\q1\\bootstrap_peak\\slope_intervals.csv",
+      "output_name": "trend_peak"
+    },
+    "output_dir": "Analysis/q1/fig_trend_peak",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "figure": "Analysis\\q1\\fig_trend_peak\\trend_peak.png",
+    "pdf": "Analysis\\q1\\fig_trend_peak\\trend_peak.pdf",
+    "slope_per_decade": -0.1887464387464386,
+    "ci_low": -1.4959708690465308,
+    "ci_high": 1.0219258525544528,
+    "units": "in/decade",
+    "p_hamed_rao": 0.633907,
+    "script": ".hydroclaw/scripts/20261113T170314Z_fig_trend_peak.py",
+    "script_sha256": "e50ec9e7baf8e67105b0f490a099f01768dcdf57d13197295e39bb174a01533f",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "type": "complete"
+  }
+}

@@ -147,6 +147,7 @@
       "purpose": "Flood magnification and recurrence-reduction factors over 10 years from the log-linear trend in peaks (Vogel et al. 2011), and the risk of exceeding the stationary 100-year flood over a 50-year design life",
       "params": {
         "file": "{steps.peaks.output_file}",
+        "value_col": "flow_cfs",
         "return_periods": [
           10,
           100

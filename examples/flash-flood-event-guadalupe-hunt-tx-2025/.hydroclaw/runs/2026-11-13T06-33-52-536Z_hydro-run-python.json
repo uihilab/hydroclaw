@@ -1,0 +1,69 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "flashiness",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:52.536Z",
+  "finishedAt": "2026-11-13T06:33:54.394Z",
+  "exitCode": 0,
+  "params": {
+    "name": "flashiness",
+    "method_id": "flashiness.richards_baker@python:pandas",
+    "packages": [
+      "pandas",
+      "numpy"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "# Richards-Baker flashiness index (Baker et al. 2004) of daily mean discharge:\n#   R-B = sum_i |q_i - q_(i-1)| / sum_i q_i\n# over the period and for each water year (or year starting in year_start_month). Days are placed on a\n# complete daily calendar, so a missing day removes the two differences that touch it instead of joining\n# non-adjacent days; years with less than min_coverage of days are reported but flagged.\n# Input: file (date, discharge). Params: year_start_month (default 10), min_coverage (default 0.9).\nimport numpy as np\nimport pandas as pd\np = inputs()\nif not p.get('file'): fail(\"input 'file' (daily discharge) is missing\")\nd = pd.read_csv(p['file'])\n# the index is unit-free, so discharge in any unit works (discharge in m3/s, or flow_cfs from the USGS daily fetch)\ncol = 'discharge' if 'discharge' in d else next((c for c in d.columns if c.startswith('discharge') or c.startswith('flow_')), None)\nif col is None or 'date' not in d: fail(f'the file needs date and discharge columns (columns: {list(d.columns)})')\nq = pd.Series(pd.to_numeric(d[col], errors='coerce').to_numpy(), index=pd.to_datetime(d['date']).dt.tz_localize(None).dt.normalize())\nq = q[~q.index.duplicated()].sort_index()\nq = q.reindex(pd.date_range(q.index[0], q.index[-1], freq='D'))\nif (q < 0).any(): fail('negative discharge values')\ndq = q.diff().abs()                      # NaN where either day is missing\ndef rb(sel):\n    num = dq[sel][1:].sum(min_count=1); den = q[sel].sum(min_count=1)\n    return float(num / den) if den and den > 0 else np.nan\nysm = int(p.get('year_start_month') or 10); cov = float(p.get('min_coverage') or 0.9)\nyear = q.index.year + (q.index.month >= ysm).astype(int) if ysm != 1 else q.index.year\nrows = []\nfor y in sorted(set(year)):\n    sel = year == y\n    rows.append({'year': int(y), 'days': int(sel.sum()), 'days_with_data': int(q[sel].notna().sum()),\n                 'flashiness_index': round(rb(sel), 4), 'complete': bool(q[sel].notna().sum() >= cov * (366 if sel.sum() == 366 else 365))})\nallsel = np.ones(len(q), dtype=bool)\ntotal = rb(allsel)\nres = pd.DataFrame(rows)\nres = pd.concat([res, pd.DataFrame([{'year': 'all', 'days': int(len(q)), 'days_with_data': int(q.notna().sum()), 'flashiness_index': round(total, 4), 'complete': bool(q.notna().mean() >= cov)}])], ignore_index=True)\npath = out('flashiness_index.csv'); res.to_csv(path, index=False)\nok = res[(res.year != 'all') & res.complete]\ncomplete({'output_file': str(path), 'flashiness_index': round(total, 4), 'start': str(q.index[0].date()), 'end': str(q.index[-1].date()),\n          'missing_days': int(q.isna().sum()), 'years': int(len(ok)), 'annual_median': round(float(ok.flashiness_index.median()), 4) if len(ok) else None,\n          'annual_min': float(ok.flashiness_index.min()) if len(ok) else None, 'annual_max': float(ok.flashiness_index.max()) if len(ok) else None,\n          'year_start_month': ysm, 'definition': 'sum |q_i - q_(i-1)| / sum q_i (Baker et al. 2004)', 'function': 'numpy/pandas diff and sum'})\n",
+    "inputs": {
+      "file": "Data\\streamflow-daily_08165500_daily_b86a0d\\usgs_08165500_daily.csv",
+      "year_start_month": 10
+    },
+    "output_dir": "Analysis/q1/flashiness",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\flashiness\\flashiness_index.csv": "8d40f0270c125aaef6e88a3786ec3c07d1a072986513ff8b0c3ebb2c5549eb15"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\flashiness\\flashiness_index.csv",
+    "flashiness_index": 0.4492,
+    "start": "1941-10-17",
+    "end": "2026-11-11",
+    "missing_days": 5735,
+    "years": 69,
+    "annual_median": 0.1623,
+    "annual_min": 0.0286,
+    "annual_max": 1.3451,
+    "year_start_month": 10,
+    "definition": "sum |q_i - q_(i-1)| / sum q_i (Baker et al. 2004)",
+    "function": "numpy/pandas diff and sum",
+    "script": ".hydroclaw/scripts/20261113T063353Z_flashiness.py",
+    "script_sha256": "d4264f7c32e9a8ab7856c3c7aca3c6d2c839a694dc4e4091c5054a33cb9f09b0",
+    "packages": {
+      "pandas": "3.1.1",
+      "numpy": "2.5.4"
+    },
+    "method_id": "flashiness.richards_baker@python:pandas",
+    "type": "complete"
+  }
+}

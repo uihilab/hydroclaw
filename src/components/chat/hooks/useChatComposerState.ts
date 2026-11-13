@@ -1044,6 +1044,8 @@ export function useChatComposerState({
       type: 'abort-session',
       sessionId: targetSessionId,
       provider,
+      // Pipelines the agent launched in this project are stopped with it.
+      projectPath: selectedProject?.fullPath || selectedProject?.path || undefined,
     });
 
     if (abortTimeoutRef.current) {
@@ -1055,7 +1057,7 @@ export function useChatComposerState({
       setCanAbortSession(false);
       setClaudeStatus(null);
     }, 5000);
-  }, [canAbortSession, currentSessionId, pendingViewSessionRef, provider, selectedSession?.id, sendMessage, setCanAbortSession, setChatMessages, setClaudeStatus, setIsLoading]);
+  }, [canAbortSession, currentSessionId, pendingViewSessionRef, provider, selectedProject?.fullPath, selectedProject?.path, selectedSession?.id, sendMessage, setCanAbortSession, setChatMessages, setClaudeStatus, setIsLoading]);
 
   const handleTranscript = useCallback((text: string) => {
     if (!text.trim()) {

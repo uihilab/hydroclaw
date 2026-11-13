@@ -1,0 +1,2674 @@
+{
+  "version": 1,
+  "question": {
+    "id": "q1",
+    "text": "Do El Niño and La Niña phases and the PDO shift streamflow and precipitation at this gage, and at what lead time?",
+    "kind": "question"
+  },
+  "recipe": {
+    "id": "enso-pdo-teleconnections",
+    "title": "ENSO and PDO streamflow teleconnections",
+    "question": "Do El Niño and La Niña phases and the PDO shift streamflow and precipitation at this gage, and at what lead time?"
+  },
+  "title": "ENSO and PDO streamflow teleconnections",
+  "goal": null,
+  "edits": {
+    "add": [
+      {
+        "id": "lag_figure",
+        "capability": "figure.multipanel",
+        "params": {
+          "file": "{steps.lag_flow_oni.file}",
+          "flow_oni": "{steps.lag_flow_oni.file}",
+          "flow_pdo": "{steps.lag_flow_pdo.file}",
+          "precip_oni": "{steps.lag_precip_oni.file}",
+          "display_units": "us"
+        },
+        "dependsOn": [
+          "lag_flow_oni",
+          "lag_flow_pdo",
+          "lag_precip_oni"
+        ]
+      },
+      {
+        "id": "phase_figure",
+        "capability": "figure.multipanel",
+        "params": {
+          "file": "{steps.composite.file}",
+          "display_units": "us"
+        },
+        "dependsOn": [
+          "composite"
+        ]
+      },
+      {
+        "id": "monthly_figure",
+        "capability": "figure.multipanel",
+        "params": {
+          "file": "{steps.flow_monthly.file}",
+          "flow": "{steps.flow_monthly.file}",
+          "precip": "{steps.precip_monthly.file}",
+          "display_units": "us"
+        },
+        "dependsOn": [
+          "flow_monthly",
+          "precip_monthly"
+        ]
+      }
+    ]
+  },
+  "createdAt": "2026-11-13T16:25:26.802Z",
+  "status": "ready",
+  "scope": {
+    "confirmed": true,
+    "name": "Salt River near Roosevelt, AZ",
+    "type": "gage",
+    "site": "09498500",
+    "lat": 33.619166666666665,
+    "lon": -110.92208333333333,
+    "bbox": null,
+    "areaKm2": 11152.5,
+    "period": {
+      "start": "1980-10-01",
+      "end": "2023-09-30"
+    },
+    "sites": [
+      "09498500"
+    ],
+    "stations": null,
+    "huc": "150601030905",
+    "state": "AZ",
+    "variables": [],
+    "units": "us",
+    "datasets": [],
+    "domains": [],
+    "strata": []
+  },
+  "missingScope": [],
+  "waitingOn": [],
+  "environment": {
+    "python": "Python 3.13.7",
+    "r": "Rscript (R) version 4.6.0 (2026-04-24)",
+    "node": "node v22.19.0",
+    "quarto": null
+  },
+  "steps": [
+    {
+      "id": "oni",
+      "baseId": "oni",
+      "each": null,
+      "capability": "fetch.climate.index_table",
+      "label": "Published monthly climate-mode index tables (NOAA CPC, NCEI, PSL)",
+      "purpose": "Monthly Oceanic Niño Index (NOAA CPC)",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "oni",
+        "method_id": "fetch.index_tables@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import io, urllib.request\nimport numpy as np, pandas as pd\np=inputs()\nindex=str(p.get('index') or '').lower().replace('-','').replace('.','')\ncpc='https://www.cpc.ncep.noaa.gov/'\nsrc={'oni':cpc+'data/indices/oni.ascii.txt','roni':cpc+'data/indices/RONI.ascii.txt','nino34':cpc+'data/indices/ersst5.nino.mth.91-20.ascii',\n     'nao':cpc+'products/precip/CWlink/pna/norm.nao.monthly.b5001.current.ascii','ao':cpc+'products/precip/CWlink/daily_ao_index/monthly.ao.index.b50.current.ascii',\n     'pna':cpc+'products/precip/CWlink/pna/norm.pna.monthly.b5001.current.ascii','pdo':'https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/index/ersst.v5.pdo.dat',\n     'amo':'https://psl.noaa.gov/data/correlation/amon.us.long.data'}\nif index not in src: fail(f'index must be one of {sorted(src)}')\nurl=src[index]\nwith urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'HydroClaw'}),timeout=120) as r: txt=r.read().decode('utf-8','replace')\nnote=''\nif index in ('oni','roni'):\n    t=pd.read_csv(io.StringIO(txt),sep=r'\\s+')\n    seas=['DJF','JFM','FMA','MAM','AMJ','MJJ','JJA','JAS','ASO','SON','OND','NDJ']\n    # 3-month running season, dated at its centre month (DJF -> January)\n    t['month']=t['SEAS'].map({s:i+1 for i,s in enumerate(seas)})\n    df=pd.DataFrame({'date':pd.to_datetime(dict(year=t['YR'],month=t['month'],day=1)),'value':t['ANOM']})\n    if index=='oni': df['sst_total']=t['TOTAL'].values\n    unit='degC anomaly (3-month running mean, dated at centre month)'\nelif index=='nino34':\n    t=pd.read_csv(io.StringIO(txt),sep=r'\\s+',header=None,skiprows=1)\n    df=pd.DataFrame({'date':pd.to_datetime(dict(year=t[0],month=t[1],day=1)),'value':t[9],'sst_total':t[8]})\n    unit='degC anomaly (ERSSTv5, 1991-2020 base)'\nelif index in ('nao','ao','pna'):\n    t=pd.read_csv(io.StringIO(txt),sep=r'\\s+',header=None)\n    df=pd.DataFrame({'date':pd.to_datetime(dict(year=t[0],month=t[1],day=1)),'value':t[2]}); unit='standardized index'\nelse:\n    lines=txt.splitlines()\n    rows=[l.split() for l in lines if len(l.split())==13 and l.split()[0].isdigit()]\n    t=pd.DataFrame(rows).astype(float)\n    df=t.melt(id_vars=0,var_name='month',value_name='value').rename(columns={0:'year'})\n    df['date']=pd.to_datetime(dict(year=df['year'].astype(int),month=df['month'].astype(int),day=1)); df=df[['date','value']]\n    unit='standardized index' if index=='pdo' else 'degC anomaly (AMO, unsmoothed, Enfield et al. 2001)'\nfor c in [c for c in df.columns if c!='date']:\n    df[c]=pd.to_numeric(df[c],errors='coerce'); df.loc[df[c].abs()>=99.9,c]=np.nan\ndf=df.sort_values('date').drop_duplicates('date')\nstart=pd.Timestamp(p['start']) if p.get('start') else df['date'].min(); end=pd.Timestamp(p['end']) if p.get('end') else df['date'].max()\ndf=df[(df['date']>=start.replace(day=1))&(df['date']<=end)].dropna(subset=['value'])\nif df.empty: fail(f'{index} has no values in {start.date()} to {end.date()}')\npath=out(f'{index}_monthly.csv'); df.assign(date=df['date'].dt.strftime('%Y-%m-%d')).to_csv(path,index=False)\nfull=pd.date_range(df['date'].min(),df['date'].max(),freq='MS')\ncomplete({'output_file':str(path),'index':index,'rows':len(df),'start':str(df['date'].min().date()),'end':str(df['date'].max().date()),'requested_start':str(start.date()),'requested_end':str(end.date()),'missing_months':int(len(full)-len(df)),'units':unit,'source':url})\n",
+        "inputs": {
+          "index": "oni",
+          "start": "1980-10-01",
+          "end": "2023-09-30"
+        },
+        "output_dir": "Data/climate-index_table_1980-10-01_2023-09-30_e6577a"
+      },
+      "dataset": {
+        "id": "climate-index_table_1980-10-01_2023-09-30_e6577a",
+        "capability": "fetch.climate.index_table",
+        "request": {
+          "end": "2023-09-30",
+          "index": "oni",
+          "start": "1980-10-01"
+        },
+        "method": "fetch.index_tables@python:pandas"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "fetch.index_tables@python:pandas",
+        "skill": "hydro-run-python",
+        "methodId": "fetch.index_tables@python:pandas",
+        "runtime": "python",
+        "method": "Read published climate-index tables",
+        "function": "pandas.read_csv",
+        "packages": [
+          "pandas"
+        ],
+        "citation": null,
+        "snippet": "read_csv('https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt', sep=r'\\s+')",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pandas.read_csv",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "fetch.index_tables@r:rsoi",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.index_tables@r:rsoi",
+          "runtime": "r",
+          "method": "Read published climate-index tables",
+          "function": "rsoi::download_oni",
+          "packages": [
+            "rsoi"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: rsoi::download_oni",
+            "first run installs rsoi into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.index_tables@r:rsoi",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.index_tables@r:rsoi",
+          "runtime": "r",
+          "method": "Read published climate-index tables",
+          "function": "rsoi::download_pdo",
+          "packages": [
+            "rsoi"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: rsoi::download_pdo",
+            "first run installs rsoi into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.index_tables@r:rsoi",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.index_tables@r:rsoi",
+          "runtime": "r",
+          "method": "Read published climate-index tables",
+          "function": "rsoi::download_nao",
+          "packages": [
+            "rsoi"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: rsoi::download_nao",
+            "first run installs rsoi into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "pdo",
+      "baseId": "pdo",
+      "each": null,
+      "capability": "fetch.climate.index_table",
+      "label": "Published monthly climate-mode index tables (NOAA CPC, NCEI, PSL)",
+      "purpose": "Monthly Pacific Decadal Oscillation index (NOAA NCEI)",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "name": "pdo",
+        "method_id": "fetch.index_tables@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import io, urllib.request\nimport numpy as np, pandas as pd\np=inputs()\nindex=str(p.get('index') or '').lower().replace('-','').replace('.','')\ncpc='https://www.cpc.ncep.noaa.gov/'\nsrc={'oni':cpc+'data/indices/oni.ascii.txt','roni':cpc+'data/indices/RONI.ascii.txt','nino34':cpc+'data/indices/ersst5.nino.mth.91-20.ascii',\n     'nao':cpc+'products/precip/CWlink/pna/norm.nao.monthly.b5001.current.ascii','ao':cpc+'products/precip/CWlink/daily_ao_index/monthly.ao.index.b50.current.ascii',\n     'pna':cpc+'products/precip/CWlink/pna/norm.pna.monthly.b5001.current.ascii','pdo':'https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/index/ersst.v5.pdo.dat',\n     'amo':'https://psl.noaa.gov/data/correlation/amon.us.long.data'}\nif index not in src: fail(f'index must be one of {sorted(src)}')\nurl=src[index]\nwith urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'HydroClaw'}),timeout=120) as r: txt=r.read().decode('utf-8','replace')\nnote=''\nif index in ('oni','roni'):\n    t=pd.read_csv(io.StringIO(txt),sep=r'\\s+')\n    seas=['DJF','JFM','FMA','MAM','AMJ','MJJ','JJA','JAS','ASO','SON','OND','NDJ']\n    # 3-month running season, dated at its centre month (DJF -> January)\n    t['month']=t['SEAS'].map({s:i+1 for i,s in enumerate(seas)})\n    df=pd.DataFrame({'date':pd.to_datetime(dict(year=t['YR'],month=t['month'],day=1)),'value':t['ANOM']})\n    if index=='oni': df['sst_total']=t['TOTAL'].values\n    unit='degC anomaly (3-month running mean, dated at centre month)'\nelif index=='nino34':\n    t=pd.read_csv(io.StringIO(txt),sep=r'\\s+',header=None,skiprows=1)\n    df=pd.DataFrame({'date':pd.to_datetime(dict(year=t[0],month=t[1],day=1)),'value':t[9],'sst_total':t[8]})\n    unit='degC anomaly (ERSSTv5, 1991-2020 base)'\nelif index in ('nao','ao','pna'):\n    t=pd.read_csv(io.StringIO(txt),sep=r'\\s+',header=None)\n    df=pd.DataFrame({'date':pd.to_datetime(dict(year=t[0],month=t[1],day=1)),'value':t[2]}); unit='standardized index'\nelse:\n    lines=txt.splitlines()\n    rows=[l.split() for l in lines if len(l.split())==13 and l.split()[0].isdigit()]\n    t=pd.DataFrame(rows).astype(float)\n    df=t.melt(id_vars=0,var_name='month',value_name='value').rename(columns={0:'year'})\n    df['date']=pd.to_datetime(dict(year=df['year'].astype(int),month=df['month'].astype(int),day=1)); df=df[['date','value']]\n    unit='standardized index' if index=='pdo' else 'degC anomaly (AMO, unsmoothed, Enfield et al. 2001)'\nfor c in [c for c in df.columns if c!='date']:\n    df[c]=pd.to_numeric(df[c],errors='coerce'); df.loc[df[c].abs()>=99.9,c]=np.nan\ndf=df.sort_values('date').drop_duplicates('date')\nstart=pd.Timestamp(p['start']) if p.get('start') else df['date'].min(); end=pd.Timestamp(p['end']) if p.get('end') else df['date'].max()\ndf=df[(df['date']>=start.replace(day=1))&(df['date']<=end)].dropna(subset=['value'])\nif df.empty: fail(f'{index} has no values in {start.date()} to {end.date()}')\npath=out(f'{index}_monthly.csv'); df.assign(date=df['date'].dt.strftime('%Y-%m-%d')).to_csv(path,index=False)\nfull=pd.date_range(df['date'].min(),df['date'].max(),freq='MS')\ncomplete({'output_file':str(path),'index':index,'rows':len(df),'start':str(df['date'].min().date()),'end':str(df['date'].max().date()),'requested_start':str(start.date()),'requested_end':str(end.date()),'missing_months':int(len(full)-len(df)),'units':unit,'source':url})\n",
+        "inputs": {
+          "index": "pdo",
+          "start": "1980-10-01",
+          "end": "2023-09-30"
+        },
+        "output_dir": "Data/climate-index_table_1980-10-01_2023-09-30_56556b"
+      },
+      "dataset": {
+        "id": "climate-index_table_1980-10-01_2023-09-30_56556b",
+        "capability": "fetch.climate.index_table",
+        "request": {
+          "end": "2023-09-30",
+          "index": "pdo",
+          "start": "1980-10-01"
+        },
+        "method": "fetch.index_tables@python:pandas"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "fetch.index_tables@python:pandas",
+        "skill": "hydro-run-python",
+        "methodId": "fetch.index_tables@python:pandas",
+        "runtime": "python",
+        "method": "Read published climate-index tables",
+        "function": "pandas.read_csv",
+        "packages": [
+          "pandas"
+        ],
+        "citation": null,
+        "snippet": "read_csv('https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt', sep=r'\\s+')",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pandas.read_csv",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "fetch.index_tables@r:rsoi",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.index_tables@r:rsoi",
+          "runtime": "r",
+          "method": "Read published climate-index tables",
+          "function": "rsoi::download_oni",
+          "packages": [
+            "rsoi"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: rsoi::download_oni",
+            "first run installs rsoi into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.index_tables@r:rsoi",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.index_tables@r:rsoi",
+          "runtime": "r",
+          "method": "Read published climate-index tables",
+          "function": "rsoi::download_pdo",
+          "packages": [
+            "rsoi"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: rsoi::download_pdo",
+            "first run installs rsoi into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.index_tables@r:rsoi",
+          "skill": "hydro-run-r",
+          "methodId": "fetch.index_tables@r:rsoi",
+          "runtime": "r",
+          "method": "Read published climate-index tables",
+          "function": "rsoi::download_nao",
+          "packages": [
+            "rsoi"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "installs_on_first_use",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: rsoi::download_nao",
+            "first run installs rsoi into HydroClaw's private R library",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "flow",
+      "baseId": "flow",
+      "each": null,
+      "capability": "fetch.streamflow.daily",
+      "label": "Daily values at a gage (discharge by default; stage with parameter_code 00065)",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "product": "daily",
+        "site": "09498500",
+        "start": "1980-10-01",
+        "end": "2023-09-30",
+        "output_dir": "Data/streamflow-daily_09498500_daily_1980-10-01_2023-09-30"
+      },
+      "dataset": {
+        "id": "streamflow-daily_09498500_daily_1980-10-01_2023-09-30",
+        "capability": "fetch.streamflow.daily",
+        "request": {
+          "end": "2023-09-30",
+          "product": "daily",
+          "site": "09498500",
+          "start": "1980-10-01"
+        },
+        "method": "hydro-fetch-usgs"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-fetch-usgs",
+        "skill": "hydro-fetch-usgs",
+        "methodId": null,
+        "runtime": "python",
+        "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": true,
+        "established": false,
+        "validation": {
+          "against": "USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)",
+          "dataset": "USGS 01646500, 95 annual peaks",
+          "metric": "identical values",
+          "result": "pass",
+          "date": "2026-09-29"
+        },
+        "references": [
+          "USGS_NWIS"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 5,
+        "reasons": [
+          "validated against USGS NWIS legacy peak file (nwis.waterdata.usgs.gov/nwis/peak)"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "py-dataretrieval",
+          "skill": "hydro-run-python",
+          "methodId": "py-dataretrieval",
+          "runtime": "python",
+          "method": "Python USGS/WQP retrieval: water quality, groundwater levels, daily values.",
+          "function": "dataretrieval.waterdata / nwis / wqp",
+          "packages": [
+            "dataretrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": "https://github.com/DOI-USGS/dataretrieval-python",
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataretrieval.waterdata / nwis / wqp [USGS_NWIS]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.nwis_daily@python:dataretrieval",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.nwis_daily@python:dataretrieval",
+          "runtime": "python",
+          "method": "USGS Water Data daily values (reference values: USGS NWIS legacy web service values for the same site (checked for hydro-fetch-usgs, USGS 01646500))",
+          "function": "dataretrieval.waterdata.get_daily",
+          "packages": [
+            "dataretrieval"
+          ],
+          "citation": "USGS_NWIS",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "USGS_NWIS"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: dataretrieval.waterdata.get_daily [USGS_NWIS]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.camels_discharge@python:pygeohydro",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.camels_discharge@python:pygeohydro",
+          "runtime": "python",
+          "method": "CAMELS-US daily streamflow (reference values: CAMELS files versus USGS daily values for the same gauge and period)",
+          "function": "pygeohydro.get_camels",
+          "packages": [
+            "pygeohydro"
+          ],
+          "citation": "Newman2015",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Newman2015"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pygeohydro.get_camels [Newman2015]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready",
+      "dataAvailability": {
+        "status": "available",
+        "detail": "daily discharge 1980-10-01 to 2023-09-30 (43.0 years)",
+        "coverage": {
+          "status": "available",
+          "detail": "daily discharge 1980-10-01 to 2023-09-30 (43.0 years)",
+          "products": [
+            {
+              "product": "daily",
+              "status": "available",
+              "record_start": "1913-10-01",
+              "record_end": "2026-11-11",
+              "overlap_start": "1980-10-01",
+              "overlap_end": "2023-09-30",
+              "overlap_years": 43,
+              "detail": "daily discharge 1980-10-01 to 2023-09-30 (43.0 years)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "climate",
+      "baseId": "climate",
+      "each": null,
+      "capability": "fetch.climate.daily",
+      "label": "Daily climate (P, T, PET, radiation, wind, humidity) at a point",
+      "purpose": "Daily precipitation at the gage",
+      "optional": false,
+      "dependsOn": [],
+      "params": {
+        "lat": 33.619166666666665,
+        "lon": -110.92208333333333,
+        "start": "1980-10-01",
+        "end": "2023-09-30",
+        "variables": "precipitation_sum",
+        "output_dir": "Data/climate-daily_precipitation-sum_1980-10-01_2023-09-30_c4159c"
+      },
+      "dataset": {
+        "id": "climate-daily_precipitation-sum_1980-10-01_2023-09-30_c4159c",
+        "capability": "fetch.climate.daily",
+        "request": {
+          "end": "2023-09-30",
+          "lat": 33.619166666666665,
+          "lon": -110.92208333333333,
+          "start": "1980-10-01",
+          "variables": "precipitation_sum"
+        },
+        "method": "hydro-open-meteo-fetch"
+      },
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-open-meteo-fetch",
+        "skill": "hydro-open-meteo-fetch",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Open-Meteo historical archive (ERA5-based), daily aggregates at a point",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "OpenMeteo",
+          "Hersbach2020"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 5,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "py-pygridmet",
+          "skill": "hydro-run-python",
+          "methodId": "py-pygridmet",
+          "runtime": "python",
+          "method": "gridMET 4-km daily CONUS meteorology incl. reference ET (etr, pet), 1979-present.",
+          "function": "pygridmet.get_bycoords / get_bygeom",
+          "packages": [
+            "pygridmet"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": "https://docs.hyriver.io",
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pygridmet.get_bycoords / get_bygeom",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "js-hydrolang-data",
+          "skill": "hydro-run-node",
+          "methodId": "js-hydrolang-data",
+          "runtime": "node",
+          "method": "HydroLang (vendored) datasources: nldi, nasapower, wqp, prism, chirps, nldas, aorc, nws, mrms, threedep and ~40 national services.",
+          "function": "hydro.data.retrieve({params:{source, datatype}, args})",
+          "packages": [],
+          "citation": null,
+          "snippet": "const hydro = await hydrolang(); const basin = await hydro.data.retrieve({ params: { source: 'nldi', datatype: 'getBasin' }, args: { featureSource: 'nwissite', featureId: 'USGS-' + inputs().site } }); const f = out('basin.geojson'); await writeJson(f, basin); complete({ output_file: f });",
+          "docs": "hydrolang/modules/data/datasources",
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: hydro.data.retrieve({params:{source, datatype}, args})",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "fetch.point_service@python:pygridmet",
+          "skill": "hydro-run-python",
+          "methodId": "fetch.point_service@python:pygridmet",
+          "runtime": "python",
+          "method": "Point time series from climate web services",
+          "function": "pygridmet.get_bycoords",
+          "packages": [
+            "pygridmet"
+          ],
+          "citation": "OpenMeteo",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "OpenMeteo"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pygridmet.get_bycoords [OpenMeteo]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready",
+      "dataAvailability": {
+        "status": "available",
+        "detail": "ERA5-based daily archive 1940-01-01 to 2026-11-08; requested 1980-10-01 to 2023-09-30",
+        "coverage": {
+          "status": "available",
+          "detail": "ERA5-based daily archive 1940-01-01 to 2026-11-08; requested 1980-10-01 to 2023-09-30"
+        }
+      }
+    },
+    {
+      "id": "flow_monthly",
+      "baseId": "flow_monthly",
+      "each": null,
+      "capability": "transform.resample",
+      "label": "Temporal aggregation (sum, mean, min, max, median) to a coarser step",
+      "purpose": "Monthly mean discharge",
+      "optional": false,
+      "dependsOn": [
+        "flow"
+      ],
+      "params": {
+        "file": "{steps.flow.output_file}",
+        "value_cols": "flow_cfs",
+        "target_freq": "monthly",
+        "agg": "mean",
+        "output_dir": "Analysis/q1/flow_monthly",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "methods",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-resample",
+        "skill": "hydro-resample",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Calendar aggregation (sum/mean/max/min) with a daily-coverage threshold",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 3,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "resample.pandas@python:pandas",
+          "skill": "hydro-run-python",
+          "methodId": "resample.pandas@python:pandas",
+          "runtime": "python",
+          "method": "Calendar or water-year aggregation with a coverage rule (reference values: pandas versus xarray on the same series)",
+          "function": "pandas.DataFrame.resample",
+          "packages": [
+            "pandas"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pandas.DataFrame.resample",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "resample.pandas@python:xarray",
+          "skill": "hydro-run-python",
+          "methodId": "resample.pandas@python:xarray",
+          "runtime": "python",
+          "method": "Calendar or water-year aggregation with a coverage rule (reference values: pandas versus xarray on the same series)",
+          "function": "xarray.Dataset.resample",
+          "packages": [
+            "xarray"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: xarray.Dataset.resample",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "precip_monthly",
+      "baseId": "precip_monthly",
+      "each": null,
+      "capability": "transform.resample",
+      "label": "Temporal aggregation (sum, mean, min, max, median) to a coarser step",
+      "purpose": "Monthly precipitation totals",
+      "optional": false,
+      "dependsOn": [
+        "climate"
+      ],
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "precip_mm",
+        "target_freq": "monthly",
+        "agg": "sum",
+        "output_dir": "Analysis/q1/precip_monthly",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "methods",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-resample",
+        "skill": "hydro-resample",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Calendar aggregation (sum/mean/max/min) with a daily-coverage threshold",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 3,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "resample.pandas@python:pandas",
+          "skill": "hydro-run-python",
+          "methodId": "resample.pandas@python:pandas",
+          "runtime": "python",
+          "method": "Calendar or water-year aggregation with a coverage rule (reference values: pandas versus xarray on the same series)",
+          "function": "pandas.DataFrame.resample",
+          "packages": [
+            "pandas"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: pandas.DataFrame.resample",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "resample.pandas@python:xarray",
+          "skill": "hydro-run-python",
+          "methodId": "resample.pandas@python:xarray",
+          "runtime": "python",
+          "method": "Calendar or water-year aggregation with a coverage rule (reference values: pandas versus xarray on the same series)",
+          "function": "xarray.Dataset.resample",
+          "packages": [
+            "xarray"
+          ],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: xarray.Dataset.resample",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "flow_anomaly",
+      "baseId": "flow_anomaly",
+      "each": null,
+      "capability": "transform.anomaly",
+      "label": "Anomalies from a climatology (fixed or sliding base period)",
+      "purpose": "Monthly discharge anomalies from the calendar-month means (log space)",
+      "optional": false,
+      "dependsOn": [
+        "flow_monthly"
+      ],
+      "params": {
+        "name": "flow_anomaly",
+        "method_id": "anomaly.fixed_base@python:xarray",
+        "packages": [
+          "xarray",
+          "netCDF4",
+          "pandas"
+        ],
+        "imports": [
+          "xarray"
+        ],
+        "script": "# Calendar-period climatology and anomalies from a fixed base period with xarray groupby.\n# climatology: select the base period, group by calendar month (or day of year, or season), take the\n#   statistic of each group.\n# anomaly: subtract from each value the climatology of its calendar period: the 'climatology' input when\n#   given, else the one computed here from the base period (the whole record when no base is given).\n# 'file' is a CF NetCDF grid or a CSV series with a date column (every numeric column is used).\n# Grids: NetCDF out, plus the area-mean series as CSV. Series: CSV out.\nimport os\nimport numpy as np, pandas as pd, xarray as xr\nimport json as _json\nPRECIP = ('pr', 'precip', 'precipitation', 'prcp', 'ppt', 'tp', 'rain')\n\n\ndef files_of(v):\n    # a path, a list of paths, or a fetch step's outputs ([{file, ...}]); comma-separated text too\n    if v is None or v == '' or v == []:\n        return []\n    if isinstance(v, str):\n        v = _json.loads(v) if v.strip()[:1] == '[' else v.split(',')\n    v = v if isinstance(v, list) else [v]\n    return [str(x.get('file') or x.get('output_file')) if isinstance(x, dict) else str(x).strip() for x in v if x]\n\n\ndef is_precip(name, da=None):\n    n = str(name).lower()\n    sn = str((da.attrs if da is not None else {}).get('standard_name', '')).lower()\n    return n in PRECIP or n.split('_')[0] in PRECIP or 'precipitation' in sn\n\n\ndef grid_var(ds, want=None):\n    # the data variable of a CF NetCDF: the named one, else the only one on time or lat/lon\n    if want and want in ds.data_vars:\n        return want\n    vs = [k for k, d in ds.data_vars.items() if 'time' in d.dims or {'lat', 'lon'} <= set(d.dims) or {'y', 'x'} <= set(d.dims)]\n    if len(vs) != 1:\n        fail(f\"cannot tell which variable to use among {list(ds.data_vars)}; give 'variable'\")\n    return vs[0]\n\n\ndef series_table(path):\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f'{path} has no date column')\n    d[dc] = pd.to_datetime(d[dc], errors='coerce')\n    d = d.dropna(subset=[dc]).set_index(dc).sort_index()\n    d.index.name = 'time'\n    return d[[c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]]\n\n\ndef unit_step(da):\n    # temperature to degC, precipitation fluxes to mm d-1, metres to mm (CF units)\n    u = str(da.attrs.get('units', '')).replace(' ', '').lower()\n    if u == 'k':\n        return (da - 273.15).assign_attrs(da.attrs, units='degC')\n    if u in ('kgm-2s-1', 'kg/m2/s', 'kgm**-2s**-1', 'mm/s', 'mms-1'):\n        return (da * 86400).assign_attrs(da.attrs, units='mm d-1')\n    if u == 'mm/day':\n        return da.assign_attrs(units='mm d-1')\n    if u == 'm':\n        return (da * 1000).assign_attrs(da.attrs, units='mm')\n    return da\n\nMODE = \"anomaly\"\np = inputs()\nfiles = files_of(p.get('file'))\nif len(files) != 1:\n    fail(\"give one 'file' (NetCDF grid or CSV series)\")\nf = files[0]\nby = str(p.get('by') or 'month')\nif by not in ('month', 'dayofyear', 'season'):\n    fail(\"'by' is month, dayofyear or season\")\nstat = str(p.get('stat') or 'mean')\nif p.get('sliding_base'):\n    fail(\"sliding_base is not supported by anomaly.fixed_base; use a fixed base_start/base_end (CPC's ONI has enso.oni)\")\nb0 = str(p['base_start'])[:10] if p.get('base_start') else None\nb1 = str(p['base_end'])[:10] if p.get('base_end') else None\ngrid = not f.lower().endswith('.csv')\nif grid:\n    src = xr.open_dataset(f, use_cftime=True)\n    keep = [k for k, d in src.data_vars.items() if 'time' in d.dims and np.issubdtype(d.dtype, np.number)]\n    data = src[keep]\n    for k in keep:\n        data[k] = unit_step(data[k])\nelse:\n    tab = series_table(f)\n    data = xr.Dataset({c: ('time', tab[c].to_numpy(float)) for c in tab.columns}, coords={'time': tab.index})\nif not data.data_vars:\n    fail(f'{f} has no numeric variables on a time axis')\nkey = f'time.{by}'\n\n\ndef clim_of(ds):\n    base = ds.sel(time=slice(b0, b1))\n    if base.sizes['time'] == 0:\n        fail(f'no values in the base period {b0}..{b1}')\n    g = base.groupby(key)\n    if not hasattr(g, stat):\n        fail(f\"'stat' {stat} is not an xarray groupby statistic (mean, median, sum, std, min, max)\")\n    c = getattr(g, stat)('time', keep_attrs=True)\n    yrs = base.time.dt.year\n    return c, int(yrs.min()), int(yrs.max())\n\n\ndef area_mean(ds):\n    sp = [d for d in ds.dims if d not in ('time', by, 'month', 'dayofyear', 'season')]\n    return ds.mean(sp) if sp else ds\n\n\ndef suffix(da):\n    u = str(da.attrs.get('units', '')).replace(' ', '').replace('/', '_per_')\n    return f'_{u}' if u else ''\n\n\nif MODE == 'climatology':\n    c, y0, y1 = clim_of(data)\n    c.attrs = {'Conventions': 'CF-1.8', 'statistic': stat, 'by': by, 'base_period': f'{y0}-{y1}', 'source_file': os.path.basename(f)}\n    stem = os.path.splitext(os.path.basename(f))[0]\n    if grid:\n        path = out(f'climatology_{by}_{stem}.nc')\n        c.to_netcdf(path)\n    else:\n        path = out(f'climatology_{by}_{stem}.csv')\n        c.to_dataframe().to_csv(path)\n    am = area_mean(c)\n    tpath = None\n    if grid:\n        tpath = out(f'climatology_{by}_{stem}_area_mean.csv')\n        pd.DataFrame({f'{k}{suffix(am[k])}': am[k].values for k in am.data_vars}, index=am[by].values).to_csv(tpath, index_label=by)\n    v0 = list(am.data_vars)[0]\n    complete({'output_file': path, 'outputs': [x for x in (path, tpath) if x], 'by': by, 'statistic': stat, 'base_period': [y0, y1],\n              'variables': list(c.data_vars), 'rows': int(c.sizes[by]),\n              'area_mean': {str(k): round(float(x), 3) for k, x in zip(am[by].values, am[v0].values)}, 'units': am[v0].attrs.get('units')})\n    raise SystemExit(0)\n\n# anomaly\ncf = files_of(p.get('climatology'))\nif cf:\n    if cf[0].lower().endswith('.csv'):\n        ct = pd.read_csv(cf[0]).set_index(by)\n        c = xr.Dataset({k: (by, ct[k].to_numpy(float)) for k in ct.columns if pd.api.types.is_numeric_dtype(ct[k])}, coords={by: ct.index.values})\n    else:\n        c = xr.open_dataset(cf[0])\n        for k in c.data_vars:\n            c[k] = unit_step(c[k])\n    if by not in c.dims:\n        fail(f\"the climatology has no '{by}' dimension (dims {list(c.dims)})\")\n    # match variables by name, or the single variable of each\n    if set(data.data_vars) - set(c.data_vars):\n        if len(data.data_vars) == 1 and len(c.data_vars) == 1:\n            c = c.rename({list(c.data_vars)[0]: list(data.data_vars)[0]})\n        else:\n            fail(f'variables {sorted(set(data.data_vars) - set(c.data_vars))} are not in the climatology ({list(c.data_vars)})')\n    if 'lat' in data.dims and 'lat' in c.dims:\n        c = c.sel(lat=data.lat, lon=data.lon, method='nearest').assign_coords(lat=data.lat, lon=data.lon)\n    for k in data.data_vars:\n        cu, du = c[k].attrs.get('units'), data[k].attrs.get('units')\n        if cu and du and cu.replace(' ', '') != du.replace(' ', ''):\n            fail(f\"{k}: the data are in '{du}' and the climatology in '{cu}'\")\n    base_note = c.attrs.get('base_period', 'given climatology')\nelse:\n    c, y0, y1 = clim_of(data)\n    base_note = f'{y0}-{y1}'\nanom = (data.groupby(key) - c[list(data.data_vars)]).drop_vars(by, errors='ignore')\nfor k in anom.data_vars:\n    anom[k].attrs = {'units': data[k].attrs.get('units', ''), 'long_name': f'anomaly of {k} from the {by} climatology ({base_note})'}\nstem = os.path.splitext(os.path.basename(f))[0]\nam = area_mean(anom)\ncols = {f'{k}_anomaly{suffix(anom[k])}': am[k].values for k in am.data_vars}\ndates = [str(t)[:10] for t in am.time.values]\nif grid:\n    path = out(f'anomaly_{stem}.nc')\n    anom.attrs = {'Conventions': 'CF-1.8', 'by': by, 'base_period': base_note, 'source_file': os.path.basename(f)}\n    anom.to_netcdf(path)\n    tpath = out(f'anomaly_{stem}_area_mean.csv')\n    pd.DataFrame(cols, index=dates).to_csv(tpath, index_label='date')\n    outs = [path, tpath]\nelse:\n    path = out(f'anomaly_{stem}.csv')\n    frame = pd.DataFrame({**{f'{k}{suffix(data[k])}': data[k].values for k in data.data_vars}, **cols}, index=dates)\n    frame.to_csv(path, index_label='date')\n    outs = [path]\ns = pd.Series(list(cols.values())[0])\ncomplete({'output_file': path, 'outputs': outs, 'series_file': outs[-1], 'by': by, 'base_period': base_note, 'rows': len(dates),\n          'columns': list(cols), 'first_column_mean': round(float(s.mean()), 4), 'first_column_std': round(float(s.std()), 4)})\n",
+        "inputs": {
+          "file": "{steps.flow_monthly.output_file}",
+          "by": "month"
+        },
+        "output_dir": "Analysis/q1/flow_anomaly",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "methods",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "anomaly.fixed_base@python:xarray",
+        "skill": "hydro-run-python",
+        "methodId": "anomaly.fixed_base@python:xarray",
+        "runtime": "python",
+        "method": "Anomalies from a fixed base-period climatology",
+        "function": "xarray.Dataset.groupby",
+        "packages": [
+          "xarray"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: xarray.Dataset.groupby",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "precip_anomaly",
+      "baseId": "precip_anomaly",
+      "each": null,
+      "capability": "transform.anomaly",
+      "label": "Anomalies from a climatology (fixed or sliding base period)",
+      "purpose": "Monthly precipitation anomalies from the calendar-month means",
+      "optional": false,
+      "dependsOn": [
+        "precip_monthly"
+      ],
+      "params": {
+        "name": "precip_anomaly",
+        "method_id": "anomaly.fixed_base@python:xarray",
+        "packages": [
+          "xarray",
+          "netCDF4",
+          "pandas"
+        ],
+        "imports": [
+          "xarray"
+        ],
+        "script": "# Calendar-period climatology and anomalies from a fixed base period with xarray groupby.\n# climatology: select the base period, group by calendar month (or day of year, or season), take the\n#   statistic of each group.\n# anomaly: subtract from each value the climatology of its calendar period: the 'climatology' input when\n#   given, else the one computed here from the base period (the whole record when no base is given).\n# 'file' is a CF NetCDF grid or a CSV series with a date column (every numeric column is used).\n# Grids: NetCDF out, plus the area-mean series as CSV. Series: CSV out.\nimport os\nimport numpy as np, pandas as pd, xarray as xr\nimport json as _json\nPRECIP = ('pr', 'precip', 'precipitation', 'prcp', 'ppt', 'tp', 'rain')\n\n\ndef files_of(v):\n    # a path, a list of paths, or a fetch step's outputs ([{file, ...}]); comma-separated text too\n    if v is None or v == '' or v == []:\n        return []\n    if isinstance(v, str):\n        v = _json.loads(v) if v.strip()[:1] == '[' else v.split(',')\n    v = v if isinstance(v, list) else [v]\n    return [str(x.get('file') or x.get('output_file')) if isinstance(x, dict) else str(x).strip() for x in v if x]\n\n\ndef is_precip(name, da=None):\n    n = str(name).lower()\n    sn = str((da.attrs if da is not None else {}).get('standard_name', '')).lower()\n    return n in PRECIP or n.split('_')[0] in PRECIP or 'precipitation' in sn\n\n\ndef grid_var(ds, want=None):\n    # the data variable of a CF NetCDF: the named one, else the only one on time or lat/lon\n    if want and want in ds.data_vars:\n        return want\n    vs = [k for k, d in ds.data_vars.items() if 'time' in d.dims or {'lat', 'lon'} <= set(d.dims) or {'y', 'x'} <= set(d.dims)]\n    if len(vs) != 1:\n        fail(f\"cannot tell which variable to use among {list(ds.data_vars)}; give 'variable'\")\n    return vs[0]\n\n\ndef series_table(path):\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f'{path} has no date column')\n    d[dc] = pd.to_datetime(d[dc], errors='coerce')\n    d = d.dropna(subset=[dc]).set_index(dc).sort_index()\n    d.index.name = 'time'\n    return d[[c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]]\n\n\ndef unit_step(da):\n    # temperature to degC, precipitation fluxes to mm d-1, metres to mm (CF units)\n    u = str(da.attrs.get('units', '')).replace(' ', '').lower()\n    if u == 'k':\n        return (da - 273.15).assign_attrs(da.attrs, units='degC')\n    if u in ('kgm-2s-1', 'kg/m2/s', 'kgm**-2s**-1', 'mm/s', 'mms-1'):\n        return (da * 86400).assign_attrs(da.attrs, units='mm d-1')\n    if u == 'mm/day':\n        return da.assign_attrs(units='mm d-1')\n    if u == 'm':\n        return (da * 1000).assign_attrs(da.attrs, units='mm')\n    return da\n\nMODE = \"anomaly\"\np = inputs()\nfiles = files_of(p.get('file'))\nif len(files) != 1:\n    fail(\"give one 'file' (NetCDF grid or CSV series)\")\nf = files[0]\nby = str(p.get('by') or 'month')\nif by not in ('month', 'dayofyear', 'season'):\n    fail(\"'by' is month, dayofyear or season\")\nstat = str(p.get('stat') or 'mean')\nif p.get('sliding_base'):\n    fail(\"sliding_base is not supported by anomaly.fixed_base; use a fixed base_start/base_end (CPC's ONI has enso.oni)\")\nb0 = str(p['base_start'])[:10] if p.get('base_start') else None\nb1 = str(p['base_end'])[:10] if p.get('base_end') else None\ngrid = not f.lower().endswith('.csv')\nif grid:\n    src = xr.open_dataset(f, use_cftime=True)\n    keep = [k for k, d in src.data_vars.items() if 'time' in d.dims and np.issubdtype(d.dtype, np.number)]\n    data = src[keep]\n    for k in keep:\n        data[k] = unit_step(data[k])\nelse:\n    tab = series_table(f)\n    data = xr.Dataset({c: ('time', tab[c].to_numpy(float)) for c in tab.columns}, coords={'time': tab.index})\nif not data.data_vars:\n    fail(f'{f} has no numeric variables on a time axis')\nkey = f'time.{by}'\n\n\ndef clim_of(ds):\n    base = ds.sel(time=slice(b0, b1))\n    if base.sizes['time'] == 0:\n        fail(f'no values in the base period {b0}..{b1}')\n    g = base.groupby(key)\n    if not hasattr(g, stat):\n        fail(f\"'stat' {stat} is not an xarray groupby statistic (mean, median, sum, std, min, max)\")\n    c = getattr(g, stat)('time', keep_attrs=True)\n    yrs = base.time.dt.year\n    return c, int(yrs.min()), int(yrs.max())\n\n\ndef area_mean(ds):\n    sp = [d for d in ds.dims if d not in ('time', by, 'month', 'dayofyear', 'season')]\n    return ds.mean(sp) if sp else ds\n\n\ndef suffix(da):\n    u = str(da.attrs.get('units', '')).replace(' ', '').replace('/', '_per_')\n    return f'_{u}' if u else ''\n\n\nif MODE == 'climatology':\n    c, y0, y1 = clim_of(data)\n    c.attrs = {'Conventions': 'CF-1.8', 'statistic': stat, 'by': by, 'base_period': f'{y0}-{y1}', 'source_file': os.path.basename(f)}\n    stem = os.path.splitext(os.path.basename(f))[0]\n    if grid:\n        path = out(f'climatology_{by}_{stem}.nc')\n        c.to_netcdf(path)\n    else:\n        path = out(f'climatology_{by}_{stem}.csv')\n        c.to_dataframe().to_csv(path)\n    am = area_mean(c)\n    tpath = None\n    if grid:\n        tpath = out(f'climatology_{by}_{stem}_area_mean.csv')\n        pd.DataFrame({f'{k}{suffix(am[k])}': am[k].values for k in am.data_vars}, index=am[by].values).to_csv(tpath, index_label=by)\n    v0 = list(am.data_vars)[0]\n    complete({'output_file': path, 'outputs': [x for x in (path, tpath) if x], 'by': by, 'statistic': stat, 'base_period': [y0, y1],\n              'variables': list(c.data_vars), 'rows': int(c.sizes[by]),\n              'area_mean': {str(k): round(float(x), 3) for k, x in zip(am[by].values, am[v0].values)}, 'units': am[v0].attrs.get('units')})\n    raise SystemExit(0)\n\n# anomaly\ncf = files_of(p.get('climatology'))\nif cf:\n    if cf[0].lower().endswith('.csv'):\n        ct = pd.read_csv(cf[0]).set_index(by)\n        c = xr.Dataset({k: (by, ct[k].to_numpy(float)) for k in ct.columns if pd.api.types.is_numeric_dtype(ct[k])}, coords={by: ct.index.values})\n    else:\n        c = xr.open_dataset(cf[0])\n        for k in c.data_vars:\n            c[k] = unit_step(c[k])\n    if by not in c.dims:\n        fail(f\"the climatology has no '{by}' dimension (dims {list(c.dims)})\")\n    # match variables by name, or the single variable of each\n    if set(data.data_vars) - set(c.data_vars):\n        if len(data.data_vars) == 1 and len(c.data_vars) == 1:\n            c = c.rename({list(c.data_vars)[0]: list(data.data_vars)[0]})\n        else:\n            fail(f'variables {sorted(set(data.data_vars) - set(c.data_vars))} are not in the climatology ({list(c.data_vars)})')\n    if 'lat' in data.dims and 'lat' in c.dims:\n        c = c.sel(lat=data.lat, lon=data.lon, method='nearest').assign_coords(lat=data.lat, lon=data.lon)\n    for k in data.data_vars:\n        cu, du = c[k].attrs.get('units'), data[k].attrs.get('units')\n        if cu and du and cu.replace(' ', '') != du.replace(' ', ''):\n            fail(f\"{k}: the data are in '{du}' and the climatology in '{cu}'\")\n    base_note = c.attrs.get('base_period', 'given climatology')\nelse:\n    c, y0, y1 = clim_of(data)\n    base_note = f'{y0}-{y1}'\nanom = (data.groupby(key) - c[list(data.data_vars)]).drop_vars(by, errors='ignore')\nfor k in anom.data_vars:\n    anom[k].attrs = {'units': data[k].attrs.get('units', ''), 'long_name': f'anomaly of {k} from the {by} climatology ({base_note})'}\nstem = os.path.splitext(os.path.basename(f))[0]\nam = area_mean(anom)\ncols = {f'{k}_anomaly{suffix(anom[k])}': am[k].values for k in am.data_vars}\ndates = [str(t)[:10] for t in am.time.values]\nif grid:\n    path = out(f'anomaly_{stem}.nc')\n    anom.attrs = {'Conventions': 'CF-1.8', 'by': by, 'base_period': base_note, 'source_file': os.path.basename(f)}\n    anom.to_netcdf(path)\n    tpath = out(f'anomaly_{stem}_area_mean.csv')\n    pd.DataFrame(cols, index=dates).to_csv(tpath, index_label='date')\n    outs = [path, tpath]\nelse:\n    path = out(f'anomaly_{stem}.csv')\n    frame = pd.DataFrame({**{f'{k}{suffix(data[k])}': data[k].values for k in data.data_vars}, **cols}, index=dates)\n    frame.to_csv(path, index_label='date')\n    outs = [path]\ns = pd.Series(list(cols.values())[0])\ncomplete({'output_file': path, 'outputs': outs, 'series_file': outs[-1], 'by': by, 'base_period': base_note, 'rows': len(dates),\n          'columns': list(cols), 'first_column_mean': round(float(s.mean()), 4), 'first_column_std': round(float(s.std()), 4)})\n",
+        "inputs": {
+          "file": "{steps.precip_monthly.output_file}",
+          "by": "month"
+        },
+        "output_dir": "Analysis/q1/precip_anomaly",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "methods",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "anomaly.fixed_base@python:xarray",
+        "skill": "hydro-run-python",
+        "methodId": "anomaly.fixed_base@python:xarray",
+        "runtime": "python",
+        "method": "Anomalies from a fixed base-period climatology",
+        "function": "xarray.Dataset.groupby",
+        "packages": [
+          "xarray"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: xarray.Dataset.groupby",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "phases",
+      "baseId": "phases",
+      "each": null,
+      "capability": "teleconnection.phase",
+      "label": "Climate-mode phases (El Niño, La Niña, neutral; positive and negative NAO or PDO) from an index",
+      "purpose": "El Niño, La Niña and neutral episodes (ONI beyond ±0.5 °C for 5 overlapping seasons)",
+      "optional": false,
+      "dependsOn": [
+        "oni"
+      ],
+      "params": {
+        "name": "phases",
+        "method_id": "phase.cpc_oni@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "# Climate-mode phases by the NOAA CPC episode rule (CPC ONI table; Huang et al. 2017): a warm\n# (cold) episode is a run of at least min_months consecutive overlapping 3-month seasons with the\n# index at or above +threshold (at or below -threshold); every other season is neutral. CPC applies\n# the rule to the ONI rounded to 0.1 degC (round_to, default 0.1, half away from zero; 0 keeps\n# full precision). For the ONI (or a Nino index) the phases are el_nino / la_nina; for another\n# index (PDO, NAO) the same rule gives positive / negative. Writes the monthly phase series and\n# the episode table.\nimport os\nimport numpy as np\nimport pandas as pd\n\np = inputs()\n\n\ndef read_table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing\")\n    if str(path).lower().endswith(('.nc', '.nc4', '.zarr')):\n        fail(f\"input '{key}' is a grid; this method reads a series CSV (date and value columns)\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d.index = pd.to_datetime(d[dc], errors='coerce')\n    return d.drop(columns=[dc])\n\n\nSKIP = {'lat', 'lon', 'latitude', 'longitude', 'elevation', 'elevation_m', 'station', 'site', 'site_no', 'year', 'month'}\n\n\ndef value_column(d, key, prefer=()):\n    col = p.get(f'{key}_column') or (p.get('column') if key == 'file' else None)\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return col\n    num = [c for c in d.columns if str(c).lower() not in SKIP and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) == 1:\n        return num[0]\n    pref = [c for c in num if str(c).lower() in prefer]\n    if len(pref) == 1:\n        return pref[0]\n    # a transform keeps the raw column beside its result (flow_cfs, flow_cfs_anomaly): use the result\n    derived = [c for c in num if str(c).lower().endswith(('_anomaly', '_z', '_zscore', '_standardized'))]\n    if len(derived) == 1:\n        return derived[0]\n    fail(f\"input '{key}' has {len(num)} value columns ({', '.join(map(str, num))}); give {key}_column\")\n\n\ndef monthly(key, prefer=()):\n    d = read_table(key)\n    col = value_column(d, key, prefer)\n    s = pd.to_numeric(d[col], errors='coerce')\n    s.index = s.index.to_period('M')\n    n = s.groupby(level=0).count()\n    s = s.groupby(level=0).mean()   # a monthly file is unchanged; a finer one becomes monthly means\n    return s, col, int(n.max()) if len(n) else 0\n\n\ndef season_months(v):\n    if v in (None, '', []):\n        return None\n    if isinstance(v, (list, tuple)):\n        return [int(m) for m in v]\n    v = str(v).upper().strip()\n    if v.replace(',', '').isdigit():\n        return [int(m) for m in v.split(',')]\n    letters = 'JFMAMJJASOND' * 2\n    i = letters.find(v)\n    if i < 0 or not 1 <= len(v) <= 12:\n        fail(f\"season '{v}' is not a run of month initials (e.g. DJF, JJAS) or a list of month numbers\")\n    return [(i + k) % 12 + 1 for k in range(len(v))]\n\n\ns, col, per_month = monthly('file', prefer=('value', 'index', 'oni', 'anom', 'pdo', 'nao'))\nif per_month > 1:\n    fail('the index file has several values per month; this rule reads a monthly index')\ns = s.reindex(pd.period_range(s.index.min(), s.index.max(), freq='M'))\nthr = float(p.get('threshold', 0.5))\nnmin = int(p.get('min_months', 5))\nrnd = float(p.get('round_to', 0.1))\nv = np.sign(s) * np.floor(np.round(s.abs() / rnd, 6) + 0.5) * rnd if rnd > 0 else s\nname = os.path.basename(str(p['file'])).lower()\nhdr = ' '.join(map(str, read_table('file').columns)).lower()\nenso = any(k in name for k in ('oni', 'nino', 'enso')) or 'sst_total' in hdr\npos, neg = ('el_nino', 'la_nina') if enso else ('positive', 'negative')\nphase = pd.Series('neutral', index=s.index, dtype=object)\nepisode = pd.Series(0, index=s.index)\nevents = []\nfor sign, lab in ((1, pos), (-1, neg)):\n    hit = (sign * v >= thr - 1e-9).fillna(False).astype(bool)\n    run_id = (hit != hit.shift(fill_value=False)).cumsum()\n    for _, run in hit.groupby(run_id):\n        if bool(run.iloc[0]) and len(run) >= nmin:\n            phase[run.index] = lab\n            seg = s[run.index]\n            events.append({'phase': lab, 'start': str(run.index[0]), 'end': str(run.index[-1]), 'months': len(run),\n                           'peak': round(float(seg.max() if sign > 0 else seg.min()), 3)})\nevents.sort(key=lambda e: e['start'])\nfor i, e in enumerate(events, 1):\n    episode[pd.period_range(e['start'], e['end'], freq='M')] = i\n    e['episode'] = i\nphase[s.isna()] = 'missing'\nL = 'JFMAMJJASOND'\nseason = [L[(m - 2) % 12] + L[(m - 1) % 12] + L[m % 12] for m in s.index.month]\nres = pd.DataFrame({'date': s.index.to_timestamp().strftime('%Y-%m-%d'), 'season': season, 'value': s.to_numpy(),\n                    'phase': phase.to_numpy(), 'episode': episode.to_numpy()})\npath = out('phases.csv')\nres.to_csv(path, index=False)\nepath = out('episodes.csv')\npd.DataFrame(events, columns=['episode', 'phase', 'start', 'end', 'months', 'peak']).to_csv(epath, index=False)\ncomplete({'output_file': str(path), 'episodes_file': str(epath), 'index_column': col, 'rule': f'>= {thr} (<= -{thr}) for >= {nmin} consecutive months',\n          'rounded_to': rnd or None, 'months': {k: int(n) for k, n in phase.value_counts().items()},\n          'episodes': {pos: sum(e['phase'] == pos for e in events), neg: sum(e['phase'] == neg for e in events)},\n          'episode_list': [f\"{e['phase']} {e['start']}..{e['end']}\" for e in events]})\n",
+        "inputs": {
+          "file": "{steps.oni.output_file}",
+          "threshold": 0.5,
+          "min_months": 5
+        },
+        "output_dir": "Analysis/q1/phases",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "methods",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "phase.cpc_oni@python:pandas",
+        "skill": "hydro-run-python",
+        "methodId": "phase.cpc_oni@python:pandas",
+        "runtime": "python",
+        "method": "ENSO episodes by the CPC ONI rule (reference values: NOAA CPC ONI table (warm and cold episodes))",
+        "function": "pandas.Series.rolling",
+        "packages": [
+          "pandas"
+        ],
+        "citation": "Huang2017ersst",
+        "snippet": "(oni >= 0.5).rolling(5).sum() == 5, extended back over each qualifying run",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Huang2017ersst"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: pandas.Series.rolling [Huang2017ersst]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "composite",
+      "baseId": "composite",
+      "each": null,
+      "capability": "teleconnection.composite",
+      "label": "Composites of a hydrologic variable or field by climate-mode phase, with significance",
+      "purpose": "Discharge anomalies composited by ENSO phase, with significance",
+      "optional": false,
+      "dependsOn": [
+        "flow_anomaly",
+        "phases"
+      ],
+      "params": {
+        "name": "composite",
+        "method_id": "composite.welch@python:scipy",
+        "packages": [
+          "scipy",
+          "pandas"
+        ],
+        "imports": [
+          "scipy"
+        ],
+        "script": "# Phase composites with Welch's t-test (Ropelewski and Halpert 1987): each year's value of the\n# season (or, without a season, of each calendar month) is assigned the phase of that season's\n# middle month lag_months earlier; the composite is the mean of the warm (cold, positive,\n# negative) years minus the mean of the neutral years, tested with scipy.stats.ttest_ind\n# (equal_var=False). Input: a series (normally anomalies) and the phase file of teleconnection.phase.\nimport numpy as np\nimport pandas as pd\nfrom scipy import stats\n\np = inputs()\n\n\ndef read_table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing\")\n    if str(path).lower().endswith(('.nc', '.nc4', '.zarr')):\n        fail(f\"input '{key}' is a grid; this method reads a series CSV (date and value columns)\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d.index = pd.to_datetime(d[dc], errors='coerce')\n    return d.drop(columns=[dc])\n\n\nSKIP = {'lat', 'lon', 'latitude', 'longitude', 'elevation', 'elevation_m', 'station', 'site', 'site_no', 'year', 'month'}\n\n\ndef value_column(d, key, prefer=()):\n    col = p.get(f'{key}_column') or (p.get('column') if key == 'file' else None)\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return col\n    num = [c for c in d.columns if str(c).lower() not in SKIP and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) == 1:\n        return num[0]\n    pref = [c for c in num if str(c).lower() in prefer]\n    if len(pref) == 1:\n        return pref[0]\n    # a transform keeps the raw column beside its result (flow_cfs, flow_cfs_anomaly): use the result\n    derived = [c for c in num if str(c).lower().endswith(('_anomaly', '_z', '_zscore', '_standardized'))]\n    if len(derived) == 1:\n        return derived[0]\n    fail(f\"input '{key}' has {len(num)} value columns ({', '.join(map(str, num))}); give {key}_column\")\n\n\ndef monthly(key, prefer=()):\n    d = read_table(key)\n    col = value_column(d, key, prefer)\n    s = pd.to_numeric(d[col], errors='coerce')\n    s.index = s.index.to_period('M')\n    n = s.groupby(level=0).count()\n    s = s.groupby(level=0).mean()   # a monthly file is unchanged; a finer one becomes monthly means\n    return s, col, int(n.max()) if len(n) else 0\n\n\ndef season_months(v):\n    if v in (None, '', []):\n        return None\n    if isinstance(v, (list, tuple)):\n        return [int(m) for m in v]\n    v = str(v).upper().strip()\n    if v.replace(',', '').isdigit():\n        return [int(m) for m in v.split(',')]\n    letters = 'JFMAMJJASOND' * 2\n    i = letters.find(v)\n    if i < 0 or not 1 <= len(v) <= 12:\n        fail(f\"season '{v}' is not a run of month initials (e.g. DJF, JJAS) or a list of month numbers\")\n    return [(i + k) % 12 + 1 for k in range(len(v))]\n\n\nx, col, _ = monthly('file')\nph_t = read_table('phases')\nif 'phase' not in ph_t.columns:\n    fail(\"the phases file has no 'phase' column (write it with teleconnection.phase)\")\nph = pd.Series(ph_t['phase'].astype(str).to_numpy(), index=ph_t.index.to_period('M'))\nlag = int(p.get('lag_months', 0))\nph.index = ph.index + lag   # the phase lag months earlier, aligned with the value\nalpha = float(p.get('alpha', 0.05))\nmonths = season_months(p.get('season'))\n\n\ndef samples():\n    if months:\n        last = months[-1]\n        mid = months[len(months) // 2]\n        years = sorted({per.year for per in x.index if per.month == last})\n        vals, phs = [], []\n        for y in years:\n            pers = [pd.Period(year=y - (1 if m > last else 0), month=m, freq='M') for m in months]\n            v = x.reindex(pers)\n            if v.isna().any():\n                continue\n            midp = pd.Period(year=y - (1 if mid > last else 0), month=mid, freq='M')\n            vals.append(v.mean())\n            phs.append(ph.get(midp, 'missing'))\n        yield p.get('season') if isinstance(p.get('season'), str) else ','.join(map(str, months)), pd.Series(vals), pd.Series(phs)\n    else:\n        both = pd.concat([x.rename('v'), ph.rename('ph')], axis=1, join='inner').dropna()\n        for m in range(1, 13):\n            g = both[both.index.month == m]\n            yield 'JFMAMJJASOND'[m - 1] + str(m).zfill(2), g['v'].reset_index(drop=True), g['ph'].reset_index(drop=True)\n\n\nrows = []\nfor grp, v, phs in samples():\n    neutral = v[phs == 'neutral'].to_numpy(float)\n    for lab in sorted(set(phs) - {'neutral', 'missing', 'nan'}):\n        a = v[phs == lab].to_numpy(float)\n        row = {'group': grp, 'phase': lab, 'n_phase': len(a), 'n_neutral': len(neutral),\n               'mean_phase': a.mean() if len(a) else np.nan, 'mean_neutral': neutral.mean() if len(neutral) else np.nan}\n        row['composite'] = row['mean_phase'] - row['mean_neutral']\n        if len(a) >= 2 and len(neutral) >= 2:\n            t = stats.ttest_ind(a, neutral, equal_var=False)\n            row.update(t=float(t.statistic), df=float(getattr(t, 'df', np.nan)), p=float(t.pvalue), significant=bool(t.pvalue < alpha))\n        else:\n            row.update(t=np.nan, df=np.nan, p=np.nan, significant=False)\n        rows.append(row)\nif not rows:\n    fail('no phase other than neutral overlaps the series; check the dates of both inputs')\nres = pd.DataFrame(rows)\npath = out('composites.csv')\nres.round(6).to_csv(path, index=False)\nsig = res[res.significant]\ncomplete({'output_file': str(path), 'value_column': col, 'lag_months': lag, 'alpha': alpha,\n          'samples': 'season means per year' if months else 'one value per year for each calendar month',\n          'significant': [f\"{r.group} {r.phase}: {r.composite:+.4g} (p={r.p:.3g})\" for r in sig.itertuples()],\n          'groups': int(res.group.nunique())})\n",
+        "inputs": {
+          "file": "{steps.flow_anomaly.output_file}",
+          "phases": "{steps.phases.output_file}",
+          "lag_months": 0,
+          "alpha": 0.05
+        },
+        "output_dir": "Analysis/q1/composite",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "composite.welch@python:scipy",
+        "skill": "hydro-run-python",
+        "methodId": "composite.welch@python:scipy",
+        "runtime": "python",
+        "method": "Phase composites with Welch's t-test (reference values: scipy versus R stats::t.test)",
+        "function": "scipy.stats.ttest_ind",
+        "packages": [
+          "scipy"
+        ],
+        "citation": "Ropelewski1987",
+        "snippet": "ttest_ind(x_phase, x_neutral, equal_var=False)",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Ropelewski1987"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: scipy.stats.ttest_ind [Ropelewski1987]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "composite.welch@r:stats",
+          "skill": "hydro-run-r",
+          "methodId": "composite.welch@r:stats",
+          "runtime": "r",
+          "method": "Phase composites with Welch's t-test (reference values: scipy versus R stats::t.test)",
+          "function": "stats::t.test",
+          "packages": [
+            "stats"
+          ],
+          "citation": "Ropelewski1987",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Ropelewski1987"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: stats::t.test [Ropelewski1987]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "composite.permutation@python:scipy",
+          "skill": "hydro-run-python",
+          "methodId": "composite.permutation@python:scipy",
+          "runtime": "python",
+          "method": "Phase composites with a permutation (resampling) test",
+          "function": "scipy.stats.permutation_test",
+          "packages": [
+            "scipy"
+          ],
+          "citation": "Ropelewski1987",
+          "snippet": "permutation_test((x_phase, x_neutral), lambda a, b: a.mean() - b.mean(), n_resamples=9999)",
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Ropelewski1987"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: scipy.stats.permutation_test [Ropelewski1987]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "lag_flow_oni",
+      "baseId": "lag_flow_oni",
+      "each": null,
+      "capability": "teleconnection.lagged_correlation",
+      "label": "Lagged correlation between a climate index and a hydrologic variable or field (pass p-values to stats.field_significance for fields)",
+      "purpose": "Lagged correlation of discharge anomalies with ONI (0-6 months lead)",
+      "optional": false,
+      "dependsOn": [
+        "flow_anomaly",
+        "oni"
+      ],
+      "params": {
+        "name": "lag_flow_oni",
+        "method_id": "lagcorr.pearson_neff@python:xskillscore",
+        "packages": [
+          "xskillscore",
+          "xarray",
+          "pandas"
+        ],
+        "imports": [
+          "xskillscore"
+        ],
+        "script": "# Lagged Pearson correlation with the effective sample size of Bretherton et al. (1999): the index\n# is shifted lag months earlier (the index leads) and correlated with the variable over common\n# months (only the season's months when season is given); the p-value uses\n# n_eff = n (1 - r1x r1y) / (1 + r1x r1y) from the lag-1 autocorrelations of both series\n# (xskillscore.pearson_r_eff_p_value). The naive p-value is reported beside it.\nimport numpy as np\nimport pandas as pd\nimport xarray as xr\nimport xskillscore as xs\n\np = inputs()\n\n\ndef read_table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing\")\n    if str(path).lower().endswith(('.nc', '.nc4', '.zarr')):\n        fail(f\"input '{key}' is a grid; this method reads a series CSV (date and value columns)\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d.index = pd.to_datetime(d[dc], errors='coerce')\n    return d.drop(columns=[dc])\n\n\nSKIP = {'lat', 'lon', 'latitude', 'longitude', 'elevation', 'elevation_m', 'station', 'site', 'site_no', 'year', 'month'}\n\n\ndef value_column(d, key, prefer=()):\n    col = p.get(f'{key}_column') or (p.get('column') if key == 'file' else None)\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return col\n    num = [c for c in d.columns if str(c).lower() not in SKIP and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) == 1:\n        return num[0]\n    pref = [c for c in num if str(c).lower() in prefer]\n    if len(pref) == 1:\n        return pref[0]\n    # a transform keeps the raw column beside its result (flow_cfs, flow_cfs_anomaly): use the result\n    derived = [c for c in num if str(c).lower().endswith(('_anomaly', '_z', '_zscore', '_standardized'))]\n    if len(derived) == 1:\n        return derived[0]\n    fail(f\"input '{key}' has {len(num)} value columns ({', '.join(map(str, num))}); give {key}_column\")\n\n\ndef monthly(key, prefer=()):\n    d = read_table(key)\n    col = value_column(d, key, prefer)\n    s = pd.to_numeric(d[col], errors='coerce')\n    s.index = s.index.to_period('M')\n    n = s.groupby(level=0).count()\n    s = s.groupby(level=0).mean()   # a monthly file is unchanged; a finer one becomes monthly means\n    return s, col, int(n.max()) if len(n) else 0\n\n\ndef season_months(v):\n    if v in (None, '', []):\n        return None\n    if isinstance(v, (list, tuple)):\n        return [int(m) for m in v]\n    v = str(v).upper().strip()\n    if v.replace(',', '').isdigit():\n        return [int(m) for m in v.split(',')]\n    letters = 'JFMAMJJASOND' * 2\n    i = letters.find(v)\n    if i < 0 or not 1 <= len(v) <= 12:\n        fail(f\"season '{v}' is not a run of month initials (e.g. DJF, JJAS) or a list of month numbers\")\n    return [(i + k) % 12 + 1 for k in range(len(v))]\n\n\nx, col, _ = monthly('file')\nidx, icol, _ = monthly('index', prefer=('value', 'index', 'oni', 'pdo', 'nao', 'anom'))\nlags = p.get('lags', [0, 1, 2, 3, 6])\nlags = [int(l) for l in (str(lags).strip('[]').split(',') if not isinstance(lags, (list, tuple)) else lags)]\nalpha = float(p.get('alpha', 0.05))\nmonths = season_months(p.get('season'))\nrows = []\nfor lag in lags:\n    il = idx.copy()\n    il.index = il.index + lag\n    both = pd.concat([x.rename('x'), il.rename('i')], axis=1, join='inner').dropna()\n    if months:\n        both = both[both.index.month.isin(months)]\n    if len(both) < 10:\n        rows.append({'lag_months': lag, 'n': len(both)})\n        continue\n    a = xr.DataArray(both['i'].to_numpy(float), dims='time')\n    b = xr.DataArray(both['x'].to_numpy(float), dims='time')\n    pe = float(xs.pearson_r_eff_p_value(a, b, dim='time'))\n    rows.append({'lag_months': lag, 'n': len(both), 'r': float(xs.pearson_r(a, b, dim='time')),\n                 'n_eff': float(xs.effective_sample_size(a, b, dim='time')), 'p_eff': pe,\n                 'p_naive': float(xs.pearson_r_p_value(a, b, dim='time')), 'significant': bool(pe < alpha),\n                 'start': str(both.index[0]), 'end': str(both.index[-1])})\nres = pd.DataFrame(rows)\nif 'r' not in res:\n    fail('fewer than 10 common months at every lag; check the dates of both inputs')\npath = out('lagged_correlation.csv')\nres.round(6).to_csv(path, index=False)\nbest = res.loc[res.r.abs().idxmax()]\ncomplete({'output_file': str(path), 'value_column': col, 'index_column': icol, 'season': p.get('season'), 'alpha': alpha,\n          'by_lag': {int(r.lag_months): {'r': round(r.r, 3), 'n_eff': round(r.n_eff, 1), 'p_eff': round(r.p_eff, 4)} for r in res.dropna(subset=['r']).itertuples()},\n          'strongest': {'lag_months': int(best.lag_months), 'r': round(float(best.r), 3), 'p_eff': round(float(best.p_eff), 4)},\n          'xskillscore_version': xs.__version__})\n",
+        "inputs": {
+          "file": "{steps.flow_anomaly.output_file}",
+          "index": "{steps.oni.output_file}",
+          "lags": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ]
+        },
+        "output_dir": "Analysis/q1/lag_flow_oni",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "lagcorr.pearson_neff@python:xskillscore",
+        "skill": "hydro-run-python",
+        "methodId": "lagcorr.pearson_neff@python:xskillscore",
+        "runtime": "python",
+        "method": "Lagged Pearson correlation with effective sample size (reference values: xskillscore versus R stats::cor.test at each lag)",
+        "function": "xskillscore.pearson_r_eff_p_value",
+        "packages": [
+          "xskillscore"
+        ],
+        "citation": "Bretherton1999",
+        "snippet": "pearson_r_eff_p_value(index.shift(time=lag), field, dim='time')",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Bretherton1999"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: xskillscore.pearson_r_eff_p_value [Bretherton1999]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "lagcorr.pearson_neff@r:stats",
+          "skill": "hydro-run-r",
+          "methodId": "lagcorr.pearson_neff@r:stats",
+          "runtime": "r",
+          "method": "Lagged Pearson correlation with effective sample size (reference values: xskillscore versus R stats::cor.test at each lag)",
+          "function": "stats::ccf",
+          "packages": [
+            "stats"
+          ],
+          "citation": "Bretherton1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Bretherton1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: stats::ccf [Bretherton1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "lagcorr.spearman@python:scipy",
+          "skill": "hydro-run-python",
+          "methodId": "lagcorr.spearman@python:scipy",
+          "runtime": "python",
+          "method": "Lagged Spearman rank correlation (reference values: scipy versus R stats::cor.test(method='spearman'))",
+          "function": "scipy.stats.spearmanr",
+          "packages": [
+            "scipy"
+          ],
+          "citation": "Bretherton1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Bretherton1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: scipy.stats.spearmanr [Bretherton1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "lagcorr.spearman@python:xskillscore",
+          "skill": "hydro-run-python",
+          "methodId": "lagcorr.spearman@python:xskillscore",
+          "runtime": "python",
+          "method": "Lagged Spearman rank correlation (reference values: scipy versus R stats::cor.test(method='spearman'))",
+          "function": "xskillscore.spearman_r",
+          "packages": [
+            "xskillscore"
+          ],
+          "citation": "Bretherton1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Bretherton1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: xskillscore.spearman_r [Bretherton1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "lag_flow_pdo",
+      "baseId": "lag_flow_pdo",
+      "each": null,
+      "capability": "teleconnection.lagged_correlation",
+      "label": "Lagged correlation between a climate index and a hydrologic variable or field (pass p-values to stats.field_significance for fields)",
+      "purpose": "Lagged correlation of discharge anomalies with the PDO (0-6 months lead)",
+      "optional": false,
+      "dependsOn": [
+        "flow_anomaly",
+        "pdo"
+      ],
+      "params": {
+        "name": "lag_flow_pdo",
+        "method_id": "lagcorr.pearson_neff@python:xskillscore",
+        "packages": [
+          "xskillscore",
+          "xarray",
+          "pandas"
+        ],
+        "imports": [
+          "xskillscore"
+        ],
+        "script": "# Lagged Pearson correlation with the effective sample size of Bretherton et al. (1999): the index\n# is shifted lag months earlier (the index leads) and correlated with the variable over common\n# months (only the season's months when season is given); the p-value uses\n# n_eff = n (1 - r1x r1y) / (1 + r1x r1y) from the lag-1 autocorrelations of both series\n# (xskillscore.pearson_r_eff_p_value). The naive p-value is reported beside it.\nimport numpy as np\nimport pandas as pd\nimport xarray as xr\nimport xskillscore as xs\n\np = inputs()\n\n\ndef read_table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing\")\n    if str(path).lower().endswith(('.nc', '.nc4', '.zarr')):\n        fail(f\"input '{key}' is a grid; this method reads a series CSV (date and value columns)\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d.index = pd.to_datetime(d[dc], errors='coerce')\n    return d.drop(columns=[dc])\n\n\nSKIP = {'lat', 'lon', 'latitude', 'longitude', 'elevation', 'elevation_m', 'station', 'site', 'site_no', 'year', 'month'}\n\n\ndef value_column(d, key, prefer=()):\n    col = p.get(f'{key}_column') or (p.get('column') if key == 'file' else None)\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return col\n    num = [c for c in d.columns if str(c).lower() not in SKIP and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) == 1:\n        return num[0]\n    pref = [c for c in num if str(c).lower() in prefer]\n    if len(pref) == 1:\n        return pref[0]\n    # a transform keeps the raw column beside its result (flow_cfs, flow_cfs_anomaly): use the result\n    derived = [c for c in num if str(c).lower().endswith(('_anomaly', '_z', '_zscore', '_standardized'))]\n    if len(derived) == 1:\n        return derived[0]\n    fail(f\"input '{key}' has {len(num)} value columns ({', '.join(map(str, num))}); give {key}_column\")\n\n\ndef monthly(key, prefer=()):\n    d = read_table(key)\n    col = value_column(d, key, prefer)\n    s = pd.to_numeric(d[col], errors='coerce')\n    s.index = s.index.to_period('M')\n    n = s.groupby(level=0).count()\n    s = s.groupby(level=0).mean()   # a monthly file is unchanged; a finer one becomes monthly means\n    return s, col, int(n.max()) if len(n) else 0\n\n\ndef season_months(v):\n    if v in (None, '', []):\n        return None\n    if isinstance(v, (list, tuple)):\n        return [int(m) for m in v]\n    v = str(v).upper().strip()\n    if v.replace(',', '').isdigit():\n        return [int(m) for m in v.split(',')]\n    letters = 'JFMAMJJASOND' * 2\n    i = letters.find(v)\n    if i < 0 or not 1 <= len(v) <= 12:\n        fail(f\"season '{v}' is not a run of month initials (e.g. DJF, JJAS) or a list of month numbers\")\n    return [(i + k) % 12 + 1 for k in range(len(v))]\n\n\nx, col, _ = monthly('file')\nidx, icol, _ = monthly('index', prefer=('value', 'index', 'oni', 'pdo', 'nao', 'anom'))\nlags = p.get('lags', [0, 1, 2, 3, 6])\nlags = [int(l) for l in (str(lags).strip('[]').split(',') if not isinstance(lags, (list, tuple)) else lags)]\nalpha = float(p.get('alpha', 0.05))\nmonths = season_months(p.get('season'))\nrows = []\nfor lag in lags:\n    il = idx.copy()\n    il.index = il.index + lag\n    both = pd.concat([x.rename('x'), il.rename('i')], axis=1, join='inner').dropna()\n    if months:\n        both = both[both.index.month.isin(months)]\n    if len(both) < 10:\n        rows.append({'lag_months': lag, 'n': len(both)})\n        continue\n    a = xr.DataArray(both['i'].to_numpy(float), dims='time')\n    b = xr.DataArray(both['x'].to_numpy(float), dims='time')\n    pe = float(xs.pearson_r_eff_p_value(a, b, dim='time'))\n    rows.append({'lag_months': lag, 'n': len(both), 'r': float(xs.pearson_r(a, b, dim='time')),\n                 'n_eff': float(xs.effective_sample_size(a, b, dim='time')), 'p_eff': pe,\n                 'p_naive': float(xs.pearson_r_p_value(a, b, dim='time')), 'significant': bool(pe < alpha),\n                 'start': str(both.index[0]), 'end': str(both.index[-1])})\nres = pd.DataFrame(rows)\nif 'r' not in res:\n    fail('fewer than 10 common months at every lag; check the dates of both inputs')\npath = out('lagged_correlation.csv')\nres.round(6).to_csv(path, index=False)\nbest = res.loc[res.r.abs().idxmax()]\ncomplete({'output_file': str(path), 'value_column': col, 'index_column': icol, 'season': p.get('season'), 'alpha': alpha,\n          'by_lag': {int(r.lag_months): {'r': round(r.r, 3), 'n_eff': round(r.n_eff, 1), 'p_eff': round(r.p_eff, 4)} for r in res.dropna(subset=['r']).itertuples()},\n          'strongest': {'lag_months': int(best.lag_months), 'r': round(float(best.r), 3), 'p_eff': round(float(best.p_eff), 4)},\n          'xskillscore_version': xs.__version__})\n",
+        "inputs": {
+          "file": "{steps.flow_anomaly.output_file}",
+          "index": "{steps.pdo.output_file}",
+          "lags": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ]
+        },
+        "output_dir": "Analysis/q1/lag_flow_pdo",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "lagcorr.pearson_neff@python:xskillscore",
+        "skill": "hydro-run-python",
+        "methodId": "lagcorr.pearson_neff@python:xskillscore",
+        "runtime": "python",
+        "method": "Lagged Pearson correlation with effective sample size (reference values: xskillscore versus R stats::cor.test at each lag)",
+        "function": "xskillscore.pearson_r_eff_p_value",
+        "packages": [
+          "xskillscore"
+        ],
+        "citation": "Bretherton1999",
+        "snippet": "pearson_r_eff_p_value(index.shift(time=lag), field, dim='time')",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Bretherton1999"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: xskillscore.pearson_r_eff_p_value [Bretherton1999]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "lagcorr.pearson_neff@r:stats",
+          "skill": "hydro-run-r",
+          "methodId": "lagcorr.pearson_neff@r:stats",
+          "runtime": "r",
+          "method": "Lagged Pearson correlation with effective sample size (reference values: xskillscore versus R stats::cor.test at each lag)",
+          "function": "stats::ccf",
+          "packages": [
+            "stats"
+          ],
+          "citation": "Bretherton1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Bretherton1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: stats::ccf [Bretherton1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "lagcorr.spearman@python:scipy",
+          "skill": "hydro-run-python",
+          "methodId": "lagcorr.spearman@python:scipy",
+          "runtime": "python",
+          "method": "Lagged Spearman rank correlation (reference values: scipy versus R stats::cor.test(method='spearman'))",
+          "function": "scipy.stats.spearmanr",
+          "packages": [
+            "scipy"
+          ],
+          "citation": "Bretherton1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Bretherton1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: scipy.stats.spearmanr [Bretherton1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "lagcorr.spearman@python:xskillscore",
+          "skill": "hydro-run-python",
+          "methodId": "lagcorr.spearman@python:xskillscore",
+          "runtime": "python",
+          "method": "Lagged Spearman rank correlation (reference values: scipy versus R stats::cor.test(method='spearman'))",
+          "function": "xskillscore.spearman_r",
+          "packages": [
+            "xskillscore"
+          ],
+          "citation": "Bretherton1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Bretherton1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: xskillscore.spearman_r [Bretherton1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "lag_precip_oni",
+      "baseId": "lag_precip_oni",
+      "each": null,
+      "capability": "teleconnection.lagged_correlation",
+      "label": "Lagged correlation between a climate index and a hydrologic variable or field (pass p-values to stats.field_significance for fields)",
+      "purpose": "Lagged correlation of precipitation anomalies with ONI (0-6 months lead)",
+      "optional": false,
+      "dependsOn": [
+        "precip_anomaly",
+        "oni"
+      ],
+      "params": {
+        "name": "lag_precip_oni",
+        "method_id": "lagcorr.pearson_neff@python:xskillscore",
+        "packages": [
+          "xskillscore",
+          "xarray",
+          "pandas"
+        ],
+        "imports": [
+          "xskillscore"
+        ],
+        "script": "# Lagged Pearson correlation with the effective sample size of Bretherton et al. (1999): the index\n# is shifted lag months earlier (the index leads) and correlated with the variable over common\n# months (only the season's months when season is given); the p-value uses\n# n_eff = n (1 - r1x r1y) / (1 + r1x r1y) from the lag-1 autocorrelations of both series\n# (xskillscore.pearson_r_eff_p_value). The naive p-value is reported beside it.\nimport numpy as np\nimport pandas as pd\nimport xarray as xr\nimport xskillscore as xs\n\np = inputs()\n\n\ndef read_table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing\")\n    if str(path).lower().endswith(('.nc', '.nc4', '.zarr')):\n        fail(f\"input '{key}' is a grid; this method reads a series CSV (date and value columns)\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d.index = pd.to_datetime(d[dc], errors='coerce')\n    return d.drop(columns=[dc])\n\n\nSKIP = {'lat', 'lon', 'latitude', 'longitude', 'elevation', 'elevation_m', 'station', 'site', 'site_no', 'year', 'month'}\n\n\ndef value_column(d, key, prefer=()):\n    col = p.get(f'{key}_column') or (p.get('column') if key == 'file' else None)\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return col\n    num = [c for c in d.columns if str(c).lower() not in SKIP and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) == 1:\n        return num[0]\n    pref = [c for c in num if str(c).lower() in prefer]\n    if len(pref) == 1:\n        return pref[0]\n    # a transform keeps the raw column beside its result (flow_cfs, flow_cfs_anomaly): use the result\n    derived = [c for c in num if str(c).lower().endswith(('_anomaly', '_z', '_zscore', '_standardized'))]\n    if len(derived) == 1:\n        return derived[0]\n    fail(f\"input '{key}' has {len(num)} value columns ({', '.join(map(str, num))}); give {key}_column\")\n\n\ndef monthly(key, prefer=()):\n    d = read_table(key)\n    col = value_column(d, key, prefer)\n    s = pd.to_numeric(d[col], errors='coerce')\n    s.index = s.index.to_period('M')\n    n = s.groupby(level=0).count()\n    s = s.groupby(level=0).mean()   # a monthly file is unchanged; a finer one becomes monthly means\n    return s, col, int(n.max()) if len(n) else 0\n\n\ndef season_months(v):\n    if v in (None, '', []):\n        return None\n    if isinstance(v, (list, tuple)):\n        return [int(m) for m in v]\n    v = str(v).upper().strip()\n    if v.replace(',', '').isdigit():\n        return [int(m) for m in v.split(',')]\n    letters = 'JFMAMJJASOND' * 2\n    i = letters.find(v)\n    if i < 0 or not 1 <= len(v) <= 12:\n        fail(f\"season '{v}' is not a run of month initials (e.g. DJF, JJAS) or a list of month numbers\")\n    return [(i + k) % 12 + 1 for k in range(len(v))]\n\n\nx, col, _ = monthly('file')\nidx, icol, _ = monthly('index', prefer=('value', 'index', 'oni', 'pdo', 'nao', 'anom'))\nlags = p.get('lags', [0, 1, 2, 3, 6])\nlags = [int(l) for l in (str(lags).strip('[]').split(',') if not isinstance(lags, (list, tuple)) else lags)]\nalpha = float(p.get('alpha', 0.05))\nmonths = season_months(p.get('season'))\nrows = []\nfor lag in lags:\n    il = idx.copy()\n    il.index = il.index + lag\n    both = pd.concat([x.rename('x'), il.rename('i')], axis=1, join='inner').dropna()\n    if months:\n        both = both[both.index.month.isin(months)]\n    if len(both) < 10:\n        rows.append({'lag_months': lag, 'n': len(both)})\n        continue\n    a = xr.DataArray(both['i'].to_numpy(float), dims='time')\n    b = xr.DataArray(both['x'].to_numpy(float), dims='time')\n    pe = float(xs.pearson_r_eff_p_value(a, b, dim='time'))\n    rows.append({'lag_months': lag, 'n': len(both), 'r': float(xs.pearson_r(a, b, dim='time')),\n                 'n_eff': float(xs.effective_sample_size(a, b, dim='time')), 'p_eff': pe,\n                 'p_naive': float(xs.pearson_r_p_value(a, b, dim='time')), 'significant': bool(pe < alpha),\n                 'start': str(both.index[0]), 'end': str(both.index[-1])})\nres = pd.DataFrame(rows)\nif 'r' not in res:\n    fail('fewer than 10 common months at every lag; check the dates of both inputs')\npath = out('lagged_correlation.csv')\nres.round(6).to_csv(path, index=False)\nbest = res.loc[res.r.abs().idxmax()]\ncomplete({'output_file': str(path), 'value_column': col, 'index_column': icol, 'season': p.get('season'), 'alpha': alpha,\n          'by_lag': {int(r.lag_months): {'r': round(r.r, 3), 'n_eff': round(r.n_eff, 1), 'p_eff': round(r.p_eff, 4)} for r in res.dropna(subset=['r']).itertuples()},\n          'strongest': {'lag_months': int(best.lag_months), 'r': round(float(best.r), 3), 'p_eff': round(float(best.p_eff), 4)},\n          'xskillscore_version': xs.__version__})\n",
+        "inputs": {
+          "file": "{steps.precip_anomaly.output_file}",
+          "index": "{steps.oni.output_file}",
+          "lags": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ]
+        },
+        "output_dir": "Analysis/q1/lag_precip_oni",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "results",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "lagcorr.pearson_neff@python:xskillscore",
+        "skill": "hydro-run-python",
+        "methodId": "lagcorr.pearson_neff@python:xskillscore",
+        "runtime": "python",
+        "method": "Lagged Pearson correlation with effective sample size (reference values: xskillscore versus R stats::cor.test at each lag)",
+        "function": "xskillscore.pearson_r_eff_p_value",
+        "packages": [
+          "xskillscore"
+        ],
+        "citation": "Bretherton1999",
+        "snippet": "pearson_r_eff_p_value(index.shift(time=lag), field, dim='time')",
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [
+          "Bretherton1999"
+        ],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: xskillscore.pearson_r_eff_p_value [Bretherton1999]",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "library",
+      "alternatives": [
+        {
+          "kind": "package",
+          "key": "lagcorr.pearson_neff@r:stats",
+          "skill": "hydro-run-r",
+          "methodId": "lagcorr.pearson_neff@r:stats",
+          "runtime": "r",
+          "method": "Lagged Pearson correlation with effective sample size (reference values: xskillscore versus R stats::cor.test at each lag)",
+          "function": "stats::ccf",
+          "packages": [
+            "stats"
+          ],
+          "citation": "Bretherton1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Bretherton1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: stats::ccf [Bretherton1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "lagcorr.spearman@python:scipy",
+          "skill": "hydro-run-python",
+          "methodId": "lagcorr.spearman@python:scipy",
+          "runtime": "python",
+          "method": "Lagged Spearman rank correlation (reference values: scipy versus R stats::cor.test(method='spearman'))",
+          "function": "scipy.stats.spearmanr",
+          "packages": [
+            "scipy"
+          ],
+          "citation": "Bretherton1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Bretherton1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: scipy.stats.spearmanr [Bretherton1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        },
+        {
+          "kind": "package",
+          "key": "lagcorr.spearman@python:xskillscore",
+          "skill": "hydro-run-python",
+          "methodId": "lagcorr.spearman@python:xskillscore",
+          "runtime": "python",
+          "method": "Lagged Spearman rank correlation (reference values: scipy versus R stats::cor.test(method='spearman'))",
+          "function": "xskillscore.spearman_r",
+          "packages": [
+            "xskillscore"
+          ],
+          "citation": "Bretherton1999",
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": true,
+          "validation": null,
+          "references": [
+            "Bretherton1999"
+          ],
+          "status": null,
+          "scope": null,
+          "source": null,
+          "estimatedSeconds": 30,
+          "reasons": [
+            "established package: xskillscore.spearman_r [Bretherton1999]",
+            "runs as an agent-written script via run_method"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "lag_figure",
+      "baseId": "lag_figure",
+      "each": null,
+      "capability": "figure.multipanel",
+      "label": "Multi-panel figure comparing places on shared axes",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [
+        "lag_flow_oni",
+        "lag_flow_pdo",
+        "lag_precip_oni"
+      ],
+      "params": {
+        "name": "lag_figure",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import numpy as np\nimport pandas as pd\nimport matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\nfrom scipy import stats\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\napply_publication_style(font_size=11)\np = inputs()\nimport os\nos.environ['SKILL_PARAM_DISPLAY_UNITS'] = p.get('display_units', 'us')\n\nfig, axes = plt.subplots(1, 3, figsize=(12, 4.2), sharex=True, sharey=True)\ntables=[]\nfor ax, key, name in zip(axes, ['flow_oni','flow_pdo','precip_oni'], ['ONI / discharge','PDO / discharge','ONI / precipitation']):\n    d = pd.read_csv(p[key]).sort_values('lag_months')\n    if not {'r','n_eff','lag_months','p_eff'}.issubset(d.columns): fail('Missing correlation uncertainty columns')\n    if (d.n_eff <= 3).any(): fail('Effective sample size too short for Fisher confidence interval')\n    z = np.arctanh(d.r.clip(-0.999999,0.999999))\n    delta = stats.norm.ppf(0.975)/np.sqrt(d.n_eff-3)\n    d['ci95_low'] = np.tanh(z-delta)\n    d['ci95_high'] = np.tanh(z+delta)\n    d['comparison']=name\n    ax.errorbar(d.lag_months,d.r,yerr=np.vstack([d.r-d.ci95_low,d.ci95_high-d.r]),fmt='o-',capsize=4,color=PALETTE['blue_main'],linewidth=1.5)\n    ax.axhline(0,color='0.5',linewidth=0.8)\n    ax.text(0.03,0.97,name,transform=ax.transAxes,ha='left',va='top',fontsize=10)\n    ax.set_xlabel('Climate-index lead (months)')\n    ax.set_xticks(d.lag_months)\n    ax.margins(x=0.12,y=0.25)\n    tables.append(d)\naxes[0].set_ylabel('Pearson correlation, r (dimensionless)')\ntable=out('lag_correlations_ci.csv')\npd.concat(tables,ignore_index=True).to_csv(table,index=False)\nfig.tight_layout()\npath=out('teleconnection_lags.png')\nfinalize_figure(fig,path,formats=['png','pdf'])\ncaption = 'Monthly anomaly correlations with climate indices; positive lags mean the index leads the hydrologic response. Error bars are approximate pointwise 95% Fisher-z intervals using the recorded effective sample size. They are not simultaneous confidence intervals or forecast skill estimates.'\nwith open(out('caption.txt'),'w',encoding='utf8') as f: f.write(caption)\ncomplete({'output_file':path,'figure':path,'table_file':table,'caption':caption})\n",
+        "inputs": {
+          "file": "{steps.lag_flow_oni.file}",
+          "flow_oni": "{steps.lag_flow_oni.file}",
+          "flow_pdo": "{steps.lag_flow_pdo.file}",
+          "precip_oni": "{steps.lag_precip_oni.file}",
+          "display_units": "us"
+        },
+        "output_dir": "Analysis/q1/lag_figure",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.multipanel.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.multipanel.matplotlib@python:matplotlib",
+        "runtime": "python",
+        "method": "Multi-panel comparison",
+        "function": "matplotlib.pyplot.subplots",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: matplotlib.pyplot.subplots",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "agent",
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-plot-compare",
+          "skill": "hydro-plot-compare",
+          "methodId": null,
+          "runtime": "python",
+          "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": false,
+          "validation": null,
+          "references": [],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 10,
+          "reasons": [
+            "not yet validated against a reference implementation"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "phase_figure",
+      "baseId": "phase_figure",
+      "each": null,
+      "capability": "figure.multipanel",
+      "label": "Multi-panel figure comparing places on shared axes",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [
+        "composite"
+      ],
+      "params": {
+        "name": "phase_figure",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import numpy as np\nimport pandas as pd\nimport matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\nfrom scipy import stats\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\napply_publication_style(font_size=11)\np = inputs()\nimport os\nos.environ['SKILL_PARAM_DISPLAY_UNITS'] = p.get('display_units', 'us')\n\nd=pd.read_csv(p['file'])\nneed={'group','phase','composite','t','df','n_phase','n_neutral'}\nif not need.issubset(d.columns): fail('Missing Welch composite columns')\nif (d.t.abs()<1e-12).any(): fail('Cannot recover a standard error from a zero rounded t statistic')\nd['se']=np.abs(d.composite/d.t)\nd['ci_half']=stats.t.ppf(0.975,d.df)*d.se\nd['ci95_low']=d.composite-d.ci_half\nd['ci95_high']=d.composite+d.ci_half\nd['month']=d.group.str[-2:].astype(int)\nfig,axes=plt.subplots(1,2,figsize=(12,4.8),sharex=True,sharey=True)\nfor ax,key,name,color in zip(axes,['el_nino','la_nina'],['El Niño','La Niña'],[PALETTE['red_strong'],PALETTE['blue_main']]):\n    a=d.loc[d.phase.eq(key)].sort_values('month')\n    if len(a)!=12: fail('Expected every calendar month in each phase composite')\n    mean_si=a.composite*0.028316846592\n    half_si=a.ci_half*0.028316846592\n    ax.errorbar(a.month,show(mean_si,'discharge'),yerr=show(half_si,'discharge'),fmt='o-',capsize=4,color=color,linewidth=1.5)\n    ax.axhline(0,color='0.5',linewidth=0.8)\n    ax.text(0.03,0.97,name,transform=ax.transAxes,ha='left',va='top')\n    ax.set_xticks(range(1,13),list('JFMAMJJASOND'))\n    ax.set_xlabel('Calendar month')\n    ax.margins(x=0.06,y=0.25)\naxes[0].set_ylabel(label('Phase minus neutral discharge','discharge'))\ntable=out('phase_composites_ci.csv')\nd.to_csv(table,index=False)\nfig.tight_layout()\npath=out('enso_phase_composites.png')\nfinalize_figure(fig,path,formats=['png','pdf'])\ncaption='Calendar-month mean discharge anomalies during El Niño and La Niña minus neutral conditions. Pointwise 95% Welch-t confidence intervals are reconstructed from the recorded contrast, t statistic and degrees of freedom. Estimates use the existing untransformed discharge-anomaly results. Intervals assume independent years and are not corrected for multiple comparisons; persistent ENSO episodes can reduce independence. Sample counts and degrees of freedom accompany the figure in the CSV.'\nwith open(out('caption.txt'),'w',encoding='utf8') as f: f.write(caption)\ncomplete({'output_file':path,'figure':path,'table_file':table,'caption':caption})\n",
+        "inputs": {
+          "file": "{steps.composite.file}",
+          "display_units": "us"
+        },
+        "output_dir": "Analysis/q1/phase_figure",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.multipanel.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.multipanel.matplotlib@python:matplotlib",
+        "runtime": "python",
+        "method": "Multi-panel comparison",
+        "function": "matplotlib.pyplot.subplots",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: matplotlib.pyplot.subplots",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "agent",
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-plot-compare",
+          "skill": "hydro-plot-compare",
+          "methodId": null,
+          "runtime": "python",
+          "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": false,
+          "validation": null,
+          "references": [],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 10,
+          "reasons": [
+            "not yet validated against a reference implementation"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "monthly_figure",
+      "baseId": "monthly_figure",
+      "each": null,
+      "capability": "figure.multipanel",
+      "label": "Multi-panel figure comparing places on shared axes",
+      "purpose": null,
+      "optional": false,
+      "dependsOn": [
+        "flow_monthly",
+        "precip_monthly"
+      ],
+      "params": {
+        "name": "monthly_figure",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import numpy as np\nimport pandas as pd\nimport matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\nfrom scipy import stats\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\napply_publication_style(font_size=11)\np = inputs()\nimport os\nos.environ['SKILL_PARAM_DISPLAY_UNITS'] = p.get('display_units', 'us')\n\nflow=pd.read_csv(p['flow'],parse_dates=['date']).set_index('date').asfreq('MS')\nprecip=pd.read_csv(p['precip'],parse_dates=['date']).set_index('date').asfreq('MS')\nif 'flow_cfs' not in flow or 'precip_mm' not in precip: fail('Expected recorded discharge and precipitation columns')\nq=flow.flow_cfs*0.028316846592\nrain=precip.precip_mm\nfig,axes=plt.subplots(2,2,figsize=(12,7.5))\naxes[0,0].plot(flow.index,show(q,'discharge'),color=PALETTE['blue_main'],linewidth=0.8)\naxes[0,0].set_ylabel(label('Monthly mean discharge','discharge'))\naxes[0,0].set_xlabel('Year')\naxes[1,0].plot(precip.index,show(rain,'depth'),color=PALETTE['blue_main'],linewidth=0.8)\naxes[1,0].set_ylabel(label('Monthly precipitation total','depth'))\naxes[1,0].set_xlabel('Year')\nrows=[]\nfor ax,s,quantity,name in [(axes[0,1],q,'discharge','Monthly mean discharge'),(axes[1,1],rain,'depth','Monthly precipitation total')]:\n    month=[show(s.loc[s.index.month==m].dropna().to_numpy(),quantity) for m in range(1,13)]\n    ax.boxplot(month,positions=np.arange(1,13),showfliers=True,flierprops={'marker':'.','markersize':3},medianprops={'color':PALETTE['red_strong']})\n    ax.set_xticks(range(1,13),list('JFMAMJJASOND'))\n    ax.set_xlabel('Calendar month')\n    ax.set_ylabel(label(name,quantity))\n    ax.margins(y=0.12)\nfor ax in axes.flat:\n    ax.margins(y=0.15)\nfig.tight_layout()\npath=out('monthly_records_and_seasonality.png')\nfinalize_figure(fig,path,formats=['png','pdf'])\ncaption='Monthly records and calendar-month distributions of USGS daily-mean discharge aggregated to monthly means and ERA5-based Open-Meteo precipitation at the gage location aggregated to monthly totals. Boxplots show medians, interquartile ranges, 1.5-IQR whiskers and all outliers. Precipitation represents the reanalysis cell at the gage location. Missing months break the time series.'\nwith open(out('caption.txt'),'w',encoding='utf8') as f: f.write(caption)\ncomplete({'output_file':path,'figure':path,'caption':caption})\n",
+        "inputs": {
+          "file": "{steps.flow_monthly.file}",
+          "flow": "{steps.flow_monthly.file}",
+          "precip": "{steps.precip_monthly.file}",
+          "display_units": "us"
+        },
+        "output_dir": "Analysis/q1/monthly_figure",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": false,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": null,
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": true,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "package",
+        "key": "figure.multipanel.matplotlib@python:matplotlib",
+        "skill": "hydro-run-python",
+        "methodId": "figure.multipanel.matplotlib@python:matplotlib",
+        "runtime": "python",
+        "method": "Multi-panel comparison",
+        "function": "matplotlib.pyplot.subplots",
+        "packages": [
+          "matplotlib"
+        ],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": true,
+        "validation": null,
+        "references": [],
+        "status": null,
+        "scope": null,
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "established package: matplotlib.pyplot.subplots",
+          "runs as an agent-written script via run_method"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": "agent",
+      "alternatives": [
+        {
+          "kind": "skill",
+          "key": "hydro-plot-compare",
+          "skill": "hydro-plot-compare",
+          "methodId": null,
+          "runtime": "python",
+          "method": "One panel per place on shared axes and scales, or one panel per quantity with the places in their own colours, in the publication style",
+          "function": null,
+          "packages": [],
+          "citation": null,
+          "snippet": null,
+          "docs": null,
+          "availability": "ready",
+          "validated": false,
+          "established": false,
+          "validation": null,
+          "references": [],
+          "status": "core",
+          "scope": "core",
+          "source": null,
+          "estimatedSeconds": 10,
+          "reasons": [
+            "not yet validated against a reference implementation"
+          ]
+        }
+      ],
+      "status": "ready"
+    },
+    {
+      "id": "study_map",
+      "baseId": "study_map",
+      "each": null,
+      "capability": "map.study_area",
+      "label": "Study area map",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "optional": true,
+      "dependsOn": [],
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-map-study-area",
+        "skill": "hydro-map-study-area",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [
+          "USGS_NLDI",
+          "NOAACOOPS"
+        ],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 30,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    },
+    {
+      "id": "data_overview",
+      "baseId": "data_overview",
+      "each": null,
+      "capability": "figure.data_coverage",
+      "label": "Data coverage overview",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "optional": true,
+      "dependsOn": [
+        "oni",
+        "pdo",
+        "flow",
+        "climate"
+      ],
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "dataset": null,
+      "usesQuestions": [],
+      "standard": true,
+      "missingScope": [],
+      "waitingOn": [],
+      "claims": [],
+      "paperSection": "data",
+      "routes": [],
+      "explore": false,
+      "diagnostic": false,
+      "added": false,
+      "notInGraph": false,
+      "chosen": {
+        "kind": "skill",
+        "key": "hydro-data-overview",
+        "skill": "hydro-data-overview",
+        "methodId": null,
+        "runtime": "python",
+        "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+        "function": null,
+        "packages": [],
+        "citation": null,
+        "snippet": null,
+        "docs": null,
+        "availability": "ready",
+        "validated": false,
+        "established": false,
+        "validation": null,
+        "references": [],
+        "status": "core",
+        "scope": "core",
+        "source": null,
+        "estimatedSeconds": 15,
+        "reasons": [
+          "not yet validated against a reference implementation"
+        ]
+      },
+      "scriptFrom": null,
+      "scriptReused": false,
+      "scriptSource": null,
+      "alternatives": [],
+      "status": "ready"
+    }
+  ],
+  "recipeSteps": [
+    {
+      "id": "oni",
+      "capability": "fetch.climate.index_table",
+      "purpose": "Monthly Oceanic Niño Index (NOAA CPC)",
+      "params": {
+        "index": "oni",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "pdo",
+      "capability": "fetch.climate.index_table",
+      "purpose": "Monthly Pacific Decadal Oscillation index (NOAA NCEI)",
+      "params": {
+        "index": "pdo",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "flow",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "claims": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "paperSection": "data"
+    },
+    {
+      "id": "climate",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation at the gage",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "variables": "precipitation_sum"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "flow_monthly",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "flow"
+      ],
+      "purpose": "Monthly mean discharge",
+      "params": {
+        "file": "{steps.flow.output_file}",
+        "value_cols": "flow_cfs",
+        "target_freq": "monthly",
+        "agg": "mean"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "precip_monthly",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "climate"
+      ],
+      "purpose": "Monthly precipitation totals",
+      "params": {
+        "file": "{steps.climate.output_file}",
+        "value_cols": "precip_mm",
+        "target_freq": "monthly",
+        "agg": "sum"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "flow_anomaly",
+      "capability": "transform.anomaly",
+      "dependsOn": [
+        "flow_monthly"
+      ],
+      "purpose": "Monthly discharge anomalies from the calendar-month means (log space)",
+      "params": {
+        "file": "{steps.flow_monthly.output_file}",
+        "by": "month"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "precip_anomaly",
+      "capability": "transform.anomaly",
+      "dependsOn": [
+        "precip_monthly"
+      ],
+      "purpose": "Monthly precipitation anomalies from the calendar-month means",
+      "params": {
+        "file": "{steps.precip_monthly.output_file}",
+        "by": "month"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "phases",
+      "capability": "teleconnection.phase",
+      "dependsOn": [
+        "oni"
+      ],
+      "purpose": "El Niño, La Niña and neutral episodes (ONI beyond ±0.5 °C for 5 overlapping seasons)",
+      "params": {
+        "file": "{steps.oni.output_file}",
+        "threshold": 0.5,
+        "min_months": 5
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "composite",
+      "capability": "teleconnection.composite",
+      "dependsOn": [
+        "flow_anomaly",
+        "phases"
+      ],
+      "purpose": "Discharge anomalies composited by ENSO phase, with significance",
+      "params": {
+        "file": "{steps.flow_anomaly.output_file}",
+        "phases": "{steps.phases.output_file}",
+        "lag_months": 0,
+        "alpha": 0.05
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lag_flow_oni",
+      "capability": "teleconnection.lagged_correlation",
+      "dependsOn": [
+        "flow_anomaly",
+        "oni"
+      ],
+      "purpose": "Lagged correlation of discharge anomalies with ONI (0-6 months lead)",
+      "params": {
+        "file": "{steps.flow_anomaly.output_file}",
+        "index": "{steps.oni.output_file}",
+        "lags": [
+          0,
+          1,
+          2,
+          3,
+          6
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lag_flow_pdo",
+      "capability": "teleconnection.lagged_correlation",
+      "dependsOn": [
+        "flow_anomaly",
+        "pdo"
+      ],
+      "purpose": "Lagged correlation of discharge anomalies with the PDO (0-6 months lead)",
+      "params": {
+        "file": "{steps.flow_anomaly.output_file}",
+        "index": "{steps.pdo.output_file}",
+        "lags": [
+          0,
+          1,
+          2,
+          3,
+          6
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lag_precip_oni",
+      "capability": "teleconnection.lagged_correlation",
+      "dependsOn": [
+        "precip_anomaly",
+        "oni"
+      ],
+      "purpose": "Lagged correlation of precipitation anomalies with ONI (0-6 months lead)",
+      "params": {
+        "file": "{steps.precip_anomaly.output_file}",
+        "index": "{steps.oni.output_file}",
+        "lags": [
+          0,
+          1,
+          2,
+          3,
+          6
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "params": {
+        "file": "{steps.lag_flow_oni.file}",
+        "flow_oni": "{steps.lag_flow_oni.file}",
+        "flow_pdo": "{steps.lag_flow_pdo.file}",
+        "precip_oni": "{steps.lag_precip_oni.file}",
+        "display_units": "us"
+      },
+      "id": "lag_figure",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "lag_flow_oni",
+        "lag_flow_pdo",
+        "lag_precip_oni"
+      ],
+      "added": true
+    },
+    {
+      "params": {
+        "file": "{steps.composite.file}",
+        "display_units": "us"
+      },
+      "id": "phase_figure",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "composite"
+      ],
+      "added": true
+    },
+    {
+      "params": {
+        "file": "{steps.flow_monthly.file}",
+        "flow": "{steps.flow_monthly.file}",
+        "precip": "{steps.precip_monthly.file}",
+        "display_units": "us"
+      },
+      "id": "monthly_figure",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "flow_monthly",
+        "precip_monthly"
+      ],
+      "added": true
+    },
+    {
+      "id": "study_map",
+      "capability": "map.study_area",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "params": {},
+      "dependsOn": []
+    },
+    {
+      "id": "data_overview",
+      "capability": "figure.data_coverage",
+      "standard": true,
+      "optional": true,
+      "paperSection": "data",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "params": {},
+      "dependsOn": [
+        "oni",
+        "pdo",
+        "flow",
+        "climate"
+      ]
+    }
+  ],
+  "holes": [],
+  "schedule": {
+    "waves": [
+      [
+        "oni",
+        "pdo",
+        "flow",
+        "climate",
+        "study_map"
+      ],
+      [
+        "flow_monthly",
+        "precip_monthly",
+        "phases",
+        "data_overview"
+      ],
+      [
+        "flow_anomaly",
+        "precip_anomaly",
+        "monthly_figure"
+      ],
+      [
+        "composite",
+        "lag_flow_oni",
+        "lag_flow_pdo",
+        "lag_precip_oni"
+      ],
+      [
+        "lag_figure",
+        "phase_figure"
+      ]
+    ],
+    "critical": [
+      "oni",
+      "phases",
+      "composite",
+      "phase_figure"
+    ],
+    "wallSeconds": 120,
+    "serialSeconds": 421
+  },
+  "estimatedSeconds": 120,
+  "warnings": [],
+  "scriptBriefs": null
+}

@@ -1,0 +1,180 @@
+{
+  "id": "q1",
+  "text": "Did rainfall-runoff response at this gage change after the wildfire: event runoff coefficients and peak flows before against after the fire?",
+  "kind": "question",
+  "recipe": "post-fire-runoff",
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "08378500"
+      ],
+      "stations": [],
+      "domains": []
+    },
+    "period": {
+      "start": "2012-10-01",
+      "end": "2024-09-30"
+    },
+    "variables": [],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "streamflow-daily_08378500_daily_2012-10-01_2024-09-30",
+      "folder": "Data/streamflow-daily_08378500_daily_2012-10-01_2024-09-30",
+      "step": "flow",
+      "source": "fetch.streamflow.daily",
+      "request": {
+        "end": "2024-09-30",
+        "product": "daily",
+        "site": "08378500",
+        "start": "2012-10-01"
+      }
+    },
+    {
+      "id": "climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf",
+      "folder": "Data/climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf",
+      "step": "climate",
+      "source": "fetch.climate.daily",
+      "request": {
+        "end": "2024-09-30",
+        "lat": 35.70835,
+        "lon": -105.682702777778,
+        "start": "2012-10-01",
+        "variables": "precipitation_sum"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "flow",
+      "what": "Daily mean discharge and gage drainage area",
+      "method": "hydro-fetch-usgs",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-daily_08378500_daily_2012-10-01_2024-09-30"
+    },
+    {
+      "id": "qaqc",
+      "what": "Screen negative values, gaps and outliers; fill gaps up to 7 days",
+      "method": "hydro-qaqc-streamflow",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-daily_08378500_daily_2012-10-01_2024-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/qaqc"
+    },
+    {
+      "id": "climate",
+      "what": "Daily precipitation at the gage",
+      "method": "hydro-open-meteo-fetch",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf"
+    },
+    {
+      "id": "events",
+      "what": "Rainfall-runoff events with quickflow volume, peak and runoff coefficient; write CSV (date, rain_mm, quickflow_mm, peak_cfs, runoff_coefficient)",
+      "method": "ev.hydroevents_baseflow@r:hydroEvents",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf",
+          "streamflow-daily_08378500_daily_2012-10-01_2024-09-30"
+        ],
+        "steps": [
+          "qaqc"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/events"
+    },
+    {
+      "id": "before_after",
+      "what": "Runoff coefficients of events before and after the fire (Mann-Whitney U, two-sided)",
+      "method": "twosample.mann_whitney@python:scipy",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "fig_events"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/before_after"
+    },
+    {
+      "id": "before_after_peaks",
+      "what": "Event peak discharge before and after the fire (Mann-Whitney U, two-sided)",
+      "method": "twosample.mann_whitney@python:scipy",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "fig_events"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/before_after_peaks"
+    },
+    {
+      "id": "fig_events",
+      "what": "Multi-panel figure comparing places on shared axes",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf"
+        ],
+        "steps": [
+          "events",
+          "qaqc"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_events"
+    },
+    {
+      "id": "coverage_fig",
+      "what": "Multi-panel figure comparing places on shared axes",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-daily_precipitation-sum_2012-10-01_2024-09-30_407ddf"
+        ],
+        "steps": [
+          "qaqc"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/coverage_fig"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    }
+  ],
+  "updatedAt": "2026-11-13T16:40:31.624Z"
+}

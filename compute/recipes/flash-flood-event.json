@@ -1,0 +1,368 @@
+{
+  "id": "flash-flood-event",
+  "title": "Flash-flood event reconstruction at a stream gage",
+  "question": "How extreme was this flash flood at the gage: how fast and how high did it rise, how rare was the rain that caused it against NOAA Atlas 14 and flash flood guidance, how long was the river above NWS flood categories, and what was reported?",
+  "workflows": [
+    "flash-flood-event"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "lat",
+      "lon",
+      "period.start",
+      "period.end"
+    ]
+  },
+  "steps": [
+    {
+      "id": "q_iv",
+      "capability": "fetch.streamflow.instantaneous",
+      "purpose": "Instantaneous discharge at the gage over the event window (USGS continuous values, UTC, m3/s)",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "parameter_code": "00060"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "stage_iv",
+      "capability": "fetch.streamflow.instantaneous",
+      "purpose": "Instantaneous gage height over the event window (UTC, m)",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "parameter_code": "00065"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "basin",
+      "capability": "geo.basin.delineate",
+      "purpose": "Drainage basin upstream of the gage (NLDI) as GeoJSON, for the radar box and the basin average",
+      "params": {
+        "site": "{scope.site}",
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "site_info",
+      "capability": "fetch.site.metadata",
+      "purpose": "Gage metadata and drainage area (km2) for unit peak discharge",
+      "params": {
+        "site": "{scope.site}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "qpe",
+      "capability": "fetch.radar.grids",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "MRMS MultiSensor QPE Pass 2 hourly accumulations over the basin box for the event window (AWS open data, 0.01 degree)",
+      "params": {
+        "source": "mrms",
+        "product": "MultiSensor_QPE_01H_Pass2_00.00",
+        "geometry": "{steps.basin.output_file}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "qpe_basin",
+      "capability": "transform.domain_mean",
+      "dependsOn": [
+        "qpe",
+        "basin"
+      ],
+      "purpose": "Basin-average hourly MRMS QPE: mean of the 0.01-degree cells whose centres fall in the basin polygon, cos(latitude) weighted, at the native hourly step",
+      "params": {
+        "path": "{steps.qpe.output_file}",
+        "format": "netcdf",
+        "variables": {
+          "precipitation": {
+            "var": "precipitation",
+            "units": "mm"
+          }
+        },
+        "domain": {
+          "id": "basin",
+          "geometryFile": "{steps.basin.output_file}"
+        },
+        "freq": "native",
+        "output_name": "basin_mean_precipitation"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "atlas14",
+      "capability": "fetch.precipitation.frequency",
+      "purpose": "NOAA Atlas 14 partial-duration depths at the gage (PFDS), 5 minutes to 60 days, 1 to 1000 years, with 90% bounds",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "series": "pds",
+        "data": "depth",
+        "units": "metric",
+        "type": "pf",
+        "url": "https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "ffg",
+      "capability": "fetch.flash_flood_guidance",
+      "purpose": "RFC flash flood guidance (1, 3, 6, 12, 24 h) at the gage for the issuance in effect at the start of the event window",
+      "params": {
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}",
+        "valid": "{scope.period.start}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "ari_basin",
+      "capability": "precip.ari.observed",
+      "dependsOn": [
+        "qpe_basin",
+        "atlas14"
+      ],
+      "purpose": "Maximum 1- to 24-hour basin-average MRMS accumulations and their recurrence intervals against the Atlas 14 point table (no areal reduction factor, so the ARI is a lower bound)",
+      "params": {
+        "file": "{steps.qpe_basin.output_file}",
+        "frequency": "{steps.atlas14.output_file}",
+        "durations": [
+          "1h",
+          "2h",
+          "3h",
+          "6h",
+          "12h",
+          "24h"
+        ],
+        "reference_ari": 100
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "ffg_basin",
+      "capability": "flashflood.ffg_exceedance",
+      "dependsOn": [
+        "qpe_basin",
+        "ffg"
+      ],
+      "purpose": "Ratio of the maximum 1-, 3- and 6-hour basin-average accumulations to flash flood guidance",
+      "params": {
+        "file": "{steps.qpe_basin.output_file}",
+        "ffg": "{steps.ffg.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "p_gage",
+      "capability": "fetch.streamflow.instantaneous",
+      "optional": true,
+      "purpose": "Rainfall measured at the gage (USGS parameter 00045), where the gage has a rain gauge; optional because most gages do not",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "parameter_code": "00045"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "ari_gage",
+      "capability": "precip.ari.observed",
+      "dependsOn": [
+        "p_gage",
+        "atlas14"
+      ],
+      "optional": true,
+      "purpose": "Maximum 1- to 24-hour sliding accumulations of the gage's own rainfall and their recurrence intervals against Atlas 14 at the gage; optional, needs the gage rain gauge",
+      "params": {
+        "file": "{steps.p_gage.output_file}",
+        "frequency": "{steps.atlas14.output_file}",
+        "durations": [
+          "1h",
+          "2h",
+          "3h",
+          "6h",
+          "12h",
+          "24h"
+        ],
+        "reference_ari": 100
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "ffg_gage",
+      "capability": "flashflood.ffg_exceedance",
+      "dependsOn": [
+        "p_gage",
+        "ffg"
+      ],
+      "optional": true,
+      "purpose": "Ratio of the gage's maximum 1-, 3- and 6-hour rainfall to flash flood guidance; optional, needs the gage rain gauge",
+      "params": {
+        "file": "{steps.p_gage.output_file}",
+        "ffg": "{steps.ffg.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "events",
+      "capability": "flashflood.event_metrics",
+      "dependsOn": [
+        "q_iv",
+        "qpe_basin",
+        "site_info"
+      ],
+      "purpose": "Flood events in the window with rise time, rate of rise, unit peak discharge, Saharia flashiness and lag from the basin-rainfall centroid to the peak",
+      "params": {
+        "file": "{steps.q_iv.output_file}",
+        "precipitation": "{steps.qpe_basin.output_file}",
+        "drainage_area_km2": "{steps.site_info.site_info.drainage_area_km2}",
+        "delta_y": -0.5,
+        "rain_window_hours": 24
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "categories",
+      "capability": "fetch.flood.thresholds",
+      "purpose": "NWS flood categories (action, minor, moderate, major stage and flow) of the forecast point at the gage (NWPS, looked up by the USGS site number)",
+      "params": {
+        "site": "{scope.site}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "stage_exceed",
+      "capability": "flashflood.stage_exceedance",
+      "dependsOn": [
+        "stage_iv",
+        "categories"
+      ],
+      "purpose": "Onset, duration above and time to peak for each NWS flood category",
+      "params": {
+        "file": "{steps.stage_iv.output_file}",
+        "thresholds": "{steps.categories.output_file}",
+        "min_separation_hours": 6
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "reports",
+      "capability": "fetch.storm_reports",
+      "purpose": "NCEI Storm Events flash-flood reports over the event window (times converted to UTC)",
+      "params": {
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "event_types": [
+          "Flash Flood"
+        ]
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "reports_match",
+      "capability": "flashflood.reports.match",
+      "dependsOn": [
+        "events",
+        "reports",
+        "basin"
+      ],
+      "purpose": "Storm reports inside the basin and within 6 hours before an event start to its end, matched to the gauged events",
+      "params": {
+        "file": "{steps.events.output_file}",
+        "reports": "{steps.reports.output_file}",
+        "area": "{steps.basin.output_file}",
+        "window_hours": 6,
+        "lat": "{scope.lat}",
+        "lon": "{scope.lon}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "q_daily",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge for the gage's record, for the Richards-Baker flashiness index",
+      "params": {
+        "site": "{scope.site}",
+        "parameter_code": "00060"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "flashiness",
+      "capability": "streamflow.flashiness",
+      "dependsOn": [
+        "q_daily"
+      ],
+      "purpose": "Richards-Baker flashiness index of the daily record, overall and by water year",
+      "params": {
+        "file": "{steps.q_daily.output_file}",
+        "year_start_month": 10
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_q",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "q_iv"
+      ],
+      "purpose": "Instantaneous discharge over the event",
+      "params": {
+        "files": "{steps.q_iv.output_file}",
+        "col": "discharge",
+        "title": "Instantaneous discharge",
+        "ylabel": "Discharge (m3/s)",
+        "output_name": "event_discharge"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_stage",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "stage_iv"
+      ],
+      "purpose": "Instantaneous gage height over the event",
+      "params": {
+        "files": "{steps.stage_iv.output_file}",
+        "col": "stage",
+        "title": "Gage height",
+        "ylabel": "Stage (m)",
+        "output_name": "event_stage"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_rain",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "qpe_basin"
+      ],
+      "purpose": "Basin-average hourly MRMS rainfall over the event",
+      "params": {
+        "files": "{steps.qpe_basin.output_file}",
+        "col": "precipitation",
+        "title": "Basin-average hourly rainfall (MRMS)",
+        "ylabel": "Rainfall (mm/h)",
+        "output_name": "event_basin_rainfall"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

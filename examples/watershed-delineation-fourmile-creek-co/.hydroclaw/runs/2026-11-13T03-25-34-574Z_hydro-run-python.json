@@ -1,0 +1,74 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540319809-b4461d",
+    "step": "nhd",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:25:34.574Z",
+  "finishedAt": "2026-11-13T03:26:04.537Z",
+  "exitCode": 0,
+  "params": {
+    "name": "nhd",
+    "method_id": "geo.fetch.nhd_wbd@python:pynhd",
+    "packages": [
+      "pynhd"
+    ],
+    "imports": [
+      "pynhd"
+    ],
+    "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB','PROJ_DATA','GDAL_DATA'): os.environ.pop(k,None)\nimport json, re\nimport geopandas as gpd\nfrom pynhd import NHDPlusHR\nfrom shapely.geometry import box, shape\np=inputs()\nlayer=str(p.get('layer') or 'flowline').lower()\nif layer not in ('flowline','catchment','waterbody','huc12'):\n    fail(f'pynhd NHDPlusHR serves flowline, catchment, waterbody and huc12, not {layer}; use geo.fetch.nhd_wbd@python:pygeohydro for WBD hydrologic units')\nhuc=str(p['huc']).strip() if p.get('huc') else None\ng=p.get('geometry')\nif g:\n    s=str(g).strip() if not isinstance(g,dict) else json.dumps(g)\n    if s.startswith('{'):\n        d=json.loads(s); feats=d['features'] if 'features' in d else [d.get('geometry',d)]\n        area=gpd.GeoSeries([shape(f.get('geometry',f)) for f in feats],crs=4326)\n    else:\n        area=gpd.read_file(s).geometry\n        if area.crs is None: area=area.set_crs(4326)\n    area=area.to_crs(4326).union_all()\nelif p.get('bbox') is not None:\n    b=p['bbox']; b=[float(x) for x in (b.split(',') if isinstance(b,str) else b)]\n    area=box(*b)\nelif huc:\n    if not re.fullmatch(r'\\d{2,12}',huc): fail(f'huc must be 2 to 12 digits, got {huc}')\n    units=NHDPlusHR('huc12').bysql(f\"HUC12 LIKE '{huc}%'\")\n    if units is None or units.empty: fail(f'No NHDPlus HR HUC12 units found under HUC {huc}')\n    area=units.to_crs(4326).union_all()\nelse:\n    fail('fetch.geo.hydrography needs bbox, geometry or huc')\ngdf=NHDPlusHR(layer).bygeom(area,geo_crs=4326)\nif gdf is None or gdf.empty: fail(f'NHDPlus HR returned no {layer} features for the area')\ngdf=gdf.to_crs(4326)\npath=out(f'nhdplushr_{layer}.geojson'); gdf.to_file(path,driver='GeoJSON')\ncomplete({'output_file':str(path),'rows':len(gdf),'layer':layer,'huc':huc,'crs':'EPSG:4326','bbox':[float(x) for x in gdf.total_bounds],\n 'geometry_type':sorted(set(gdf.geom_type)),'source':'USGS NHDPlus High Resolution map service via pynhd.NHDPlusHR'})\n",
+    "inputs": {
+      "layer": "flowline",
+      "bbox": {
+        "west": -105.5,
+        "south": 39.95,
+        "east": -105.25,
+        "north": 40.1
+      }
+    },
+    "output_dir": "Data/geo-hydrography_bae8cc"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\geo-hydrography_bae8cc\\nhdplushr_flowline.geojson": "056ba0ff08f62ce9f68ec36a0e69b4ab75864a87ab2e1a5cc626b2f76a8c874a"
+  },
+  "result": {
+    "output_file": "Data\\geo-hydrography_bae8cc\\nhdplushr_flowline.geojson",
+    "rows": 2070,
+    "layer": "flowline",
+    "huc": null,
+    "crs": "EPSG:4326",
+    "bbox": [
+      -105.52647928039046,
+      39.93977727109377,
+      -105.22048107956094,
+      40.10777340367543
+    ],
+    "geometry_type": [
+      "LineString"
+    ],
+    "source": "USGS NHDPlus High Resolution map service via pynhd.NHDPlusHR",
+    "script": ".hydroclaw/scripts/20261113T032536Z_nhd.py",
+    "script_sha256": "1b0c6eaa3ebfef2bbc90e9c6517ee929a22c8b0c7f865810887b7ec38aa234a9",
+    "packages": {
+      "pynhd": "0.19.4"
+    },
+    "method_id": "geo.fetch.nhd_wbd@python:pynhd",
+    "type": "complete"
+  }
+}

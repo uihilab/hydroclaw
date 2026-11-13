@@ -1,0 +1,98 @@
+{
+  "skill": "hydro-mann-kendall",
+  "skillVersion": "2.0.0",
+  "entrypointSha256": "d8828ce1241d74c96519df3fd034a360cdb1a83f7869d577420b711cc97a2f2b",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "trend.monotonic"
+  ],
+  "method": "Mann-Kendall (tie-corrected), Hamed-Rao modified MK, Sen slope, Pettitt change point",
+  "references": [
+    "Mann1945",
+    "Kendall1975",
+    "HamedRao1998",
+    "Sen1968",
+    "Pettitt1979"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794502242984-af620f",
+    "step": "trend_peak",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-12T16:51:14.285Z",
+  "finishedAt": "2026-11-12T16:51:16.566Z",
+  "exitCode": 0,
+  "params": {
+    "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+    "value_col": "peak_swe_mm",
+    "output_dir": "Analysis/q1/trend_peak",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Analysis\\q1\\metrics\\snowpack_metrics.csv": "3244388bf268b7bb0063b9a3d60675231a62f6a6b6ebb4eb7acc3002c16c6044"
+  },
+  "outputs": {
+    "Analysis\\q1\\trend_peak\\snowpack_metrics_trend.json": "0f02fcef0fefc70ac3de2eb6f26820a4f4995bfa80386ff3eee455abf0195aad"
+  },
+  "result": {
+    "type": "complete",
+    "variable": "peak_swe_mm",
+    "n_records": 22,
+    "period": [
+      "2005-09-30",
+      "2026-09-30"
+    ],
+    "timestep": "annual",
+    "timestep_days": 365,
+    "record_years": 22,
+    "mann_kendall": {
+      "S": -49,
+      "var_S": 1257.67,
+      "Z": -1.3535,
+      "tau": -0.2121,
+      "p_value": 0.175896,
+      "trend": "no_trend",
+      "significant": false
+    },
+    "modified_mann_kendall": {
+      "Z": -1.3535,
+      "p_value": 0.175896,
+      "variance_factor": 1,
+      "significant_lags": 0,
+      "trend": "no_trend",
+      "significant": false,
+      "method": "Hamed & Rao (1998)"
+    },
+    "sens_slope": {
+      "slope_per_step": -5.276923,
+      "intercept": 196.357692,
+      "slope_per_decade": -52.7692,
+      "units": "peak_swe_mm per decade (annual timestep)"
+    },
+    "pettitt_change_point": {
+      "last_index_before_change": 5,
+      "date": "2010-09-30",
+      "K_statistic": 56,
+      "p_value": 0.368942,
+      "significant": false,
+      "mean_before": 247.2167,
+      "mean_after": 139.5312
+    },
+    "claim_result": {
+      "series_gt_20yr": true,
+      "annual_or_coarser": true,
+      "autocorr_checked": true,
+      "trend_detected": false,
+      "trend_direction": "no_trend"
+    },
+    "output_file": "Analysis\\q1\\trend_peak\\snowpack_metrics_trend.json"
+  }
+}

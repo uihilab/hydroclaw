@@ -1,0 +1,1214 @@
+{
+  "swarmId": "swarm-1794501824311-ae4134",
+  "objective": "Snowpack peak, timing and melt trends",
+  "projectPath": ".",
+  "planFile": ".hydroclaw/questions/q1/plan.json",
+  "questionId": "q1",
+  "status": "complete",
+  "startedAt": "2026-11-12T16:43:44.311Z",
+  "completedAt": "2026-11-12T16:45:37.023Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 60
+  },
+  "startedBy": "page",
+  "tasks": [
+    {
+      "id": "swe",
+      "skill": "hydro-run-r",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL snow water equivalent, precipitation and temperature (station triplet, e.g. 1050:CO:SNTL)",
+      "runtime": "r",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "swe",
+        "method_id": "fetch.snotel@r:snotelr",
+        "packages": [
+          "snotelr"
+        ],
+        "script": "suppressMessages(library(snotelr))\np <- inputs()\ntrip <- strsplit(as.character(p$station), \":\")[[1]]\nif (length(trip) < 1 || !grepl(\"^[0-9]+$\", trip[1])) fail(\"station must be a SNOTEL triplet such as 663:CO:SNTL\")\nid <- as.integer(trip[1]); st <- if (length(trip) > 1) toupper(trip[2]) else NA; net <- if (length(trip) > 2) tolower(trip[3]) else \"sntl\"\nel <- if (is.null(p$elements)) c(\"WTEQ\", \"PREC\", \"TAVG\", \"SNWD\") else toupper(trimws(unlist(strsplit(as.character(unlist(p$elements)), \",\"))))\ncols <- list(WTEQ = c(swe_mm = \"snow_water_equivalent\"), PREC = c(precipitation_cumulative_mm = \"precipitation_cumulative\"),\n  TAVG = c(tavg_c = \"temperature_mean\"), TMAX = c(tmax_c = \"temperature_max\"), TMIN = c(tmin_c = \"temperature_min\"),\n  SNWD = c(snow_depth_mm = \"snow_depth\"), PRCP = c(precipitation_increment_mm = \"precipitation\"))\nbad <- setdiff(el, names(cols)); if (length(bad)) fail(paste(\"Elements not served by snotelr:\", paste(bad, collapse = \",\"), \"(use WTEQ, PREC, TAVG, TMAX, TMIN, SNWD, PRCP)\"))\n# snotelr requests the NRCS metric daily report (mm, cm, degC) and scales snow depth to mm\nd <- snotel_download(site_id = id, network = net, metric = TRUE, internal = TRUE)\nif (is.null(d) || !nrow(d)) fail(paste(\"No SNOTEL data for\", p$station))\nif (!is.na(st) && toupper(d$state[1]) != st) fail(sprintf(\"SNOTEL site %d is in %s, not %s: check the triplet\", id, d$state[1], st))\nd$date <- as.Date(d$date); d <- d[order(d$date), ]\nres <- data.frame(date = d$date)\nfor (e in el) res[[names(cols[[e]])]] <- as.numeric(d[[cols[[e]]]])\nif (\"PREC\" %in% el) {\n  # Daily precipitation from the accumulated gauge; negative steps (resets, gauge noise) set missing\n  pr <- c(NA, diff(res$precipitation_cumulative_mm)); pr[!is.na(pr) & pr < 0] <- NA\n  dd <- c(NA, diff(as.numeric(res$date))); pr[!is.na(dd) & dd != 1] <- NA\n  res$precipitation_mm <- round(pr, 2)\n}\nstart <- if (!is.null(p$start)) as.Date(p$start) else min(res$date)\nend <- if (!is.null(p$end)) as.Date(p$end) else max(res$date)\nres <- res[res$date >= start & res$date <= end, ]\nif (!nrow(res)) fail(sprintf(\"SNOTEL %s has no data between %s and %s (record %s to %s)\", p$station, start, end, min(d$date), max(d$date)))\nres$station <- sprintf(\"%d:%s:%s\", id, d$state[1], toupper(d$network[1]))\nres$date <- format(res$date)\npath <- out(\"snotel_daily.csv\"); write.csv(res, path, row.names = FALSE)\ngaps <- as.integer(end - start) + 1 - nrow(res)\ncomplete(list(output_file = path, station = res$station[1], site_name = trimws(d$site_name[1]), rows = nrow(res),\n  start = res$date[1], end = res$date[nrow(res)], requested_start = format(start), requested_end = format(end), missing_days = gaps,\n  lat = d$latitude[1], lon = d$longitude[1], elevation_m = d$elev[1], elements = el,\n  units = list(swe_mm = \"mm\", precipitation_mm = \"mm/day\", precipitation_cumulative_mm = \"mm\", tavg_c = \"degC\", snow_depth_mm = \"mm\"),\n  source = \"NRCS SNOTEL daily report (snotelr::snotel_download)\"))\n",
+        "inputs": {
+          "station": "1057:CO:SNTL",
+          "elements": [
+            "WTEQ",
+            "PREC",
+            "TAVG",
+            "SNWD"
+          ],
+          "start": "2004-10-01",
+          "end": "2026-09-30"
+        },
+        "output_dir": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:43:44.317Z",
+      "completedAt": "2026-11-12T16:43:47.981Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-43-44-973Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+        "station": "1057:CO:SNTL",
+        "site_name": "glen cove",
+        "rows": 8035,
+        "start": "2004-10-01",
+        "end": "2026-09-30",
+        "requested_start": "2004-10-01",
+        "requested_end": "2026-09-30",
+        "missing_days": 0,
+        "lat": 38.88,
+        "lon": -105.08,
+        "elevation_m": 3478,
+        "elements": [
+          "WTEQ",
+          "PREC",
+          "TAVG",
+          "SNWD"
+        ],
+        "units": {
+          "swe_mm": "mm",
+          "precipitation_mm": "mm/day",
+          "precipitation_cumulative_mm": "mm",
+          "tavg_c": "degC",
+          "snow_depth_mm": "mm"
+        },
+        "source": "NRCS SNOTEL daily report (snotelr::snotel_download)",
+        "script": ".hydroclaw/scripts/20261112T164345Z_swe.R",
+        "packages": {
+          "snotelr": "1.5.2"
+        },
+        "method_id": "fetch.snotel@r:snotelr",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "metrics",
+      "skill": "hydro-run-python",
+      "capability": "snow.metrics",
+      "purpose": "Water-year snowpack metrics; write CSV (date = end of water year, peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day)",
+      "runtime": "python",
+      "dependsOn": [
+        "swe"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "metrics",
+        "method_id": "swe.metrics_xclim@python:xclim",
+        "packages": [
+          "xclim"
+        ],
+        "imports": [
+          "xclim"
+        ],
+        "script": "# Snow and frozen-ground methods built on xclim (Bourgault et al. 2023). MODE (set per library\n# entry) picks the method:\n#   partition:<binary|brown|auer|dai_annual|dai_seasonal>  daily rain-snow partition of precipitation\n#   fraction        snowfall fraction of precipitation per water year (partition summed)\n#   ros:musselman2018 | ros:freudiger2014   rain-on-snow days from precipitation, temperature and SWE\n#   metrics         water-year snowpack metrics (peak SWE and day, season start, end, length, max melt)\n#   lag             days from peak SWE to the mean date of high flows per water year\n#   constant_density  SWE from snow depth with one bulk density (Sturm et al. 2010 mean, 312 kg m-3)\n#   freezing_index  air freezing (Jul-Jun) and thawing (calendar-year) indices in K d\n# Inputs: file = daily CSV with a date column. Columns are found by variable id with an optional\n# unit suffix (snow_water_equivalent_mm, precipitation_mm, air_temperature_c, snow_depth_m,\n# discharge_cms) or by common station names (swe, wteq, prcp, tavg, snwd, flow); give\n# <variable>_column to choose one. Units are converted from the suffix; a column without a\n# unit suffix is taken in canonical units (mm, degC, m, m3 s-1). flow (lag only) may be a second\n# file. Params: year_start_month (10), threshold_c (0), phase_method (binary), rain_threshold_mm,\n# swe_threshold_mm, min_melt_fraction, density_kg_m3 (312), quantile (0.9), season_threshold_mm (4),\n# season_window_days (14), min_coverage (0.9).\nimport numpy as np\nimport pandas as pd\nimport xarray as xr\nimport xclim.compute as xc\n\nMODE = \"metrics\"\np = inputs()\nMON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']\nALIASES = {\n    'snow_water_equivalent': ['swe', 'wteq', 'snw'],\n    'precipitation': ['precip', 'prcp', 'ppt', 'pr'],\n    'air_temperature': ['tavg', 'tmean', 'tas', 'temperature', 'temp'],\n    'snow_depth': ['snwd', 'hs', 'snd', 'depth'],\n    'discharge': ['flow', 'streamflow', 'q'],\n}\nLENGTH_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'inches': 25.4}\nLENGTH_M = {k: v / 1000.0 for k, v in LENGTH_MM.items()}\nFLOW = {'cms': 1.0, 'm3s': 1.0, 'm3_s': 1.0, 'cfs': 0.028316846592}\nUNITS = {'snow_water_equivalent': LENGTH_MM, 'precipitation': LENGTH_MM, 'snow_depth': LENGTH_M, 'discharge': FLOW}\nTEMP_UNITS = {'c', 'degc', 'f', 'degf', 'k'}\n\n\ndef table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing; this method reads it\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d[dc] = pd.to_datetime(d[dc].astype(str).str[:10], errors='coerce')\n    return d.dropna(subset=[dc]).drop_duplicates(dc).set_index(dc).sort_index()\n\n\ndef column(d, var, key='file'):\n    \"\"\"The column holding var, converted to canonical units, on a complete daily index.\"\"\"\n    names = [var] + ALIASES.get(var, [])\n    known = set(UNITS.get(var, {})) | (TEMP_UNITS if var == 'air_temperature' else set())\n    cols = [str(c) for c in d.columns]\n    pick, unit = None, ''\n    given = p.get(f'{var}_column')\n    if given:\n        if given not in cols:\n            fail(f\"input '{key}' has no column '{given}'\")\n        pick = given\n        unit = next((given.lower()[len(n) + 1:] for n in names if given.lower().startswith(n + '_') and given.lower()[len(n) + 1:] in known), '')\n    else:\n        for n in names:\n            exact = [c for c in cols if c.lower() == n]\n            if exact:\n                pick = exact[0]\n                break\n            suff = [c for c in cols if c.lower().startswith(n + '_') and c.lower()[len(n) + 1:] in known]\n            if len(suff) == 1:\n                pick, unit = suff[0], suff[0].lower()[len(n) + 1:]\n                break\n    if pick is None:\n        fail(f\"input '{key}' has no {var} column (columns: {', '.join(cols)}); give {var}_column\")\n    v = pd.to_numeric(d[pick], errors='coerce')\n    if var == 'air_temperature':\n        if unit in ('f', 'degf'):\n            v = (v - 32) * 5 / 9\n        elif unit == 'k':\n            v = v - 273.15\n    elif unit:\n        v = v * UNITS[var][unit]\n    return v.asfreq('D'), pick\n\n\ndef da(s, units):\n    return xr.DataArray(s.to_numpy(dtype=float), coords={'time': s.index.values}, dims='time', attrs={'units': units})\n\n\ndef wy_freq():\n    m = int(p.get('year_start_month') or 10)\n    return f'YS-{MON[m - 1]}', m\n\n\ndef series_of(arr, name):\n    if isinstance(arr, xr.Dataset):     # xclim indicators can return a Dataset holding the one index\n        arr = arr[list(arr.data_vars)[0]]\n    s = arr.to_series()\n    s.index = pd.to_datetime(s.index)\n    return s.rename(name)\n\n\ndef water_years(index, m):\n    return [t.year + (1 if m > 1 else 0) for t in index]\n\n\ndef partition(pr, tas, method):\n    kw = {} if method.startswith('dai') else {'thresh': f\"{float(p.get('threshold_c') or 0)} degC\"}\n    P, T = da(pr, 'mm/d'), da(tas, 'degC')\n    snow = series_of(xc.snowfall_approximation(P, T, method=method, **kw), 'snowfall_mm')\n    rain = series_of(xc.rain_approximation(P, T, method=method, **kw), 'rainfall_mm')\n    return snow, rain, kw.get('thresh', 'not used (Dai 2008 curve)')\n\n\nd = table('file')\nkind, _, sub = str(MODE).partition(':')\nmin_cov = float(p.get('min_coverage') or 0.9)\n\nif kind == 'partition':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    snow, rain, thresh = partition(pr, tas, sub)\n    res = pd.DataFrame({'precipitation_mm': pr, 'air_temperature_c': tas, 'snowfall_mm': snow, 'rainfall_mm': rain})\n    res.index.name = 'date'\n    path = out('precipitation_phase.csv')\n    res.round(3).to_csv(path, date_format='%Y-%m-%d')\n    ok = res.dropna()\n    complete({'output_file': path, 'rows': len(res), 'method': sub, 'threshold': thresh, 'columns_used': [pc, tc],\n              'snowfall_total_mm': round(float(ok.snowfall_mm.sum()), 1), 'rainfall_total_mm': round(float(ok.rainfall_mm.sum()), 1),\n              'function': 'xclim.compute.snowfall_approximation, xclim.compute.rain_approximation'})\n\nif kind == 'fraction':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    method = p.get('phase_method') or 'binary'\n    snow, rain, thresh = partition(pr, tas, method)\n    freq, m = wy_freq()\n    both = pd.concat([pr.rename('p'), snow.rename('s')], axis=1)\n    both = both[both.p.notna() & both.s.notna()]\n    tot = both.resample(freq).sum()\n    cov = (pr.notna() & tas.notna()).resample(freq).mean().reindex(tot.index)\n    frac = (tot.s / tot.p.replace(0, np.nan)).where(cov >= min_cov)\n    res = pd.DataFrame({'precipitation_mm': tot.p, 'snowfall_mm': tot.s, 'snowfall_fraction': frac, 'coverage': cov})\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowfall_fraction.csv')\n    res.round(4).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'phase_method': method, 'threshold': thresh, 'year_start_month': m,\n              'mean_snowfall_fraction': round(float(frac.mean()), 3) if frac.notna().any() else None,\n              'years_dropped_for_coverage': int(frac.isna().sum()), 'function': 'xclim.compute.snowfall_approximation'})\n\nif kind == 'ros':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    swe, sc = column(d, 'snow_water_equivalent')\n    method = p.get('phase_method') or 'binary'\n    _, rain, thresh = partition(pr, tas, method)\n    defaults = {'musselman2018': (10.0, 10.0, 0.2), 'freudiger2014': (3.0, 10.0, 0.2)}\n    if sub not in defaults:\n        fail(f'unknown rain-on-snow criterion {sub}')\n    r0, s0, f0 = defaults[sub]\n    rmin = float(p['rain_threshold_mm']) if p.get('rain_threshold_mm') is not None else r0\n    smin = float(p['swe_threshold_mm']) if p.get('swe_threshold_mm') is not None else s0\n    fmin = float(p['min_melt_fraction']) if p.get('min_melt_fraction') is not None else f0\n    prev = swe.shift(1)\n    melt = (prev - swe).clip(lower=0)\n    ros = (rain >= rmin) & (prev >= smin)\n    if fmin is not None:\n        ros &= (melt / (rain + melt)) >= fmin\n    ok = rain.notna() & prev.notna() & swe.notna()\n    ev = pd.DataFrame({'rainfall_mm': rain, 'snow_water_equivalent_mm': prev, 'swe_loss_mm': melt, 'air_temperature_c': tas})[ros & ok]\n    ev.index.name = 'date'\n    path = out('rain_on_snow_days.csv')\n    ev.round(2).to_csv(path, date_format='%Y-%m-%d')\n    freq, m = wy_freq()\n    cnt = pd.DataFrame({'count': (ros & ok).astype(int).resample(freq).sum(), 'days_with_data': ok.astype(int).resample(freq).sum()})\n    cnt.index = water_years(cnt.index, m)\n    cnt.index.name = 'water_year'\n    cpath = out('rain_on_snow_counts.csv')\n    cnt.to_csv(cpath)\n    complete({'output_file': path, 'outputs': {'counts': cpath}, 'criterion': sub, 'rain_threshold_mm': rmin, 'swe_threshold_mm': smin,\n              'min_melt_fraction': fmin, 'phase_method': method, 'threshold': thresh, 'ros_days': int(len(ev)),\n              'swe_on': 'previous day', 'melt': 'daily SWE loss (previous day minus today, floored at 0)',\n              'function': 'xclim.compute.rain_approximation'})\n\nif kind == 'metrics':\n    swe, sc = column(d, 'snow_water_equivalent')\n    freq, m = wy_freq()\n    S = da(swe, 'kg m-2')\n    th = float(p.get('season_threshold_mm') or 4)\n    free = float(p.get('snow_free_threshold_mm') or 0)\n    win = int(p.get('season_window_days') or 14)\n    kw = {'thresh': f'{th} kg m-2', 'window': win, 'freq': freq}\n    extra = {\n        'season_start_calendar_doy': xc.snw_season_start(S, **kw),\n        'season_end_calendar_doy': xc.snw_season_end(S, **kw),\n        'season_length_days': xc.snw_season_length(S, **kw),\n        'max_3day_melt_mm': xc.snow_melt_we_max(S, window=3, freq=freq),\n    }\n    peak = series_of(xc.snw_max(S, freq=freq), 'peak_swe_mm')\n    rows = []\n    for start in peak.index:\n        y0 = pd.Timestamp(start)\n        y1 = y0 + pd.DateOffset(years=1) - pd.Timedelta(days=1)\n        w = swe.loc[y0:y1]\n        r = {'date': y1, 'water_year': y1.year, 'peak_swe_mm': np.nan, 'peak_date': None, 'peak_doy': np.nan,\n             'melt_out_date': None, 'melt_out_doy': np.nan, 'melt_rate_mm_day': np.nan, 'coverage': float(w.notna().mean()) if len(w) else 0.0}\n        if r['coverage'] >= min_cov and w.notna().any() and w.max() > free:\n            tp = w.idxmax()   # first day of the water-year maximum\n            r.update(peak_swe_mm=float(w.max()), peak_date=tp.strftime('%Y-%m-%d'), peak_doy=(tp - y0).days + 1)\n            after = w.loc[tp:]\n            gone = after[after <= free]\n            if len(gone):\n                to = gone.index[0]\n                days = (to - tp).days\n                r.update(melt_out_date=to.strftime('%Y-%m-%d'), melt_out_doy=(to - y0).days + 1,\n                         melt_rate_mm_day=(r['peak_swe_mm'] - float(w.loc[to])) / days if days > 0 else np.nan)\n        rows.append(r)\n    res = pd.DataFrame(rows)\n    for k, v in extra.items():\n        s = series_of(v, k)\n        res[k] = s.reindex(peak.index).to_numpy()\n    res.loc[res.coverage < min_cov, list(extra)] = np.nan\n    path = out('snowpack_metrics.csv')\n    res.round(2).to_csv(path, index=False, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'column_used': sc, 'snow_free_threshold_mm': free, 'season_threshold_kg_m2': th,\n              'season_window_days': win, 'year_start_month': m,\n              'doy': 'peak_doy and melt_out_doy are days of the water year (1 = first day); season_*_calendar_doy are xclim calendar days',\n              'melt_rate': 'peak SWE minus SWE on the melt-out day, over the days between them (dates, not day numbers)',\n              'years_dropped_for_coverage': int((res.coverage < min_cov).sum()),\n              'function': 'xclim.compute.snw_max, snw_season_start, snw_season_end, snw_season_length, snow_melt_we_max'})\n\nif kind == 'lag':\n    swe, sc = column(d, 'snow_water_equivalent')\n    fd = table('flow') if p.get('flow') else d\n    q, qc = column(fd, 'discharge', 'flow' if p.get('flow') else 'file')\n    start, end = max(swe.index[0], q.index[0]), min(swe.index[-1], q.index[-1])\n    if (end - start).days < 365:\n        fail('SWE and discharge share less than a year of dates')\n    swe, q = swe.loc[start:end], q.loc[start:end]\n    freq, m = wy_freq()\n    qq = float(p.get('quantile') or 0.9)\n    lag = xc.lag_snowpack_flow_peaks(da(swe, 'kg m-2'), da(q, 'm3 s-1'), freq=freq, q=qq)\n    res = series_of(lag, 'lag_days').to_frame()\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowpack_flow_lag.csv')\n    res.round(1).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'quantile': qq, 'median_lag_days': float(res.lag_days.median()),\n              'columns_used': [sc, qc], 'function': 'xclim.compute.lag_snowpack_flow_peaks'})\n\nif kind == 'constant_density':\n    snd, c = column(d, 'snow_depth')\n    rho = float(p.get('density_kg_m3') or 312)\n    swe = series_of(xc.snd_to_snw(da(snd, 'm'), const=f'{rho} kg m-3', out_units='kg m-2'), 'snow_water_equivalent_mm')\n    res = pd.DataFrame({'snow_depth_m': snd, 'snow_water_equivalent_mm': swe})\n    res.index.name = 'date'\n    path = out('swe_from_depth.csv')\n    res.round(2).to_csv(path, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'density_kg_m3': rho, 'column_used': c, 'function': 'xclim.compute.snd_to_snw'})\n\nif kind == 'freezing_index':\n    import xclim.indicators.atmos as atmos\n    tas, tc = column(d, 'air_temperature')\n    th = f\"{float(p.get('threshold_c') or 0)} degC\"\n    T = da(tas, 'degC')\n    T.attrs['standard_name'] = 'air_temperature'\n    fi = series_of(atmos.freezing_degree_days(tas=T, thresh=th, freq='YS-JUL'), 'freezing_index_K_d')\n    ti = series_of(atmos.thawing_degree_days(tas=T, thresh=th, freq='YS'), 'thawing_index_K_d')\n    fi.index = [f'{t.year}-{t.year + 1}' for t in fi.index]\n    ti.index = [str(t.year) for t in ti.index]\n    fpath, tpath = out('freezing_index.csv'), out('thawing_index.csv')\n    fi.to_frame().rename_axis('freezing_season').round(1).to_csv(fpath)\n    ti.to_frame().rename_axis('year').round(1).to_csv(tpath)\n    complete({'output_file': fpath, 'outputs': {'thawing': tpath}, 'threshold': th, 'column_used': tc,\n              'missing_values': 'a season or year with any missing day is NaN (xclim missing-value check)',\n              'function': 'xclim.indicators.atmos.freezing_degree_days, thawing_degree_days'})\n\nfail(f'unknown mode {MODE}')\n",
+        "inputs": {
+          "file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+          "year_start_month": 10,
+          "season_threshold_mm": 10,
+          "season_window_days": 7,
+          "snow_free_threshold_mm": 5
+        },
+        "output_dir": "Analysis/q1/metrics",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:43:47.981Z",
+      "completedAt": "2026-11-12T16:44:13.751Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-43-54-385Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "rows": 22,
+        "column_used": "swe_mm",
+        "snow_free_threshold_mm": 5,
+        "season_threshold_kg_m2": 10,
+        "season_window_days": 7,
+        "year_start_month": 10,
+        "doy": "peak_doy and melt_out_doy are days of the water year (1 = first day); season_*_calendar_doy are xclim calendar days",
+        "melt_rate": "peak SWE minus SWE on the melt-out day, over the days between them (dates, not day numbers)",
+        "years_dropped_for_coverage": 0,
+        "function": "xclim.compute.snw_max, snw_season_start, snw_season_end, snw_season_length, snow_melt_we_max",
+        "script": ".hydroclaw/scripts/20261112T164355Z_metrics.py",
+        "script_sha256": "5ff082ab5a5fcf82aff06feaa49cd8f80ed03e876765ce7de5aefbd593243575",
+        "packages": {
+          "xclim": "1.0.0"
+        },
+        "method_id": "swe.metrics_xclim@python:xclim",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "trend_peak",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Trend in peak SWE",
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "value_col": "peak_swe_mm",
+        "output_dir": "Analysis/q1/trend_peak",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-12T16:44:13.752Z",
+      "completedAt": "2026-11-12T16:44:17.017Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-44-14-542Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "peak_swe_mm",
+        "n_records": 22,
+        "period": [
+          "2005-09-30",
+          "2026-09-30"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 22,
+        "mann_kendall": {
+          "S": -49,
+          "var_S": 1257.67,
+          "Z": -1.3535,
+          "tau": -0.2121,
+          "p_value": 0.175896,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": -1.3535,
+          "p_value": 0.175896,
+          "variance_factor": 1,
+          "significant_lags": 0,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": -5.276923,
+          "intercept": 196.357692,
+          "slope_per_decade": -52.7692,
+          "units": "peak_swe_mm per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 5,
+          "date": "2010-09-30",
+          "K_statistic": 56,
+          "p_value": 0.368942,
+          "significant": false,
+          "mean_before": 247.2167,
+          "mean_after": 139.5312
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend_peak\\snowpack_metrics_trend.json"
+      }
+    },
+    {
+      "id": "trend_timing",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Trend in the date of peak SWE",
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "value_col": "peak_doy",
+        "output_dir": "Analysis/q1/trend_timing",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-12T16:44:17.022Z",
+      "completedAt": "2026-11-12T16:44:19.899Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-44-17-577Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "peak_doy",
+        "n_records": 22,
+        "period": [
+          "2005-09-30",
+          "2026-09-30"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 22,
+        "mann_kendall": {
+          "S": -67,
+          "var_S": 1255.67,
+          "Z": -1.8625,
+          "tau": -0.29,
+          "p_value": 0.062526,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": -1.8625,
+          "p_value": 0.062526,
+          "variance_factor": 1,
+          "significant_lags": 0,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": -1.666667,
+          "intercept": 220,
+          "slope_per_decade": -16.6667,
+          "units": "peak_doy per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 5,
+          "date": "2010-09-30",
+          "K_statistic": 57,
+          "p_value": 0.347142,
+          "significant": false,
+          "mean_before": 237.8333,
+          "mean_after": 193.625
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend_timing\\snowpack_metrics_trend.json"
+      }
+    },
+    {
+      "id": "trend_melt",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Trend in the melt rate",
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "value_col": "melt_rate_mm_day",
+        "output_dir": "Analysis/q1/trend_melt",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-12T16:44:19.902Z",
+      "completedAt": "2026-11-12T16:44:22.821Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-44-20-524Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "melt_rate_mm_day",
+        "n_records": 22,
+        "period": [
+          "2005-09-30",
+          "2026-09-30"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 22,
+        "mann_kendall": {
+          "S": -49,
+          "var_S": 1257.67,
+          "Z": -1.3535,
+          "tau": -0.2121,
+          "p_value": 0.175896,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": -1.3535,
+          "p_value": 0.175896,
+          "variance_factor": 1,
+          "significant_lags": 0,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": -0.40625,
+          "intercept": 11.320625,
+          "slope_per_decade": -4.0625,
+          "units": "melt_rate_mm_day per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 5,
+          "date": "2010-09-30",
+          "K_statistic": 60,
+          "p_value": 0.287307,
+          "significant": false,
+          "mean_before": 13.67,
+          "mean_after": 7.3869
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend_melt\\snowpack_metrics_trend.json"
+      }
+    },
+    {
+      "id": "flow",
+      "skill": "hydro-fetch-usgs",
+      "capability": "fetch.streamflow.daily",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "product": "daily",
+        "end": "2026-09-30",
+        "site": "07103700",
+        "start": "2004-10-01",
+        "output_dir": "Data/streamflow-daily_07103700_daily_2004-10-01_2026-09-30"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:43:44.317Z",
+      "completedAt": "2026-11-12T16:43:46.406Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-43-44-391Z_hydro-fetch-usgs.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "site": "USGS-07103700",
+        "parameter_code": "00060",
+        "source": "USGS Water Data OGC API v1",
+        "site_info": {
+          "name": "FOUNTAIN CREEK NEAR COLORADO SPRINGS, CO.",
+          "lat": 38.854722,
+          "lon": -104.8775,
+          "state": "Colorado",
+          "huc": "110200030204",
+          "drainage_area_mi2": 102,
+          "drainage_area_km2": 264.2,
+          "drainage_area_type": "total"
+        },
+        "outputs": [
+          "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv"
+        ],
+        "daily": {
+          "file": "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv",
+          "start": "2004-10-01",
+          "end": "2026-09-30",
+          "n_days": 8035,
+          "missing_days": 0,
+          "completeness": 1,
+          "fraction_approved": 0.9861,
+          "record_years": 22
+        },
+        "output_file": "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv",
+        "claim_result": {
+          "record_gt_10yr": true,
+          "record_gt_30yr": false,
+          "daily_completeness_gt_95pct": true
+        }
+      }
+    },
+    {
+      "id": "snowfall_frac",
+      "skill": "hydro-run-python",
+      "capability": "snow.snowfall_fraction",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "swe"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "snowfall_frac",
+        "method_id": "snowfall_fraction.partition_sum@python:xclim",
+        "packages": [
+          "xclim"
+        ],
+        "imports": [
+          "xclim"
+        ],
+        "script": "# Snow and frozen-ground methods built on xclim (Bourgault et al. 2023). MODE (set per library\n# entry) picks the method:\n#   partition:<binary|brown|auer|dai_annual|dai_seasonal>  daily rain-snow partition of precipitation\n#   fraction        snowfall fraction of precipitation per water year (partition summed)\n#   ros:musselman2018 | ros:freudiger2014   rain-on-snow days from precipitation, temperature and SWE\n#   metrics         water-year snowpack metrics (peak SWE and day, season start, end, length, max melt)\n#   lag             days from peak SWE to the mean date of high flows per water year\n#   constant_density  SWE from snow depth with one bulk density (Sturm et al. 2010 mean, 312 kg m-3)\n#   freezing_index  air freezing (Jul-Jun) and thawing (calendar-year) indices in K d\n# Inputs: file = daily CSV with a date column. Columns are found by variable id with an optional\n# unit suffix (snow_water_equivalent_mm, precipitation_mm, air_temperature_c, snow_depth_m,\n# discharge_cms) or by common station names (swe, wteq, prcp, tavg, snwd, flow); give\n# <variable>_column to choose one. Units are converted from the suffix; a column without a\n# unit suffix is taken in canonical units (mm, degC, m, m3 s-1). flow (lag only) may be a second\n# file. Params: year_start_month (10), threshold_c (0), phase_method (binary), rain_threshold_mm,\n# swe_threshold_mm, min_melt_fraction, density_kg_m3 (312), quantile (0.9), season_threshold_mm (4),\n# season_window_days (14), min_coverage (0.9).\nimport numpy as np\nimport pandas as pd\nimport xarray as xr\nimport xclim.compute as xc\n\nMODE = \"fraction\"\np = inputs()\nMON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']\nALIASES = {\n    'snow_water_equivalent': ['swe', 'wteq', 'snw'],\n    'precipitation': ['precip', 'prcp', 'ppt', 'pr'],\n    'air_temperature': ['tavg', 'tmean', 'tas', 'temperature', 'temp'],\n    'snow_depth': ['snwd', 'hs', 'snd', 'depth'],\n    'discharge': ['flow', 'streamflow', 'q'],\n}\nLENGTH_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'inches': 25.4}\nLENGTH_M = {k: v / 1000.0 for k, v in LENGTH_MM.items()}\nFLOW = {'cms': 1.0, 'm3s': 1.0, 'm3_s': 1.0, 'cfs': 0.028316846592}\nUNITS = {'snow_water_equivalent': LENGTH_MM, 'precipitation': LENGTH_MM, 'snow_depth': LENGTH_M, 'discharge': FLOW}\nTEMP_UNITS = {'c', 'degc', 'f', 'degf', 'k'}\n\n\ndef table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing; this method reads it\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d[dc] = pd.to_datetime(d[dc].astype(str).str[:10], errors='coerce')\n    return d.dropna(subset=[dc]).drop_duplicates(dc).set_index(dc).sort_index()\n\n\ndef column(d, var, key='file'):\n    \"\"\"The column holding var, converted to canonical units, on a complete daily index.\"\"\"\n    names = [var] + ALIASES.get(var, [])\n    known = set(UNITS.get(var, {})) | (TEMP_UNITS if var == 'air_temperature' else set())\n    cols = [str(c) for c in d.columns]\n    pick, unit = None, ''\n    given = p.get(f'{var}_column')\n    if given:\n        if given not in cols:\n            fail(f\"input '{key}' has no column '{given}'\")\n        pick = given\n        unit = next((given.lower()[len(n) + 1:] for n in names if given.lower().startswith(n + '_') and given.lower()[len(n) + 1:] in known), '')\n    else:\n        for n in names:\n            exact = [c for c in cols if c.lower() == n]\n            if exact:\n                pick = exact[0]\n                break\n            suff = [c for c in cols if c.lower().startswith(n + '_') and c.lower()[len(n) + 1:] in known]\n            if len(suff) == 1:\n                pick, unit = suff[0], suff[0].lower()[len(n) + 1:]\n                break\n    if pick is None:\n        fail(f\"input '{key}' has no {var} column (columns: {', '.join(cols)}); give {var}_column\")\n    v = pd.to_numeric(d[pick], errors='coerce')\n    if var == 'air_temperature':\n        if unit in ('f', 'degf'):\n            v = (v - 32) * 5 / 9\n        elif unit == 'k':\n            v = v - 273.15\n    elif unit:\n        v = v * UNITS[var][unit]\n    return v.asfreq('D'), pick\n\n\ndef da(s, units):\n    return xr.DataArray(s.to_numpy(dtype=float), coords={'time': s.index.values}, dims='time', attrs={'units': units})\n\n\ndef wy_freq():\n    m = int(p.get('year_start_month') or 10)\n    return f'YS-{MON[m - 1]}', m\n\n\ndef series_of(arr, name):\n    if isinstance(arr, xr.Dataset):     # xclim indicators can return a Dataset holding the one index\n        arr = arr[list(arr.data_vars)[0]]\n    s = arr.to_series()\n    s.index = pd.to_datetime(s.index)\n    return s.rename(name)\n\n\ndef water_years(index, m):\n    return [t.year + (1 if m > 1 else 0) for t in index]\n\n\ndef partition(pr, tas, method):\n    kw = {} if method.startswith('dai') else {'thresh': f\"{float(p.get('threshold_c') or 0)} degC\"}\n    P, T = da(pr, 'mm/d'), da(tas, 'degC')\n    snow = series_of(xc.snowfall_approximation(P, T, method=method, **kw), 'snowfall_mm')\n    rain = series_of(xc.rain_approximation(P, T, method=method, **kw), 'rainfall_mm')\n    return snow, rain, kw.get('thresh', 'not used (Dai 2008 curve)')\n\n\nd = table('file')\nkind, _, sub = str(MODE).partition(':')\nmin_cov = float(p.get('min_coverage') or 0.9)\n\nif kind == 'partition':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    snow, rain, thresh = partition(pr, tas, sub)\n    res = pd.DataFrame({'precipitation_mm': pr, 'air_temperature_c': tas, 'snowfall_mm': snow, 'rainfall_mm': rain})\n    res.index.name = 'date'\n    path = out('precipitation_phase.csv')\n    res.round(3).to_csv(path, date_format='%Y-%m-%d')\n    ok = res.dropna()\n    complete({'output_file': path, 'rows': len(res), 'method': sub, 'threshold': thresh, 'columns_used': [pc, tc],\n              'snowfall_total_mm': round(float(ok.snowfall_mm.sum()), 1), 'rainfall_total_mm': round(float(ok.rainfall_mm.sum()), 1),\n              'function': 'xclim.compute.snowfall_approximation, xclim.compute.rain_approximation'})\n\nif kind == 'fraction':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    method = p.get('phase_method') or 'binary'\n    snow, rain, thresh = partition(pr, tas, method)\n    freq, m = wy_freq()\n    both = pd.concat([pr.rename('p'), snow.rename('s')], axis=1)\n    both = both[both.p.notna() & both.s.notna()]\n    tot = both.resample(freq).sum()\n    cov = (pr.notna() & tas.notna()).resample(freq).mean().reindex(tot.index)\n    frac = (tot.s / tot.p.replace(0, np.nan)).where(cov >= min_cov)\n    res = pd.DataFrame({'precipitation_mm': tot.p, 'snowfall_mm': tot.s, 'snowfall_fraction': frac, 'coverage': cov})\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowfall_fraction.csv')\n    res.round(4).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'phase_method': method, 'threshold': thresh, 'year_start_month': m,\n              'mean_snowfall_fraction': round(float(frac.mean()), 3) if frac.notna().any() else None,\n              'years_dropped_for_coverage': int(frac.isna().sum()), 'function': 'xclim.compute.snowfall_approximation'})\n\nif kind == 'ros':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    swe, sc = column(d, 'snow_water_equivalent')\n    method = p.get('phase_method') or 'binary'\n    _, rain, thresh = partition(pr, tas, method)\n    defaults = {'musselman2018': (10.0, 10.0, 0.2), 'freudiger2014': (3.0, 10.0, 0.2)}\n    if sub not in defaults:\n        fail(f'unknown rain-on-snow criterion {sub}')\n    r0, s0, f0 = defaults[sub]\n    rmin = float(p['rain_threshold_mm']) if p.get('rain_threshold_mm') is not None else r0\n    smin = float(p['swe_threshold_mm']) if p.get('swe_threshold_mm') is not None else s0\n    fmin = float(p['min_melt_fraction']) if p.get('min_melt_fraction') is not None else f0\n    prev = swe.shift(1)\n    melt = (prev - swe).clip(lower=0)\n    ros = (rain >= rmin) & (prev >= smin)\n    if fmin is not None:\n        ros &= (melt / (rain + melt)) >= fmin\n    ok = rain.notna() & prev.notna() & swe.notna()\n    ev = pd.DataFrame({'rainfall_mm': rain, 'snow_water_equivalent_mm': prev, 'swe_loss_mm': melt, 'air_temperature_c': tas})[ros & ok]\n    ev.index.name = 'date'\n    path = out('rain_on_snow_days.csv')\n    ev.round(2).to_csv(path, date_format='%Y-%m-%d')\n    freq, m = wy_freq()\n    cnt = pd.DataFrame({'count': (ros & ok).astype(int).resample(freq).sum(), 'days_with_data': ok.astype(int).resample(freq).sum()})\n    cnt.index = water_years(cnt.index, m)\n    cnt.index.name = 'water_year'\n    cpath = out('rain_on_snow_counts.csv')\n    cnt.to_csv(cpath)\n    complete({'output_file': path, 'outputs': {'counts': cpath}, 'criterion': sub, 'rain_threshold_mm': rmin, 'swe_threshold_mm': smin,\n              'min_melt_fraction': fmin, 'phase_method': method, 'threshold': thresh, 'ros_days': int(len(ev)),\n              'swe_on': 'previous day', 'melt': 'daily SWE loss (previous day minus today, floored at 0)',\n              'function': 'xclim.compute.rain_approximation'})\n\nif kind == 'metrics':\n    swe, sc = column(d, 'snow_water_equivalent')\n    freq, m = wy_freq()\n    S = da(swe, 'kg m-2')\n    th = float(p.get('season_threshold_mm') or 4)\n    free = float(p.get('snow_free_threshold_mm') or 0)\n    win = int(p.get('season_window_days') or 14)\n    kw = {'thresh': f'{th} kg m-2', 'window': win, 'freq': freq}\n    extra = {\n        'season_start_calendar_doy': xc.snw_season_start(S, **kw),\n        'season_end_calendar_doy': xc.snw_season_end(S, **kw),\n        'season_length_days': xc.snw_season_length(S, **kw),\n        'max_3day_melt_mm': xc.snow_melt_we_max(S, window=3, freq=freq),\n    }\n    peak = series_of(xc.snw_max(S, freq=freq), 'peak_swe_mm')\n    rows = []\n    for start in peak.index:\n        y0 = pd.Timestamp(start)\n        y1 = y0 + pd.DateOffset(years=1) - pd.Timedelta(days=1)\n        w = swe.loc[y0:y1]\n        r = {'date': y1, 'water_year': y1.year, 'peak_swe_mm': np.nan, 'peak_date': None, 'peak_doy': np.nan,\n             'melt_out_date': None, 'melt_out_doy': np.nan, 'melt_rate_mm_day': np.nan, 'coverage': float(w.notna().mean()) if len(w) else 0.0}\n        if r['coverage'] >= min_cov and w.notna().any() and w.max() > free:\n            tp = w.idxmax()   # first day of the water-year maximum\n            r.update(peak_swe_mm=float(w.max()), peak_date=tp.strftime('%Y-%m-%d'), peak_doy=(tp - y0).days + 1)\n            after = w.loc[tp:]\n            gone = after[after <= free]\n            if len(gone):\n                to = gone.index[0]\n                days = (to - tp).days\n                r.update(melt_out_date=to.strftime('%Y-%m-%d'), melt_out_doy=(to - y0).days + 1,\n                         melt_rate_mm_day=(r['peak_swe_mm'] - float(w.loc[to])) / days if days > 0 else np.nan)\n        rows.append(r)\n    res = pd.DataFrame(rows)\n    for k, v in extra.items():\n        s = series_of(v, k)\n        res[k] = s.reindex(peak.index).to_numpy()\n    res.loc[res.coverage < min_cov, list(extra)] = np.nan\n    path = out('snowpack_metrics.csv')\n    res.round(2).to_csv(path, index=False, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'column_used': sc, 'snow_free_threshold_mm': free, 'season_threshold_kg_m2': th,\n              'season_window_days': win, 'year_start_month': m,\n              'doy': 'peak_doy and melt_out_doy are days of the water year (1 = first day); season_*_calendar_doy are xclim calendar days',\n              'melt_rate': 'peak SWE minus SWE on the melt-out day, over the days between them (dates, not day numbers)',\n              'years_dropped_for_coverage': int((res.coverage < min_cov).sum()),\n              'function': 'xclim.compute.snw_max, snw_season_start, snw_season_end, snw_season_length, snow_melt_we_max'})\n\nif kind == 'lag':\n    swe, sc = column(d, 'snow_water_equivalent')\n    fd = table('flow') if p.get('flow') else d\n    q, qc = column(fd, 'discharge', 'flow' if p.get('flow') else 'file')\n    start, end = max(swe.index[0], q.index[0]), min(swe.index[-1], q.index[-1])\n    if (end - start).days < 365:\n        fail('SWE and discharge share less than a year of dates')\n    swe, q = swe.loc[start:end], q.loc[start:end]\n    freq, m = wy_freq()\n    qq = float(p.get('quantile') or 0.9)\n    lag = xc.lag_snowpack_flow_peaks(da(swe, 'kg m-2'), da(q, 'm3 s-1'), freq=freq, q=qq)\n    res = series_of(lag, 'lag_days').to_frame()\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowpack_flow_lag.csv')\n    res.round(1).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'quantile': qq, 'median_lag_days': float(res.lag_days.median()),\n              'columns_used': [sc, qc], 'function': 'xclim.compute.lag_snowpack_flow_peaks'})\n\nif kind == 'constant_density':\n    snd, c = column(d, 'snow_depth')\n    rho = float(p.get('density_kg_m3') or 312)\n    swe = series_of(xc.snd_to_snw(da(snd, 'm'), const=f'{rho} kg m-3', out_units='kg m-2'), 'snow_water_equivalent_mm')\n    res = pd.DataFrame({'snow_depth_m': snd, 'snow_water_equivalent_mm': swe})\n    res.index.name = 'date'\n    path = out('swe_from_depth.csv')\n    res.round(2).to_csv(path, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'density_kg_m3': rho, 'column_used': c, 'function': 'xclim.compute.snd_to_snw'})\n\nif kind == 'freezing_index':\n    import xclim.indicators.atmos as atmos\n    tas, tc = column(d, 'air_temperature')\n    th = f\"{float(p.get('threshold_c') or 0)} degC\"\n    T = da(tas, 'degC')\n    T.attrs['standard_name'] = 'air_temperature'\n    fi = series_of(atmos.freezing_degree_days(tas=T, thresh=th, freq='YS-JUL'), 'freezing_index_K_d')\n    ti = series_of(atmos.thawing_degree_days(tas=T, thresh=th, freq='YS'), 'thawing_index_K_d')\n    fi.index = [f'{t.year}-{t.year + 1}' for t in fi.index]\n    ti.index = [str(t.year) for t in ti.index]\n    fpath, tpath = out('freezing_index.csv'), out('thawing_index.csv')\n    fi.to_frame().rename_axis('freezing_season').round(1).to_csv(fpath)\n    ti.to_frame().rename_axis('year').round(1).to_csv(tpath)\n    complete({'output_file': fpath, 'outputs': {'thawing': tpath}, 'threshold': th, 'column_used': tc,\n              'missing_values': 'a season or year with any missing day is NaN (xclim missing-value check)',\n              'function': 'xclim.indicators.atmos.freezing_degree_days, thawing_degree_days'})\n\nfail(f'unknown mode {MODE}')\n",
+        "inputs": {
+          "file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+          "phase_method": "dai_seasonal",
+          "year_start_month": 10
+        },
+        "output_dir": "Analysis/q1/snowfall_frac",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:43:47.981Z",
+      "completedAt": "2026-11-12T16:44:05.471Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-43-54-349Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\snowfall_frac\\snowfall_fraction.csv",
+        "rows": 22,
+        "phase_method": "dai_seasonal",
+        "threshold": "not used (Dai 2008 curve)",
+        "year_start_month": 10,
+        "mean_snowfall_fraction": 0.508,
+        "years_dropped_for_coverage": 0,
+        "function": "xclim.compute.snowfall_approximation",
+        "script": ".hydroclaw/scripts/20261112T164355Z_snowfall_frac.py",
+        "script_sha256": "93d9650b66c2ca6a017594fd787bb404ffe9888c3711a49197ae34982e5e4516",
+        "packages": {
+          "xclim": "1.0.0"
+        },
+        "method_id": "snowfall_fraction.partition_sum@python:xclim",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "snow_drought",
+      "skill": "hydro-run-python",
+      "capability": "snow.drought.classify",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "swe"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "snow_drought",
+        "method_id": "snow_drought.warm_dry@python:scipy",
+        "packages": [
+          "scipy",
+          "pandas"
+        ],
+        "imports": [
+          "scipy"
+        ],
+        "script": "# SWE against its climatology. MODE (set per library entry):\n#   percentile  daily SWE percentile rank and percent of median against the same calendar day of\n#               the base-period years (NRCS normals practice: water years 1991-2020, 1 Oct 1990-30 Sep 2020, by default)\n#   drought     warm or dry snow drought per water year (Harpold et al. 2017; Hatchett and McEvoy\n#               2018): SWE on the assessment date (or the water-year peak) below a percentile of the\n#               base period is a snow drought; it is warm when water-year-to-date precipitation is\n#               at or above its percentile threshold and dry when below.\n# Inputs: file = daily CSV with a date column and SWE (snow_water_equivalent[_mm|_in|_cm|_m], swe,\n# wteq); precip (drought) = daily precipitation, or a precipitation column of file. Columns can be\n# given as snow_water_equivalent_column and precipitation_column. Params: base_start (1990-10-01),\n# base_end (2020-09-30), year_start_month (10), min_years (10), percentile_kind (mean), date (04-01,\n# or 'peak'), swe_threshold_percentile (50), precip_threshold_percentile (50), min_coverage (0.9).\nimport numpy as np\nimport pandas as pd\nfrom scipy.stats import percentileofscore\n\nMODE = \"drought\"\np = inputs()\nALIASES = {'snow_water_equivalent': ['swe', 'wteq'], 'precipitation': ['precip', 'prcp', 'ppt']}\nTO_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'inches': 25.4}\n\n\ndef table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing; this method reads it\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d[dc] = pd.to_datetime(d[dc].astype(str).str[:10], errors='coerce')\n    return d.dropna(subset=[dc]).drop_duplicates(dc).set_index(dc).sort_index()\n\n\ndef column(d, var, key):\n    cols = [str(c) for c in d.columns]\n    given = p.get(f'{var}_column')\n    names = [var] + ALIASES[var]\n    pick, unit = None, ''\n    if given:\n        if given not in cols:\n            fail(f\"input '{key}' has no column '{given}'\")\n        pick = given\n        unit = next((given.lower()[len(n) + 1:] for n in names if given.lower().startswith(n + '_') and given.lower()[len(n) + 1:] in TO_MM), '')\n    else:\n        for n in names:\n            exact = [c for c in cols if c.lower() == n]\n            if exact:\n                pick = exact[0]\n                break\n            suff = [c for c in cols if c.lower().startswith(n + '_') and c.lower()[len(n) + 1:] in TO_MM]\n            if len(suff) == 1:\n                pick, unit = suff[0], suff[0].lower()[len(n) + 1:]\n                break\n    if pick is None:\n        fail(f\"input '{key}' has no {var} column (columns: {', '.join(cols)}); give {var}_column\")\n    v = pd.to_numeric(d[pick], errors='coerce') * (TO_MM[unit] if unit else 1.0)\n    return v.asfreq('D'), pick\n\n\nm0 = int(p.get('year_start_month') or 10)\nbase_start = pd.Timestamp(p.get('base_start') or '1990-10-01')\nbase_end = pd.Timestamp(p.get('base_end') or '2020-09-30')\nmin_years = int(p.get('min_years') or 10)\nkind_pct = p.get('percentile_kind') or 'mean'\nmin_cov = float(p.get('min_coverage') or 0.9)\n\n\ndef water_year(idx):\n    return idx.year + (idx.month >= m0).astype(int) if m0 > 1 else idx.year\n\n\ndef month_day(idx):\n    # 29 February is compared with 28 February of the base years\n    md = idx.strftime('%m-%d')\n    return np.where(md == '02-29', '02-28', md)\n\n\nd = table('file')\nswe, sc = column(d, 'snow_water_equivalent', 'file')\nbase = swe[(swe.index >= base_start) & (swe.index <= base_end)]\nif base.dropna().empty:\n    fail(f'no SWE values in the base period {base_start.date()} to {base_end.date()}')\n\nif MODE == 'percentile':\n    bmd = pd.Series(month_day(base.index), index=base.index)\n    groups = {k: g.dropna().to_numpy() for k, g in base.groupby(bmd.to_numpy())}\n    clim = pd.DataFrame({k: {'n_years': len(v), 'median_mm': np.median(v) if len(v) else np.nan, 'mean_mm': v.mean() if len(v) else np.nan,\n                             'p10_mm': np.percentile(v, 10) if len(v) else np.nan, 'p25_mm': np.percentile(v, 25) if len(v) else np.nan,\n                             'p75_mm': np.percentile(v, 75) if len(v) else np.nan, 'p90_mm': np.percentile(v, 90) if len(v) else np.nan,\n                             'min_mm': v.min() if len(v) else np.nan, 'max_mm': v.max() if len(v) else np.nan}\n                         for k, v in groups.items()}).T.sort_index()\n    clim.index.name = 'month_day'\n    md = month_day(swe.index)\n    pct, pom = [], []\n    for val, k in zip(swe.to_numpy(), md):\n        ref = groups.get(k, np.array([]))\n        if not np.isfinite(val) or len(ref) < min_years:\n            pct.append(np.nan)\n            pom.append(np.nan)\n            continue\n        pct.append(percentileofscore(ref, val, kind=kind_pct))\n        med = np.median(ref)\n        pom.append(100 * val / med if med > 0 else np.nan)\n    res = pd.DataFrame({'snow_water_equivalent_mm': swe, 'percentile': pct, 'percent_of_median': pom}, index=swe.index)\n    res.index.name = 'date'\n    path = out('swe_percentiles.csv')\n    cpath = out('swe_climatology.csv')\n    res.round(2).to_csv(path, date_format='%Y-%m-%d')\n    clim.round(2).to_csv(cpath)\n    complete({'output_file': path, 'outputs': {'climatology': cpath}, 'rows': len(res), 'column_used': sc,\n              'base_period': [str(base_start.date()), str(base_end.date())], 'min_years': min_years, 'percentile_kind': kind_pct,\n              'days_without_enough_base_years': int(res.percentile.isna().sum() - swe.isna().sum()),\n              'function': 'scipy.stats.percentileofscore'})\n\nif MODE == 'drought':\n    pd_src = table('precip') if p.get('precip') else d\n    pr, pc = column(pd_src, 'precipitation', 'precip' if p.get('precip') else 'file')\n    when = str(p.get('date') or '04-01')\n    wy = pd.Series(water_year(swe.index), index=swe.index)\n    rows = []\n    for y, s in swe.groupby(wy.to_numpy()):\n        start = pd.Timestamp(year=y - 1 if m0 > 1 else y, month=m0, day=1)\n        if when == 'peak':\n            full = s.dropna()\n            cov = s.notna().mean()\n            if full.empty or cov < min_cov:\n                continue\n            t, v = full.idxmax(), float(full.max())\n        else:\n            mm, dd = (int(x) for x in when.split('-'))\n            t = pd.Timestamp(year=y if mm < m0 or m0 == 1 else y - 1, month=mm, day=dd)\n            v = float(s.get(t, np.nan))\n            if not np.isfinite(v):\n                continue\n        span = pr.loc[start:t]\n        cov_p = span.notna().mean() if len(span) else 0\n        rows.append({'water_year': int(y), 'assessment_date': t.strftime('%Y-%m-%d'), 'swe_mm': v,\n                     'wytd_precipitation_mm': float(span.sum()) if cov_p >= min_cov else np.nan, 'precip_coverage': round(float(cov_p), 3)})\n    if not rows:\n        fail('no water year has SWE on the assessment date')\n    res = pd.DataFrame(rows).set_index('water_year')\n    inbase = (res.index >= water_year(pd.DatetimeIndex([base_start]))[0]) & (res.index <= water_year(pd.DatetimeIndex([base_end]))[0])\n    bs, bp = res.swe_mm[inbase].dropna().to_numpy(), res.wytd_precipitation_mm[inbase].dropna().to_numpy()\n    if len(bs) < min_years or len(bp) < min_years:\n        fail(f'the base period holds {len(bs)} years with SWE and {len(bp)} with precipitation; at least {min_years} are needed')\n    st = float(p.get('swe_threshold_percentile') or 50)\n    pt = float(p.get('precip_threshold_percentile') or 50)\n    res['swe_percentile'] = [percentileofscore(bs, v, kind=kind_pct) for v in res.swe_mm]\n    res['precip_percentile'] = [percentileofscore(bp, v, kind=kind_pct) if np.isfinite(v) else np.nan for v in res.wytd_precipitation_mm]\n\n    def label(r):\n        if r.swe_percentile >= st:\n            return 'none'\n        if not np.isfinite(r.precip_percentile):\n            return 'snow_drought_unclassified'\n        return 'warm' if r.precip_percentile >= pt else 'dry'\n\n    res['type'] = [label(r) for r in res.itertuples()]\n    path = out('snow_drought.csv')\n    res.round(2).to_csv(path)\n    counts = res['type'].value_counts().to_dict()\n    complete({'output_file': path, 'rows': len(res), 'columns_used': [sc, pc], 'assessment': when,\n              'base_period': [str(base_start.date()), str(base_end.date())], 'base_years': int(len(bs)),\n              'swe_threshold_percentile': st, 'precip_threshold_percentile': pt, 'percentile_kind': kind_pct,\n              'counts': counts, 'function': 'scipy.stats.percentileofscore'})\n\nfail(f'unknown mode {MODE}')\n",
+        "inputs": {
+          "base_end": "2026-09-30",
+          "base_start": "2004-10-01",
+          "date": "peak",
+          "file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+          "precip": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+          "year_start_month": 10
+        },
+        "output_dir": "Analysis/q1/snow_drought",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:43:47.981Z",
+      "completedAt": "2026-11-12T16:43:51.577Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-43-48-758Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\snow_drought\\snow_drought.csv",
+        "rows": 22,
+        "columns_used": [
+          "swe_mm",
+          "precipitation_mm"
+        ],
+        "assessment": "peak",
+        "base_period": [
+          "2004-10-01",
+          "2026-09-30"
+        ],
+        "base_years": 22,
+        "swe_threshold_percentile": 50,
+        "precip_threshold_percentile": 50,
+        "percentile_kind": "mean",
+        "counts": {
+          "none": 11,
+          "dry": 9,
+          "warm": 2
+        },
+        "function": "scipy.stats.percentileofscore",
+        "script": ".hydroclaw/scripts/20261112T164349Z_snow_drought.py",
+        "script_sha256": "6bd48f498ea6288a4f8957760a985c0bf264303954fed5fefb71758e0d1bc6ef",
+        "packages": {
+          "scipy": "1.18.1",
+          "pandas": "2.3.3"
+        },
+        "method_id": "snow_drought.warm_dry@python:scipy",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "rain_on_snow",
+      "skill": "hydro-run-python",
+      "capability": "snow.rain_on_snow",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "swe"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "rain_on_snow",
+        "method_id": "ros.musselman2018@python:xclim",
+        "packages": [
+          "xclim"
+        ],
+        "imports": [
+          "xclim"
+        ],
+        "script": "# Snow and frozen-ground methods built on xclim (Bourgault et al. 2023). MODE (set per library\n# entry) picks the method:\n#   partition:<binary|brown|auer|dai_annual|dai_seasonal>  daily rain-snow partition of precipitation\n#   fraction        snowfall fraction of precipitation per water year (partition summed)\n#   ros:musselman2018 | ros:freudiger2014   rain-on-snow days from precipitation, temperature and SWE\n#   metrics         water-year snowpack metrics (peak SWE and day, season start, end, length, max melt)\n#   lag             days from peak SWE to the mean date of high flows per water year\n#   constant_density  SWE from snow depth with one bulk density (Sturm et al. 2010 mean, 312 kg m-3)\n#   freezing_index  air freezing (Jul-Jun) and thawing (calendar-year) indices in K d\n# Inputs: file = daily CSV with a date column. Columns are found by variable id with an optional\n# unit suffix (snow_water_equivalent_mm, precipitation_mm, air_temperature_c, snow_depth_m,\n# discharge_cms) or by common station names (swe, wteq, prcp, tavg, snwd, flow); give\n# <variable>_column to choose one. Units are converted from the suffix; a column without a\n# unit suffix is taken in canonical units (mm, degC, m, m3 s-1). flow (lag only) may be a second\n# file. Params: year_start_month (10), threshold_c (0), phase_method (binary), rain_threshold_mm,\n# swe_threshold_mm, min_melt_fraction, density_kg_m3 (312), quantile (0.9), season_threshold_mm (4),\n# season_window_days (14), min_coverage (0.9).\nimport numpy as np\nimport pandas as pd\nimport xarray as xr\nimport xclim.compute as xc\n\nMODE = \"ros:musselman2018\"\np = inputs()\nMON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']\nALIASES = {\n    'snow_water_equivalent': ['swe', 'wteq', 'snw'],\n    'precipitation': ['precip', 'prcp', 'ppt', 'pr'],\n    'air_temperature': ['tavg', 'tmean', 'tas', 'temperature', 'temp'],\n    'snow_depth': ['snwd', 'hs', 'snd', 'depth'],\n    'discharge': ['flow', 'streamflow', 'q'],\n}\nLENGTH_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'inches': 25.4}\nLENGTH_M = {k: v / 1000.0 for k, v in LENGTH_MM.items()}\nFLOW = {'cms': 1.0, 'm3s': 1.0, 'm3_s': 1.0, 'cfs': 0.028316846592}\nUNITS = {'snow_water_equivalent': LENGTH_MM, 'precipitation': LENGTH_MM, 'snow_depth': LENGTH_M, 'discharge': FLOW}\nTEMP_UNITS = {'c', 'degc', 'f', 'degf', 'k'}\n\n\ndef table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing; this method reads it\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d[dc] = pd.to_datetime(d[dc].astype(str).str[:10], errors='coerce')\n    return d.dropna(subset=[dc]).drop_duplicates(dc).set_index(dc).sort_index()\n\n\ndef column(d, var, key='file'):\n    \"\"\"The column holding var, converted to canonical units, on a complete daily index.\"\"\"\n    names = [var] + ALIASES.get(var, [])\n    known = set(UNITS.get(var, {})) | (TEMP_UNITS if var == 'air_temperature' else set())\n    cols = [str(c) for c in d.columns]\n    pick, unit = None, ''\n    given = p.get(f'{var}_column')\n    if given:\n        if given not in cols:\n            fail(f\"input '{key}' has no column '{given}'\")\n        pick = given\n        unit = next((given.lower()[len(n) + 1:] for n in names if given.lower().startswith(n + '_') and given.lower()[len(n) + 1:] in known), '')\n    else:\n        for n in names:\n            exact = [c for c in cols if c.lower() == n]\n            if exact:\n                pick = exact[0]\n                break\n            suff = [c for c in cols if c.lower().startswith(n + '_') and c.lower()[len(n) + 1:] in known]\n            if len(suff) == 1:\n                pick, unit = suff[0], suff[0].lower()[len(n) + 1:]\n                break\n    if pick is None:\n        fail(f\"input '{key}' has no {var} column (columns: {', '.join(cols)}); give {var}_column\")\n    v = pd.to_numeric(d[pick], errors='coerce')\n    if var == 'air_temperature':\n        if unit in ('f', 'degf'):\n            v = (v - 32) * 5 / 9\n        elif unit == 'k':\n            v = v - 273.15\n    elif unit:\n        v = v * UNITS[var][unit]\n    return v.asfreq('D'), pick\n\n\ndef da(s, units):\n    return xr.DataArray(s.to_numpy(dtype=float), coords={'time': s.index.values}, dims='time', attrs={'units': units})\n\n\ndef wy_freq():\n    m = int(p.get('year_start_month') or 10)\n    return f'YS-{MON[m - 1]}', m\n\n\ndef series_of(arr, name):\n    if isinstance(arr, xr.Dataset):     # xclim indicators can return a Dataset holding the one index\n        arr = arr[list(arr.data_vars)[0]]\n    s = arr.to_series()\n    s.index = pd.to_datetime(s.index)\n    return s.rename(name)\n\n\ndef water_years(index, m):\n    return [t.year + (1 if m > 1 else 0) for t in index]\n\n\ndef partition(pr, tas, method):\n    kw = {} if method.startswith('dai') else {'thresh': f\"{float(p.get('threshold_c') or 0)} degC\"}\n    P, T = da(pr, 'mm/d'), da(tas, 'degC')\n    snow = series_of(xc.snowfall_approximation(P, T, method=method, **kw), 'snowfall_mm')\n    rain = series_of(xc.rain_approximation(P, T, method=method, **kw), 'rainfall_mm')\n    return snow, rain, kw.get('thresh', 'not used (Dai 2008 curve)')\n\n\nd = table('file')\nkind, _, sub = str(MODE).partition(':')\nmin_cov = float(p.get('min_coverage') or 0.9)\n\nif kind == 'partition':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    snow, rain, thresh = partition(pr, tas, sub)\n    res = pd.DataFrame({'precipitation_mm': pr, 'air_temperature_c': tas, 'snowfall_mm': snow, 'rainfall_mm': rain})\n    res.index.name = 'date'\n    path = out('precipitation_phase.csv')\n    res.round(3).to_csv(path, date_format='%Y-%m-%d')\n    ok = res.dropna()\n    complete({'output_file': path, 'rows': len(res), 'method': sub, 'threshold': thresh, 'columns_used': [pc, tc],\n              'snowfall_total_mm': round(float(ok.snowfall_mm.sum()), 1), 'rainfall_total_mm': round(float(ok.rainfall_mm.sum()), 1),\n              'function': 'xclim.compute.snowfall_approximation, xclim.compute.rain_approximation'})\n\nif kind == 'fraction':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    method = p.get('phase_method') or 'binary'\n    snow, rain, thresh = partition(pr, tas, method)\n    freq, m = wy_freq()\n    both = pd.concat([pr.rename('p'), snow.rename('s')], axis=1)\n    both = both[both.p.notna() & both.s.notna()]\n    tot = both.resample(freq).sum()\n    cov = (pr.notna() & tas.notna()).resample(freq).mean().reindex(tot.index)\n    frac = (tot.s / tot.p.replace(0, np.nan)).where(cov >= min_cov)\n    res = pd.DataFrame({'precipitation_mm': tot.p, 'snowfall_mm': tot.s, 'snowfall_fraction': frac, 'coverage': cov})\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowfall_fraction.csv')\n    res.round(4).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'phase_method': method, 'threshold': thresh, 'year_start_month': m,\n              'mean_snowfall_fraction': round(float(frac.mean()), 3) if frac.notna().any() else None,\n              'years_dropped_for_coverage': int(frac.isna().sum()), 'function': 'xclim.compute.snowfall_approximation'})\n\nif kind == 'ros':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    swe, sc = column(d, 'snow_water_equivalent')\n    method = p.get('phase_method') or 'binary'\n    _, rain, thresh = partition(pr, tas, method)\n    defaults = {'musselman2018': (10.0, 10.0, 0.2), 'freudiger2014': (3.0, 10.0, 0.2)}\n    if sub not in defaults:\n        fail(f'unknown rain-on-snow criterion {sub}')\n    r0, s0, f0 = defaults[sub]\n    rmin = float(p['rain_threshold_mm']) if p.get('rain_threshold_mm') is not None else r0\n    smin = float(p['swe_threshold_mm']) if p.get('swe_threshold_mm') is not None else s0\n    fmin = float(p['min_melt_fraction']) if p.get('min_melt_fraction') is not None else f0\n    prev = swe.shift(1)\n    melt = (prev - swe).clip(lower=0)\n    ros = (rain >= rmin) & (prev >= smin)\n    if fmin is not None:\n        ros &= (melt / (rain + melt)) >= fmin\n    ok = rain.notna() & prev.notna() & swe.notna()\n    ev = pd.DataFrame({'rainfall_mm': rain, 'snow_water_equivalent_mm': prev, 'swe_loss_mm': melt, 'air_temperature_c': tas})[ros & ok]\n    ev.index.name = 'date'\n    path = out('rain_on_snow_days.csv')\n    ev.round(2).to_csv(path, date_format='%Y-%m-%d')\n    freq, m = wy_freq()\n    cnt = pd.DataFrame({'count': (ros & ok).astype(int).resample(freq).sum(), 'days_with_data': ok.astype(int).resample(freq).sum()})\n    cnt.index = water_years(cnt.index, m)\n    cnt.index.name = 'water_year'\n    cpath = out('rain_on_snow_counts.csv')\n    cnt.to_csv(cpath)\n    complete({'output_file': path, 'outputs': {'counts': cpath}, 'criterion': sub, 'rain_threshold_mm': rmin, 'swe_threshold_mm': smin,\n              'min_melt_fraction': fmin, 'phase_method': method, 'threshold': thresh, 'ros_days': int(len(ev)),\n              'swe_on': 'previous day', 'melt': 'daily SWE loss (previous day minus today, floored at 0)',\n              'function': 'xclim.compute.rain_approximation'})\n\nif kind == 'metrics':\n    swe, sc = column(d, 'snow_water_equivalent')\n    freq, m = wy_freq()\n    S = da(swe, 'kg m-2')\n    th = float(p.get('season_threshold_mm') or 4)\n    free = float(p.get('snow_free_threshold_mm') or 0)\n    win = int(p.get('season_window_days') or 14)\n    kw = {'thresh': f'{th} kg m-2', 'window': win, 'freq': freq}\n    extra = {\n        'season_start_calendar_doy': xc.snw_season_start(S, **kw),\n        'season_end_calendar_doy': xc.snw_season_end(S, **kw),\n        'season_length_days': xc.snw_season_length(S, **kw),\n        'max_3day_melt_mm': xc.snow_melt_we_max(S, window=3, freq=freq),\n    }\n    peak = series_of(xc.snw_max(S, freq=freq), 'peak_swe_mm')\n    rows = []\n    for start in peak.index:\n        y0 = pd.Timestamp(start)\n        y1 = y0 + pd.DateOffset(years=1) - pd.Timedelta(days=1)\n        w = swe.loc[y0:y1]\n        r = {'date': y1, 'water_year': y1.year, 'peak_swe_mm': np.nan, 'peak_date': None, 'peak_doy': np.nan,\n             'melt_out_date': None, 'melt_out_doy': np.nan, 'melt_rate_mm_day': np.nan, 'coverage': float(w.notna().mean()) if len(w) else 0.0}\n        if r['coverage'] >= min_cov and w.notna().any() and w.max() > free:\n            tp = w.idxmax()   # first day of the water-year maximum\n            r.update(peak_swe_mm=float(w.max()), peak_date=tp.strftime('%Y-%m-%d'), peak_doy=(tp - y0).days + 1)\n            after = w.loc[tp:]\n            gone = after[after <= free]\n            if len(gone):\n                to = gone.index[0]\n                days = (to - tp).days\n                r.update(melt_out_date=to.strftime('%Y-%m-%d'), melt_out_doy=(to - y0).days + 1,\n                         melt_rate_mm_day=(r['peak_swe_mm'] - float(w.loc[to])) / days if days > 0 else np.nan)\n        rows.append(r)\n    res = pd.DataFrame(rows)\n    for k, v in extra.items():\n        s = series_of(v, k)\n        res[k] = s.reindex(peak.index).to_numpy()\n    res.loc[res.coverage < min_cov, list(extra)] = np.nan\n    path = out('snowpack_metrics.csv')\n    res.round(2).to_csv(path, index=False, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'column_used': sc, 'snow_free_threshold_mm': free, 'season_threshold_kg_m2': th,\n              'season_window_days': win, 'year_start_month': m,\n              'doy': 'peak_doy and melt_out_doy are days of the water year (1 = first day); season_*_calendar_doy are xclim calendar days',\n              'melt_rate': 'peak SWE minus SWE on the melt-out day, over the days between them (dates, not day numbers)',\n              'years_dropped_for_coverage': int((res.coverage < min_cov).sum()),\n              'function': 'xclim.compute.snw_max, snw_season_start, snw_season_end, snw_season_length, snow_melt_we_max'})\n\nif kind == 'lag':\n    swe, sc = column(d, 'snow_water_equivalent')\n    fd = table('flow') if p.get('flow') else d\n    q, qc = column(fd, 'discharge', 'flow' if p.get('flow') else 'file')\n    start, end = max(swe.index[0], q.index[0]), min(swe.index[-1], q.index[-1])\n    if (end - start).days < 365:\n        fail('SWE and discharge share less than a year of dates')\n    swe, q = swe.loc[start:end], q.loc[start:end]\n    freq, m = wy_freq()\n    qq = float(p.get('quantile') or 0.9)\n    lag = xc.lag_snowpack_flow_peaks(da(swe, 'kg m-2'), da(q, 'm3 s-1'), freq=freq, q=qq)\n    res = series_of(lag, 'lag_days').to_frame()\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowpack_flow_lag.csv')\n    res.round(1).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'quantile': qq, 'median_lag_days': float(res.lag_days.median()),\n              'columns_used': [sc, qc], 'function': 'xclim.compute.lag_snowpack_flow_peaks'})\n\nif kind == 'constant_density':\n    snd, c = column(d, 'snow_depth')\n    rho = float(p.get('density_kg_m3') or 312)\n    swe = series_of(xc.snd_to_snw(da(snd, 'm'), const=f'{rho} kg m-3', out_units='kg m-2'), 'snow_water_equivalent_mm')\n    res = pd.DataFrame({'snow_depth_m': snd, 'snow_water_equivalent_mm': swe})\n    res.index.name = 'date'\n    path = out('swe_from_depth.csv')\n    res.round(2).to_csv(path, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'density_kg_m3': rho, 'column_used': c, 'function': 'xclim.compute.snd_to_snw'})\n\nif kind == 'freezing_index':\n    import xclim.indicators.atmos as atmos\n    tas, tc = column(d, 'air_temperature')\n    th = f\"{float(p.get('threshold_c') or 0)} degC\"\n    T = da(tas, 'degC')\n    T.attrs['standard_name'] = 'air_temperature'\n    fi = series_of(atmos.freezing_degree_days(tas=T, thresh=th, freq='YS-JUL'), 'freezing_index_K_d')\n    ti = series_of(atmos.thawing_degree_days(tas=T, thresh=th, freq='YS'), 'thawing_index_K_d')\n    fi.index = [f'{t.year}-{t.year + 1}' for t in fi.index]\n    ti.index = [str(t.year) for t in ti.index]\n    fpath, tpath = out('freezing_index.csv'), out('thawing_index.csv')\n    fi.to_frame().rename_axis('freezing_season').round(1).to_csv(fpath)\n    ti.to_frame().rename_axis('year').round(1).to_csv(tpath)\n    complete({'output_file': fpath, 'outputs': {'thawing': tpath}, 'threshold': th, 'column_used': tc,\n              'missing_values': 'a season or year with any missing day is NaN (xclim missing-value check)',\n              'function': 'xclim.indicators.atmos.freezing_degree_days, thawing_degree_days'})\n\nfail(f'unknown mode {MODE}')\n",
+        "inputs": {
+          "file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+          "min_melt_fraction": 0.15,
+          "rain_threshold_mm": 3,
+          "swe_threshold_mm": 10,
+          "year_start_month": 10
+        },
+        "output_dir": "Analysis/q1/rain_on_snow",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:43:51.578Z",
+      "completedAt": "2026-11-12T16:44:09.514Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-43-58-611Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\rain_on_snow\\rain_on_snow_days.csv",
+        "outputs": {
+          "counts": "Analysis\\q1\\rain_on_snow\\rain_on_snow_counts.csv"
+        },
+        "criterion": "musselman2018",
+        "rain_threshold_mm": 3,
+        "swe_threshold_mm": 10,
+        "min_melt_fraction": 0.15,
+        "phase_method": "binary",
+        "threshold": "0.0 degC",
+        "ros_days": 27,
+        "swe_on": "previous day",
+        "melt": "daily SWE loss (previous day minus today, floored at 0)",
+        "function": "xclim.compute.rain_approximation",
+        "script": ".hydroclaw/scripts/20261112T164359Z_rain_on_snow.py",
+        "script_sha256": "23f01a2e9d08a9ad9d64711376749294c2eed42a88fa40902185b6df521aeb7b",
+        "packages": {
+          "xclim": "1.0.0"
+        },
+        "method_id": "ros.musselman2018@python:xclim",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "snow_flow_lag",
+      "skill": "hydro-run-python",
+      "capability": "snow.snowpack_flow_lag",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "swe",
+        "flow"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "snow_flow_lag",
+        "method_id": "lag.xclim@python:xclim",
+        "packages": [
+          "xclim"
+        ],
+        "imports": [
+          "xclim"
+        ],
+        "script": "# Snow and frozen-ground methods built on xclim (Bourgault et al. 2023). MODE (set per library\n# entry) picks the method:\n#   partition:<binary|brown|auer|dai_annual|dai_seasonal>  daily rain-snow partition of precipitation\n#   fraction        snowfall fraction of precipitation per water year (partition summed)\n#   ros:musselman2018 | ros:freudiger2014   rain-on-snow days from precipitation, temperature and SWE\n#   metrics         water-year snowpack metrics (peak SWE and day, season start, end, length, max melt)\n#   lag             days from peak SWE to the mean date of high flows per water year\n#   constant_density  SWE from snow depth with one bulk density (Sturm et al. 2010 mean, 312 kg m-3)\n#   freezing_index  air freezing (Jul-Jun) and thawing (calendar-year) indices in K d\n# Inputs: file = daily CSV with a date column. Columns are found by variable id with an optional\n# unit suffix (snow_water_equivalent_mm, precipitation_mm, air_temperature_c, snow_depth_m,\n# discharge_cms) or by common station names (swe, wteq, prcp, tavg, snwd, flow); give\n# <variable>_column to choose one. Units are converted from the suffix; a column without a\n# unit suffix is taken in canonical units (mm, degC, m, m3 s-1). flow (lag only) may be a second\n# file. Params: year_start_month (10), threshold_c (0), phase_method (binary), rain_threshold_mm,\n# swe_threshold_mm, min_melt_fraction, density_kg_m3 (312), quantile (0.9), season_threshold_mm (4),\n# season_window_days (14), min_coverage (0.9).\nimport numpy as np\nimport pandas as pd\nimport xarray as xr\nimport xclim.compute as xc\n\nMODE = \"lag\"\np = inputs()\nMON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']\nALIASES = {\n    'snow_water_equivalent': ['swe', 'wteq', 'snw'],\n    'precipitation': ['precip', 'prcp', 'ppt', 'pr'],\n    'air_temperature': ['tavg', 'tmean', 'tas', 'temperature', 'temp'],\n    'snow_depth': ['snwd', 'hs', 'snd', 'depth'],\n    'discharge': ['flow', 'streamflow', 'q'],\n}\nLENGTH_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'inches': 25.4}\nLENGTH_M = {k: v / 1000.0 for k, v in LENGTH_MM.items()}\nFLOW = {'cms': 1.0, 'm3s': 1.0, 'm3_s': 1.0, 'cfs': 0.028316846592}\nUNITS = {'snow_water_equivalent': LENGTH_MM, 'precipitation': LENGTH_MM, 'snow_depth': LENGTH_M, 'discharge': FLOW}\nTEMP_UNITS = {'c', 'degc', 'f', 'degf', 'k'}\n\n\ndef table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing; this method reads it\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d[dc] = pd.to_datetime(d[dc].astype(str).str[:10], errors='coerce')\n    return d.dropna(subset=[dc]).drop_duplicates(dc).set_index(dc).sort_index()\n\n\ndef column(d, var, key='file'):\n    \"\"\"The column holding var, converted to canonical units, on a complete daily index.\"\"\"\n    names = [var] + ALIASES.get(var, [])\n    known = set(UNITS.get(var, {})) | (TEMP_UNITS if var == 'air_temperature' else set())\n    cols = [str(c) for c in d.columns]\n    pick, unit = None, ''\n    given = p.get(f'{var}_column')\n    if given:\n        if given not in cols:\n            fail(f\"input '{key}' has no column '{given}'\")\n        pick = given\n        unit = next((given.lower()[len(n) + 1:] for n in names if given.lower().startswith(n + '_') and given.lower()[len(n) + 1:] in known), '')\n    else:\n        for n in names:\n            exact = [c for c in cols if c.lower() == n]\n            if exact:\n                pick = exact[0]\n                break\n            suff = [c for c in cols if c.lower().startswith(n + '_') and c.lower()[len(n) + 1:] in known]\n            if len(suff) == 1:\n                pick, unit = suff[0], suff[0].lower()[len(n) + 1:]\n                break\n    if pick is None:\n        fail(f\"input '{key}' has no {var} column (columns: {', '.join(cols)}); give {var}_column\")\n    v = pd.to_numeric(d[pick], errors='coerce')\n    if var == 'air_temperature':\n        if unit in ('f', 'degf'):\n            v = (v - 32) * 5 / 9\n        elif unit == 'k':\n            v = v - 273.15\n    elif unit:\n        v = v * UNITS[var][unit]\n    return v.asfreq('D'), pick\n\n\ndef da(s, units):\n    return xr.DataArray(s.to_numpy(dtype=float), coords={'time': s.index.values}, dims='time', attrs={'units': units})\n\n\ndef wy_freq():\n    m = int(p.get('year_start_month') or 10)\n    return f'YS-{MON[m - 1]}', m\n\n\ndef series_of(arr, name):\n    if isinstance(arr, xr.Dataset):     # xclim indicators can return a Dataset holding the one index\n        arr = arr[list(arr.data_vars)[0]]\n    s = arr.to_series()\n    s.index = pd.to_datetime(s.index)\n    return s.rename(name)\n\n\ndef water_years(index, m):\n    return [t.year + (1 if m > 1 else 0) for t in index]\n\n\ndef partition(pr, tas, method):\n    kw = {} if method.startswith('dai') else {'thresh': f\"{float(p.get('threshold_c') or 0)} degC\"}\n    P, T = da(pr, 'mm/d'), da(tas, 'degC')\n    snow = series_of(xc.snowfall_approximation(P, T, method=method, **kw), 'snowfall_mm')\n    rain = series_of(xc.rain_approximation(P, T, method=method, **kw), 'rainfall_mm')\n    return snow, rain, kw.get('thresh', 'not used (Dai 2008 curve)')\n\n\nd = table('file')\nkind, _, sub = str(MODE).partition(':')\nmin_cov = float(p.get('min_coverage') or 0.9)\n\nif kind == 'partition':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    snow, rain, thresh = partition(pr, tas, sub)\n    res = pd.DataFrame({'precipitation_mm': pr, 'air_temperature_c': tas, 'snowfall_mm': snow, 'rainfall_mm': rain})\n    res.index.name = 'date'\n    path = out('precipitation_phase.csv')\n    res.round(3).to_csv(path, date_format='%Y-%m-%d')\n    ok = res.dropna()\n    complete({'output_file': path, 'rows': len(res), 'method': sub, 'threshold': thresh, 'columns_used': [pc, tc],\n              'snowfall_total_mm': round(float(ok.snowfall_mm.sum()), 1), 'rainfall_total_mm': round(float(ok.rainfall_mm.sum()), 1),\n              'function': 'xclim.compute.snowfall_approximation, xclim.compute.rain_approximation'})\n\nif kind == 'fraction':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    method = p.get('phase_method') or 'binary'\n    snow, rain, thresh = partition(pr, tas, method)\n    freq, m = wy_freq()\n    both = pd.concat([pr.rename('p'), snow.rename('s')], axis=1)\n    both = both[both.p.notna() & both.s.notna()]\n    tot = both.resample(freq).sum()\n    cov = (pr.notna() & tas.notna()).resample(freq).mean().reindex(tot.index)\n    frac = (tot.s / tot.p.replace(0, np.nan)).where(cov >= min_cov)\n    res = pd.DataFrame({'precipitation_mm': tot.p, 'snowfall_mm': tot.s, 'snowfall_fraction': frac, 'coverage': cov})\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowfall_fraction.csv')\n    res.round(4).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'phase_method': method, 'threshold': thresh, 'year_start_month': m,\n              'mean_snowfall_fraction': round(float(frac.mean()), 3) if frac.notna().any() else None,\n              'years_dropped_for_coverage': int(frac.isna().sum()), 'function': 'xclim.compute.snowfall_approximation'})\n\nif kind == 'ros':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    swe, sc = column(d, 'snow_water_equivalent')\n    method = p.get('phase_method') or 'binary'\n    _, rain, thresh = partition(pr, tas, method)\n    defaults = {'musselman2018': (10.0, 10.0, 0.2), 'freudiger2014': (3.0, 10.0, 0.2)}\n    if sub not in defaults:\n        fail(f'unknown rain-on-snow criterion {sub}')\n    r0, s0, f0 = defaults[sub]\n    rmin = float(p['rain_threshold_mm']) if p.get('rain_threshold_mm') is not None else r0\n    smin = float(p['swe_threshold_mm']) if p.get('swe_threshold_mm') is not None else s0\n    fmin = float(p['min_melt_fraction']) if p.get('min_melt_fraction') is not None else f0\n    prev = swe.shift(1)\n    melt = (prev - swe).clip(lower=0)\n    ros = (rain >= rmin) & (prev >= smin)\n    if fmin is not None:\n        ros &= (melt / (rain + melt)) >= fmin\n    ok = rain.notna() & prev.notna() & swe.notna()\n    ev = pd.DataFrame({'rainfall_mm': rain, 'snow_water_equivalent_mm': prev, 'swe_loss_mm': melt, 'air_temperature_c': tas})[ros & ok]\n    ev.index.name = 'date'\n    path = out('rain_on_snow_days.csv')\n    ev.round(2).to_csv(path, date_format='%Y-%m-%d')\n    freq, m = wy_freq()\n    cnt = pd.DataFrame({'count': (ros & ok).astype(int).resample(freq).sum(), 'days_with_data': ok.astype(int).resample(freq).sum()})\n    cnt.index = water_years(cnt.index, m)\n    cnt.index.name = 'water_year'\n    cpath = out('rain_on_snow_counts.csv')\n    cnt.to_csv(cpath)\n    complete({'output_file': path, 'outputs': {'counts': cpath}, 'criterion': sub, 'rain_threshold_mm': rmin, 'swe_threshold_mm': smin,\n              'min_melt_fraction': fmin, 'phase_method': method, 'threshold': thresh, 'ros_days': int(len(ev)),\n              'swe_on': 'previous day', 'melt': 'daily SWE loss (previous day minus today, floored at 0)',\n              'function': 'xclim.compute.rain_approximation'})\n\nif kind == 'metrics':\n    swe, sc = column(d, 'snow_water_equivalent')\n    freq, m = wy_freq()\n    S = da(swe, 'kg m-2')\n    th = float(p.get('season_threshold_mm') or 4)\n    free = float(p.get('snow_free_threshold_mm') or 0)\n    win = int(p.get('season_window_days') or 14)\n    kw = {'thresh': f'{th} kg m-2', 'window': win, 'freq': freq}\n    extra = {\n        'season_start_calendar_doy': xc.snw_season_start(S, **kw),\n        'season_end_calendar_doy': xc.snw_season_end(S, **kw),\n        'season_length_days': xc.snw_season_length(S, **kw),\n        'max_3day_melt_mm': xc.snow_melt_we_max(S, window=3, freq=freq),\n    }\n    peak = series_of(xc.snw_max(S, freq=freq), 'peak_swe_mm')\n    rows = []\n    for start in peak.index:\n        y0 = pd.Timestamp(start)\n        y1 = y0 + pd.DateOffset(years=1) - pd.Timedelta(days=1)\n        w = swe.loc[y0:y1]\n        r = {'date': y1, 'water_year': y1.year, 'peak_swe_mm': np.nan, 'peak_date': None, 'peak_doy': np.nan,\n             'melt_out_date': None, 'melt_out_doy': np.nan, 'melt_rate_mm_day': np.nan, 'coverage': float(w.notna().mean()) if len(w) else 0.0}\n        if r['coverage'] >= min_cov and w.notna().any() and w.max() > free:\n            tp = w.idxmax()   # first day of the water-year maximum\n            r.update(peak_swe_mm=float(w.max()), peak_date=tp.strftime('%Y-%m-%d'), peak_doy=(tp - y0).days + 1)\n            after = w.loc[tp:]\n            gone = after[after <= free]\n            if len(gone):\n                to = gone.index[0]\n                days = (to - tp).days\n                r.update(melt_out_date=to.strftime('%Y-%m-%d'), melt_out_doy=(to - y0).days + 1,\n                         melt_rate_mm_day=(r['peak_swe_mm'] - float(w.loc[to])) / days if days > 0 else np.nan)\n        rows.append(r)\n    res = pd.DataFrame(rows)\n    for k, v in extra.items():\n        s = series_of(v, k)\n        res[k] = s.reindex(peak.index).to_numpy()\n    res.loc[res.coverage < min_cov, list(extra)] = np.nan\n    path = out('snowpack_metrics.csv')\n    res.round(2).to_csv(path, index=False, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'column_used': sc, 'snow_free_threshold_mm': free, 'season_threshold_kg_m2': th,\n              'season_window_days': win, 'year_start_month': m,\n              'doy': 'peak_doy and melt_out_doy are days of the water year (1 = first day); season_*_calendar_doy are xclim calendar days',\n              'melt_rate': 'peak SWE minus SWE on the melt-out day, over the days between them (dates, not day numbers)',\n              'years_dropped_for_coverage': int((res.coverage < min_cov).sum()),\n              'function': 'xclim.compute.snw_max, snw_season_start, snw_season_end, snw_season_length, snow_melt_we_max'})\n\nif kind == 'lag':\n    swe, sc = column(d, 'snow_water_equivalent')\n    fd = table('flow') if p.get('flow') else d\n    q, qc = column(fd, 'discharge', 'flow' if p.get('flow') else 'file')\n    start, end = max(swe.index[0], q.index[0]), min(swe.index[-1], q.index[-1])\n    if (end - start).days < 365:\n        fail('SWE and discharge share less than a year of dates')\n    swe, q = swe.loc[start:end], q.loc[start:end]\n    freq, m = wy_freq()\n    qq = float(p.get('quantile') or 0.9)\n    lag = xc.lag_snowpack_flow_peaks(da(swe, 'kg m-2'), da(q, 'm3 s-1'), freq=freq, q=qq)\n    res = series_of(lag, 'lag_days').to_frame()\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowpack_flow_lag.csv')\n    res.round(1).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'quantile': qq, 'median_lag_days': float(res.lag_days.median()),\n              'columns_used': [sc, qc], 'function': 'xclim.compute.lag_snowpack_flow_peaks'})\n\nif kind == 'constant_density':\n    snd, c = column(d, 'snow_depth')\n    rho = float(p.get('density_kg_m3') or 312)\n    swe = series_of(xc.snd_to_snw(da(snd, 'm'), const=f'{rho} kg m-3', out_units='kg m-2'), 'snow_water_equivalent_mm')\n    res = pd.DataFrame({'snow_depth_m': snd, 'snow_water_equivalent_mm': swe})\n    res.index.name = 'date'\n    path = out('swe_from_depth.csv')\n    res.round(2).to_csv(path, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'density_kg_m3': rho, 'column_used': c, 'function': 'xclim.compute.snd_to_snw'})\n\nif kind == 'freezing_index':\n    import xclim.indicators.atmos as atmos\n    tas, tc = column(d, 'air_temperature')\n    th = f\"{float(p.get('threshold_c') or 0)} degC\"\n    T = da(tas, 'degC')\n    T.attrs['standard_name'] = 'air_temperature'\n    fi = series_of(atmos.freezing_degree_days(tas=T, thresh=th, freq='YS-JUL'), 'freezing_index_K_d')\n    ti = series_of(atmos.thawing_degree_days(tas=T, thresh=th, freq='YS'), 'thawing_index_K_d')\n    fi.index = [f'{t.year}-{t.year + 1}' for t in fi.index]\n    ti.index = [str(t.year) for t in ti.index]\n    fpath, tpath = out('freezing_index.csv'), out('thawing_index.csv')\n    fi.to_frame().rename_axis('freezing_season').round(1).to_csv(fpath)\n    ti.to_frame().rename_axis('year').round(1).to_csv(tpath)\n    complete({'output_file': fpath, 'outputs': {'thawing': tpath}, 'threshold': th, 'column_used': tc,\n              'missing_values': 'a season or year with any missing day is NaN (xclim missing-value check)',\n              'function': 'xclim.indicators.atmos.freezing_degree_days, thawing_degree_days'})\n\nfail(f'unknown mode {MODE}')\n",
+        "inputs": {
+          "file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+          "flow": "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv",
+          "quantile": 0.9,
+          "year_start_month": 10
+        },
+        "output_dir": "Analysis/q1/snow_flow_lag",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:44:05.471Z",
+      "completedAt": "2026-11-12T16:44:25.040Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-44-13-693Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\snow_flow_lag\\snowpack_flow_lag.csv",
+        "rows": 22,
+        "quantile": 0.9,
+        "median_lag_days": 27.878378378378088,
+        "columns_used": [
+          "swe_mm",
+          "flow_cfs"
+        ],
+        "function": "xclim.compute.lag_snowpack_flow_peaks",
+        "script": ".hydroclaw/scripts/20261112T164415Z_snow_flow_lag.py",
+        "script_sha256": "0c124a565a184e4ba554685f7a4269fa7298050c237b53e7cdfef9e77601c9a9",
+        "packages": {
+          "xclim": "1.0.0"
+        },
+        "method_id": "lag.xclim@python:xclim",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "flow_timing",
+      "skill": "hydro-run-r",
+      "capability": "streamflow.timing",
+      "purpose": null,
+      "runtime": "r",
+      "dependsOn": [
+        "flow"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "flow_timing",
+        "method_id": "timing.center_of_volume@r:fasstr",
+        "packages": [
+          "fasstr"
+        ],
+        "script": "# HydroClaw generic method caller (R). Same spec as call.py: one function of an\n# established package (\"pkg::fn\"), the step's inputs mapped onto its arguments,\n# one call, the result written. Refs: $values:<key>[:<column>] (numeric vector,\n# gaps dropped), $series:<key>[:<column>] (numeric vector, gaps kept), $frame:<key>,\n# $dates:<key>, $ts:<key>[:<column>] (monthly ts starting at the first date),\n# $param:<name> (left out when not given). Named args go in \"kwargs\".\nSPEC <- jsonlite::fromJSON(\"{\\\"function\\\":\\\"fasstr::calc_annual_flow_timing\\\",\\\"kwargs\\\":{\\\"data\\\":\\\"$frame:file\\\",\\\"dates\\\":\\\"$datecol:file\\\",\\\"values\\\":\\\"$colname:file\\\",\\\"water_year_start\\\":\\\"$param:year_start_month\\\",\\\"percent_total\\\":\\\"$param:percent_volume\\\"},\\\"result\\\":\\\"frame\\\",\\\"name\\\":\\\"flow_timing\\\"}\", simplifyVector = FALSE)\np <- inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\n.spec_json <- as.character(jsonlite::toJSON(SPEC, auto_unbox = TRUE))\n.refs <- regmatches(.spec_json, gregexpr('\\\\$[A-Za-z_]+:[^\"]+', .spec_json))[[1]]\n.named <- unique(unlist(strsplit(sub('^\\\\$\\\\w+:', '', .refs), '[:@&]')))\nIGNORED <- setdiff(names(p), c(.named, 'column', 'split_date'))\nIGNORED <- IGNORED[!grepl('_column$', IGNORED)]\n.complete <- complete\ncomplete <- function(result) .complete(if (length(IGNORED)) c(result, list(ignored_params = IGNORED)) else result)\n.tables <- list()\n\ntbl <- function(key) {\n  if (is.null(.tables[[key]])) {\n    path <- p[[key]]\n    if (is.null(path) || !nzchar(path)) fail(sprintf(\"input '%s' is missing; this method reads it\", key))\n    d <- tryCatch(utils::read.csv(path, check.names = FALSE), error = function(e) fail(sprintf(\"cannot read input '%s' (%s): %s\", key, path, conditionMessage(e))))\n    dc <- names(d)[tolower(names(d)) %in% c(\"date\", \"datetime\", \"time\", \"timestamp\")][1]\n    if (!is.na(dc)) { d[[dc]] <- as.Date(substr(as.character(d[[dc]]), 1, 10)); d <- d[order(d[[dc]]), ]; attr(d, \"date_col\") <- dc }\n    .tables[[key]] <<- d\n  }\n  .tables[[key]]\n}\n\ncol_of <- function(key, col = \"\") {\n  d <- tbl(key)\n  if (!nzchar(col)) col <- if (!is.null(p[[paste0(key, \"_column\")]])) p[[paste0(key, \"_column\")]] else if (!is.null(p$column)) p$column else \"\"\n  if (nzchar(col) && !col %in% names(d)) {\n    # files name columns with a unit suffix (skew_surge_m for skew_surge)\n    cand <- names(d)[startsWith(names(d), paste0(col, \"_\"))]\n    if (length(cand) == 1) col <- cand\n  }\n  if (nzchar(col)) {\n    if (!col %in% names(d)) fail(sprintf(\"input '%s' has no column '%s' (columns: %s)\", key, col, paste(names(d), collapse = \", \")))\n    return(list(v = suppressWarnings(as.numeric(d[[col]])), name = col))\n  }\n  num <- names(d)[vapply(d, is.numeric, logical(1))]\n  if (length(num) > 1) {\n    # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n    stem <- tools::file_path_sans_ext(basename(as.character(p[[key]])))\n    named <- num[num == stem | startsWith(num, paste0(stem, \"_\"))]\n    if (length(named) == 1) return(list(v = d[[named]], name = named))\n  }\n  if (length(num) != 1) fail(sprintf(\"input '%s' has %d numeric columns (%s); give the column to use as '%s_column'\", key, length(num), paste(num, collapse = \", \"), key))\n  list(v = d[[num]], name = num)\n}\n\n# Start (year, month) of a monthly ts; fails unless the table has dates about a month apart.\nmonthly_start <- function(d, key) {\n  dc <- attr(d, \"date_col\")\n  if (is.null(dc)) fail(sprintf(\"input '%s' has no date column; this method needs monthly values with dates\", key))\n  dd <- d[[dc]]\n  if (length(dd) > 2) {\n    step <- stats::median(as.numeric(diff(dd)), na.rm = TRUE)\n    if (is.na(step) || step < 27 || step > 32) fail(sprintf(\"input '%s' is not monthly (median step %.1f days); aggregate it to months first\", key, step))\n  }\n  c(as.integer(format(dd[1], \"%Y\")), as.integer(format(dd[1], \"%m\")))\n}\n\nMISSING <- structure(list(), class = \"hc_missing\")\nSTATE <- new.env()\nresolve <- function(ref) {\n  if (is.list(ref)) {\n    # a literal JSON array of numbers or strings becomes a vector\n    if (is.null(names(ref)) && length(ref) && all(vapply(ref, function(x) is.atomic(x) && length(x) == 1 && !(is.character(x) && startsWith(x, \"$\")), logical(1)))) return(unlist(ref))\n    r <- lapply(ref, resolve); return(r[!vapply(r, inherits, logical(1), \"hc_missing\")])\n  }\n  if (!is.character(ref) || length(ref) != 1 || !startsWith(ref, \"$\")) return(ref)\n  if (ref == \"$prev\") return(STATE$prev)\n  if (ref == \"$each\") return(STATE$each)\n  bits <- strsplit(substring(ref, 2), \":\", fixed = TRUE)[[1]]\n  kind <- bits[1]; key <- bits[2]; col <- if (length(bits) > 2) bits[3] else \"\"\n  if (kind == \"param\") return(if (is.null(p[[key]])) MISSING else p[[key]])\n  if (kind == \"prob\") return(if (is.null(p[[key]])) MISSING else 1 - 1 / as.numeric(unlist(p[[key]])))\n  if (kind == \"exceed\") return(if (is.null(p[[key]])) MISSING else 1 / as.numeric(unlist(p[[key]])))\n  if (kind == \"conf\") return(if (is.null(p[[key]])) MISSING else 1 - as.numeric(p[[key]]))\n  if (kind == \"frame\") return(tbl(key))\n  if (kind == \"datecol\") return(attr(tbl(key), \"date_col\"))\n  if (kind == \"colname\") return(col_of(key, col)$name)\n  if (kind == \"tsdiff\") {   # monthly ts of column a minus column b (e.g. precipitation - PET for SPEI)\n    d <- tbl(key); b <- if (length(bits) > 3) bits[4] else fail(\"tsdiff needs two columns\")\n    v <- col_of(key, col)$v - col_of(key, b)$v\n    return(stats::ts(v, start = monthly_start(d, key), frequency = 12))\n  }\n  if (kind == \"dates\") { d <- tbl(key); return(d[[attr(d, \"date_col\")]]) }\n  other <- \"\"\n  if (grepl(\"@\", key, fixed = TRUE)) { kk <- strsplit(key, \"@\", fixed = TRUE)[[1]]; key <- kk[1]; other <- kk[2] }\n  s <- col_of(key, col)\n  if (nzchar(other)) {\n    # only dates where both inputs have values\n    d1 <- tbl(key); d2 <- tbl(other); o <- col_of(other)\n    a <- data.frame(date = d1[[attr(d1, \"date_col\")]], v = s$v); b <- data.frame(date = d2[[attr(d2, \"date_col\")]], w = o$v)\n    m <- merge(a, b, by = \"date\"); m <- m[is.finite(m$v) & is.finite(m$w), ]\n    if (nrow(m) < 3) fail(sprintf(\"inputs '%s' and '%s' share fewer than 3 dates with values\", key, other))\n    s$v <- m$v\n  }\n  if (kind %in% c(\"before\", \"after\")) {\n    if (is.null(p$split_date)) fail(\"this method compares two periods; give 'split_date' or a second input\")\n    d <- tbl(key); dd <- d[[attr(d, \"date_col\")]]; cut <- as.Date(p$split_date)\n    v <- if (kind == \"before\") s$v[dd < cut] else s$v[dd >= cut]\n    return(v[is.finite(v)])\n  }\n  if (kind == \"series\") return(s$v)\n  if (kind == \"values\") { v <- s$v[is.finite(s$v)]; if (!length(v)) fail(sprintf(\"input '%s' has no values\", key)); return(v) }\n  if (kind == \"ts\") { d <- tbl(key)\n    return(stats::ts(s$v, start = monthly_start(d, key), frequency = 12)) }\n  fail(sprintf(\"unknown reference %s\", ref))\n}\n\nfn_of <- function(name) {\n  b <- strsplit(name, \"::\", fixed = TRUE)[[1]]\n  if (length(b) != 2) fail(sprintf(\"function must be pkg::fn, got %s\", name))\n  if (!requireNamespace(b[1], quietly = TRUE)) fail(sprintf(\"R package %s is not installed\", b[1]))\n  getExportedValue(b[1], b[2])\n}\n\nflat <- function(x) {\n  if (inherits(x, \"htest\")) x <- unclass(x)\n  if (is.atomic(x) && !is.null(names(x))) return(as.list(x))\n  if (is.list(x)) {\n    keep <- x[vapply(x, function(v) (is.atomic(v) && length(v) <= 50) || is.list(v), logical(1))]\n    return(lapply(keep, function(v) if (is.list(v)) flat(v) else if (length(v) > 1 && !is.null(names(v))) as.list(v) else v))\n  }\n  x\n}\n\nfn <- fn_of(SPEC[[\"function\"]])\nrun_once <- function() {\n  a <- resolve(SPEC$args %||% list()); k <- resolve(SPEC$kwargs %||% list())\n  res <- tryCatch(do.call(fn, c(a, k)), error = function(e) fail(sprintf(\"%s failed: %s\", SPEC[[\"function\"]], conditionMessage(e))))\n  # \"then\": further calls on the result, with \"$prev\" standing for it ({\"attr\": name} takes a list element).\n  for (step in SPEC$then %||% list()) {\n    STATE$prev <- res\n    what <- step[[\"function\"]] %||% step$attr\n    res <- tryCatch({\n      if (!is.null(step$attr)) res[[step$attr]]\n      else do.call(fn_of(step[[\"function\"]]), c(resolve(step$args %||% list()), resolve(step$kwargs %||% list())))\n    }, error = function(e) fail(sprintf(\"%s failed: %s\", what, conditionMessage(e))))\n  }\n  res\n}\nname <- if (is.null(SPEC$name)) \"result\" else SPEC$name\nkind <- if (is.null(SPEC$result)) \"record\" else SPEC$result\n# \"each\": run once per value of a list parameter (e.g. SPI scales), \"$each\" standing for the value;\n# a series result gets one column per value.\neach <- if (is.null(SPEC$each)) NULL else resolve(SPEC$each)\nif (inherits(each, \"hc_missing\")) fail(sprintf(\"this method runs once per value of '%s', which the step does not give\", sub(\"^\\\\$param:\", \"\", SPEC$each)))\nif (is.null(each)) res <- run_once() else {\n  res <- lapply(each, function(v) { STATE$each <- v; run_once() }); names(res) <- paste0(name, \"_\", each)\n}\n\nif (kind == \"series\") {\n  ref <- Filter(function(r) is.character(r) && grepl(\"^\\\\$(values|series|ts|tsdiff):\", r), SPEC$args)[[1]]\n  bits <- strsplit(ref, \":\", fixed = TRUE)[[1]]; key <- strsplit(bits[2], \"@\", fixed = TRUE)[[1]][1]\n  d <- tbl(key); s <- col_of(key, if (length(bits) > 2) bits[3] else \"\")\n  cols <- if (is.null(each)) setNames(list(as.numeric(res)), name) else lapply(res, as.numeric)\n  n1 <- length(cols[[1]])\n  keep <- if (n1 == sum(is.finite(s$v)) && n1 != length(s$v)) is.finite(s$v) else rep(TRUE, length(s$v))\n  if (any(vapply(cols, length, integer(1)) != sum(keep))) fail(sprintf(\"%s returned %d values for %d inputs\", SPEC[[\"function\"]], n1, sum(keep)))\n  frame <- data.frame(d[keep, attr(d, \"date_col\"), drop = FALSE], s$v[keep], as.data.frame(cols, check.names = FALSE), check.names = FALSE)\n  names(frame)[2] <- s$name\n  path <- out(paste0(name, \".csv\")); utils::write.csv(frame, path, row.names = FALSE)\n  complete(list(output_file = path, rows = nrow(frame), `function` = SPEC[[\"function\"]]))\n} else if (kind == \"frame\") {\n  frame <- if (!is.null(each)) do.call(rbind, lapply(res, function(r) as.data.frame(matrix(as.numeric(r), nrow = 1))))\n    else if (is.atomic(res) && is.null(dim(res))) data.frame(setNames(list(res), name))\n    else if (is.matrix(res)) {\n      m <- as.data.frame(matrix(as.numeric(res), nrow = nrow(res), dimnames = list(NULL, colnames(res))))\n      if (!is.null(rownames(res)) && is.null(SPEC$index_from)) cbind(row = rownames(res), m) else m\n    }\n    else as.data.frame(res)\n  if (!is.null(SPEC$columns) && ncol(frame) == length(SPEC$columns)) names(frame) <- unlist(SPEC$columns)\n  if (!is.null(SPEC$index_from)) {\n    idx <- resolve(SPEC$index_from)\n    if (!inherits(idx, \"hc_missing\") && length(idx) == nrow(frame))\n      frame <- cbind(setNames(data.frame(idx), tail(strsplit(SPEC$index_from, \":\", fixed = TRUE)[[1]], 1)), frame)\n  }\n  path <- out(paste0(name, \".csv\")); utils::write.csv(frame, path, row.names = FALSE)\n  complete(list(output_file = path, rows = nrow(frame), `function` = SPEC[[\"function\"]]))\n} else {\n  rec <- flat(res)\n  if (!is.null(SPEC$fields)) rec <- lapply(SPEC$fields, function(path) { o <- rec; for (a in strsplit(path, \".\", fixed = TRUE)[[1]]) o <- if (grepl(\"^[0-9]+$\", a)) o[[as.integer(a) + 1]] else o[[a]]; o })\n  if (!is.list(rec)) rec <- setNames(list(rec), name)\n  path <- out(paste0(name, \".json\"))\n  writeLines(jsonlite::toJSON(rec, auto_unbox = TRUE, digits = NA, null = \"null\", na = \"null\", pretty = TRUE), path)\n  scal <- rec[vapply(rec, function(v) is.atomic(v) && length(v) == 1, logical(1))]\n  complete(c(scal, list(output_file = path, `function` = SPEC[[\"function\"]])))\n}\n",
+        "inputs": {
+          "file": "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv",
+          "percent_volume": [
+            25,
+            50,
+            75
+          ],
+          "year_start_month": 10
+        },
+        "output_dir": "Analysis/q1/flow_timing",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:43:46.409Z",
+      "completedAt": "2026-11-12T16:45:34.160Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-45-32-770Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/flow_timing/flow_timing.csv",
+        "rows": 22,
+        "function": "fasstr::calc_annual_flow_timing",
+        "script": ".hydroclaw/scripts/20261112T164533Z_flow_timing.R",
+        "packages": {
+          "fasstr": "0.5.3"
+        },
+        "method_id": "timing.center_of_volume@r:fasstr",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "trend_max_melt",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "value_col": "max_3day_melt_mm",
+        "output_dir": "Analysis/q1/trend_max_melt",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:44:20.125Z",
+      "completedAt": "2026-11-12T16:44:22.988Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-44-20-733Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "max_3day_melt_mm",
+        "n_records": 22,
+        "period": [
+          "2005-09-30",
+          "2026-09-30"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 22,
+        "mann_kendall": {
+          "S": -62,
+          "var_S": 1252.67,
+          "Z": -1.7235,
+          "tau": -0.2684,
+          "p_value": 0.084798,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": -1.7235,
+          "p_value": 0.084798,
+          "variance_factor": 1,
+          "significant_lags": 0,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": -1.266667,
+          "intercept": 83.15,
+          "slope_per_decade": -12.6667,
+          "units": "max_3day_melt_mm per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 12,
+          "date": "2017-09-30",
+          "K_statistic": 70,
+          "p_value": 0.142575,
+          "significant": false,
+          "mean_before": 81.2769,
+          "mean_after": 58.9778
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend_max_melt\\snowpack_metrics_trend.json"
+      }
+    },
+    {
+      "id": "trend_season_len",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "value_col": "season_length_days",
+        "output_dir": "Analysis/q1/trend_season_len",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:44:22.823Z",
+      "completedAt": "2026-11-12T16:44:25.424Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-44-23-407Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "season_length_days",
+        "n_records": 22,
+        "period": [
+          "2005-09-30",
+          "2026-09-30"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 22,
+        "mann_kendall": {
+          "S": -26,
+          "var_S": 1252,
+          "Z": -0.7065,
+          "tau": -0.1126,
+          "p_value": 0.479851,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": -0.7065,
+          "p_value": 0.479851,
+          "variance_factor": 1,
+          "significant_lags": 0,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": -1.166667,
+          "intercept": 147.25,
+          "slope_per_decade": -11.6667,
+          "units": "season_length_days per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 2,
+          "date": "2007-09-30",
+          "K_statistic": 35,
+          "p_value": 1,
+          "significant": false,
+          "mean_before": 193.3333,
+          "mean_after": 104.7895
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend_season_len\\snowpack_metrics_trend.json"
+      }
+    },
+    {
+      "id": "trend_sfe_frac",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "snowfall_frac"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "file": "Analysis\\q1\\snowfall_frac\\snowfall_fraction.csv",
+        "value_col": "snowfall_fraction",
+        "output_dir": "Analysis/q1/trend_sfe_frac",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-12T16:44:09.520Z",
+      "completedAt": "2026-11-12T16:44:12.076Z",
+      "error": "Skill 'hydro-mann-kendall' failed: Date column 'date' not in ['water_year', 'precipitation_mm', 'snowfall_mm', 'snowfall_fraction', 'coverage']. Pass date_col.. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-44-10-009Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "fig_swe_regime",
+      "skill": "hydro-run-python",
+      "capability": "figure.multipanel",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "swe",
+        "metrics"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "name": "fig_swe_regime",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import os\nimport pandas as pd\nimport numpy as np\nimport matplotlib.pyplot as plt\nfrom scipy.stats import theilslopes\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, show, label\n\napply_publication_style()\ninp = inputs()\nswe_path = inp.get(\"file\")\nmetrics_path = inp.get(\"metrics_file\")\n\nif not swe_path or not os.path.exists(str(swe_path)):\n    fail(\"Missing daily SNOTEL input file\")\nif not metrics_path or not os.path.exists(str(metrics_path)):\n    fail(\"Missing water-year metrics input file\")\n\ndf_daily = pd.read_csv(swe_path)\ndf_daily[\"date\"] = pd.to_datetime(df_daily[\"date\"])\ndf_daily = df_daily.sort_values(\"date\").reset_index(drop=True)\n\ndf_m = pd.read_csv(metrics_path)\nif \"water_year\" not in df_m.columns:\n    df_m[\"water_year\"] = pd.to_datetime(df_m[\"date\"]).dt.year\ndf_m = df_m.sort_values(\"water_year\").reset_index(drop=True)\n\n# Compute water year and day of water year (Oct 1 = DOY 1)\ndates = df_daily[\"date\"]\nwy = np.where(dates.dt.month >= 10, dates.dt.year + 1, dates.dt.year)\nwy_start = pd.to_datetime((wy - 1).astype(str) + \"-10-01\")\ndoy_wy = (dates - wy_start).dt.days + 1\ndf_daily[\"water_year\"] = wy\ndf_daily[\"doy_wy\"] = doy_wy\ndf_daily = df_daily[(df_daily[\"doy_wy\"] >= 1) & (df_daily[\"doy_wy\"] <= 365)]\n\nfig, axes = plt.subplots(2, 2, figsize=(12, 8.5))\nax1, ax2, ax3, ax4 = axes.flatten()\n\n# Panel (a): Daily SWE climatology envelope & first vs second half mean\nclim = df_daily.groupby(\"doy_wy\")[\"swe_mm\"].agg(\n    median=\"median\",\n    q25=lambda x: np.nanpercentile(x, 25),\n    q75=lambda x: np.nanpercentile(x, 75),\n    q10=lambda x: np.nanpercentile(x, 10),\n    q90=lambda x: np.nanpercentile(x, 90)\n).reset_index()\n\nearly = df_daily[df_daily[\"water_year\"] <= 2015].groupby(\"doy_wy\")[\"swe_mm\"].mean()\nlate = df_daily[df_daily[\"water_year\"] > 2015].groupby(\"doy_wy\")[\"swe_mm\"].mean()\n\nax1.fill_between(clim[\"doy_wy\"], show(clim[\"q10\"].values, \"depth\"), show(clim[\"q90\"].values, \"depth\"),\n                 color=PALETTE[\"blue_light\"], alpha=0.25, label=\"10th-90th percentile\")\nax1.fill_between(clim[\"doy_wy\"], show(clim[\"q25\"].values, \"depth\"), show(clim[\"q75\"].values, \"depth\"),\n                 color=PALETTE[\"blue_main\"], alpha=0.35, label=\"25th-75th percentile\")\nax1.plot(early.index, show(early.values, \"depth\"), color=PALETTE[\"blue_dark\"], lw=1.8, label=\"Mean WY 2005-2015\")\nax1.plot(late.index, show(late.values, \"depth\"), color=PALETTE[\"red_strong\"], lw=1.8, ls=\"--\", label=\"Mean WY 2016-2026\")\nax1.set_xlabel(\"Day of water year (1 = Oct 1)\")\nax1.set_ylabel(label(\"SWE\", \"depth\"))\nax1.text(0.02, 0.93, \"(a) Glen Cove SNOTEL daily regime\", transform=ax1.transAxes, fontweight=\"bold\", va=\"top\")\nax1.legend(loc=\"upper left\", frameon=False, fontsize=8)\n\n# Panel (b): Peak SWE and Theil-Sen trend\nwy_arr = df_m[\"water_year\"].values\npeak_disp = show(df_m[\"peak_swe_mm\"].values, \"depth\")\nax2.plot(wy_arr, peak_disp, \"o-\", color=PALETTE[\"blue_main\"], lw=1.6, markersize=5, label=\"Annual peak SWE\")\nif len(wy_arr) >= 3:\n    res = theilslopes(peak_disp, wy_arr)\n    ax2.plot(wy_arr, res[1] + res[0] * wy_arr, \"--\", color=PALETTE[\"red_strong\"], lw=1.5,\n             label=f\"Sen slope ({res[0]*10:.2f}/dec)\")\nax2.set_xlabel(\"Water year\")\nax2.set_ylabel(label(\"Peak SWE\", \"depth\"))\nax2.text(0.02, 0.93, \"(b) Annual peak SWE\", transform=ax2.transAxes, fontweight=\"bold\", va=\"top\")\nax2.legend(loc=\"upper right\", frameon=False, fontsize=8)\n\n# Panel (c): Peak DOY and Melt-out DOY\nax3.plot(wy_arr, df_m[\"peak_doy\"].values, \"o-\", color=PALETTE[\"blue_dark\"], lw=1.5, markersize=5, label=\"Peak SWE DOY\")\nax3.plot(wy_arr, df_m[\"melt_out_doy\"].values, \"s-\", color=PALETTE[\"orange_warm\"], lw=1.5, markersize=5, label=\"Melt-out DOY\")\nif \"snow_season_days\" in df_m.columns:\n    ax3.plot(wy_arr, df_m[\"snow_season_days\"].values, \"^--\", color=PALETTE[\"grey_dark\"], lw=1.2, markersize=4, label=\"Persistent snow days\")\nax3.set_xlabel(\"Water year\")\nax3.set_ylabel(\"Day of water year / duration (days)\")\nax3.text(0.02, 0.93, \"(c) Snowpack timing & duration\", transform=ax3.transAxes, fontweight=\"bold\", va=\"top\")\nax3.legend(loc=\"lower left\", frameon=False, fontsize=8)\n\n# Panel (d): Seasonal melt rate vs Active 3-day melt rate\nmelt_disp = show(df_m[\"melt_rate_mm_day\"].values, \"depth\")\nax4.plot(wy_arr, melt_disp, \"o-\", color=PALETTE[\"blue_main\"], lw=1.5, markersize=5, label=\"Seasonal melt rate (/day)\")\nif \"max_3day_melt_mm\" in df_m.columns:\n    max3_per_day = show(df_m[\"max_3day_melt_mm\"].values / 3.0, \"depth\")\n    ax4.plot(wy_arr, max3_per_day, \"s--\", color=PALETTE[\"red_strong\"], lw=1.5, markersize=5, label=\"Max 3-day active melt (/day)\")\n    if len(wy_arr) >= 3:\n        res_m3 = theilslopes(max3_per_day, wy_arr)\n        ax4.plot(wy_arr, res_m3[1] + res_m3[0] * wy_arr, \":\", color=PALETTE[\"red_strong\"], lw=1.3,\n                 label=f\"Max 3-d slope ({res_m3[0]*10:.2f}/dec)\")\nax4.set_xlabel(\"Water year\")\nax4.set_ylabel(label(\"Melt rate\", \"depth\") + \"/day\")\nax4.text(0.02, 0.93, \"(d) Seasonal vs. active pulse melt rate\", transform=ax4.transAxes, fontweight=\"bold\", va=\"top\")\nax4.legend(loc=\"upper right\", frameon=False, fontsize=8)\n\nfig.tight_layout()\nout_path = out(\"swe_regime_summary.png\")\nfinalize_figure(fig, out_path)\n\ncomplete({\n    \"output_file\": out_path,\n    \"n_years\": int(len(df_m)),\n    \"mean_peak_swe_mm\": float(df_m[\"peak_swe_mm\"].mean()),\n    \"mean_melt_rate_mm_day\": float(df_m[\"melt_rate_mm_day\"].mean())\n})\n",
+        "inputs": {
+          "file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+          "metrics_file": "Analysis\\q1\\metrics\\snowpack_metrics.csv"
+        },
+        "output_dir": "Analysis/q1/fig_swe_regime",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-12T16:44:13.751Z",
+      "completedAt": "2026-11-12T16:44:20.125Z",
+      "error": "Skill 'hydro-run-python' failed: KeyError: 'blue_light'\nTraceback (most recent call last):\n  File \"<hydroclaw>\\compute\\skills\\hydro-run-python\\run.py\", line 77, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261112T164416Z_fig_swe_regime.py\", line 52, in <module>\n    color=PALETTE[\"blue_light\"], alpha=0.25, label=\"10th-90th percentile\")\n          ~~~~~~~^^^^^^^^^^^^^^\n  File \"<hydroclaw>\\compute\\skills\\_shared\\hydro_style.py\", line 42, in __getitem__\n    return super().__getitem__(key)\n           ~~~~~~~~~~~~~~~~~~~^^^^^\nKeyError: 'blue_light'\n. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-44-14-835Z_hydro-run-python.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "fig_melt_attribution",
+      "skill": "hydro-run-python",
+      "capability": "figure.multipanel",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "swe",
+        "metrics",
+        "snowfall_frac",
+        "snow_drought",
+        "rain_on_snow",
+        "flow",
+        "snow_flow_lag",
+        "flow_timing"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "name": "fig_melt_attribution",
+        "method_id": "figure.multipanel.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "import os\nimport pandas as pd\nimport numpy as np\nimport matplotlib.pyplot as plt\nfrom scipy.stats import theilslopes\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, show, label\n\napply_publication_style()\ninp = inputs()\n\nm_path = inp.get(\"file\")\nsfe_path = inp.get(\"sfe_file\")\ndr_path = inp.get(\"drought_file\")\nros_path = inp.get(\"ros_file\")\nlag_path = inp.get(\"lag_file\")\ntim_path = inp.get(\"timing_file\")\n\nfor p, name in [(m_path, \"metrics\"), (sfe_path, \"snowfall_frac\"), (dr_path, \"snow_drought\"), (ros_path, \"rain_on_snow\"), (lag_path, \"snow_flow_lag\"), (tim_path, \"flow_timing\")]:\n    if not p or not os.path.exists(str(p)):\n        fail(f\"Missing required input file for {name}: {p}\")\n\ndf_m = pd.read_csv(m_path)\ndf_sfe = pd.read_csv(sfe_path)\ndf_dr = pd.read_csv(dr_path)\ndf_ros = pd.read_csv(ros_path)\ndf_lag = pd.read_csv(lag_path)\ndf_tim = pd.read_csv(tim_path)\n\nfor d in [df_m, df_sfe, df_dr, df_ros, df_lag, df_tim]:\n    if \"water_year\" not in d.columns and \"Year\" in d.columns:\n        d[\"water_year\"] = d[\"Year\"]\n    elif \"water_year\" not in d.columns and \"date\" in d.columns:\n        d[\"water_year\"] = pd.to_datetime(d[\"date\"]).dt.year\n\ndf = df_m.merge(df_sfe[[\"water_year\", \"snowfall_fraction\", \"snowfall_mm\", \"precip_mm\", \"mean_temp_c\"]], on=\"water_year\", how=\"left\")\ndf = df.merge(df_dr[[\"water_year\", \"drought_type\", \"swe_pct\", \"precip_pct\"]], on=\"water_year\", how=\"left\")\ndf = df.merge(df_ros[[\"water_year\", \"ros_days\", \"ros_melt_mm\"]], on=\"water_year\", how=\"left\")\ndf = df.merge(df_lag[[\"water_year\", \"lag_days\", \"high_flow_doy\", \"annual_mean_q_cms\"]], on=\"water_year\", how=\"left\")\nif \"q50_doy\" in df_tim.columns:\n    df = df.merge(df_tim[[\"water_year\", \"q50_doy\"]], on=\"water_year\", how=\"left\")\nelse:\n    df[\"q50_doy\"] = df[\"high_flow_doy\"]\n\ndf = df.sort_values(\"water_year\").reset_index(drop=True)\nwy = df[\"water_year\"].values\n\nfig, axes = plt.subplots(2, 2, figsize=(12, 8.5))\nax1, ax2, ax3, ax4 = axes.flatten()\n\n# Panel (a): Snowfall fraction & Mean Temperature\nsfe_pct = df[\"snowfall_fraction\"].values * 100.0\nax1.plot(wy, sfe_pct, \"o-\", color=PALETTE[\"blue_main\"], lw=1.8, markersize=5, label=\"Snowfall fraction (%)\")\nif len(wy) >= 3:\n    res = theilslopes(sfe_pct, wy)\n    ax1.plot(wy, res[1] + res[0] * wy, \"--\", color=PALETTE[\"blue_dark\"], lw=1.3, label=f\"Slope ({res[0]*10:.1f} %/dec)\")\nax1.set_xlabel(\"Water year\")\nax1.set_ylabel(\"Snowfall fraction of precip (%)\")\nax1.text(0.02, 0.93, \"(a) Precipitation partitioning\", transform=ax1.transAxes, fontweight=\"bold\", va=\"top\")\nax1.legend(loc=\"lower left\", frameon=False, fontsize=8)\n\n# Panel (b): Snow drought classification (SWE percentile vs Precip percentile)\ncolors_map = {\n    \"normal\": PALETTE[\"grey_mid\"],\n    \"dry_snow_drought\": PALETTE[\"orange_warm\"],\n    \"warm_snow_drought\": PALETTE[\"red_strong\"],\n    \"compound_warm_dry_drought\": PALETTE[\"purple_main\"] if \"purple_main\" in PALETTE else \"#7b3294\"\n}\nfor dtype, grp in df.groupby(\"drought_type\"):\n    c = colors_map.get(dtype, PALETTE[\"blue_main\"])\n    lbl = str(dtype).replace(\"_\", \" \").title()\n    ax2.scatter(grp[\"precip_pct\"], grp[\"swe_pct\"], color=c, s=45, label=f\"{lbl} (n={len(grp)})\", zorder=3)\n    for _, row in grp.iterrows():\n        if row[\"drought_type\"] != \"normal\":\n            ax2.annotate(str(int(row[\"water_year\"])), (row[\"precip_pct\"], row[\"swe_pct\"]), xytext=(4, 3), textcoords=\"offset points\", fontsize=7.5)\nax2.axhline(30, color=PALETTE[\"grey_light\"], ls=\"--\", lw=1)\nax2.axvline(30, color=PALETTE[\"grey_light\"], ls=\"--\", lw=1)\nax2.set_xlabel(\"Oct-Apr precipitation percentile (%)\")\nax2.set_ylabel(\"Peak SWE percentile (%)\")\nax2.text(0.02, 0.93, \"(b) Warm vs. dry snow drought\", transform=ax2.transAxes, fontweight=\"bold\", va=\"top\")\nax2.legend(loc=\"lower right\", frameon=False, fontsize=8)\n\n# Panel (c): Rain-on-snow days and ROS melt contribution\nros_melt_disp = show(df[\"ros_melt_mm\"].fillna(0).values, \"depth\")\nax3.bar(wy - 0.18, df[\"ros_days\"].fillna(0).values, width=0.36, color=PALETTE[\"teal_main\"] if \"teal_main\" in PALETTE else PALETTE[\"blue_light\"], label=\"ROS days (count)\")\nax3_r = ax3.twinx()\nax3_r.plot(wy + 0.18, ros_melt_disp, \"s-\", color=PALETTE[\"red_strong\"], lw=1.4, markersize=4.5, label=\"ROS melt\")\nax3.set_xlabel(\"Water year\")\nax3.set_ylabel(\"Rain-on-snow events (days)\")\nax3_r.set_ylabel(label(\"ROS snowmelt\", \"depth\"))\nax3.text(0.02, 0.93, \"(c) Rain-on-snow frequency & ablation\", transform=ax3.transAxes, fontweight=\"bold\", va=\"top\")\nh1, l1 = ax3.get_legend_handles_labels()\nh2, l2 = ax3_r.get_legend_handles_labels()\nax3.legend(h1 + h2, l1 + l2, loc=\"upper right\", frameon=False, fontsize=8)\n\n# Panel (d): Snowpack-to-streamflow coupling (Peak SWE DOY, Center of Volume Q50 DOY, Lag)\nax4.plot(wy, df[\"peak_doy\"].values, \"o-\", color=PALETTE[\"blue_main\"], lw=1.5, markersize=4.5, label=\"Peak SWE DOY\")\nax4.plot(wy, df[\"q50_doy\"].values, \"s-\", color=PALETTE[\"orange_warm\"], lw=1.5, markersize=4.5, label=\"Streamflow Q50 DOY\")\nax4.plot(wy, df[\"lag_days\"].values, \"^--\", color=PALETTE[\"grey_dark\"], lw=1.3, markersize=4.5, label=\"High-flow lag (days)\")\nax4.set_xlabel(\"Water year\")\nax4.set_ylabel(\"Day of water year / lag (days)\")\nax4.text(0.02, 0.93, \"(d) Fountain Creek runoff timing & lag\", transform=ax4.transAxes, fontweight=\"bold\", va=\"top\")\nax4.legend(loc=\"lower left\", frameon=False, fontsize=8)\n\nfig.tight_layout()\nout_path = out(\"melt_attribution_coupling.png\")\nfinalize_figure(fig, out_path)\n\ncomplete({\n    \"output_file\": out_path,\n    \"mean_snowfall_fraction\": float(np.nanmean(df[\"snowfall_fraction\"])),\n    \"mean_lag_days\": float(np.nanmean(df[\"lag_days\"])),\n    \"total_ros_days\": int(df[\"ros_days\"].sum())\n})\n",
+        "inputs": {
+          "drought_file": "Analysis\\q1\\snow_drought\\snow_drought.csv",
+          "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+          "flow_file": "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv",
+          "lag_file": "Analysis\\q1\\snow_flow_lag\\snowpack_flow_lag.csv",
+          "ros_file": "Analysis\\q1\\rain_on_snow\\rain_on_snow_days.csv",
+          "sfe_file": "Analysis\\q1\\snowfall_frac\\snowfall_fraction.csv",
+          "swe_file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+          "timing_file": "Analysis/q1/flow_timing/flow_timing.csv"
+        },
+        "output_dir": "Analysis/q1/fig_melt_attribution",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-12T16:45:34.160Z",
+      "completedAt": "2026-11-12T16:45:37.023Z",
+      "error": "Skill 'hydro-run-python' failed: KeyError: \"['precip_mm', 'mean_temp_c'] not in index\"\nTraceback (most recent call last):\n  File \"<hydroclaw>\\compute\\skills\\hydro-run-python\\run.py\", line 77, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261112T164535Z_fig_melt_attribution.py\", line 35, in <module>\n    df = df_m.merge(df_sfe[[\"water_year\", \"snowfall_fraction\", \"snowfall_mm\", \"precip_mm\", \"mean_temp_c\"]], on=\"water_year\", how=\"left\")\n                    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<hydroclaw>\\compute\\.venv\\Lib\\site-packages\\pandas\\core\\frame.py\", line 4119, in __getitem__\n    indexer = self.columns._get_indexer_strict(key, \"columns\")[1]\n              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"<hydroclaw>\\compute\\.venv\\Lib\\site-packages\\pandas\\core\\indexes\\base.py\", line 6212, in _get_indexer_strict\n    self._raise_if_missing(keyarr, indexer, axis_name)\n    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nKeyError: \"['precip_mm', 'mean_temp_c'] not in index\"\n. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-45-34-575Z_hydro-run-python.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "study_map",
+      "skill": "hydro-map-study-area",
+      "capability": "map.study_area",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:43:44.317Z",
+      "completedAt": "2026-11-12T16:43:44.352Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-30-17-063Z_hydro-map-study-area.json",
+      "cached": true,
+      "output": {
+        "output_file": "Analysis/q1/study_map/study_map.png",
+        "outputs": [
+          "Analysis/q1/study_map/study_map.png",
+          "Analysis/q1/study_map/places.csv"
+        ],
+        "places": [
+          {
+            "id": "07103700",
+            "kind": "USGS gage",
+            "name": "FOUNTAIN CREEK NEAR COLORADO SPRINGS, CO.",
+            "lat": 38.85471357,
+            "lon": -104.8780314,
+            "basin_km2": 267.2
+          }
+        ],
+        "basemap": "cartopy",
+        "tables": [
+          {
+            "name": "Study places",
+            "columns": [
+              "id",
+              "kind",
+              "name",
+              "lat",
+              "lon",
+              "basin_mi2"
+            ],
+            "rows": [
+              [
+                "07103700",
+                "USGS gage",
+                "FOUNTAIN CREEK NEAR COLORADO SPRINGS, CO.",
+                38.8547,
+                -104.878,
+                103.2
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    },
+    {
+      "id": "data_overview",
+      "skill": "hydro-data-overview",
+      "capability": "figure.data_coverage",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "runtime": "python",
+      "dependsOn": [
+        "swe",
+        "flow"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T16:44:09.514Z",
+      "completedAt": "2026-11-12T16:44:09.520Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T16-30-21-457Z_hydro-data-overview.json",
+      "cached": true,
+      "output": {
+        "output_file": "Analysis/q1/data_overview/data_coverage.png",
+        "outputs": [
+          "Analysis/q1/data_overview/data_coverage.png",
+          "Analysis/q1/data_overview/datasets.csv"
+        ],
+        "n_datasets": 1,
+        "min_completeness_pct": 99.3,
+        "tables": [
+          {
+            "name": "Datasets",
+            "columns": [
+              "label",
+              "source",
+              "interval",
+              "first",
+              "last",
+              "records",
+              "completeness_pct",
+              "longest_gap_days",
+              "version",
+              "retrieved",
+              "questions"
+            ],
+            "rows": [
+              [
+                "Q1  1057:CO:SNTL snow.station",
+                "fetch.snow.station",
+                "daily",
+                "2004-10-01",
+                "2026-11-12",
+                8078,
+                99.3,
+                0,
+                "v1",
+                "2026-11-12",
+                "q1"
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    }
+  ]
+}

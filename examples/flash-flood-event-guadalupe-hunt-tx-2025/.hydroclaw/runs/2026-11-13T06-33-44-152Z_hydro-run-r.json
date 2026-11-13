@@ -1,0 +1,67 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "stage_exceed",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:44.152Z",
+  "finishedAt": "2026-11-13T06:33:44.536Z",
+  "exitCode": 0,
+  "params": {
+    "name": "stage_exceed",
+    "method_id": "stage_exceedance.pot@r:hydroEvents",
+    "packages": [
+      "hydroEvents"
+    ],
+    "script": "# Exceedance of NWS flood categories by instantaneous stage (UTC, m). For each category stage (action,\n# minor, moderate, major from the thresholds table, or one threshold), runs above it are found with\n# hydroEvents::eventPOT, joining runs closer than min_separation_hours (min.diff in time steps). Each run\n# gives first and last time above, hours above, and the peak stage and its time; the time from the first\n# exceedance of the lowest category to the peak of the event is reported.\n# Inputs: file (date, stage), thresholds (optional; category, stage). Params: threshold, min_separation_hours.\np <- inputs()\nif (is.null(p$file)) fail(\"input 'file' (instantaneous stage) is missing\")\nd <- read.csv(p$file, check.names = FALSE)\nif (!all(c(\"date\", \"stage\") %in% names(d))) fail(sprintf(\"the stage file needs date and stage columns (columns: %s)\", paste(names(d), collapse = \", \")))\nd$t <- as.POSIXct(sub(\"Z$\", \"\", d$date), format = \"%Y-%m-%dT%H:%M:%S\", tz = \"UTC\")\nd <- d[!is.na(d$t) & is.finite(d$stage), ]; d <- d[order(d$t), ]\nif (nrow(d) < 3) fail(\"fewer than 3 valid stage values\")\nstep <- stats::median(as.numeric(diff(d$t), units = \"mins\"))\nsep <- if (is.null(p$min_separation_hours)) 6 else as.numeric(p$min_separation_hours)\nmindiff <- max(1, round(sep * 60 / step))\nif (!is.null(p$thresholds)) {\n  th <- read.csv(p$thresholds, check.names = FALSE)\n  if (!all(c(\"category\", \"stage\") %in% names(th))) fail(\"the thresholds table needs category and stage columns\")\n  th <- th[is.finite(th$stage), c(\"category\", \"stage\")]\n} else if (!is.null(p$threshold)) {\n  th <- data.frame(category = \"threshold\", stage = as.numeric(p$threshold))\n} else fail(\"give a thresholds table (fetch.flood.thresholds) or a threshold stage (m)\")\nif (!nrow(th)) fail(\"no category has a stage\")\nth <- th[order(th$stage), ]\nrows <- list()\nfor (k in seq_len(nrow(th))) {\n  e <- hydroEvents::eventPOT(d$stage, threshold = th$stage[k], min.diff = mindiff, out.style = \"summary\")\n  if (is.null(e) || !nrow(e)) next\n  for (j in seq_len(nrow(e))) {\n    rows[[length(rows) + 1]] <- data.frame(category = th$category[k], category_stage = th$stage[k],\n      date = format(d$t[e$srt[j]], \"%Y-%m-%dT%H:%M:%SZ\", tz = \"UTC\"), end = format(d$t[e$end[j]], \"%Y-%m-%dT%H:%M:%SZ\", tz = \"UTC\"),\n      hours_above = round(as.numeric(difftime(d$t[e$end[j]], d$t[e$srt[j]], units = \"hours\")) + step / 60, 3),\n      stage = e$max[j], peak_time = format(d$t[e$which.max[j]], \"%Y-%m-%dT%H:%M:%SZ\", tz = \"UTC\"),\n      hours_first_exceedance_to_peak = round(as.numeric(difftime(d$t[e$which.max[j]], d$t[e$srt[j]], units = \"hours\")), 3))\n  }\n}\nres <- if (length(rows)) do.call(rbind, rows) else data.frame(category = character(), category_stage = numeric(), date = character(), end = character(),\n  hours_above = numeric(), stage = numeric(), peak_time = character(), hours_first_exceedance_to_peak = numeric())\npath <- out(\"flood_category_exceedance.csv\"); write.csv(res, path, row.names = FALSE)\ntop <- if (nrow(res)) res$category[which.max(res$category_stage)] else NULL\ncomplete(list(output_file = path, runs = nrow(res), highest_category = top, max_stage_m = max(d$stage),\n  max_stage_time = format(d$t[which.max(d$stage)], \"%Y-%m-%dT%H:%M:%SZ\", tz = \"UTC\"), sampling_minutes = step,\n  categories = setNames(as.list(th$stage), th$category), min_separation_steps = mindiff, function_used = \"hydroEvents::eventPOT\"))\n",
+    "inputs": {
+      "file": "Data\\streamflow-instantaneous_08165500_2025-06-03_2025-07-10_adb5d7\\stage_instantaneous.csv",
+      "thresholds": "Data\\flood-thresholds_08165500\\flood_categories_HNTT2.csv",
+      "min_separation_hours": 6
+    },
+    "output_dir": "Analysis/q1/stage_exceed",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/stage_exceed/flood_category_exceedance.csv": "225132748a2972f07f7f63ee7617611b8697d178ee55690d8b1cb84f1511bb8d"
+  },
+  "result": {
+    "output_file": "Analysis/q1/stage_exceed/flood_category_exceedance.csv",
+    "runs": 6,
+    "highest_category": "major",
+    "max_stage_m": 11.436096,
+    "max_stage_time": "2025-07-04T10:10:00Z",
+    "sampling_minutes": 5,
+    "categories": {
+      "action": 3.048,
+      "minor": 3.048,
+      "moderate": 3.6576,
+      "major": 6.7056
+    },
+    "min_separation_steps": 72,
+    "function_used": "hydroEvents::eventPOT",
+    "script": ".hydroclaw/scripts/20261113T063344Z_stage_exceed.R",
+    "packages": {
+      "hydroEvents": "0.13.0"
+    },
+    "method_id": "stage_exceedance.pot@r:hydroEvents",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

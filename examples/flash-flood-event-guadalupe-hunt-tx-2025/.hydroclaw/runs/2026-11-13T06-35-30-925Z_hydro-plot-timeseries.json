@@ -1,0 +1,58 @@
+{
+  "skill": "hydro-plot-timeseries",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "53967a029d719740f208080736001095c2b8af78922f645c6c528cd69d61835d",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.timeseries"
+  ],
+  "method": "matplotlib time-series figure with HydroClaw house style",
+  "references": [
+    "Hunter2007"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "fig_rain",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:35:30.925Z",
+  "finishedAt": "2026-11-13T06:35:32.261Z",
+  "exitCode": 0,
+  "params": {
+    "files": "Analysis\\q1\\qpe_basin\\basin_mean_precipitation.csv",
+    "col": "precipitation",
+    "title": "Basin-average hourly rainfall (MRMS)",
+    "ylabel": "Rainfall (mm/h)",
+    "output_name": "event_basin_rainfall",
+    "output_dir": "Analysis/q1/fig_rain",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Analysis\\q1\\qpe_basin\\basin_mean_precipitation.csv": "6b13e7600d78274528cbbe0185188054df0d90ec43611b8f869206a82aa78170"
+  },
+  "outputs": {
+    "Analysis\\q1\\fig_rain\\event_basin_rainfall.png": "d02918f35074a332fdf20b7a1a1686f1411ec3e5b343c95d03da9280d86a8a04",
+    "Analysis\\q1\\fig_rain\\event_basin_rainfall.pdf": "c15da30ca5271f4ec1f0f5bc7e726825bfe67823749b536f6cc16eede6b3c9ae"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Analysis\\q1\\fig_rain\\event_basin_rainfall.png",
+    "outputs": [
+      "Analysis\\q1\\fig_rain\\event_basin_rainfall.png",
+      "Analysis\\q1\\fig_rain\\event_basin_rainfall.pdf"
+    ],
+    "series_plotted": 1,
+    "claim_result": {
+      "plot_created": true,
+      "series_plotted": 1
+    }
+  }
+}

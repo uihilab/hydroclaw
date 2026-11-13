@@ -1,0 +1,42 @@
+{
+  "id": "precipitation-frequency_2289ee",
+  "source": "fetch.precipitation.frequency",
+  "request": {
+    "data": "depth",
+    "lat": 30.0622,
+    "lon": -99.3214,
+    "series": "pds",
+    "type": "pf",
+    "units": "metric",
+    "url": "https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T06:33:35.088Z",
+      "files": {
+        "atlas14_pfds.csv": {
+          "sha256": "d9ab88d5dc6499f6e57717d9dba6edbc4971a91556eac5342a15a9a4ad503059",
+          "bytes": 5290
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": "fetch.atlas14_pfds@python:pandas",
+        "packages": {
+          "pandas": "3.1.1"
+        },
+        "script_sha256": "3952a3ef0679f3c0079664307c7b73371e57e4a3307eadbc6d8c1ec3e6959826"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T06-33-31-231Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "atlas14"
+    }
+  ],
+  "current": "v1"
+}

@@ -428,8 +428,11 @@ export function useProjectsState({
         (session) => session.id === selectedSession.id,
       );
 
-      if (!updatedSelectedSession) {
-        setSelectedSession(null);
+      // The refreshed list holds only each provider's most recent chats, so an open chat missing
+      // from it stays open (deselecting it here made chats vanish while an agent was working).
+      // Deleting a chat clears the selection in handleSessionDelete.
+      if (updatedSelectedSession && serialize(updatedSelectedSession) !== serialize(selectedSession)) {
+        setSelectedSession(updatedSelectedSession);
       }
     }, 250);
   }, [latestMessage, selectedProject, selectedSession, activeSessions, projects]);

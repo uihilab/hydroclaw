@@ -1,0 +1,450 @@
+{
+  "swarmId": "swarm-1794540695863-552171",
+  "objective": "Pre- and post-fire runoff response",
+  "projectPath": ".",
+  "planFile": null,
+  "questionId": "q1",
+  "status": "complete",
+  "startedAt": "2026-11-13T03:31:35.863Z",
+  "completedAt": "2026-11-13T03:31:48.311Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 120
+  },
+  "startedBy": "page",
+  "tasks": [
+    {
+      "id": "flow",
+      "skill": "hydro-fetch-usgs",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge and gage drainage area",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "product": "daily",
+        "site": "08378500",
+        "start": "2012-10-01",
+        "end": "2024-09-30",
+        "output_dir": "Data/streamflow-daily_08378500_daily_2012-10-01_2024-09-30"
+      },
+      "claimChecks": [
+        "record_gt_10yr",
+        "daily_completeness_gt_95pct"
+      ],
+      "claims": {
+        "passed": [
+          "record_gt_10yr",
+          "daily_completeness_gt_95pct"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T03:31:35.870Z",
+      "completedAt": "2026-11-13T03:31:38.059Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-31-36-101Z_hydro-fetch-usgs.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "site": "USGS-08378500",
+        "parameter_code": "00060",
+        "source": "USGS Water Data OGC API v1",
+        "site_info": {
+          "name": "PECOS RIVER NEAR PECOS, NM",
+          "lat": 35.70835,
+          "lon": -105.682702777778,
+          "state": "New Mexico",
+          "huc": "130600010204",
+          "drainage_area_mi2": 189,
+          "drainage_area_km2": 489.5,
+          "drainage_area_type": "total"
+        },
+        "outputs": [
+          "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv"
+        ],
+        "daily": {
+          "file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+          "start": "2012-10-01",
+          "end": "2024-09-30",
+          "n_days": 4383,
+          "missing_days": 0,
+          "completeness": 1,
+          "fraction_approved": 1,
+          "record_years": 12
+        },
+        "output_file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+        "claim_result": {
+          "record_gt_10yr": true,
+          "record_gt_30yr": false,
+          "daily_completeness_gt_95pct": true
+        }
+      }
+    },
+    {
+      "id": "qaqc",
+      "skill": "hydro-qaqc-streamflow",
+      "capability": "qaqc.streamflow",
+      "purpose": "Screen negative values, gaps and outliers; fill gaps up to 7 days",
+      "runtime": "python",
+      "dependsOn": [
+        "flow"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+        "max_gap_days": 7,
+        "output_dir": "Analysis/q1/qaqc",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "no_negative_flow",
+        "gap_fraction_lt_05"
+      ],
+      "claims": {
+        "passed": [
+          "no_negative_flow",
+          "gap_fraction_lt_05"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T03:31:38.066Z",
+      "completedAt": "2026-11-13T03:31:41.242Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-31-40-799Z_hydro-qaqc-streamflow.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "input_file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+        "output_file": "Analysis\\q1\\qaqc\\usgs_08378500_daily_qaqc.csv",
+        "total_days": 4383,
+        "record_years": 12,
+        "negative_values_removed": 0,
+        "gaps_detected": 0,
+        "gaps_filled": 0,
+        "outliers_flagged": 0,
+        "gap_fraction": 0,
+        "min_flow": 9.24,
+        "max_flow": 1210,
+        "claim_result": {
+          "no_negative_flow": true,
+          "gap_fraction_lt_05": true,
+          "record_gt_10yr": true,
+          "record_gt_20yr": false,
+          "record_gt_30yr": false,
+          "record_years": 12
+        }
+      }
+    },
+    {
+      "id": "climate",
+      "skill": "hydro-open-meteo-fetch",
+      "capability": "fetch.climate.daily",
+      "purpose": "Daily precipitation at the gage",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "lat": 35.7086,
+        "lon": -105.6825,
+        "start": "2012-10-01",
+        "end": "2024-09-30",
+        "variables": "precipitation_sum",
+        "output_dir": "Data/climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:31:35.872Z",
+      "completedAt": "2026-11-13T03:31:37.913Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-31-36-081Z_hydro-open-meteo-fetch.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Data\\climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a\\open_meteo_35.7086_-105.6825.csv",
+        "lat": 35.7086,
+        "lon": -105.6825,
+        "start": "2012-10-01",
+        "end": "2024-09-30",
+        "record_days": 4383,
+        "record_years": 12,
+        "variables": [
+          "precip_mm"
+        ],
+        "total_precip_mm": 7076.8,
+        "model": "ERA5 reanalysis (archive)",
+        "claim_result": {
+          "record_gt_1yr": true,
+          "record_gt_10yr": true,
+          "record_gt_30yr": false,
+          "no_all_zero_precip": true,
+          "record_years": 12
+        }
+      }
+    },
+    {
+      "id": "events",
+      "skill": "hydro-run-r",
+      "capability": "events.rainfall_runoff",
+      "purpose": "Rainfall-runoff events with quickflow volume, peak and runoff coefficient; write CSV (date, rain_mm, quickflow_mm, peak_cfs, runoff_coefficient)",
+      "runtime": "r",
+      "dependsOn": [
+        "qaqc",
+        "climate",
+        "flow"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "events",
+        "method_id": "ev.hydroevents_baseflow@r:hydroEvents",
+        "packages": [
+          "hydroEvents"
+        ],
+        "script": "# Rainfall-runoff events (hydroEvents; Wasko and Guo 2022): Lyne-Hollick baseflow\n# (hydroEvents::baseflowB, alpha bf_alpha), flow events where quickflow dominates\n# (hydroEvents::eventBaseflow, BFI threshold 0.5), each paired with the rainfall from\n# pairing_window_days before its start to its end. Quickflow depth is the event's flow above\n# baseflow over the drainage area; the runoff coefficient is quickflow depth over event rainfall.\n# Inputs: file (daily flow: date + flow in cfs, or m3/s when the column ends in _cms or _m3s),\n# precipitation (daily: date + mm); params drainage_area_km2, bf_alpha, min_quickflow (mm), pairing_window_days.\np <- inputs()\nrd <- function(key, pat) {\n  if (is.null(p[[key]])) fail(sprintf(\"input '%s' is missing\", key))\n  d <- read.csv(p[[key]], check.names = FALSE)\n  dc <- names(d)[tolower(names(d)) %in% c(\"date\", \"datetime\", \"time\")][1]\n  if (is.na(dc)) fail(sprintf(\"input '%s' has no date column\", key))\n  vc <- if (!is.null(p[[paste0(key, \"_column\")]])) p[[paste0(key, \"_column\")]] else {\n    num <- setdiff(names(d)[vapply(d, is.numeric, logical(1))], dc)\n    hit <- grep(pat, num, value = TRUE)\n    if (length(hit) >= 1) hit[1] else if (length(num) == 1) num else\n      fail(sprintf(\"input '%s' has %d numeric columns (%s); give %s_column\", key, length(num), paste(num, collapse = \", \"), key)) }\n  data.frame(date = as.Date(substr(as.character(d[[dc]]), 1, 10)), v = suppressWarnings(as.numeric(d[[vc]])), col = vc)\n}\nq <- rd(\"file\", \"flow|discharge|_cfs|_cms\"); P <- rd(\"precipitation\", \"precip|rain\")\narea <- if (is.null(p$drainage_area_km2)) fail(\"give drainage_area_km2\") else as.numeric(p$drainage_area_km2)\nalpha <- if (is.null(p$bf_alpha)) 0.925 else as.numeric(p$bf_alpha)\nwin <- if (is.null(p$pairing_window_days)) 3 else as.integer(p$pairing_window_days)\nm <- merge(q[, 1:2], P[, 1:2], by = \"date\"); m <- m[order(m$date), ]; names(m) <- c(\"date\", \"q\", \"p\")\ngaps <- sum(is.na(m$q)); if (gaps) m$q <- stats::approx(seq_along(m$q), m$q, seq_along(m$q), rule = 2)$y\nm$p[is.na(m$p)] <- 0\nif (nrow(m) < 365) fail(sprintf(\"flow and precipitation share only %d days\", nrow(m)))\nto_m3s <- if (grepl(\"_cms$|_m3s$|m3_s\", q$col[1])) 1 else 0.0283168466\nbfo <- hydroEvents::baseflowB(m$q, alpha = alpha)\nbf <- as.numeric(bfo$bf); bfi <- as.numeric(bfo$bfi)\nev <- hydroEvents::eventBaseflow(m$q, BFI_Th = 0.5, bfi = bfi)\nif (!NROW(ev)) fail(\"hydroEvents found no quickflow events\")\nrows <- lapply(seq_len(nrow(ev)), function(i) {\n  k <- ev$srt[i]:ev$end[i]; kp <- max(1, ev$srt[i] - win):ev$end[i]\n  qf_mm <- sum(pmax(m$q[k] - bf[k], 0)) * to_m3s * 86400 / (area * 1e6) * 1000\n  rain <- sum(m$p[kp]); j <- k[which.max(m$q[k])]\n  data.frame(date = m$date[ev$srt[i]], end_date = m$date[ev$end[i]], rain_mm = rain, quickflow_mm = qf_mm,\n             peak = m$q[j], peak_date = m$date[j], runoff_coefficient = if (rain > 0) qf_mm / rain else NA_real_)\n})\ntab <- do.call(rbind, rows)\nif (!is.null(p$min_quickflow)) tab <- tab[tab$quickflow_mm >= as.numeric(p$min_quickflow), ]\nnames(tab)[names(tab) == \"peak\"] <- if (to_m3s == 1) \"peak_cms\" else \"peak_cfs\"\npath <- out(\"rainfall_runoff_events.csv\"); write.csv(tab, path, row.names = FALSE)\ncomplete(list(output_file = path, events = nrow(tab), events_with_rain = sum(tab$rain_mm > 0),\n  median_runoff_coefficient = stats::median(tab$runoff_coefficient, na.rm = TRUE),\n  baseflow_index = sum(bf) / sum(m$q), bf_alpha = alpha, pairing_window_days = win, drainage_area_km2 = area,\n  flow_days_interpolated = gaps, days = nrow(m)))\n",
+        "inputs": {
+          "file": "Analysis\\q1\\qaqc\\usgs_08378500_daily_qaqc.csv",
+          "precipitation": "Data\\climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a\\open_meteo_35.7086_-105.6825.csv",
+          "drainage_area_km2": 489.5,
+          "pairing_window_days": 3
+        },
+        "output_dir": "Analysis/q1/events",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:31:41.247Z",
+      "completedAt": "2026-11-13T03:31:43.585Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-31-42-381Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/events/rainfall_runoff_events.csv",
+        "events": 75,
+        "events_with_rain": 75,
+        "median_runoff_coefficient": 0.0865845037199529,
+        "baseflow_index": 0.664291415000174,
+        "bf_alpha": 0.925,
+        "pairing_window_days": 3,
+        "drainage_area_km2": 489.5,
+        "flow_days_interpolated": 0,
+        "days": 4383,
+        "script": ".hydroclaw/scripts/20261113T033143Z_events.R",
+        "packages": {
+          "hydroEvents": "0.13.0"
+        },
+        "method_id": "ev.hydroevents_baseflow@r:hydroEvents",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "fig_events",
+      "skill": "hydro-plot-timeseries",
+      "capability": "figure.timeseries",
+      "purpose": "Event runoff coefficients over time",
+      "runtime": "python",
+      "dependsOn": [
+        "events"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "files": "Analysis/q1/events/rainfall_runoff_events.csv",
+        "col": "runoff_coefficient",
+        "title": "Event runoff coefficients",
+        "ylabel": "Runoff coefficient (-)",
+        "output_name": "event_runoff_coefficients",
+        "output_dir": "Analysis/q1/fig_events",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:31:43.585Z",
+      "completedAt": "2026-11-13T03:31:48.305Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-31-44-993Z_hydro-plot-timeseries.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Analysis\\q1\\fig_events\\event_runoff_coefficients.png",
+        "outputs": [
+          "Analysis\\q1\\fig_events\\event_runoff_coefficients.png",
+          "Analysis\\q1\\fig_events\\event_runoff_coefficients.pdf"
+        ],
+        "series_plotted": 1,
+        "claim_result": {
+          "plot_created": true,
+          "series_plotted": 1
+        }
+      }
+    },
+    {
+      "id": "study_map",
+      "skill": "hydro-map-study-area",
+      "capability": "map.study_area",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:31:35.873Z",
+      "completedAt": "2026-11-13T03:31:46.472Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-31-38-353Z_hydro-map-study-area.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/study_map/study_map.png",
+        "outputs": [
+          "Analysis/q1/study_map/study_map.png",
+          "Analysis/q1/study_map/places.csv"
+        ],
+        "places": [
+          {
+            "id": "08378500",
+            "kind": "USGS gage",
+            "name": "PECOS RIVER NEAR PECOS, NM",
+            "lat": 35.70835,
+            "lon": -105.6827028,
+            "basin_km2": 445
+          }
+        ],
+        "basemap": "cartopy",
+        "tables": [
+          {
+            "name": "Study places",
+            "columns": [
+              "id",
+              "kind",
+              "name",
+              "lat",
+              "lon",
+              "basin_mi2"
+            ],
+            "rows": [
+              [
+                "08378500",
+                "USGS gage",
+                "PECOS RIVER NEAR PECOS, NM",
+                35.7084,
+                -105.6827,
+                171.8
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    },
+    {
+      "id": "data_overview",
+      "skill": "hydro-data-overview",
+      "capability": "figure.data_coverage",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "runtime": "python",
+      "dependsOn": [
+        "flow",
+        "climate"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T03:31:38.066Z",
+      "completedAt": "2026-11-13T03:31:45.317Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T03-31-41-150Z_hydro-data-overview.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/data_overview/data_coverage.png",
+        "outputs": [
+          "Analysis/q1/data_overview/data_coverage.png",
+          "Analysis/q1/data_overview/datasets.csv"
+        ],
+        "n_datasets": 2,
+        "min_completeness_pct": 100,
+        "tables": [
+          {
+            "name": "Datasets",
+            "columns": [
+              "label",
+              "source",
+              "interval",
+              "first",
+              "last",
+              "records",
+              "completeness_pct",
+              "longest_gap_days",
+              "version",
+              "retrieved",
+              "questions"
+            ],
+            "rows": [
+              [
+                "Q1  08378500 daily",
+                "fetch.streamflow.daily",
+                "daily",
+                "2012-10-01",
+                "2024-09-30",
+                4383,
+                100,
+                0,
+                "v1",
+                "2026-11-13",
+                "q1"
+              ],
+              [
+                "Q1  climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a climate.daily",
+                "fetch.climate.daily",
+                "daily",
+                "2012-10-01",
+                "2024-09-30",
+                4383,
+                100,
+                0,
+                "v1",
+                "2026-11-13",
+                "q1"
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    }
+  ]
+}

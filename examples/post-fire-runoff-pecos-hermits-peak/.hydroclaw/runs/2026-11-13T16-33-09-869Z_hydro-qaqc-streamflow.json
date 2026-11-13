@@ -1,0 +1,61 @@
+{
+  "skill": "hydro-qaqc-streamflow",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "75879767316a79e5eae3b563c25a60a603f8a318b464e422447bd306d52f8139",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "qaqc.streamflow"
+  ],
+  "method": "Negative-value, gap and outlier screening with linear interpolation of short gaps",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794587584142-bfef9b",
+    "step": "qaqc",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T16:33:09.869Z",
+  "finishedAt": "2026-11-13T16:33:10.262Z",
+  "exitCode": 0,
+  "params": {
+    "file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+    "max_gap_days": 7,
+    "output_dir": "Analysis/q1/qaqc",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv": "5bb24f5151846c84716619b139daa9da5ac3690eac7a71b4ca392fc8e2415501"
+  },
+  "outputs": {
+    "Analysis\\q1\\qaqc\\usgs_08378500_daily_qaqc.csv": "06623fccc025ea80eb3a31f81ca25c76f37cdd016b4dd69356884b3c836d116e"
+  },
+  "result": {
+    "type": "complete",
+    "input_file": "Data\\streamflow-daily_08378500_daily_2012-10-01_2024-09-30\\usgs_08378500_daily.csv",
+    "output_file": "Analysis\\q1\\qaqc\\usgs_08378500_daily_qaqc.csv",
+    "total_days": 4383,
+    "record_years": 12,
+    "negative_values_removed": 0,
+    "gaps_detected": 0,
+    "gaps_filled": 0,
+    "outliers_flagged": 0,
+    "gap_fraction": 0,
+    "min_flow": 9.24,
+    "max_flow": 1210,
+    "claim_result": {
+      "no_negative_flow": true,
+      "gap_fraction_lt_05": true,
+      "record_gt_10yr": true,
+      "record_gt_20yr": false,
+      "record_gt_30yr": false,
+      "record_years": 12
+    }
+  }
+}

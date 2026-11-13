@@ -166,6 +166,10 @@
           "type": "number[]",
           "description": "west, south, east, north (decimal degrees)"
         },
+        "geometry": {
+          "type": "string",
+          "description": "GeoJSON of a basin or area; its bounding box (padded by two MRMS cells) is used when bbox is not given"
+        },
         "start": {
           "type": "string",
           "description": "ISO 8601, UTC"
@@ -347,6 +351,10 @@
         "lid": {
           "type": "string",
           "description": "NWS location id, e.g. HNTT2"
+        },
+        "site": {
+          "type": "string",
+          "description": "USGS site number; NWPS maps it to its forecast point"
         }
       },
       "guidance": {

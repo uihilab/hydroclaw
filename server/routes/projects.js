@@ -6,6 +6,7 @@ import { spawn } from 'child_process';
 import os from 'os';
 import { addProjectManually, getWorkspaceRootFromConfig, setWorkspaceRootInConfig } from '../projects.js';
 import { IS_PLATFORM } from '../constants/config.js';
+import { fileURLToPath } from 'url';
 
 const router = express.Router();
 
@@ -402,6 +403,56 @@ router.post('/create-workspace', async (req, res) => {
  * POST /api/projects/workflow-brief
  * Body: { projectPath, workflow: { id, title, description, recipe, skills, datasets, outputs } }
  */
+// ── Worked examples shipped with HydroClaw (examples/) ──────────────────────
+// Each is a study folder (or a folder of study instances). Opening one copies it into the
+// workspace folder and adds it like an existing workspace, so the shipped copy never changes.
+const EXAMPLES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'examples');
+const isStudyDir = (dir) => fs.access(path.join(dir, '.hydroclaw')).then(() => true, () => false);
+async function listExamples() {
+  const out = [];
+  for (const e of await fs.readdir(EXAMPLES_DIR, { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory()) continue;
+    const dir = path.join(EXAMPLES_DIR, e.name);
+    const readme = await fs.readFile(path.join(dir, 'README.md'), 'utf8').catch(() => '');
+    const title = (readme.match(/^#\s+(?:Example:\s*)?(.+)$/m) || [])[1]?.trim() || e.name;
+    const description = readme.split(/\r?\n\r?\n/).map((s) => s.trim()).find((s) => s && !/^[#|]/.test(s)) || '';
+    let instances = [];
+    if (await isStudyDir(dir)) instances = [''];
+    else {
+      for (const d of await fs.readdir(dir, { withFileTypes: true })) {
+        if (d.isDirectory() && await isStudyDir(path.join(dir, d.name))) instances.push(d.name);
+      }
+    }
+    if (instances.length) out.push({ name: e.name, title: title.charAt(0).toUpperCase() + title.slice(1), description: description.replace(/\s+/g, ' ').slice(0, 280), instances });
+  }
+  return out;
+}
+
+router.get('/examples', async (req, res) => {
+  try {
+    res.json({ examples: await listExamples() });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/examples/open', async (req, res) => {
+  try {
+    const { name, instance = '' } = req.body || {};
+    const example = (await listExamples()).find((x) => x.name === name);
+    if (!example || !example.instances.includes(instance)) {
+      return res.status(404).json({ error: `No example '${name}${instance ? `/${instance}` : ''}'` });
+    }
+    const dest = path.join(await getWorkspacesRoot(), `Example-${name}${instance ? `-${instance}` : ''}`);
+    const exists = await fs.access(dest).then(() => true, () => false);
+    if (!exists) await fs.cp(path.join(EXAMPLES_DIR, name, instance), dest, { recursive: true });
+    const project = await addProjectManually(dest, `${example.title}${instance ? ` (${instance})` : ''}`, req.user?.id);
+    res.json({ success: true, project, path: dest, reused: exists });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.post('/workflow-brief', async (req, res) => {
   try {
     const { projectPath, workflow } = req.body;

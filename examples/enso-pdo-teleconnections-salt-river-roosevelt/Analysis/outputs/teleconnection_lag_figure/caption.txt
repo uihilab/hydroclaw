@@ -1,0 +1,1 @@
+Monthly anomaly correlations with climate indices; positive lags mean the index leads the hydrologic response. Error bars are approximate pointwise 95% Fisher-z intervals using the recorded effective sample size. They are not simultaneous confidence intervals or forecast skill estimates.

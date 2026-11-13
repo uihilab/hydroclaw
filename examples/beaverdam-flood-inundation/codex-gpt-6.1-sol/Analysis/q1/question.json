@@ -66,6 +66,31 @@
         "site": "01643880",
         "start": "2014-05-16T06:00:00Z"
       }
+    },
+    {
+      "id": "streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a",
+      "folder": "Data/streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a",
+      "step": "fetch_surface_marks",
+      "source": "fetch.streamflow.peaks",
+      "request": {
+        "bbox": [
+          -77.77,
+          39,
+          -77.63,
+          39.08
+        ],
+        "end": "2014-05-16T22:00:00Z",
+        "inflow_csv": "Analysis/q1/check_inflow/inflow_15min_utc.csv",
+        "site": "01643880",
+        "site_lat": 39.0377222,
+        "site_lon": -77.72225,
+        "sites": [
+          "01643880",
+          "01643805",
+          "01644000"
+        ],
+        "start": "2014-05-16T06:00:00Z"
+      }
     }
   ],
   "steps": [
@@ -100,10 +125,13 @@
     {
       "id": "fig_inundation_simulation",
       "what": "Map of sites, polygons or a gridded field of dynamic 2-d flood inundation (shallow-water equations) on a dem, forced by an observed hydrograph and/or rainfall",
-      "method": "figure.map.cartopy@python:cartopy",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
       "status": "ready",
       "reads": {
-        "datasets": [],
+        "datasets": [
+          "geo-dem_usgs-3dep-dem_98eef2",
+          "streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a"
+        ],
         "steps": [
           "inundation_simulation",
           "roughness_low",
@@ -142,12 +170,17 @@
     {
       "id": "inflow_hydrograph",
       "what": "Time-series figure",
-      "method": "hydro-plot-timeseries",
+      "method": "figure.timeseries.matplotlib@python:matplotlib",
       "status": "ready",
       "reads": {
-        "datasets": [],
+        "datasets": [
+          "streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a"
+        ],
         "steps": [
-          "check_inflow"
+          "check_inflow",
+          "inundation_simulation",
+          "roughness_low",
+          "roughness_high"
         ],
         "questions": []
       },
@@ -186,6 +219,58 @@
       "folder": "Analysis/q1/roughness_high"
     },
     {
+      "id": "fetch_surface_marks",
+      "what": "Annual peak streamflow (water-year maxima with qualification codes)",
+      "method": "fetch.nwis_peaks@python:dataretrieval",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a"
+    },
+    {
+      "id": "anim_inundation",
+      "what": "Animation of a gridded field over time (flood depth, snow cover, vegetation or water index, land cover across years)",
+      "method": "figure.animation.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "geo-dem_usgs-3dep-dem_98eef2",
+          "streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a"
+        ],
+        "steps": [
+          "check_inflow",
+          "inundation_simulation",
+          "roughness_low",
+          "roughness_high"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/anim_inundation"
+    },
+    {
+      "id": "flood_velocity_profiling",
+      "what": "Multi-panel figure comparing places on shared axes",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "geo-dem_usgs-3dep-dem_98eef2",
+          "streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a"
+        ],
+        "steps": [
+          "check_inflow",
+          "inundation_simulation",
+          "roughness_low",
+          "roughness_high"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/flood_velocity_profiling"
+    },
+    {
       "id": "study_map",
       "what": "Map of the study area: gauges, stations and basins, with a locator",
       "method": "hydro-map-study-area",
@@ -205,7 +290,8 @@
       "reads": {
         "datasets": [
           "geo-dem_usgs-3dep-dem_98eef2",
-          "waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a"
+          "waterquality-continuous_01643880_2014-05-16t06-00-00z_2014-05-16t22-00-00z_c7121a",
+          "streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a"
         ],
         "steps": [],
         "questions": []
@@ -213,5 +299,5 @@
       "folder": "Analysis/q1/data_overview"
     }
   ],
-  "updatedAt": "2026-11-09T05:52:58.520Z"
+  "updatedAt": "2026-11-13T17:45:02.257Z"
 }

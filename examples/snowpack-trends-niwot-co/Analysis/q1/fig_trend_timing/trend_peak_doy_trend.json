@@ -1,0 +1,17 @@
+{
+ "column": "peak_doy",
+ "n": 33,
+ "first_year": 1992,
+ "last_year": 2024,
+ "sen_slope_per_year": -0.10727969348659003,
+ "sen_slope_per_decade": -1.0727969348659003,
+ "slope_95ci_per_year": [
+  -0.9,
+  0.5
+ ],
+ "intercept": 416.41762452107275,
+ "mk_S": -33.0,
+ "mk_z": -0.4963975461087479,
+ "mk_p": 0.6196139560375715,
+ "kendall_tau": -0.0625
+}

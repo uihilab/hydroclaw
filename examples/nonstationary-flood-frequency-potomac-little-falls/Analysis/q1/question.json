@@ -1,0 +1,219 @@
+{
+  "id": "q1",
+  "text": "Are annual flood peaks at this gage non-stationary in time or with temperature, and how do time-varying design floods differ from the stationary Bulletin 17C estimates?",
+  "kind": "question",
+  "recipe": "nonstationary-flood-frequency",
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "01646500"
+      ],
+      "stations": [],
+      "domains": []
+    },
+    "period": {
+      "start": "1940-10-01",
+      "end": "2024-09-30"
+    },
+    "variables": [],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30",
+      "folder": "Data/streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30",
+      "step": "peaks",
+      "source": "fetch.streamflow.peaks",
+      "request": {
+        "end": "2024-09-30",
+        "product": "peaks",
+        "site": "01646500",
+        "start": "1940-10-01"
+      }
+    },
+    {
+      "id": "climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4",
+      "folder": "Data/climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4",
+      "step": "climate",
+      "source": "fetch.climate.daily",
+      "request": {
+        "end": "2024-09-30",
+        "lat": 38.9497,
+        "lon": -77.1275,
+        "start": "1940-10-01",
+        "variables": "temperature_2m_mean"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "peaks",
+      "what": "Annual peak discharge for every water year on record",
+      "method": "hydro-fetch-usgs",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30"
+    },
+    {
+      "id": "climate",
+      "what": "Daily mean air temperature at the gage (ERA5 via Open-Meteo, 1940 onward) for the covariate",
+      "method": "hydro-open-meteo-fetch",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4"
+    },
+    {
+      "id": "temp_annual",
+      "what": "Water-year mean temperature as the climate covariate",
+      "method": "hydro-resample",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/temp_annual"
+    },
+    {
+      "id": "stationary",
+      "what": "Stationary Bulletin 17C design floods for 2-500 year return periods with 90% confidence limits (the baseline)",
+      "method": "hydro-flood-frequency",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/stationary"
+    },
+    {
+      "id": "trend",
+      "what": "Monotonic trend and change point in annual peaks (Mann-Kendall, Sen slope, Pettitt)",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend"
+    },
+    {
+      "id": "ns_time",
+      "what": "GEV with location linear in water year, against the stationary GEV by likelihood-ratio test (and log-scale linear in year if that improves the fit); write CSV (date, rl_2, rl_10, rl_100) of effective return levels for each peak year, plus the deviances, parameters and p-values",
+      "method": "gev.nonstationary_mle@r:extRemes",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/ns_time"
+    },
+    {
+      "id": "ns_temp",
+      "what": "GEV with location linear in water-year mean temperature, against the stationary GEV by likelihood-ratio test; effective 10- and 100-year floods at the record's 10th, 50th and 90th temperature percentiles",
+      "method": "gev.nonstationary_mle@r:extRemes",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30"
+        ],
+        "steps": [
+          "temp_annual"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/ns_temp"
+    },
+    {
+      "id": "magnification",
+      "what": "Flood magnification and recurrence-reduction factors over 10 years from the log-linear trend in peaks (Vogel et al. 2011), and the risk of exceeding the stationary 100-year flood over a 50-year design life",
+      "method": "nsffa.magnification_ln2@python:statsmodels",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/magnification"
+    },
+    {
+      "id": "fig_curve",
+      "what": "Stationary frequency curve with confidence limits and Weibull-plotted peaks",
+      "method": "hydro-plot-frequency",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "stationary"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_curve"
+    },
+    {
+      "id": "fig_levels",
+      "what": "Annual peaks with the time-varying 10- and 100-year floods",
+      "method": "hydro-plot-timeseries",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30"
+        ],
+        "steps": [
+          "ns_time"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_levels"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30",
+          "climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/data_overview"
+    }
+  ],
+  "updatedAt": "2026-11-13T03:27:58.316Z"
+}

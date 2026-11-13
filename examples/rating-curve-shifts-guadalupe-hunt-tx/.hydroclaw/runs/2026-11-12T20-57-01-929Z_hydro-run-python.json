@@ -1,0 +1,76 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794517002222-3ef3bb",
+    "step": "measurements",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T20:57:01.929Z",
+  "finishedAt": "2026-11-12T20:57:19.840Z",
+  "exitCode": 0,
+  "params": {
+    "name": "measurements",
+    "method_id": "fetch.nwis_field_measurements@python:dataretrieval",
+    "packages": [
+      "dataretrieval"
+    ],
+    "imports": [
+      "dataretrieval"
+    ],
+    "script": "import pandas as pd\nfrom dataretrieval import waterdata\np=inputs()\nsite=str(p.get('site') or p.get('sites') or '').strip()\nif not site: fail('site (USGS site number) is required')\nsite=site if site.upper().startswith('USGS-') else 'USGS-'+site\nstart=str(p.get('start') or '1800-01-01'); end=str(p.get('end') or pd.Timestamp.utcnow().strftime('%Y-%m-%d'))\ndf,_=waterdata.get_field_measurements(monitoring_location_id=site,parameter_code=['00060','00065'],time=f'{start}/{end}')\nif df is None or df.empty: fail(f'No field measurements for {site} between {start} and {end}')\ndf=pd.DataFrame(df.drop(columns='geometry',errors='ignore'))\n# Visit time: date plus time of day (UTC offset carried by the service)\ntod=df['time_of_day'].astype(str).where(df['time_of_day'].notna(),'00:00:00+00:00')\ndf['datetime']=pd.to_datetime(pd.to_datetime(df['time']).dt.strftime('%Y-%m-%d')+'T'+tod,utc=True,errors='coerce')\ndf['value']=pd.to_numeric(df['value'],errors='coerce')\nq=df[df.parameter_code=='00060']\ngh=df[df.parameter_code=='00065']\n# Gage height of the visit: the mean gage height reading, else the mean of the visit's readings\nghm=gh[gh.reading_type.astype(str).str.lower()=='meangageheight'].groupby('field_visit_id')['value'].mean()\ngha=gh.groupby('field_visit_id')['value'].mean()\ngh_visit=ghm.combine_first(gha)\nghu=gh.groupby('field_visit_id')['unit_of_measure'].first()\nrows=[]\nfor _,r in q.sort_values('datetime').iterrows():\n    v=r['field_visit_id']; h=gh_visit.get(v); hu=ghu.get(v)\n    qcf=r['value'] if r['unit_of_measure']=='ft^3/s' else None\n    if r['unit_of_measure'] not in ('ft^3/s','m^3/s'): fail('Unexpected discharge unit '+str(r['unit_of_measure']))\n    qm=qcf*0.028316846592 if qcf is not None else r['value']\n    hm=None if h is None or pd.isna(h) else (h*0.3048 if hu=='ft' else h)\n    rows.append({'date':r['datetime'].strftime('%Y-%m-%dT%H:%M:%SZ') if pd.notna(r['datetime']) else None,'site':site,'field_visit_id':v,\n                 'discharge_m3s':qm,'gage_height_m':hm,'discharge_cfs':qcf,'gage_height_ft':h if hu=='ft' else None,\n                 'measurement_rated':r.get('measurement_rated'),'observing_procedure':r.get('observing_procedure'),'control_condition':r.get('control_condition'),\n                 'approval_status':r.get('approval_status'),'qualifier':r.get('qualifier'),'measuring_agency':r.get('measuring_agency')})\nif not rows: fail(f'No discharge measurements for {site} between {start} and {end}')\nres=pd.DataFrame(rows)\npath=out('field_measurements.csv'); res.to_csv(path,index=False)\ncomplete({'output_file':str(path),'site':site,'rows':len(res),'paired_with_gage_height':int(res.gage_height_m.notna().sum()),\n          'start':res.date.dropna().iloc[0],'end':res.date.dropna().iloc[-1],'requested_start':start,'requested_end':end,\n          'units':{'discharge_m3s':'m3/s','gage_height_m':'m','discharge_cfs':'ft3/s','gage_height_ft':'ft'},'time_zone':'UTC',\n          'ratings':res.measurement_rated.fillna('unrated').value_counts().astype(int).to_dict(),'source':'USGS Water Data API field-measurements (dataretrieval.waterdata.get_field_measurements)'})\n",
+    "inputs": {
+      "site": "08165500",
+      "start": "1991-10-01",
+      "end": "2024-09-30"
+    },
+    "output_dir": "Data/streamflow-measurements_08165500_1991-10-01_2024-09-30"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-measurements_08165500_1991-10-01_2024-09-30\\field_measurements.csv": "5f23664ed50880d710f28c20930d2deebf24f961ffeb500edb46b9e7047e08f0"
+  },
+  "result": {
+    "output_file": "Data\\streamflow-measurements_08165500_1991-10-01_2024-09-30\\field_measurements.csv",
+    "site": "USGS-08165500",
+    "rows": 227,
+    "paired_with_gage_height": 227,
+    "start": "1991-10-08T21:00:00Z",
+    "end": "2024-09-05T17:26:34Z",
+    "requested_start": "1991-10-01",
+    "requested_end": "2024-09-30",
+    "units": {
+      "discharge_m3s": "m3/s",
+      "gage_height_m": "m",
+      "discharge_cfs": "ft3/s",
+      "gage_height_ft": "ft"
+    },
+    "time_zone": "UTC",
+    "ratings": {
+      "Fair": 135,
+      "Good": 78,
+      "Poor": 14
+    },
+    "source": "USGS Water Data API field-measurements (dataretrieval.waterdata.get_field_measurements)",
+    "script": ".hydroclaw/scripts/20261112T205704Z_measurements.py",
+    "script_sha256": "3d771b1cb1a81753c33804055933b406dfda4ca1f8f38241aad0727970bb2170",
+    "packages": {
+      "dataretrieval": "1.4.0"
+    },
+    "method_id": "fetch.nwis_field_measurements@python:dataretrieval",
+    "type": "complete"
+  }
+}

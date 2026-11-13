@@ -13,6 +13,7 @@ Nothing here alters the figure. Any failure is reported on stderr and the save g
 import base64
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -141,8 +142,36 @@ def _image(im, extent=None, origin=None):
     return out
 
 
+def _geo(ax):
+    """For a map panel, a function (artist transform, xy) -> longitude/latitude; None otherwise.
+
+    Cartopy axes: artists drawn in the axes' projection are converted to longitude/latitude;
+    artists drawn with transform=<a longitude/latitude CRS> already hold longitude/latitude.
+    Plain axes count as a map when their labels name longitude and latitude and their limits fit.
+    """
+    proj = getattr(ax, 'projection', None)
+    if proj is not None and type(ax).__name__ == 'GeoAxes':
+        try:
+            import cartopy.crs as ccrs
+        except Exception:
+            return None
+        pc = ccrs.PlateCarree()
+
+        def to_ll(tr, xy):
+            xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+            if tr is not None and tr != ax.transData:
+                return xy
+            return pc.transform_points(proj, xy[:, 0], xy[:, 1])[:, :2]
+        return to_ll
+    xl, yl = ax.get_xlim(), ax.get_ylim()
+    if (re.search('lon', ax.get_xlabel() or '', re.I) and re.search('lat', ax.get_ylabel() or '', re.I)
+            and max(abs(v) for v in xl) <= 180 and max(abs(v) for v in yl) <= 90):
+        return lambda tr, xy: np.asarray(xy, dtype=float).reshape(-1, 2)
+    return None
+
+
 def _axes(ax):
-    from matplotlib.collections import PathCollection, PolyCollection
+    from matplotlib.collections import LineCollection, PatchCollection, PathCollection, PolyCollection
     from matplotlib.container import BarContainer
     from matplotlib.image import AxesImage
     from matplotlib.patches import Rectangle
@@ -153,6 +182,13 @@ def _axes(ax):
          'ylim': _dates(ax.get_ylim()) if _is_date_axis(ax.yaxis) else [_num(v) for v in ax.get_ylim()],
          'aspect': 'equal' if ax.get_aspect() in ('equal', 1.0) else 'auto',
          'lines': [], 'points': [], 'bars': [], 'bands': [], 'images': []}
+    geo = _geo(ax)
+    if geo:
+        x0, x1 = ax.get_xlim()
+        y0, y1 = ax.get_ylim()
+        ll = geo(ax.transData, [[x0, y0], [x1, y0], [x0, y1], [x1, y1]])
+        d.update({'geo': True, 'shapes': [],
+                  'bounds': [_num(np.nanmin(ll[:, 0])), _num(np.nanmin(ll[:, 1])), _num(np.nanmax(ll[:, 0])), _num(np.nanmax(ll[:, 1]))]})
     for ln in ax.get_lines():
         xy = np.array(ln.get_xydata(), dtype=float)
         # axhline/axvline (thresholds, dates of events) are drawn in axes fractions on one axis
@@ -164,7 +200,9 @@ def _axes(ax):
             xy[:, 0] = np.interp(xy[:, 0], [0, 1], ax.get_xlim())
         if len(xy) and not y_data:
             xy[:, 1] = np.interp(xy[:, 1], [0, 1], ax.get_ylim())
-        x, y = _xy(ax, xy, keep_extremes=True)
+        if geo:
+            xy = geo(ln.get_transform(), xy)
+        x, y = _xy(ax, xy, keep_extremes=not geo)
         if x is None:
             continue
         d['lines'].append({'label': _label(ln), 'color': _color(ln.get_color()), 'width': _num(ln.get_linewidth()),
@@ -172,7 +210,7 @@ def _axes(ax):
                            'x': x, 'y': y})
     for c in ax.collections:
         if isinstance(c, PathCollection):
-            x, y = _xy(ax, c.get_offsets())
+            x, y = _xy(ax, geo(c.get_offset_transform(), c.get_offsets()) if geo else c.get_offsets())
             if x is None:
                 continue
             fc = c.get_facecolors()
@@ -186,6 +224,16 @@ def _axes(ax):
             got = _image(c, extent=ext, origin='upper' if flip else 'lower')
             if got:
                 d['images'].append(got)
+        elif geo and isinstance(c, (PolyCollection, PatchCollection, LineCollection)):
+            # outlines and lines on a map (basins, rivers, gauges' catchments drawn by geopandas)
+            fc, ec = c.get_facecolor(), c.get_edgecolor()
+            filled = len(fc) and fc[0][3] > 0
+            for path in c.get_paths()[:300]:
+                for ring in path.to_polygons(closed_only=False)[:20]:
+                    x, y = _xy(ax, geo(c.get_transform(), ring))
+                    if x is not None:
+                        d['shapes'].append({'label': _label(c), 'line': _color(ec[0]) if len(ec) else None,
+                                            'fill': _color(fc[0]) if filled else None, 'x': x, 'y': y})
         elif isinstance(c, PolyCollection):
             for path in c.get_paths()[:20]:
                 x, y = _xy(ax, path.vertices)
@@ -205,6 +253,12 @@ def _axes(ax):
             got = _image(im)
             if got:
                 d['images'].append(got)
+    if geo:
+        for got in d['images']:
+            # raster corners in longitude/latitude, so the viewer can lay it on a basemap
+            e0, e1, f0, f1 = got['extent']
+            ll = geo(ax.transData, [[e0, f0], [e1, f0], [e0, f1], [e1, f1]])
+            got['extent'] = [_num(np.nanmin(ll[:, 0])), _num(np.nanmax(ll[:, 0])), _num(np.nanmin(ll[:, 1])), _num(np.nanmax(ll[:, 1]))]
     return d
 
 

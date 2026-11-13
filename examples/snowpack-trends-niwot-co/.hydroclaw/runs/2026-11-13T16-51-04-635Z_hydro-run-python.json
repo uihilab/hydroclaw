@@ -1,0 +1,73 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794588655753-656a8e",
+    "step": "quality",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T16:51:04.635Z",
+  "finishedAt": "2026-11-13T16:51:07.269Z",
+  "exitCode": 0,
+  "params": {
+    "name": "quality",
+    "method_id": "completeness.pandas@python:pandas",
+    "packages": [
+      "pandas"
+    ],
+    "imports": [
+      "pandas"
+    ],
+    "script": "import json\nimport numpy as np\nimport pandas as pd\np=inputs()\nd=pd.read_csv(p[\"file\"])\ndc=p.get(\"date_col\",\"date\")\nif dc not in d: fail(\"Date column absent; columns: \"+\", \".join(d.columns))\nwanted=p.get(\"value_col\",\"swe\")\ncandidates=[c for c in [wanted,\"swe_mm\",\"snow_water_equivalent\",\"swe\"] if c in d]\ncandidates=list(dict.fromkeys(candidates))\nif wanted in d: vc=wanted\nelif len(candidates)==1: vc=candidates[0]\nelse: fail(\"Cannot identify the SWE column unambiguously: \"+\", \".join(d.columns))\ndates=pd.to_datetime(d[dc],errors=\"coerce\")\nif dates.isna().any(): fail(\"Invalid dates in daily input\")\nif dates.duplicated().any(): fail(\"Duplicate daily dates require review\")\nseries=pd.Series(pd.to_numeric(d[vc],errors=\"coerce\").to_numpy(),index=dates).sort_index()\nstart=pd.Timestamp(p[\"start\"]); end=pd.Timestamp(p[\"end\"])\nidx=pd.date_range(start,end,freq=\"D\")\nseries=series.reindex(idx)\nif series.notna().sum()==0: fail(\"No valid daily SWE observations in the scoped period\")\ndef longest(mask):\n    a=pd.Series(np.asarray(mask,dtype=bool))\n    return int(a.groupby(a.ne(a.shift()).cumsum()).sum().max()) if len(a) else 0\nwy=idx.year+(idx.month>=int(p.get(\"year_start_month\",10)))\nrows=[]\nfor year in sorted(set(wy)):\n    s=series[wy==year]\n    missing=s.isna()\n    rows.append({\"water_year\":int(year),\"expected_days\":len(s),\"valid_days\":int(s.notna().sum()),\"missing_days\":int(missing.sum()),\"coverage\":float(s.notna().mean()),\"longest_gap_days\":longest(missing),\"negative_days\":int((s<0).sum()),\"coverage_eligible\":bool(s.notna().mean()>=float(p.get(\"min_coverage\",.95))),\"fully_observed\":bool(s.notna().all())})\ntable=pd.DataFrame(rows)\npath=out(\"water_year_completeness.csv\"); table.to_csv(path,index=False)\nflags=[c for c in d if any(k in c.lower() for k in (\"flag\",\"quality\",\"qc\"))]\nflag_summary={c:{str(k):int(v) for k,v in d[c].fillna(\"<missing>\").value_counts().items()} for c in flags}\nmeta={\"value_col\":vc,\"input_units\":\"mm (fetch.snotel contract)\",\"expected_days\":len(idx),\"valid_days\":int(series.notna().sum()),\"missing_days\":int(series.isna().sum()),\"longest_gap_days\":longest(series.isna()),\"fully_observed_years\":int(table.fully_observed.sum()),\"coverage_eligible_years\":int(table.coverage_eligible.sum()),\"provider_quality_columns\":flags,\"provider_flags\":flag_summary,\"provider_flags_status\":\"retained; interpretation requires provider metadata\" if flags else \"not supplied by the fetched table; provider QC cannot be verified\",\"no_imputation\":True}\nwith open(out(\"quality_summary.json\"),\"w\") as f: json.dump(meta,f,indent=2)\ncomplete({\"output_file\":str(path),**meta})",
+    "inputs": {
+      "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+      "date_col": "date",
+      "value_col": "swe",
+      "year_start_month": 10,
+      "start": "1991-10-01",
+      "end": "2024-09-30",
+      "min_coverage": 1
+    },
+    "output_dir": "Analysis/q1/quality",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\quality\\water_year_completeness.csv": "10de802cf6ad9d0e1859b277a429af9f763d3ac22c652ca731945a9b0e9b83bc"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\quality\\water_year_completeness.csv",
+    "value_col": "swe_mm",
+    "input_units": "mm (fetch.snotel contract)",
+    "expected_days": 12054,
+    "valid_days": 12054,
+    "missing_days": 0,
+    "longest_gap_days": 0,
+    "fully_observed_years": 33,
+    "coverage_eligible_years": 33,
+    "provider_quality_columns": [],
+    "provider_flags": {},
+    "provider_flags_status": "not supplied by the fetched table; provider QC cannot be verified",
+    "no_imputation": true,
+    "script": ".hydroclaw/scripts/20261113T165105Z_quality.py",
+    "script_sha256": "3647afc1246c00142bc940655da3d4b9a3cac409bdf7be0d7608e4e871ce85e8",
+    "packages": {
+      "pandas": "3.1.1"
+    },
+    "method_id": "completeness.pandas@python:pandas",
+    "type": "complete"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "active": "q1",
+  "questions": [
+    {
+      "id": "q1",
+      "places": null,
+      "period": null,
+      "variables": null,
+      "text": "What is the watershed upstream of this outlet, what stream network does the DEM give, and what are its morphometric parameters?",
+      "auto": true,
+      "createdAt": "2026-11-13T03:25:12.894Z"
+    }
+  ]
+}

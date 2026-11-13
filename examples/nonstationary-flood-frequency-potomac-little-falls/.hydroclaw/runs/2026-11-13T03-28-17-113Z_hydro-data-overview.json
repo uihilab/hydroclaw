@@ -1,0 +1,92 @@
+{
+  "skill": "hydro-data-overview",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "72516cac788a0d0a942787485809b63ec641976c5d89ca190df706ce63001e1b",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.data_coverage"
+  ],
+  "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540478852-af1689",
+    "step": "data_overview",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:28:17.113Z",
+  "finishedAt": "2026-11-13T03:28:21.758Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/data_overview",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/data_overview/data_coverage.png": "8cb5362fd18f0c8775f88c7dda6b3474829be9c53d5c8a8611c584a33726d613",
+    "Analysis/q1/data_overview/datasets.csv": "80377e5c88d19d065b3a4775d1034ce9063d56fd13d5c885c124d27bced22fdc"
+  },
+  "result": {
+    "output_file": "Analysis/q1/data_overview/data_coverage.png",
+    "outputs": [
+      "Analysis/q1/data_overview/data_coverage.png",
+      "Analysis/q1/data_overview/datasets.csv"
+    ],
+    "n_datasets": 2,
+    "min_completeness_pct": 100,
+    "tables": [
+      {
+        "name": "Datasets",
+        "columns": [
+          "label",
+          "source",
+          "interval",
+          "first",
+          "last",
+          "records",
+          "completeness_pct",
+          "longest_gap_days",
+          "version",
+          "retrieved",
+          "questions"
+        ],
+        "rows": [
+          [
+            "Q1  01646500 peaks",
+            "fetch.streamflow.peaks",
+            "366 d",
+            "1941-04-07",
+            "2024-04-05",
+            84,
+            100,
+            272,
+            "v1",
+            "2026-11-13",
+            "q1"
+          ],
+          [
+            "Q1  climate-daily_temperature-2m-mean_1940-10-01_2024-09-30_0032c4 climate.daily",
+            "fetch.climate.daily",
+            "daily",
+            "1940-10-01",
+            "2024-09-30",
+            30681,
+            100,
+            0,
+            "v1",
+            "2026-11-13",
+            "q1"
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

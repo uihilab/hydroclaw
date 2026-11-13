@@ -1,0 +1,81 @@
+{
+  "skill": "hydro-map-study-area",
+  "skillVersion": "1.0.4",
+  "entrypointSha256": "0a790a3da1267c18e492b24dc775808e9c7dca66741db040e6396abd196dc081",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "map.study_area"
+  ],
+  "method": "Gage and basin locations from the USGS NLDI, tide stations from the NOAA CO-OPS metadata API; Natural Earth basemap via cartopy",
+  "references": [
+    "USGS_NLDI",
+    "NOAACOOPS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540319809-b4461d",
+    "step": "study_map",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:25:23.667Z",
+  "finishedAt": "2026-11-13T03:25:35.619Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/study_map",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/study_map/study_map.png": "ab85578e3f35110b0fdc17a1bc70465dd66b02c197fa1ecb635fea086a331b5b",
+    "Analysis/q1/study_map/places.csv": "b39e3eb54119056206fb7a72d39d015ac5bd96606cda4a096ff577ec5f0fd69c"
+  },
+  "result": {
+    "output_file": "Analysis/q1/study_map/study_map.png",
+    "outputs": [
+      "Analysis/q1/study_map/study_map.png",
+      "Analysis/q1/study_map/places.csv"
+    ],
+    "places": [
+      {
+        "id": "06727500",
+        "kind": "USGS gage",
+        "name": "FOURMILE CREEK AT ORODELL, CO",
+        "lat": 40.01866667,
+        "lon": -105.32625,
+        "basin_km2": 62.8
+      }
+    ],
+    "basemap": "cartopy",
+    "tables": [
+      {
+        "name": "Study places",
+        "columns": [
+          "id",
+          "kind",
+          "name",
+          "lat",
+          "lon",
+          "basin_mi2"
+        ],
+        "rows": [
+          [
+            "06727500",
+            "USGS gage",
+            "FOURMILE CREEK AT ORODELL, CO",
+            40.0187,
+            -105.3263,
+            24.2
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

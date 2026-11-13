@@ -1,4 +1,5 @@
-# Seasonal water-supply forecast by principal-components regression (Garen 1992; NRCS practice),
+# Output rows are dated by the last day of the target period. Seasonal water-supply forecast by
+# principal-components regression (Garen 1992; NRCS practice),
 # with pls::pcr (Mevik and Wehrens 2007). For each water year the predictors are, at every snow
 # station, SWE on the forecast date and precipitation accumulated from the start of the water year
 # through that date; the target is the streamflow volume (m3) over the target period. Predictors
@@ -6,7 +7,8 @@
 # RMSE unless n_components is given. Hindcasts are the leave-one-out predictions; forecast
 # quantiles for each exceedance probability are the fitted value plus the standard normal quantile
 # of the non-exceedance probability times the jackknife standard error (Garen 1992).
-# Inputs: predictors = daily station CSV (long format with a station column, or one station) with
+# Inputs: predictors = daily station CSV (long format with a station column), or a list of station
+# files, with
 # SWE (snow_water_equivalent[_mm|_in], swe) and accumulated water-year precipitation
 # (precipitation_cumulative[_mm]) or complete daily precipitation (precipitation[_mm|_in], prcp);
 # flow = daily discharge (discharge [m3 s-1], discharge_cms or discharge_cfs, flow_cfs).
@@ -22,7 +24,10 @@ m0 <- num(p$year_start_month, 10)
 miny <- num(p$min_years, 15)
 read_dated <- function(key) {
   if (is.null(p[[key]])) fail(sprintf("input '%s' is missing", key))
-  x <- utils::read.csv(p[[key]], check.names = FALSE)
+  read_dated_path(p[[key]], key)
+}
+read_dated_path <- function(path, key) {
+  x <- utils::read.csv(path, check.names = FALSE)
   dc <- names(x)[tolower(names(x)) %in% c("date", "datetime", "time")][1]
   if (is.na(dc)) fail(sprintf("input '%s' has no date column", key))
   x$.date <- as.Date(substr(as.character(x[[dc]]), 1, 10)); x[!is.na(x$.date), ]
@@ -36,7 +41,14 @@ pick <- function(x, names_, units, what) {
   }
   fail(sprintf("no %s column (columns: %s)", what, paste(names(x), collapse = ", ")))
 }
-pr <- read_dated("predictors")
+# predictors: one long-format file, or several station files (one per fetch step)
+pf <- unlist(p$predictors)
+if (!length(pf)) fail("input 'predictors' is missing")
+pr <- do.call(rbind, lapply(seq_along(pf), function(i) {
+  x <- read_dated_path(pf[[i]], "predictors")
+  if (!"station" %in% names(x)) x$station <- if (length(pf) > 1) sprintf("station%d", i) else "station"
+  x[, unique(c(".date", "station", setdiff(names(x), c(".date", "station"))))]
+}))
 if (!"station" %in% names(pr)) pr$station <- "station"
 sw <- pick(pr, c("snow_water_equivalent", "swe", "wteq"), to_mm, "SWE")
 # water-year-to-date precipitation: the accumulated gauge (SNOTEL PREC, precipitation_cumulative) on the
@@ -85,7 +97,7 @@ se <- sqrt(mean((train$volume_m3 - loo)^2))
 nse_loo <- 1 - sum((train$volume_m3 - loo)^2) / sum((train$volume_m3 - mean(train$volume_m3))^2)
 allx <- tab[ok, , drop = FALSE]
 fitted_all <- as.numeric(predict(fit, newdata = allx[, preds, drop = FALSE], ncomp = k))
-res <- data.frame(water_year = allx$water_year, observed_volume_m3 = allx$volume_m3, fitted_m3 = round(fitted_all))
+res <- data.frame(date = format(vapply(allx$water_year, function(y) as.numeric(day_in(y, tp[2])), 0) + as.Date("1970-01-01")), water_year = allx$water_year, observed_volume_m3 = allx$volume_m3, fitted_m3 = round(fitted_all))
 res$loo_hindcast_m3 <- NA; res$loo_hindcast_m3[match(train$water_year, res$water_year)] <- round(loo)
 for (e in exc) res[[sprintf("exceed_%02d_m3", round(100 * e))]] <- round(pmax(0, fitted_all + stats::qnorm(1 - e) * se))
 path <- out("water_supply_forecast.csv"); utils::write.csv(res, path, row.names = FALSE)

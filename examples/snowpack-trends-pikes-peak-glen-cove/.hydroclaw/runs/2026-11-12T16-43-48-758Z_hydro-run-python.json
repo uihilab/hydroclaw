@@ -1,0 +1,82 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794501824311-ae4134",
+    "step": "snow_drought",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T16:43:48.758Z",
+  "finishedAt": "2026-11-12T16:43:51.569Z",
+  "exitCode": 0,
+  "params": {
+    "name": "snow_drought",
+    "method_id": "snow_drought.warm_dry@python:scipy",
+    "packages": [
+      "scipy",
+      "pandas"
+    ],
+    "imports": [
+      "scipy"
+    ],
+    "script": "# SWE against its climatology. MODE (set per library entry):\n#   percentile  daily SWE percentile rank and percent of median against the same calendar day of\n#               the base-period years (NRCS normals practice: water years 1991-2020, 1 Oct 1990-30 Sep 2020, by default)\n#   drought     warm or dry snow drought per water year (Harpold et al. 2017; Hatchett and McEvoy\n#               2018): SWE on the assessment date (or the water-year peak) below a percentile of the\n#               base period is a snow drought; it is warm when water-year-to-date precipitation is\n#               at or above its percentile threshold and dry when below.\n# Inputs: file = daily CSV with a date column and SWE (snow_water_equivalent[_mm|_in|_cm|_m], swe,\n# wteq); precip (drought) = daily precipitation, or a precipitation column of file. Columns can be\n# given as snow_water_equivalent_column and precipitation_column. Params: base_start (1990-10-01),\n# base_end (2020-09-30), year_start_month (10), min_years (10), percentile_kind (mean), date (04-01,\n# or 'peak'), swe_threshold_percentile (50), precip_threshold_percentile (50), min_coverage (0.9).\nimport numpy as np\nimport pandas as pd\nfrom scipy.stats import percentileofscore\n\nMODE = \"drought\"\np = inputs()\nALIASES = {'snow_water_equivalent': ['swe', 'wteq'], 'precipitation': ['precip', 'prcp', 'ppt']}\nTO_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'inches': 25.4}\n\n\ndef table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing; this method reads it\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d[dc] = pd.to_datetime(d[dc].astype(str).str[:10], errors='coerce')\n    return d.dropna(subset=[dc]).drop_duplicates(dc).set_index(dc).sort_index()\n\n\ndef column(d, var, key):\n    cols = [str(c) for c in d.columns]\n    given = p.get(f'{var}_column')\n    names = [var] + ALIASES[var]\n    pick, unit = None, ''\n    if given:\n        if given not in cols:\n            fail(f\"input '{key}' has no column '{given}'\")\n        pick = given\n        unit = next((given.lower()[len(n) + 1:] for n in names if given.lower().startswith(n + '_') and given.lower()[len(n) + 1:] in TO_MM), '')\n    else:\n        for n in names:\n            exact = [c for c in cols if c.lower() == n]\n            if exact:\n                pick = exact[0]\n                break\n            suff = [c for c in cols if c.lower().startswith(n + '_') and c.lower()[len(n) + 1:] in TO_MM]\n            if len(suff) == 1:\n                pick, unit = suff[0], suff[0].lower()[len(n) + 1:]\n                break\n    if pick is None:\n        fail(f\"input '{key}' has no {var} column (columns: {', '.join(cols)}); give {var}_column\")\n    v = pd.to_numeric(d[pick], errors='coerce') * (TO_MM[unit] if unit else 1.0)\n    return v.asfreq('D'), pick\n\n\nm0 = int(p.get('year_start_month') or 10)\nbase_start = pd.Timestamp(p.get('base_start') or '1990-10-01')\nbase_end = pd.Timestamp(p.get('base_end') or '2020-09-30')\nmin_years = int(p.get('min_years') or 10)\nkind_pct = p.get('percentile_kind') or 'mean'\nmin_cov = float(p.get('min_coverage') or 0.9)\n\n\ndef water_year(idx):\n    return idx.year + (idx.month >= m0).astype(int) if m0 > 1 else idx.year\n\n\ndef month_day(idx):\n    # 29 February is compared with 28 February of the base years\n    md = idx.strftime('%m-%d')\n    return np.where(md == '02-29', '02-28', md)\n\n\nd = table('file')\nswe, sc = column(d, 'snow_water_equivalent', 'file')\nbase = swe[(swe.index >= base_start) & (swe.index <= base_end)]\nif base.dropna().empty:\n    fail(f'no SWE values in the base period {base_start.date()} to {base_end.date()}')\n\nif MODE == 'percentile':\n    bmd = pd.Series(month_day(base.index), index=base.index)\n    groups = {k: g.dropna().to_numpy() for k, g in base.groupby(bmd.to_numpy())}\n    clim = pd.DataFrame({k: {'n_years': len(v), 'median_mm': np.median(v) if len(v) else np.nan, 'mean_mm': v.mean() if len(v) else np.nan,\n                             'p10_mm': np.percentile(v, 10) if len(v) else np.nan, 'p25_mm': np.percentile(v, 25) if len(v) else np.nan,\n                             'p75_mm': np.percentile(v, 75) if len(v) else np.nan, 'p90_mm': np.percentile(v, 90) if len(v) else np.nan,\n                             'min_mm': v.min() if len(v) else np.nan, 'max_mm': v.max() if len(v) else np.nan}\n                         for k, v in groups.items()}).T.sort_index()\n    clim.index.name = 'month_day'\n    md = month_day(swe.index)\n    pct, pom = [], []\n    for val, k in zip(swe.to_numpy(), md):\n        ref = groups.get(k, np.array([]))\n        if not np.isfinite(val) or len(ref) < min_years:\n            pct.append(np.nan)\n            pom.append(np.nan)\n            continue\n        pct.append(percentileofscore(ref, val, kind=kind_pct))\n        med = np.median(ref)\n        pom.append(100 * val / med if med > 0 else np.nan)\n    res = pd.DataFrame({'snow_water_equivalent_mm': swe, 'percentile': pct, 'percent_of_median': pom}, index=swe.index)\n    res.index.name = 'date'\n    path = out('swe_percentiles.csv')\n    cpath = out('swe_climatology.csv')\n    res.round(2).to_csv(path, date_format='%Y-%m-%d')\n    clim.round(2).to_csv(cpath)\n    complete({'output_file': path, 'outputs': {'climatology': cpath}, 'rows': len(res), 'column_used': sc,\n              'base_period': [str(base_start.date()), str(base_end.date())], 'min_years': min_years, 'percentile_kind': kind_pct,\n              'days_without_enough_base_years': int(res.percentile.isna().sum() - swe.isna().sum()),\n              'function': 'scipy.stats.percentileofscore'})\n\nif MODE == 'drought':\n    pd_src = table('precip') if p.get('precip') else d\n    pr, pc = column(pd_src, 'precipitation', 'precip' if p.get('precip') else 'file')\n    when = str(p.get('date') or '04-01')\n    wy = pd.Series(water_year(swe.index), index=swe.index)\n    rows = []\n    for y, s in swe.groupby(wy.to_numpy()):\n        start = pd.Timestamp(year=y - 1 if m0 > 1 else y, month=m0, day=1)\n        if when == 'peak':\n            full = s.dropna()\n            cov = s.notna().mean()\n            if full.empty or cov < min_cov:\n                continue\n            t, v = full.idxmax(), float(full.max())\n        else:\n            mm, dd = (int(x) for x in when.split('-'))\n            t = pd.Timestamp(year=y if mm < m0 or m0 == 1 else y - 1, month=mm, day=dd)\n            v = float(s.get(t, np.nan))\n            if not np.isfinite(v):\n                continue\n        span = pr.loc[start:t]\n        cov_p = span.notna().mean() if len(span) else 0\n        rows.append({'water_year': int(y), 'assessment_date': t.strftime('%Y-%m-%d'), 'swe_mm': v,\n                     'wytd_precipitation_mm': float(span.sum()) if cov_p >= min_cov else np.nan, 'precip_coverage': round(float(cov_p), 3)})\n    if not rows:\n        fail('no water year has SWE on the assessment date')\n    res = pd.DataFrame(rows).set_index('water_year')\n    inbase = (res.index >= water_year(pd.DatetimeIndex([base_start]))[0]) & (res.index <= water_year(pd.DatetimeIndex([base_end]))[0])\n    bs, bp = res.swe_mm[inbase].dropna().to_numpy(), res.wytd_precipitation_mm[inbase].dropna().to_numpy()\n    if len(bs) < min_years or len(bp) < min_years:\n        fail(f'the base period holds {len(bs)} years with SWE and {len(bp)} with precipitation; at least {min_years} are needed')\n    st = float(p.get('swe_threshold_percentile') or 50)\n    pt = float(p.get('precip_threshold_percentile') or 50)\n    res['swe_percentile'] = [percentileofscore(bs, v, kind=kind_pct) for v in res.swe_mm]\n    res['precip_percentile'] = [percentileofscore(bp, v, kind=kind_pct) if np.isfinite(v) else np.nan for v in res.wytd_precipitation_mm]\n\n    def label(r):\n        if r.swe_percentile >= st:\n            return 'none'\n        if not np.isfinite(r.precip_percentile):\n            return 'snow_drought_unclassified'\n        return 'warm' if r.precip_percentile >= pt else 'dry'\n\n    res['type'] = [label(r) for r in res.itertuples()]\n    path = out('snow_drought.csv')\n    res.round(2).to_csv(path)\n    counts = res['type'].value_counts().to_dict()\n    complete({'output_file': path, 'rows': len(res), 'columns_used': [sc, pc], 'assessment': when,\n              'base_period': [str(base_start.date()), str(base_end.date())], 'base_years': int(len(bs)),\n              'swe_threshold_percentile': st, 'precip_threshold_percentile': pt, 'percentile_kind': kind_pct,\n              'counts': counts, 'function': 'scipy.stats.percentileofscore'})\n\nfail(f'unknown mode {MODE}')\n",
+    "inputs": {
+      "base_end": "2026-09-30",
+      "base_start": "2004-10-01",
+      "date": "peak",
+      "file": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+      "precip": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74/snotel_daily.csv",
+      "year_start_month": 10
+    },
+    "output_dir": "Analysis/q1/snow_drought",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\snow_drought\\snow_drought.csv": "467ab423631afe338582485604e597d988cdc0f2284b5949a7df33d7489f53b5"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\snow_drought\\snow_drought.csv",
+    "rows": 22,
+    "columns_used": [
+      "swe_mm",
+      "precipitation_mm"
+    ],
+    "assessment": "peak",
+    "base_period": [
+      "2004-10-01",
+      "2026-09-30"
+    ],
+    "base_years": 22,
+    "swe_threshold_percentile": 50,
+    "precip_threshold_percentile": 50,
+    "percentile_kind": "mean",
+    "counts": {
+      "none": 11,
+      "dry": 9,
+      "warm": 2
+    },
+    "function": "scipy.stats.percentileofscore",
+    "script": ".hydroclaw/scripts/20261112T164349Z_snow_drought.py",
+    "script_sha256": "6bd48f498ea6288a4f8957760a985c0bf264303954fed5fefb71758e0d1bc6ef",
+    "packages": {
+      "scipy": "1.18.1",
+      "pandas": "2.3.3"
+    },
+    "method_id": "snow_drought.warm_dry@python:scipy",
+    "type": "complete"
+  }
+}

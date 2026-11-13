@@ -1,0 +1,19 @@
+{
+  "skillId": "hydro-open-meteo-fetch",
+  "ranAt": "2026-11-13T03:32:01.877Z",
+  "claimResult": {
+    "record_gt_1yr": true,
+    "record_gt_10yr": true,
+    "record_gt_30yr": true,
+    "no_all_zero_precip": true,
+    "record_years": 43
+  },
+  "swarmId": "swarm-1794540718760-9cc734",
+  "taskId": "climate",
+  "checks": {
+    "passed": [],
+    "failed": [],
+    "valid": null
+  },
+  "provenance": ".hydroclaw/runs/2026-11-13T03-31-59-003Z_hydro-open-meteo-fetch.json"
+}

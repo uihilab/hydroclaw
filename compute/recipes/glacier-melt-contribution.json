@@ -1,7 +1,7 @@
 {
   "id": "glacier-melt-contribution",
   "title": "Glacier meltwater contribution to streamflow",
-  "question": "How much of summer streamflow at this gage comes from glacier ice melt rather than rain and seasonal snowmelt, and is the basin's late-summer snow and ice cover shrinking?",
+  "question": "How much of summer streamflow at this gage comes from glacier ice melt rather than rain and seasonal snowmelt, is the basin's late-summer snow and ice cover shrinking, and how do the glaciers' mass balance and runoff evolve?",
   "workflows": [
     "glacier-meltwater-contribution"
   ],
@@ -356,6 +356,76 @@
         "title": "Water-year minimum snow-covered fraction",
         "ylabel": "Snow-covered fraction",
         "output_name": "late_summer_snow_ice"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "glacier_mb",
+      "capability": "glacier.mass_balance",
+      "dependsOn": [
+        "basin"
+      ],
+      "optional": true,
+      "purpose": "Annual glacier-wide mass balance and ELA 1980-2019, calibrated to the Hugonnet et al. (2021) geodetic rate, with WGMS series where they exist; OGGM in its published container (network on: OGGM downloads its pre-processed glacier directories); optional because it needs the basin's RGI 6.0 glacier ids in the scope (rgi_ids), and is skipped without them",
+      "params": {
+        "outlines": "{steps.basin.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "years": [
+          1980,
+          2019
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "mb_trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "glacier_mb"
+      ],
+      "optional": true,
+      "purpose": "Trend in modelled annual mass balance (runs only when glacier_mb ran)",
+      "params": {
+        "file": "{steps.glacier_mb.output_file}",
+        "value_col": "glacier_mass_balance_mm"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "glacier_runoff",
+      "capability": "glacier.runoff",
+      "dependsOn": [
+        "basin"
+      ],
+      "optional": true,
+      "purpose": "Glacier volume, area and annual runoff 2000-2020 (W5E5) and, with a scenario in the scope, to 2100 (ISIMIP3b); peak-water year; OGGM in its published container (network on: OGGM downloads its pre-processed glacier directories); optional because it needs the basin's RGI 6.0 glacier ids in the scope (rgi_ids), and is skipped without them",
+      "params": {
+        "outlines": "{steps.basin.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "start_year": 2000,
+        "end_year": 2100,
+        "scenario": "{scope.scenario?}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_glacier_runoff",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "glacier_runoff"
+      ],
+      "optional": true,
+      "purpose": "Annual glacier runoff (runs only when glacier_runoff ran)",
+      "params": {
+        "files": "{steps.glacier_runoff.output_file}",
+        "col": "glacier_runoff_m3",
+        "title": "Glacier runoff (OGGM)",
+        "ylabel": "Runoff (m3 per year)",
+        "output_name": "glacier_runoff"
       },
       "paperSection": "figures"
     }

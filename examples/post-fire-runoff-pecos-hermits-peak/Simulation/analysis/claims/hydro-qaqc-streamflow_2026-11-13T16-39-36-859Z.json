@@ -1,0 +1,23 @@
+{
+  "skillId": "hydro-qaqc-streamflow",
+  "ranAt": "2026-11-13T16:39:36.859Z",
+  "claimResult": {
+    "no_negative_flow": true,
+    "gap_fraction_lt_05": true,
+    "record_gt_10yr": true,
+    "record_gt_20yr": false,
+    "record_gt_30yr": false,
+    "record_years": 12
+  },
+  "swarmId": "swarm-1794587976835-e3ca47",
+  "taskId": "qaqc",
+  "checks": {
+    "passed": [
+      "no_negative_flow",
+      "gap_fraction_lt_05"
+    ],
+    "failed": [],
+    "valid": true
+  },
+  "provenance": ".hydroclaw/runs/2026-11-13T16-33-09-869Z_hydro-qaqc-streamflow.json"
+}

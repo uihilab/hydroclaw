@@ -23,7 +23,12 @@ p = inputs()
 mode = str(p.get('source') or __MODE__ or 'mrms')
 bbox = p.get('bbox')
 if isinstance(bbox, str): bbox = [float(x) for x in bbox.split(',')]
-if not bbox or len(bbox) != 4: fail('bbox is required: [west, south, east, north] in decimal degrees')
+if isinstance(bbox, dict): bbox = [bbox['west'], bbox['south'], bbox['east'], bbox['north']]
+if not bbox and p.get('geometry'):
+    import geopandas as gpd   # the box of a basin or area polygon, padded by two MRMS cells
+    b = gpd.read_file(p['geometry']).to_crs('EPSG:4326').total_bounds
+    bbox = [b[0] - 0.02, b[1] - 0.02, b[2] + 0.02, b[3] + 0.02]
+if not bbox or len(bbox) != 4: fail('bbox ([west, south, east, north], decimal degrees) or geometry (GeoJSON) is required')
 w, s, e, n = map(float, bbox)
 if not (p.get('start') and p.get('end')): fail('start and end are required (ISO 8601, UTC)')
 def utc(x):
@@ -85,10 +90,15 @@ if mode == 'mrms':
     elif '_01H' in product and 'QPE' in product.upper() and 'FLASH' not in product.upper(): files = files[files.time.dt.minute == 0]
     if files.empty: fail(f'No {product} files between {t0} and {t1}')
     if len(files) > MAXFILES: fail(f'{len(files)} files requested; narrow the period or set step_minutes (limit {MAXFILES})')
-    grids = []; lat = lon = None; tags = {}
-    for k in files.key:
-        a, lat, lon, tags = crop_geographic(gzip.decompress(get('https://noaa-mrms-pds.s3.amazonaws.com/' + k)), product)
-        grids.append(flag_missing(a, product))
+    # files are fetched and decoded in parallel (each is a full CONUS grid); results keep file order
+    from concurrent.futures import ThreadPoolExecutor
+    def one(k):
+        return crop_geographic(gzip.decompress(get('https://noaa-mrms-pds.s3.amazonaws.com/' + k)), product)
+    emit(type='progress', message=f'Downloading {len(files)} {product} files')
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        got = list(pool.map(one, files.key))
+    grids = [flag_missing(a, product) for a, _, _, _ in got]
+    lat, lon = got[0][1], got[0][2]
     arr = np.stack(grids); tt = files.time.dt.tz_convert(None).to_numpy()
     ds = xr.Dataset({var: (('time', 'lat', 'lon'), arr)}, coords={'time': tt, 'lat': lat, 'lon': lon})
     ds['lat'].attrs.update(units='degrees_north', standard_name='latitude'); ds['lon'].attrs.update(units='degrees_east', standard_name='longitude')

@@ -1,0 +1,6 @@
+duration,duration_hours,precipitation,end_of_window,flash_flood_guidance,precipitation_exceedance_ratio,exceeds,note
+1h,1.0,74.17,2025-07-04T07:35:00Z,84.0,0.883,False,
+3h,3.0,168.66,2025-07-04T09:25:00Z,111.0,1.519,True,
+6h,6.0,191.52,2025-07-04T09:25:00Z,147.0,1.303,True,
+12h,12.0,,,,,,no guidance issued for this duration
+24h,24.0,,,,,,no guidance issued for this duration

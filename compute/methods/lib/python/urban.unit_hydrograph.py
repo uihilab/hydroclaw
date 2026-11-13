@@ -44,6 +44,8 @@ area = table('site', 'drainage_area')
 tc = table('tc', 'time_of_concentration')
 if area is None or tc is None:
     fail("nrcs_duh needs 'site' (drainage_area, km2) and 'tc' (time_of_concentration, h)")
+if len(area) == 1 and len(tc) == 1:
+    tc.index = area.index   # one basin: the two tables may key it differently (gage id, polygon id)
 rows, summary = [], []
 for s in area.index:
     if s not in tc.index:

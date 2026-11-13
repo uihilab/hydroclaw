@@ -1,0 +1,44 @@
+{
+  "id": "geo-dem_e411b4",
+  "source": "fetch.geo.dem",
+  "request": {
+    "bbox": {
+      "west": -105.5,
+      "south": 39.95,
+      "east": -105.25,
+      "north": 40.1
+    },
+    "crs": "EPSG:5070",
+    "resolution": 30
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T03:26:33.718Z",
+      "files": {
+        "dem_3dep.tif": {
+          "sha256": "f8c223c09770345e2ec985a2f5676b3da6f33046fcd88efc677d9cb815e62e8c",
+          "bytes": 1901090
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": "geo.fetch.3dep@python:py3dep",
+        "packages": {
+          "py3dep": "0.19.0",
+          "rioxarray": "0.24.0"
+        },
+        "script_sha256": "204e2df929699186da789649ab646994be0bf794f081522f2a57a2bd0b36e905"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T03-25-56-237Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "dem"
+    }
+  ],
+  "current": "v1"
+}

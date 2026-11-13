@@ -32,17 +32,38 @@ const interp = (s, t) => {
   return s[s.length - 1][1];
 };
 const sources = c.sources || [];
-const setInflow = (t0, t1) => {
-  if (!sources.length) return;
-  const idx = [], rates = [];
+
+const rainSeries = c.rain_series || null;
+const rainAt = (t) => (rainSeries ? interp(rainSeries, t) : 0);
+let lastRain = null;
+let openCells = null;
+const forcing = (t0, t1, cellArea, solidMask, n) => {
+  const r = rainSeries ? 0.5 * (rainAt(t0) + rainAt(t1)) : 0;
+  const inflowRate = new Map();
   for (const s of sources) {
-    const q = 0.5 * (interp(s.series, t0) + interp(s.series, t1)); // interval mean (trapezoid)
-    for (const k of s.cells) { idx.push(k); rates.push(q / (s.cells.length * cellArea)); }
+    const q = 0.5 * (interp(s.series, t0) + interp(s.series, t1));
+    for (const k of s.cells) inflowRate.set(k, (inflowRate.get(k) || 0) + q / (s.cells.length * cellArea));
   }
-  solver.setSources(idx, rates);
+  if (rainSeries && r !== lastRain) {
+    if (!openCells) { const o = []; for (let i = 0; i < n; i++) if (!solidMask[i]) o.push(i); openCells = Int32Array.from(o); }
+    const rates = new Float32Array(openCells.length).fill(r);
+    for (let j = 0; j < openCells.length; j++) { const add = inflowRate.get(openCells[j]); if (add) rates[j] += add; }
+    lastRain = r;
+    return [openCells, rates, r];
+  }
+  if (!inflowRate.size) return null;
+  const idx = [...inflowRate.keys()];
+  return [idx, idx.map((k) => r + inflowRate.get(k)), r];
+};
+let rainVolume = 0;
+const setInflow = (t0, t1) => {
+  const f = forcing(t0, t1, cellArea, solid, n);
+  if (f) solver.setSources(f[0], f[1]);
+  if (rainSeries) rainVolume += 0.5 * (rainAt(t0) + rainAt(t1)) * (t1 - t0) * cellArea * (n - solid.reduce((a, b) => a + b, 0));
 };
 
-const maxDepth = new Float32Array(n), arrival = new Float32Array(n).fill(NaN);
+// maxima over the run, per cell: depth, speed and depth x speed (for flood hazard)
+const maxDepth = new Float32Array(n), arrival = new Float32Array(n).fill(NaN), maxSpeed = new Float32Array(n), maxDV = new Float32Array(n);
 const frames = fs.openSync(path.join(dir, 'frames.f32'), 'w');
 const record = [], thr = c.depth_threshold_m, started = Date.now();
 let steps = 0;
@@ -73,6 +94,7 @@ while (solver.time < c.duration_s - 1e-9) {
         const h = s[4 * i];
         if (h > maxDepth[i]) maxDepth[i] = h;
         if (h > thr && Number.isNaN(arrival[i])) arrival[i] = solver.time;
+        if (h > thr) { const v = Math.hypot(s[4 * i + 1], s[4 * i + 2]) / h; if (v > maxSpeed[i]) maxSpeed[i] = v; if (h * v > maxDV[i]) maxDV[i] = h * v; }
       }
       if (steps > c.max_steps) throw new Error(`stopped after ${c.max_steps} steps at t = ${solver.time.toFixed(0)} s; coarsen the grid or shorten the run`);
     }
@@ -83,8 +105,10 @@ while (solver.time < c.duration_s - 1e-9) {
 fs.closeSync(frames);
 fs.writeFileSync(path.join(dir, 'max_depth.f32'), Buffer.from(maxDepth.buffer));
 fs.writeFileSync(path.join(dir, 'arrival_s.f32'), Buffer.from(arrival.buffer));
+fs.writeFileSync(path.join(dir, 'max_speed.f32'), Buffer.from(maxSpeed.buffer));
+fs.writeFileSync(path.join(dir, 'max_dv.f32'), Buffer.from(maxDV.buffer));
 const last = record[record.length - 1];
-const rainVolume = (c.rain_m_s || 0) * c.duration_s * cellArea * (n - solid.reduce((a, b) => a + b, 0));
+if (!rainSeries) rainVolume = (c.rain_m_s || 0) * c.duration_s * cellArea * (n - solid.reduce((a, b) => a + b, 0));
 fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify({
   frames: record, steps, wall_seconds: (Date.now() - started) / 1000, scheme: Solver.name,
   counters: solver.counters ?? null, rain_volume_m3: rainVolume,

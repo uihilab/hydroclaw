@@ -1,0 +1,18 @@
+{
+  "id": "climate-daily_precipitation-sum_1980-10-01_2023-09-30_c4159c",
+  "source": "fetch.climate.daily",
+  "request": {
+    "end": "2023-09-30",
+    "lat": 33.619166666666665,
+    "lon": -110.92208333333333,
+    "start": "1980-10-01",
+    "variables": "precipitation_sum"
+  },
+  "versions": [],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "climate"
+    }
+  ]
+}

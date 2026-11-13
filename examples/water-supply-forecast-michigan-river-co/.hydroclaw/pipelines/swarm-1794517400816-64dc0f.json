@@ -1,0 +1,617 @@
+{
+  "swarmId": "swarm-1794517400816-64dc0f",
+  "objective": "Seasonal water-supply forecast from snowpack",
+  "projectPath": ".",
+  "planFile": null,
+  "questionId": "q1",
+  "status": "complete",
+  "startedAt": "2026-11-12T21:03:20.816Z",
+  "completedAt": "2026-11-12T21:03:51.931Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 120
+  },
+  "startedBy": "page",
+  "tasks": [
+    {
+      "id": "snow1",
+      "skill": "hydro-run-r",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL SWE and accumulated precipitation at the first predictor station (station triplet)",
+      "runtime": "r",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "snow1",
+        "method_id": "fetch.snotel@r:snotelr",
+        "packages": [
+          "snotelr"
+        ],
+        "script": "suppressMessages(library(snotelr))\np <- inputs()\ntrip <- strsplit(as.character(p$station), \":\")[[1]]\nif (length(trip) < 1 || !grepl(\"^[0-9]+$\", trip[1])) fail(\"station must be a SNOTEL triplet such as 663:CO:SNTL\")\nid <- as.integer(trip[1]); st <- if (length(trip) > 1) toupper(trip[2]) else NA; net <- if (length(trip) > 2) tolower(trip[3]) else \"sntl\"\nel <- if (is.null(p$elements)) c(\"WTEQ\", \"PREC\", \"TAVG\", \"SNWD\") else toupper(trimws(unlist(strsplit(as.character(unlist(p$elements)), \",\"))))\ncols <- list(WTEQ = c(swe_mm = \"snow_water_equivalent\"), PREC = c(precipitation_cumulative_mm = \"precipitation_cumulative\"),\n  TAVG = c(tavg_c = \"temperature_mean\"), TMAX = c(tmax_c = \"temperature_max\"), TMIN = c(tmin_c = \"temperature_min\"),\n  SNWD = c(snow_depth_mm = \"snow_depth\"), PRCP = c(precipitation_increment_mm = \"precipitation\"))\nbad <- setdiff(el, names(cols)); if (length(bad)) fail(paste(\"Elements not served by snotelr:\", paste(bad, collapse = \",\"), \"(use WTEQ, PREC, TAVG, TMAX, TMIN, SNWD, PRCP)\"))\n# snotelr requests the NRCS metric daily report (mm, cm, degC) and scales snow depth to mm\nd <- snotel_download(site_id = id, network = net, metric = TRUE, internal = TRUE)\nif (is.null(d) || !nrow(d)) fail(paste(\"No SNOTEL data for\", p$station))\nif (!is.na(st) && toupper(d$state[1]) != st) fail(sprintf(\"SNOTEL site %d is in %s, not %s: check the triplet\", id, d$state[1], st))\nd$date <- as.Date(d$date); d <- d[order(d$date), ]\nres <- data.frame(date = d$date)\nfor (e in el) res[[names(cols[[e]])]] <- as.numeric(d[[cols[[e]]]])\nif (\"PREC\" %in% el) {\n  # Daily precipitation from the accumulated gauge; negative steps (resets, gauge noise) set missing\n  pr <- c(NA, diff(res$precipitation_cumulative_mm)); pr[!is.na(pr) & pr < 0] <- NA\n  dd <- c(NA, diff(as.numeric(res$date))); pr[!is.na(dd) & dd != 1] <- NA\n  res$precipitation_mm <- round(pr, 2)\n}\nstart <- if (!is.null(p$start)) as.Date(p$start) else min(res$date)\nend <- if (!is.null(p$end)) as.Date(p$end) else max(res$date)\nres <- res[res$date >= start & res$date <= end, ]\nif (!nrow(res)) fail(sprintf(\"SNOTEL %s has no data between %s and %s (record %s to %s)\", p$station, start, end, min(d$date), max(d$date)))\nres$station <- sprintf(\"%d:%s:%s\", id, d$state[1], toupper(d$network[1]))\nres$date <- format(res$date)\npath <- out(\"snotel_daily.csv\"); write.csv(res, path, row.names = FALSE)\ngaps <- as.integer(end - start) + 1 - nrow(res)\ncomplete(list(output_file = path, station = res$station[1], site_name = trimws(d$site_name[1]), rows = nrow(res),\n  start = res$date[1], end = res$date[nrow(res)], requested_start = format(start), requested_end = format(end), missing_days = gaps,\n  lat = d$latitude[1], lon = d$longitude[1], elevation_m = d$elev[1], elements = el,\n  units = list(swe_mm = \"mm\", precipitation_mm = \"mm/day\", precipitation_cumulative_mm = \"mm\", tavg_c = \"degC\", snow_depth_mm = \"mm\"),\n  source = \"NRCS SNOTEL daily report (snotelr::snotel_download)\"))\n",
+        "inputs": {
+          "station": "551:CO:SNTL",
+          "elements": [
+            "WTEQ",
+            "PREC"
+          ],
+          "start": "1990-10-01",
+          "end": "2024-09-30"
+        },
+        "output_dir": "Data/snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T21:03:20.831Z",
+      "completedAt": "2026-11-12T21:03:36.868Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T21-03-22-862Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Data/snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158/snotel_daily.csv",
+        "station": "551:CO:SNTL",
+        "site_name": "joe wright",
+        "rows": 12419,
+        "start": "1990-10-01",
+        "end": "2024-09-30",
+        "requested_start": "1990-10-01",
+        "requested_end": "2024-09-30",
+        "missing_days": 0,
+        "lat": 40.53,
+        "lon": -105.89,
+        "elevation_m": 3091,
+        "elements": [
+          "WTEQ",
+          "PREC"
+        ],
+        "units": {
+          "swe_mm": "mm",
+          "precipitation_mm": "mm/day",
+          "precipitation_cumulative_mm": "mm",
+          "tavg_c": "degC",
+          "snow_depth_mm": "mm"
+        },
+        "source": "NRCS SNOTEL daily report (snotelr::snotel_download)",
+        "script": ".hydroclaw/scripts/20261112T210323Z_snow1.R",
+        "packages": {
+          "snotelr": "1.5.2"
+        },
+        "method_id": "fetch.snotel@r:snotelr",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "snow2",
+      "skill": "hydro-run-r",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL SWE and accumulated precipitation at the second predictor station",
+      "runtime": "r",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "snow2",
+        "method_id": "fetch.snotel@r:snotelr",
+        "packages": [
+          "snotelr"
+        ],
+        "script": "suppressMessages(library(snotelr))\np <- inputs()\ntrip <- strsplit(as.character(p$station), \":\")[[1]]\nif (length(trip) < 1 || !grepl(\"^[0-9]+$\", trip[1])) fail(\"station must be a SNOTEL triplet such as 663:CO:SNTL\")\nid <- as.integer(trip[1]); st <- if (length(trip) > 1) toupper(trip[2]) else NA; net <- if (length(trip) > 2) tolower(trip[3]) else \"sntl\"\nel <- if (is.null(p$elements)) c(\"WTEQ\", \"PREC\", \"TAVG\", \"SNWD\") else toupper(trimws(unlist(strsplit(as.character(unlist(p$elements)), \",\"))))\ncols <- list(WTEQ = c(swe_mm = \"snow_water_equivalent\"), PREC = c(precipitation_cumulative_mm = \"precipitation_cumulative\"),\n  TAVG = c(tavg_c = \"temperature_mean\"), TMAX = c(tmax_c = \"temperature_max\"), TMIN = c(tmin_c = \"temperature_min\"),\n  SNWD = c(snow_depth_mm = \"snow_depth\"), PRCP = c(precipitation_increment_mm = \"precipitation\"))\nbad <- setdiff(el, names(cols)); if (length(bad)) fail(paste(\"Elements not served by snotelr:\", paste(bad, collapse = \",\"), \"(use WTEQ, PREC, TAVG, TMAX, TMIN, SNWD, PRCP)\"))\n# snotelr requests the NRCS metric daily report (mm, cm, degC) and scales snow depth to mm\nd <- snotel_download(site_id = id, network = net, metric = TRUE, internal = TRUE)\nif (is.null(d) || !nrow(d)) fail(paste(\"No SNOTEL data for\", p$station))\nif (!is.na(st) && toupper(d$state[1]) != st) fail(sprintf(\"SNOTEL site %d is in %s, not %s: check the triplet\", id, d$state[1], st))\nd$date <- as.Date(d$date); d <- d[order(d$date), ]\nres <- data.frame(date = d$date)\nfor (e in el) res[[names(cols[[e]])]] <- as.numeric(d[[cols[[e]]]])\nif (\"PREC\" %in% el) {\n  # Daily precipitation from the accumulated gauge; negative steps (resets, gauge noise) set missing\n  pr <- c(NA, diff(res$precipitation_cumulative_mm)); pr[!is.na(pr) & pr < 0] <- NA\n  dd <- c(NA, diff(as.numeric(res$date))); pr[!is.na(dd) & dd != 1] <- NA\n  res$precipitation_mm <- round(pr, 2)\n}\nstart <- if (!is.null(p$start)) as.Date(p$start) else min(res$date)\nend <- if (!is.null(p$end)) as.Date(p$end) else max(res$date)\nres <- res[res$date >= start & res$date <= end, ]\nif (!nrow(res)) fail(sprintf(\"SNOTEL %s has no data between %s and %s (record %s to %s)\", p$station, start, end, min(d$date), max(d$date)))\nres$station <- sprintf(\"%d:%s:%s\", id, d$state[1], toupper(d$network[1]))\nres$date <- format(res$date)\npath <- out(\"snotel_daily.csv\"); write.csv(res, path, row.names = FALSE)\ngaps <- as.integer(end - start) + 1 - nrow(res)\ncomplete(list(output_file = path, station = res$station[1], site_name = trimws(d$site_name[1]), rows = nrow(res),\n  start = res$date[1], end = res$date[nrow(res)], requested_start = format(start), requested_end = format(end), missing_days = gaps,\n  lat = d$latitude[1], lon = d$longitude[1], elevation_m = d$elev[1], elements = el,\n  units = list(swe_mm = \"mm\", precipitation_mm = \"mm/day\", precipitation_cumulative_mm = \"mm\", tavg_c = \"degC\", snow_depth_mm = \"mm\"),\n  source = \"NRCS SNOTEL daily report (snotelr::snotel_download)\"))\n",
+        "inputs": {
+          "station": "565:CO:SNTL",
+          "elements": [
+            "WTEQ",
+            "PREC"
+          ],
+          "start": "1990-10-01",
+          "end": "2024-09-30"
+        },
+        "output_dir": "Data/snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T21:03:20.833Z",
+      "completedAt": "2026-11-12T21:03:38.696Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T21-03-24-441Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Data/snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158/snotel_daily.csv",
+        "station": "565:CO:SNTL",
+        "site_name": "lake irene",
+        "rows": 12419,
+        "start": "1990-10-01",
+        "end": "2024-09-30",
+        "requested_start": "1990-10-01",
+        "requested_end": "2024-09-30",
+        "missing_days": 0,
+        "lat": 40.41,
+        "lon": -105.82,
+        "elevation_m": 3255,
+        "elements": [
+          "WTEQ",
+          "PREC"
+        ],
+        "units": {
+          "swe_mm": "mm",
+          "precipitation_mm": "mm/day",
+          "precipitation_cumulative_mm": "mm",
+          "tavg_c": "degC",
+          "snow_depth_mm": "mm"
+        },
+        "source": "NRCS SNOTEL daily report (snotelr::snotel_download)",
+        "script": ".hydroclaw/scripts/20261112T210325Z_snow2.R",
+        "packages": {
+          "snotelr": "1.5.2"
+        },
+        "method_id": "fetch.snotel@r:snotelr",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "flow",
+      "skill": "hydro-fetch-usgs",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily discharge at the forecast point (natural or naturalized flow)",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "product": "daily",
+        "site": "06614800",
+        "start": "1990-10-01",
+        "end": "2024-09-30",
+        "output_dir": "Data/streamflow-daily_06614800_daily_1990-10-01_2024-09-30"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T21:03:20.833Z",
+      "completedAt": "2026-11-12T21:03:24.554Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T21-03-21-246Z_hydro-fetch-usgs.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "site": "USGS-06614800",
+        "parameter_code": "00060",
+        "source": "USGS Water Data OGC API v1",
+        "site_info": {
+          "name": "MICHIGAN RIVER NEAR CAMERON PASS, CO",
+          "lat": 40.496111,
+          "lon": -105.864444,
+          "state": "Colorado",
+          "huc": "101800010503",
+          "drainage_area_mi2": 1.54,
+          "drainage_area_km2": 4,
+          "drainage_area_type": "total"
+        },
+        "outputs": [
+          "Data\\streamflow-daily_06614800_daily_1990-10-01_2024-09-30\\usgs_06614800_daily.csv"
+        ],
+        "daily": {
+          "file": "Data\\streamflow-daily_06614800_daily_1990-10-01_2024-09-30\\usgs_06614800_daily.csv",
+          "start": "1990-10-01",
+          "end": "2024-09-30",
+          "n_days": 12419,
+          "missing_days": 0,
+          "completeness": 1,
+          "fraction_approved": 1,
+          "record_years": 34
+        },
+        "output_file": "Data\\streamflow-daily_06614800_daily_1990-10-01_2024-09-30\\usgs_06614800_daily.csv",
+        "claim_result": {
+          "record_gt_10yr": true,
+          "record_gt_30yr": true,
+          "daily_completeness_gt_95pct": true
+        }
+      }
+    },
+    {
+      "id": "forecast",
+      "skill": "hydro-run-r",
+      "capability": "snow.water_supply_forecast",
+      "purpose": "Principal-components regression of April-July volume on 1 April SWE and water-year-to-date precipitation (Garen 1992), components by leave-one-out RMSE, jackknife hindcasts and exceedance quantiles",
+      "runtime": "r",
+      "dependsOn": [
+        "snow1",
+        "snow2",
+        "flow"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "forecast",
+        "method_id": "wsf.pcr_garen1992@r:pls",
+        "packages": [
+          "pls"
+        ],
+        "script": "# Output rows are dated by the last day of the target period. Seasonal water-supply forecast by\n# principal-components regression (Garen 1992; NRCS practice),\n# with pls::pcr (Mevik and Wehrens 2007). For each water year the predictors are, at every snow\n# station, SWE on the forecast date and precipitation accumulated from the start of the water year\n# through that date; the target is the streamflow volume (m3) over the target period. Predictors\n# are standardized; the number of components is the one with the lowest leave-one-out (jackknife)\n# RMSE unless n_components is given. Hindcasts are the leave-one-out predictions; forecast\n# quantiles for each exceedance probability are the fitted value plus the standard normal quantile\n# of the non-exceedance probability times the jackknife standard error (Garen 1992).\n# Inputs: predictors = daily station CSV (long format with a station column), or a list of station\n# files, with\n# SWE (snow_water_equivalent[_mm|_in], swe) and accumulated water-year precipitation\n# (precipitation_cumulative[_mm]) or complete daily precipitation (precipitation[_mm|_in], prcp);\n# flow = daily discharge (discharge [m3 s-1], discharge_cms or discharge_cfs, flow_cfs).\n# Params: forecast_date (04-01), target_period ([\"04-01\", \"07-31\"]), n_components, exceedance\n# ([0.1, 0.3, 0.5, 0.7, 0.9]), year_start_month (10), min_years (15).\nsuppressPackageStartupMessages(library(pls))\np <- inputs()\nnum <- function(v, d) if (is.null(v)) d else as.numeric(unlist(v))\nfd <- if (is.null(p$forecast_date)) \"04-01\" else p$forecast_date\ntp <- if (is.null(p$target_period)) c(\"04-01\", \"07-31\") else unlist(p$target_period)\nexc <- num(p$exceedance, c(0.1, 0.3, 0.5, 0.7, 0.9))\nm0 <- num(p$year_start_month, 10)\nminy <- num(p$min_years, 15)\nread_dated <- function(key) {\n  if (is.null(p[[key]])) fail(sprintf(\"input '%s' is missing\", key))\n  read_dated_path(p[[key]], key)\n}\nread_dated_path <- function(path, key) {\n  x <- utils::read.csv(path, check.names = FALSE)\n  dc <- names(x)[tolower(names(x)) %in% c(\"date\", \"datetime\", \"time\")][1]\n  if (is.na(dc)) fail(sprintf(\"input '%s' has no date column\", key))\n  x$.date <- as.Date(substr(as.character(x[[dc]]), 1, 10)); x[!is.na(x$.date), ]\n}\nto_mm <- c(mm = 1, cm = 10, m = 1000, `in` = 25.4)\npick <- function(x, names_, units, what) {\n  for (n in names_) {\n    if (n %in% tolower(names(x))) return(list(col = names(x)[tolower(names(x)) == n][1], f = 1))\n    cand <- names(x)[startsWith(tolower(names(x)), paste0(n, \"_\")) & substring(tolower(names(x)), nchar(n) + 2) %in% names(units)]\n    if (length(cand) == 1) return(list(col = cand, f = units[[substring(tolower(cand), nchar(n) + 2)]]))\n  }\n  fail(sprintf(\"no %s column (columns: %s)\", what, paste(names(x), collapse = \", \")))\n}\n# predictors: one long-format file, or several station files (one per fetch step)\npf <- unlist(p$predictors)\nif (!length(pf)) fail(\"input 'predictors' is missing\")\npr <- do.call(rbind, lapply(seq_along(pf), function(i) {\n  x <- read_dated_path(pf[[i]], \"predictors\")\n  if (!\"station\" %in% names(x)) x$station <- if (length(pf) > 1) sprintf(\"station%d\", i) else \"station\"\n  x[, unique(c(\".date\", \"station\", setdiff(names(x), c(\".date\", \"station\"))))]\n}))\nif (!\"station\" %in% names(pr)) pr$station <- \"station\"\nsw <- pick(pr, c(\"snow_water_equivalent\", \"swe\", \"wteq\"), to_mm, \"SWE\")\n# water-year-to-date precipitation: the accumulated gauge (SNOTEL PREC, precipitation_cumulative) on the\n# forecast date when the file has it, otherwise the sum of daily precipitation over complete windows\npc <- tryCatch(pick(pr, c(\"precipitation_cumulative\"), to_mm, \"accumulated precipitation\"), error = function(e) NULL)\npp <- if (is.null(pc)) pick(pr, c(\"precipitation\", \"prcp\", \"precip\"), to_mm, \"daily precipitation\") else NULL\nq <- read_dated(\"flow\")\nqq <- pick(q, c(\"discharge\", \"flow\", \"streamflow\"), c(cms = 1, m3s = 1, cfs = 0.028316846592), \"discharge\")\nwy <- function(d) as.integer(format(d, \"%Y\")) + (as.integer(format(d, \"%m\")) >= m0 & m0 > 1)\nday_in <- function(y, mmdd) { m <- as.integer(substr(mmdd, 1, 2)); as.Date(sprintf(\"%d-%s\", if (m >= m0 && m0 > 1) y - 1 else y, mmdd)) }\nyears <- sort(unique(wy(pr$.date)))\nrows <- list()\nfor (y in years) {\n  t <- day_in(y, fd); s0 <- day_in(y, sprintf(\"%02d-01\", m0))\n  r <- list(water_year = y)\n  for (st in unique(pr$station)) {\n    x <- pr[pr$station == st, ]\n    tag <- gsub(\"[^A-Za-z0-9]+\", \"_\", st)\n    v <- x[[sw$col]][x$.date == t] * sw$f\n    r[[paste0(\"swe_\", tag)]] <- if (length(v) == 1) v else NA\n    if (!is.null(pc)) {\n      a <- x[[pc$col]][x$.date == t] * pc$f\n      r[[paste0(\"wytd_precip_\", tag)]] <- if (length(a) == 1) a else NA\n    } else {\n      pv <- x[[pp$col]][x$.date >= s0 & x$.date <= t] * pp$f\n      r[[paste0(\"wytd_precip_\", tag)]] <- if (sum(is.finite(pv)) == as.numeric(t - s0) + 1) sum(pv) else NA\n    }\n  }\n  a <- day_in(y, tp[1]); b <- day_in(y, tp[2])\n  qw <- q[q$.date >= a & q$.date <= b, ]\n  r$volume_m3 <- if (nrow(qw) == as.numeric(b - a) + 1 && all(is.finite(qw[[qq$col]]))) sum(qw[[qq$col]] * qq$f) * 86400 else NA\n  rows[[length(rows) + 1]] <- r\n}\ntab <- do.call(rbind, lapply(rows, as.data.frame))\npreds <- setdiff(names(tab), c(\"water_year\", \"volume_m3\"))\nok <- stats::complete.cases(tab[, preds, drop = FALSE])\ntrain <- tab[ok & is.finite(tab$volume_m3), ]\nif (nrow(train) < miny) fail(sprintf(\"%d years have all predictors and the target volume; at least %d are needed\", nrow(train), miny))\nX <- train[, preds, drop = FALSE]\nmaxc <- min(length(preds), nrow(train) - 2)\nfit <- pcr(volume_m3 ~ ., data = cbind(volume_m3 = train$volume_m3, X), ncomp = maxc, scale = TRUE, validation = \"LOO\")\ncv <- RMSEP(fit, estimate = \"CV\", intercept = FALSE)$val[1, 1, ]\nk <- if (!is.null(p$n_components)) as.integer(p$n_components) else as.integer(which.min(cv))\nloo <- fit$validation$pred[, 1, k]\nse <- sqrt(mean((train$volume_m3 - loo)^2))\nnse_loo <- 1 - sum((train$volume_m3 - loo)^2) / sum((train$volume_m3 - mean(train$volume_m3))^2)\nallx <- tab[ok, , drop = FALSE]\nfitted_all <- as.numeric(predict(fit, newdata = allx[, preds, drop = FALSE], ncomp = k))\nres <- data.frame(date = format(vapply(allx$water_year, function(y) as.numeric(day_in(y, tp[2])), 0) + as.Date(\"1970-01-01\")), water_year = allx$water_year, observed_volume_m3 = allx$volume_m3, fitted_m3 = round(fitted_all))\nres$loo_hindcast_m3 <- NA; res$loo_hindcast_m3[match(train$water_year, res$water_year)] <- round(loo)\nfor (e in exc) res[[sprintf(\"exceed_%02d_m3\", round(100 * e))]] <- round(pmax(0, fitted_all + stats::qnorm(1 - e) * se))\npath <- out(\"water_supply_forecast.csv\"); utils::write.csv(res, path, row.names = FALSE)\nco <- coef(fit, ncomp = k, intercept = TRUE)[, 1, 1]\nmodel <- list(method = \"principal-components regression (pls::pcr), predictors standardized\", ncomp = k, predictors = preds,\n              coefficients_original_scale = as.list(co), jackknife_se_m3 = se, loo_nse = nse_loo, loo_rmsep_by_ncomp = as.list(cv),\n              years = nrow(train), forecast_date = fd, target_period = tp, exceedance = exc)\nmpath <- out(\"forecast_model.json\")\nwriteLines(jsonlite::toJSON(model, auto_unbox = TRUE, digits = NA, pretty = TRUE), mpath)\ncomplete(list(output_file = path, outputs = list(model = mpath), years_fitted = nrow(train), predictors = preds, ncomp = k,\n              jackknife_se_m3 = round(se), loo_nse = round(nse_loo, 3), mean_volume_m3 = round(mean(train$volume_m3)),\n              `function` = \"pls::pcr\"))\n",
+        "inputs": {
+          "predictors": [
+            "Data/snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158/snotel_daily.csv",
+            "Data/snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158/snotel_daily.csv"
+          ],
+          "flow": "Data\\streamflow-daily_06614800_daily_1990-10-01_2024-09-30\\usgs_06614800_daily.csv",
+          "forecast_date": "04-01",
+          "target_period": [
+            "04-01",
+            "07-31"
+          ],
+          "exceedance": [
+            0.1,
+            0.3,
+            0.5,
+            0.7,
+            0.9
+          ]
+        },
+        "output_dir": "Analysis/q1/forecast",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [],
+        "failed": [
+          "series_gt_20yr (not reported by the skill)",
+          "annual_or_coarser (not reported by the skill)"
+        ],
+        "valid": false
+      },
+      "startedAt": "2026-11-12T21:03:38.697Z",
+      "completedAt": "2026-11-12T21:03:45.298Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T21-03-40-237Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/forecast/water_supply_forecast.csv",
+        "outputs": {
+          "model": "Analysis/q1/forecast/forecast_model.json"
+        },
+        "years_fitted": 34,
+        "predictors": [
+          "swe_551_CO_SNTL",
+          "wytd_precip_551_CO_SNTL",
+          "swe_565_CO_SNTL",
+          "wytd_precip_565_CO_SNTL"
+        ],
+        "ncomp": 1,
+        "jackknife_se_m3": 419981,
+        "loo_nse": 0.39,
+        "mean_volume_m3": 2157211,
+        "function": "pls::pcr",
+        "script": ".hydroclaw/scripts/20261112T210341Z_forecast.R",
+        "packages": {
+          "pls": "2.9.0"
+        },
+        "method_id": "wsf.pcr_garen1992@r:pls",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "trend_volume",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Trend in observed April-July volume",
+      "runtime": "python",
+      "dependsOn": [
+        "forecast"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Analysis/q1/forecast/water_supply_forecast.csv",
+        "value_col": "observed_volume_m3",
+        "output_dir": "Analysis/q1/trend_volume",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-12T21:03:45.298Z",
+      "completedAt": "2026-11-12T21:03:51.714Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T21-03-46-241Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "observed_volume_m3",
+        "n_records": 34,
+        "period": [
+          "1991-07-31",
+          "2024-07-31"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 34,
+        "mann_kendall": {
+          "S": -1,
+          "var_S": 4550.33,
+          "Z": 0,
+          "tau": -0.0018,
+          "p_value": 1,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": 0,
+          "p_value": 1,
+          "variance_factor": 1,
+          "significant_lags": 0,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": -546.401872,
+          "intercept": 2068714.185416,
+          "slope_per_decade": -5464.0187,
+          "units": "observed_volume_m3 per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 6,
+          "date": "1997-07-31",
+          "K_statistic": 57,
+          "p_value": 1,
+          "significant": false,
+          "mean_before": 2402390.3912,
+          "mean_after": 2093646.1494
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend_volume\\water_supply_forecast_trend.json"
+      }
+    },
+    {
+      "id": "fig_hindcast",
+      "skill": "hydro-plot-timeseries",
+      "capability": "figure.timeseries",
+      "purpose": "Observed April-July volume against leave-one-out hindcasts",
+      "runtime": "python",
+      "dependsOn": [
+        "forecast"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "files": [
+          {
+            "file": "Analysis/q1/forecast/water_supply_forecast.csv",
+            "col": "observed_volume_m3",
+            "label": "Observed"
+          },
+          {
+            "file": "Analysis/q1/forecast/water_supply_forecast.csv",
+            "col": "loo_hindcast_m3",
+            "label": "Leave-one-out hindcast"
+          }
+        ],
+        "title": "April-July streamflow volume",
+        "ylabel": "Volume (m3)",
+        "output_name": "wsf_hindcast",
+        "output_dir": "Analysis/q1/fig_hindcast",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T21:03:45.298Z",
+      "completedAt": "2026-11-12T21:03:51.923Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T21-03-46-774Z_hydro-plot-timeseries.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Analysis\\q1\\fig_hindcast\\wsf_hindcast.png",
+        "outputs": [
+          "Analysis\\q1\\fig_hindcast\\wsf_hindcast.png",
+          "Analysis\\q1\\fig_hindcast\\wsf_hindcast.pdf"
+        ],
+        "series_plotted": 2,
+        "claim_result": {
+          "plot_created": true,
+          "series_plotted": 2
+        }
+      }
+    },
+    {
+      "id": "study_map",
+      "skill": "hydro-map-study-area",
+      "capability": "map.study_area",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T21:03:20.834Z",
+      "completedAt": "2026-11-12T21:03:33.814Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T21-03-23-562Z_hydro-map-study-area.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/study_map/study_map.png",
+        "outputs": [
+          "Analysis/q1/study_map/study_map.png",
+          "Analysis/q1/study_map/places.csv"
+        ],
+        "places": [
+          {
+            "id": "06614800",
+            "kind": "USGS gage",
+            "name": "MICHIGAN RIVER NEAR CAMERON PASS, CO",
+            "lat": 40.49609409,
+            "lon": -105.8650119,
+            "basin_km2": 4.7
+          }
+        ],
+        "basemap": "cartopy",
+        "tables": [
+          {
+            "name": "Study places",
+            "columns": [
+              "id",
+              "kind",
+              "name",
+              "lat",
+              "lon",
+              "basin_mi2"
+            ],
+            "rows": [
+              [
+                "06614800",
+                "USGS gage",
+                "MICHIGAN RIVER NEAR CAMERON PASS, CO",
+                40.4961,
+                -105.865,
+                1.8
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    },
+    {
+      "id": "data_overview",
+      "skill": "hydro-data-overview",
+      "capability": "figure.data_coverage",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "runtime": "python",
+      "dependsOn": [
+        "snow1",
+        "snow2",
+        "flow"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-12T21:03:38.697Z",
+      "completedAt": "2026-11-12T21:03:47.943Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-12T21-03-41-982Z_hydro-data-overview.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/data_overview/data_coverage.png",
+        "outputs": [
+          "Analysis/q1/data_overview/data_coverage.png",
+          "Analysis/q1/data_overview/datasets.csv"
+        ],
+        "n_datasets": 3,
+        "min_completeness_pct": 100,
+        "tables": [
+          {
+            "name": "Datasets",
+            "columns": [
+              "label",
+              "source",
+              "interval",
+              "first",
+              "last",
+              "records",
+              "completeness_pct",
+              "longest_gap_days",
+              "version",
+              "retrieved",
+              "questions"
+            ],
+            "rows": [
+              [
+                "Q1  06614800 daily",
+                "fetch.streamflow.daily",
+                "daily",
+                "1990-10-01",
+                "2024-09-30",
+                12419,
+                100,
+                0,
+                "v1",
+                "2026-11-12",
+                "q1"
+              ],
+              [
+                "Q1  551:CO:SNTL snow.station",
+                "fetch.snow.station",
+                "daily",
+                "1990-10-01",
+                "2024-09-30",
+                12419,
+                100,
+                0,
+                "v1",
+                "2026-11-12",
+                "q1"
+              ],
+              [
+                "Q1  565:CO:SNTL snow.station",
+                "fetch.snow.station",
+                "daily",
+                "1990-10-01",
+                "2024-09-30",
+                12419,
+                100,
+                0,
+                "v1",
+                "2026-11-12",
+                "q1"
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    }
+  ]
+}

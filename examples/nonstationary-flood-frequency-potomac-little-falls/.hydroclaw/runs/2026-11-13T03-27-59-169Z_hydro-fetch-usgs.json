@@ -1,0 +1,79 @@
+{
+  "skill": "hydro-fetch-usgs",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "cb898535676efe7abba38dfdc8f371951bfeed63fd9de6efec154002d5d6def8",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.daily",
+    "fetch.streamflow.peaks",
+    "fetch.site.metadata",
+    "fetch.streamflow.sites"
+  ],
+  "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+  "references": [
+    "USGS_NWIS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540478852-af1689",
+    "step": "peaks",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:27:59.169Z",
+  "finishedAt": "2026-11-13T03:28:01.614Z",
+  "exitCode": 0,
+  "params": {
+    "product": "peaks",
+    "site": "01646500",
+    "start": "1940-10-01",
+    "end": "2024-09-30",
+    "output_dir": "Data/streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv": "9121cce1ac26b8e2bb3e9a15b3d0279136d6543390952bd4ae17bc3f64161a91"
+  },
+  "result": {
+    "type": "complete",
+    "site": "USGS-01646500",
+    "parameter_code": "00060",
+    "source": "USGS Water Data OGC API v1",
+    "site_info": {
+      "name": "POTOMAC RIVER NEAR WASH, DC LITTLE FALLS PUMP STA",
+      "lat": 38.949777777777776,
+      "lon": -77.12763888888888,
+      "state": "Maryland",
+      "huc": "020700081005",
+      "drainage_area_mi2": 11560,
+      "drainage_area_km2": 29940.3,
+      "drainage_area_type": "total"
+    },
+    "outputs": [
+      "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv"
+    ],
+    "peaks": {
+      "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+      "n_peaks": 84,
+      "water_years": [
+        1941,
+        2024
+      ],
+      "missing_water_years": [],
+      "qualified_peaks": {
+        "2021": "REVISED"
+      }
+    },
+    "output_file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+    "claim_result": {
+      "record_gt_10yr": true,
+      "record_gt_30yr": true
+    }
+  }
+}

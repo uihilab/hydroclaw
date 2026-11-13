@@ -1,0 +1,42 @@
+{
+  "id": "geo-hydrography_bae8cc",
+  "source": "fetch.geo.hydrography",
+  "request": {
+    "bbox": {
+      "west": -105.5,
+      "south": 39.95,
+      "east": -105.25,
+      "north": 40.1
+    },
+    "layer": "flowline"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T03:26:04.575Z",
+      "files": {
+        "nhdplushr_flowline.geojson": {
+          "sha256": "056ba0ff08f62ce9f68ec36a0e69b4ab75864a87ab2e1a5cc626b2f76a8c874a",
+          "bytes": 5340567
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": "geo.fetch.nhd_wbd@python:pynhd",
+        "packages": {
+          "pynhd": "0.19.4"
+        },
+        "script_sha256": "1b0c6eaa3ebfef2bbc90e9c6517ee929a22c8b0c7f865810887b7ec38aa234a9"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T03-25-34-574Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "nhd"
+    }
+  ],
+  "current": "v1"
+}

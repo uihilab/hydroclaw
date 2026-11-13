@@ -1,0 +1,39 @@
+{
+  "id": "flash_flood_guidance_525474",
+  "source": "fetch.flash_flood_guidance",
+  "request": {
+    "lat": 30.0622,
+    "lon": -99.3214,
+    "valid": "2025-06-03"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T06:33:39.910Z",
+      "files": {
+        "flash_flood_guidance.csv": {
+          "sha256": "4692d4359d83322b69b08b9b70b34480dad514f1cdc4ab43ee02385c47c6a4de",
+          "bytes": 109
+        }
+      },
+      "records": null,
+      "period": null,
+      "tool": {
+        "method": "fetch.ffg_iem_point@python:requests",
+        "packages": {
+          "requests": "2.34.2",
+          "pandas": "3.1.1"
+        },
+        "script_sha256": "a4920cceb6257c0c5e6b454565caf1c8ce81a2b86c2366832cc2729ee7955017"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T06-33-35-432Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "ffg"
+    }
+  ],
+  "current": "v1"
+}

@@ -1,0 +1,41 @@
+{
+  "id": "climate-index_table_1980-10-01_2023-09-30_56556b",
+  "source": "fetch.climate.index_table",
+  "request": {
+    "end": "2023-09-30",
+    "index": "pdo",
+    "start": "1980-10-01"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T03:32:07.011Z",
+      "files": {
+        "pdo_monthly.csv": {
+          "sha256": "7dd010f939bc4bb4781c3a3767ec9573d3ccef392cd4745a61a4affcfdf148c5",
+          "bytes": 9030
+        }
+      },
+      "records": null,
+      "period": {
+        "start": "1980-10-01",
+        "end": "2023-09-01"
+      },
+      "tool": {
+        "method": "fetch.index_tables@python:pandas",
+        "packages": {
+          "pandas": "3.1.1"
+        },
+        "script_sha256": "355caf1eb8928fdde40e1555a757e6244d607ad69593822582ee077699eaabf6"
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T03-32-01-780Z_hydro-run-python.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "pdo"
+    }
+  ],
+  "current": "v1"
+}

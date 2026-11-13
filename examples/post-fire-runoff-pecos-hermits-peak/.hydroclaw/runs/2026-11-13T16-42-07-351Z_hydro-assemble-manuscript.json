@@ -1,0 +1,93 @@
+{
+  "skill": "hydro-assemble-manuscript",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "0a166e37ffcc84c446c691040c074bf322f205d4092c09b8f27dc20e94d81558",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "report.manuscript"
+  ],
+  "method": "Deterministic assembly from run records; Quarto or python-docx/LaTeX rendering",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-13T16:42:07.351Z",
+  "finishedAt": "2026-11-13T16:42:07.797Z",
+  "exitCode": 0,
+  "params": {},
+  "inputs": {},
+  "outputs": {
+    "Reporting\\paper\\manuscript.qmd": "064fa229a534c73842a3bcd4bd92c6e916d11582d8f1684a1de523baaa5845f5",
+    "Reporting\\paper\\facts.md": "e756a16535d9c218925eb53b9b9349119ca6e9f876a947c007343b05d2f8de30",
+    "Reporting\\paper\\facts.json": "6996804911bee9210cb51c4f8123f35c22aed639ca995062123313bcb4a70d11",
+    "Reporting\\paper\\references.bib": "761682a26bea795eac0d25b6ae3061b8918a4933a7f5ebc7e16b199aa00bb112",
+    "Reporting\\paper\\manuscript.docx": "3a405806e5167a7c30b5eb2cdf00b8ade62e9cf5f7e1137dd5edad3ce3a3c3e9",
+    "Reporting\\paper\\manuscript.tex": "5de89f3a522238050e9a6e5e26e577deace32ce274b1d531d16f7ba9d7471ce6"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Reporting\\paper\\manuscript.qmd",
+    "outputs": [
+      "Reporting\\paper\\manuscript.qmd",
+      "Reporting\\paper\\facts.md",
+      "Reporting\\paper\\facts.json",
+      "Reporting\\paper\\references.bib",
+      "Reporting\\paper\\manuscript.docx",
+      "Reporting\\paper\\manuscript.tex"
+    ],
+    "result_sections": [
+      "Rainfall-runoff events with quickflow volume, peak and runoff coefficient",
+      "Runoff coefficients of events before and after the fire (Mann-Whitney U, two-sided)",
+      "Event peak discharge before and after the fire (Mann-Whitney U, two-sided)"
+    ],
+    "figures": [
+      "Analysis\\q1\\fig_events\\event_runoff_coefficients.png",
+      "Analysis\\q1\\coverage_fig\\data_coverage.png",
+      "Analysis/q1/study_map/study_map.png"
+    ],
+    "references": [
+      "Hersbach2020",
+      "LyneHollick1979",
+      "MannWhitney1947",
+      "NOAACOOPS",
+      "OpenMeteo",
+      "USGS_NLDI",
+      "USGS_NWIS",
+      "WaskoGuo2022"
+    ],
+    "unresolved_citations": [],
+    "slots_to_write": [
+      "abstract",
+      "introduction",
+      "data",
+      "methods",
+      "results",
+      "discussion",
+      "conclusions"
+    ],
+    "agent_sections_to_draft": [
+      "data",
+      "methods",
+      "results"
+    ],
+    "author_sections_open": [
+      "abstract",
+      "introduction",
+      "discussion",
+      "conclusions"
+    ],
+    "notes": [
+      "Quarto not installed: rendered .docx and .tex directly"
+    ],
+    "claim_result": {
+      "all_citations_resolved": true,
+      "has_results": true,
+      "narrative_complete": false
+    }
+  }
+}

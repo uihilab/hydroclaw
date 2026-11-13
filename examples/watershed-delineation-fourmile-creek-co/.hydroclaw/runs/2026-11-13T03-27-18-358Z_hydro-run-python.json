@@ -1,0 +1,78 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540319809-b4461d",
+    "step": "morphometry",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:27:18.358Z",
+  "finishedAt": "2026-11-13T03:27:38.234Z",
+  "exitCode": 0,
+  "params": {
+    "name": "morphometry",
+    "method_id": "geo.morph.horton_strahler@python:pysheds",
+    "packages": [
+      "pysheds",
+      "rasterio",
+      "geopandas"
+    ],
+    "imports": [
+      "pysheds"
+    ],
+    "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB', 'PROJ_DATA', 'GDAL_DATA'): os.environ.pop(k, None)\nimport numpy as np\nimport pandas as pd\nimport geopandas as gpd\nimport rasterio\nfrom rasterio import features\nfrom pysheds.grid import Grid\n# Basin morphometry (Horton 1945; Strahler 1957; Schumm 1956; Miller 1953) from the basin\n# polygon, the D8 pointer, the stream raster and the DEM, on the grid's projected CRS:\n#   area A, perimeter P, basin length L (longest dimension: greatest distance between points\n#   of the boundary), relief H, relief ratio H/L, form factor A/L^2, circularity 4 pi A / P^2,\n#   elongation 2 sqrt(A/pi) / L; Strahler order of the stream cells (pysheds Grid.stream_order);\n#   number of streams of order u = order-u cells whose D8 downstream cell is not of order u;\n#   stream length along D8 steps; drainage density sum(L)/A, stream frequency sum(N)/A,\n#   bifurcation ratio and length ratio as means of N_u/N_u+1 and Lbar_u+1/Lbar_u.\np = inputs()\nfor k in ('file', 'streams', 'fdir', 'dem'):\n    if not p.get(k):\n        fail(f\"geo.basin.morphometry needs '{k}'\")\nwith rasterio.open(p['fdir']) as src:\n    crs, tr, shp = src.crs, src.transform, src.shape\nif crs is None or crs.is_geographic:\n    fail('morphometry needs grids in a projected CRS in metres')\nbasin = gpd.read_file(p['file'])\nbasin = (basin.set_crs(4326) if basin.crs is None else basin).to_crs(crs)\npoly = basin.union_all()\ninside = features.rasterize([(poly, 1)], out_shape=shp, transform=tr, fill=0, dtype='uint8').astype(bool)\nA = poly.area / 1e6\nP = poly.length / 1e3\nhull = np.asarray(poly.convex_hull.exterior.coords)\nL = float(np.max(np.hypot(hull[:, None, 0] - hull[None, :, 0], hull[:, None, 1] - hull[None, :, 1]))) / 1e3\nwith rasterio.open(p['dem']) as d:\n    if d.shape != shp:\n        fail('the DEM and the flow-direction grid differ in shape')\n    z = d.read(1, masked=True).astype(float).filled(np.nan)\nzb = z[inside & np.isfinite(z)]\nH = float(zb.max() - zb.min())\ndirmap = (64, 128, 1, 2, 4, 8, 16, 32) if p.get('esri_pointer') else (128, 1, 2, 4, 8, 16, 32, 64)\ngrid = Grid.from_raster(p['fdir'])\nfdir = grid.read_raster(p['fdir'])\nfdir[~np.isfinite(fdir)] = 0\nst = grid.read_raster(p['streams'])\nnet = (np.nan_to_num(np.asarray(st, dtype=float)) > 0) & inside\nmask = grid.view(st) > 0\nmask[:] = net\nif not hasattr(np, 'in1d'):\n    np.in1d = np.isin  # pysheds 0.5 calls np.in1d, removed in numpy 2.4; isin is its replacement\norder = np.asarray(grid.stream_order(fdir, mask, dirmap=dirmap)).astype(int)\norder[~net] = 0\n# D8 steps: row/col offsets and lengths for each pointer value\nstep = dict(zip(dirmap, [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)]))\ncs = abs(tr.a)\nf = np.asarray(fdir).astype(int)\nrows = []\nfor u in range(1, order.max() + 1):\n    rr, cc = np.nonzero(order == u)\n    if not len(rr):\n        continue\n    n, length = 0, 0.0\n    for r, c in zip(rr, cc):\n        dr, dc = step.get(f[r, c], (0, 0))\n        length += cs * (np.sqrt(2) if dr and dc else 1)\n        r2, c2 = r + dr, c + dc\n        if (dr, dc) == (0, 0) or not (0 <= r2 < shp[0] and 0 <= c2 < shp[1]) or order[r2, c2] != u:\n            n += 1\n    rows.append({'order': u, 'streams': n, 'length_km': length / 1e3, 'mean_length_km': length / 1e3 / n})\norders = pd.DataFrame(rows)\nif orders.empty:\n    fail('no stream cells inside the basin')\nLt = float(orders.length_km.sum())\nNt = int(orders.streams.sum())\nrb = [a / b for a, b in zip(orders.streams[:-1], orders.streams[1:]) if b]\nrl = [b / a for a, b in zip(orders.mean_length_km[:-1], orders.mean_length_km[1:]) if a]\nm = {'area_km2': A, 'perimeter_km': P, 'basin_length_km': L, 'relief_m': H, 'relief_ratio': H / 1e3 / L,\n     'form_factor': A / L ** 2, 'circularity_ratio': 4 * np.pi * A / P ** 2, 'elongation_ratio': 2 * np.sqrt(A / np.pi) / L,\n     'max_strahler_order': int(orders.order.max()), 'stream_count': Nt, 'stream_length_km': Lt,\n     'drainage_density_km_per_km2': Lt / A, 'stream_frequency_per_km2': Nt / A,\n     'bifurcation_ratio': float(np.mean(rb)) if rb else None, 'length_ratio': float(np.mean(rl)) if rl else None}\npath = out('morphometry.csv')\npd.DataFrame([{'parameter': k, 'value': v} for k, v in m.items()]).to_csv(path, index=False)\nop = out('stream_orders.csv')\norders.to_csv(op, index=False)\ncomplete({'output_file': str(path), 'orders_file': str(op), **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in m.items()}})\n",
+    "inputs": {
+      "file": "Analysis\\q1\\basin\\watershed.geojson",
+      "streams": ".\\Analysis\\q1\\streams\\streams.tif",
+      "dem": ".\\Analysis\\q1\\filled\\dem_filled.tif",
+      "fdir": ".\\Analysis\\q1\\fdir\\flow_direction_d8.tif"
+    },
+    "output_dir": "Analysis/q1/morphometry",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\morphometry\\morphometry.csv": "5586fcce1b01ec1105cfcde272df39f1983a1bec31c21b652b9741d5e123dfea"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\morphometry\\morphometry.csv",
+    "orders_file": "Analysis\\q1\\morphometry\\stream_orders.csv",
+    "area_km2": 53.5842,
+    "perimeter_km": 55.38,
+    "basin_length_km": 15.5881,
+    "relief_m": 1048.0759,
+    "relief_ratio": 0.0672,
+    "form_factor": 0.2205,
+    "circularity_ratio": 0.2196,
+    "elongation_ratio": 0.5299,
+    "max_strahler_order": 3,
+    "stream_count": 19,
+    "stream_length_km": 35.4742,
+    "drainage_density_km_per_km2": 0.662,
+    "stream_frequency_per_km2": 0.3546,
+    "bifurcation_ratio": 5,
+    "length_ratio": 3.3805,
+    "script": ".hydroclaw/scripts/20261113T032721Z_morphometry.py",
+    "script_sha256": "3733fd582ef3547b4b7465a608675f291072410e91f5bef4abfcd144adaf5527",
+    "packages": {
+      "pysheds": "0.5",
+      "rasterio": "1.5.2",
+      "geopandas": "1.2.0"
+    },
+    "method_id": "geo.morph.horton_strahler@python:pysheds",
+    "type": "complete"
+  }
+}

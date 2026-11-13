@@ -70,6 +70,9 @@ def column(key, col=None):
         cand = [c for c in d.columns if str(c).startswith(col + '_')]
         if len(cand) == 1:
             col = cand[0]
+        elif p.get(f'{key}_column') in d.columns:
+            # the call spec's default column is absent: the plan names the file's own column
+            col = p.get(f'{key}_column')
     if col:
         if col not in d.columns:
             fail(f"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})")

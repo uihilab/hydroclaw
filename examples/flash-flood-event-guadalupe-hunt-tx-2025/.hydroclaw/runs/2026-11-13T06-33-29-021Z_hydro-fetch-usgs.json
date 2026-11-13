@@ -1,0 +1,70 @@
+{
+  "skill": "hydro-fetch-usgs",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "cb898535676efe7abba38dfdc8f371951bfeed63fd9de6efec154002d5d6def8",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.daily",
+    "fetch.streamflow.peaks",
+    "fetch.site.metadata",
+    "fetch.streamflow.sites"
+  ],
+  "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+  "references": [
+    "USGS_NWIS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "site_info",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:29.021Z",
+  "finishedAt": "2026-11-13T06:33:30.061Z",
+  "exitCode": 0,
+  "params": {
+    "product": "daily",
+    "check_only": true,
+    "site": "08165500",
+    "output_dir": "Data/site-metadata_08165500_daily"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "type": "complete",
+    "site": "USGS-08165500",
+    "site_info": {
+      "name": "Guadalupe Rv at Hunt, TX",
+      "lat": 30.0699307434853,
+      "lon": -99.3217121935161,
+      "state": "Texas",
+      "huc": "121002010108",
+      "drainage_area_mi2": 288,
+      "drainage_area_km2": 745.9,
+      "drainage_area_type": "contributing"
+    },
+    "availability": {
+      "status": "available",
+      "detail": "daily discharge 1941-10-17 to 2026-11-11 (85.1 years)",
+      "products": [
+        {
+          "product": "daily",
+          "status": "available",
+          "record_start": "1941-10-17",
+          "record_end": "2026-11-11",
+          "overlap_start": "1941-10-17",
+          "overlap_end": "2026-11-11",
+          "overlap_years": 85.1,
+          "detail": "daily discharge 1941-10-17 to 2026-11-11 (85.1 years)"
+        }
+      ]
+    }
+  }
+}

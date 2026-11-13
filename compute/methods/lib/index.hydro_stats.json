@@ -1,0 +1,120 @@
+{
+  "$comment": "Hydrologic statistics entries for the nonstationary flood, Palmer drought, post-fire, rating curve, sediment and reference-ET recipes. tested records the real data each ran on through scripts/run-library-method.mjs and the independent check.",
+  "gev.nonstationary_mle@r:extRemes": {
+    "file": "r/gev.nonstationary.extRemes.R",
+    "capability": "extremes.nonstationary",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "extRemes"
+    ],
+    "tested": "2026-11-12, through the runner: USGS 01646500 Potomac annual peaks WY1941-2023 (83), location linear in water year and in ERA5 (Open-Meteo) water-year mean temperature; deviance 0.140 (p 0.71) and 0.182 (p 0.67), stationary preferred. An independent scipy genextreme MLE gives the same nllh (1021.407, 1021.386) and parameters (mu1 64.25 cfs/yr, -2886 cfs/degC; xi 0.133, 0.131) to 4 digits"
+  },
+  "nsffa.magnification_ln2@python:statsmodels": {
+    "file": "python/nsffa.magnification.py",
+    "capability": "frequency.flood.nonstationary",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "statsmodels",
+      "scipy"
+    ],
+    "tested": "2026-11-12, through the runner: USGS 01646500 Potomac annual peaks WY1941-2023; ln-peak trend 0.00044/yr (p 0.84), 10-year magnification 1.0044, equal to numpy.polyfit (0.000443, 1.00444); recurrence reduction 1.016 (T 10) and 1.025 (T 100)"
+  },
+  "pdsi.palmer@python:climate-indices": {
+    "file": "python/pdsi.palmer.py",
+    "capability": "drought.index.pdsi",
+    "needs": [
+      "file",
+      "pet_file"
+    ],
+    "packages": [
+      "climate-indices"
+    ],
+    "tested": "2026-11-12, through the runner: NOAA nClimDiv Texas division 6 monthly precipitation and Thornthwaite PET (pet.thornthwaite@r:SPEI from the division temperature) 1895-2026, AWC 150 mm, calibration 1931-1990; against the published nClimDiv PDSI of that division r 0.992, MAE 0.11, months <= -2 469 vs 460 (99.3% agreement), Sep 1956 -6.34 vs -6.16"
+  },
+  "drought.threshold_level_pooled@r:stats": {
+    "file": "r/drought.events.runs.R",
+    "capability": "drought.events",
+    "needs": [
+      "file"
+    ],
+    "packages": [],
+    "tested": "2026-11-12, through the runner: the Texas division 6 PDSI above, threshold -2, pooled across gaps of up to 2 months, at least 3 months: 35 events, longest 75 months from Dec 1950, max severity 170.6; an independent Python run-length computation gives the same 35 events, 75 months and 170.58"
+  },
+  "ev.hydroevents_baseflow@r:hydroEvents": {
+    "file": "r/ev.hydroevents.R",
+    "capability": "events.rainfall_runoff",
+    "needs": [
+      "file",
+      "precipitation",
+      "drainage_area_km2"
+    ],
+    "packages": [
+      "hydroEvents"
+    ],
+    "tested": "2026-11-12, through the runner: USGS 08378500 Pecos River near Pecos NM daily flow WY2016-2024 and ERA5 (Open-Meteo) daily precipitation, 489.5 km2: 56 quickflow events, BFI 0.66, median runoff coefficient 0.093; event quickflow totals 254 mm of 1501 mm runoff and 4791 mm rain. Before/after the Hermits Peak fire (2022-04-06) medians 0.090 (n 41) and 0.141 (n 15), Mann-Whitney U 253, p 0.32"
+  },
+  "rc.power_law@python:scipy": {
+    "file": "python/rc.power_law.py",
+    "capability": "rating.curve.fit",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "scipy",
+      "matplotlib"
+    ],
+    "tested": "2026-11-12, through the runner: USGS 08165500 Guadalupe River at Hunt TX, 168 field measurements 2000-2024 (stage_ft, discharge_cfs): a 239.7, b 1.914, h0 7.436 ft, s(ln Q) 0.189, R2 0.948; an independent h0 grid search with numpy.polyfit gives h0 7.435, b 1.916, a 239.6"
+  },
+  "rc.apply@r:stats": {
+    "file": "r/rc.apply.R",
+    "capability": "rating.curve.apply",
+    "needs": [
+      "file",
+      "model"
+    ],
+    "packages": [
+      "jsonlite"
+    ],
+    "tested": "2026-11-12, through the runner: the 08165500 rating above applied to its 168 measurements: rated values equal the fit table to 4e-13, median residual +0.85%, mean absolute 14.6%, none extrapolated"
+  },
+  "figure.comparison.matplotlib@python:matplotlib": {
+    "file": "python/figure.comparison.py",
+    "capability": "figure.comparison",
+    "needs": [
+      "file",
+      "other"
+    ],
+    "packages": [
+      "matplotlib"
+    ],
+    "tested": "2026-11-12, through the runner: HydroClaw PDSI against NOAA nClimDiv PDSI, Texas division 6, 1582 months: r 0.9923, bias -0.014, RMSE 0.35, equal to the numpy check of the same pairs (r 0.992)"
+  },
+  "wq.sed.loglog_smearing@python:statsmodels": {
+    "file": "python/wq.sed.loglog.py",
+    "capability": "sediment.rating_curve",
+    "needs": [
+      "file",
+      "flow"
+    ],
+    "packages": [
+      "statsmodels"
+    ],
+    "tested": "2026-11-12, through the runner: USGS 06934500 Missouri River at Hermann, WQP SSC (80154) WY2011-2020 (225 sample days) and daily flow WY2001-2020: ln SSC = -7.848 + 1.186 ln Q, R2 0.59, smearing 1.180, equal to numpy.polyfit (-7.8475, 1.1859, 1.1801); mean load 55 million short tons/yr"
+  },
+  "wq.yield.area_normalized@python:pandas": {
+    "file": "python/wq.yield.py",
+    "capability": "waterquality.yield",
+    "needs": [
+      "file",
+      "drainage_area_km2"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "2026-11-12, through the runner: water-year sums of the Hermann daily loads above (20 complete years) over 1,353,269 km2: mean 36,976 kg/km2/yr, equal to the hand computation (55.16e6 tons x 907.18 kg / area)"
+  }
+}

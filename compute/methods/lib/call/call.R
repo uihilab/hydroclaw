@@ -34,7 +34,10 @@ col_of <- function(key, col = "") {
   if (nzchar(col) && !col %in% names(d)) {
     # files name columns with a unit suffix (skew_surge_m for skew_surge)
     cand <- names(d)[startsWith(names(d), paste0(col, "_"))]
+    planned <- p[[paste0(key, "_column")]]
     if (length(cand) == 1) col <- cand
+    # the call spec's default column is absent: the plan names the file's own column
+    else if (!is.null(planned) && planned %in% names(d)) col <- planned
   }
   if (nzchar(col)) {
     if (!col %in% names(d)) fail(sprintf("input '%s' has no column '%s' (columns: %s)", key, col, paste(names(d), collapse = ", ")))

@@ -1,0 +1,45 @@
+{
+  "id": "climate-daily_precipitation-sum_2012-10-01_2024-09-30_eff49a",
+  "source": "fetch.climate.daily",
+  "request": {
+    "end": "2024-09-30",
+    "lat": 35.7086,
+    "lon": -105.6825,
+    "start": "2012-10-01",
+    "variables": "precipitation_sum"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-13T03:31:37.910Z",
+      "files": {
+        "open_meteo_35.7086_-105.6825.csv": {
+          "sha256": "8d5aefd51be234adede1fa52969309a3ca5450655e991d7c99d7691b9029be7f",
+          "bytes": 70341
+        },
+        "open_meteo_35.7086_-105.6825_summary.json": {
+          "sha256": "41bb042c9206044a22527135473eff24e6631fd9f15151c0d8c9ba28ebdb831c",
+          "bytes": 572
+        }
+      },
+      "records": null,
+      "period": {
+        "start": "2012-10-01",
+        "end": "2024-09-30"
+      },
+      "tool": {
+        "method": null,
+        "packages": null,
+        "script_sha256": null
+      },
+      "provenance": ".hydroclaw/runs/2026-11-13T03-31-36-081Z_hydro-open-meteo-fetch.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "climate"
+    }
+  ],
+  "current": "v1"
+}

@@ -1,0 +1,62 @@
+{
+  "skill": "hydro-resample",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "651e28fd60a2d81ecb7bdff07e9442b1b8bf5baf5d8c5a34a0c543a0d70058ae",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "transform.resample"
+  ],
+  "method": "Calendar aggregation (sum/mean/max/min) with a daily-coverage threshold",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540718760-9cc734",
+    "step": "precip_monthly",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:32:02.085Z",
+  "finishedAt": "2026-11-13T03:32:02.941Z",
+  "exitCode": 0,
+  "params": {
+    "file": "Data\\climate-daily_precipitation-sum_1980-10-01_2023-09-30_a36377\\open_meteo_33.6195_-110.9215.csv",
+    "value_cols": "precip_mm",
+    "target_freq": "monthly",
+    "agg": "sum",
+    "output_dir": "Analysis/q1/precip_monthly",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Data\\climate-daily_precipitation-sum_1980-10-01_2023-09-30_a36377\\open_meteo_33.6195_-110.9215.csv": "80105899d7482169ab8697d37c72c2960491e687095c8e6236663564a01c0009"
+  },
+  "outputs": {
+    "Analysis\\q1\\precip_monthly\\open_meteo_33.6195_-110.9215_monthly.csv": "978e9a08a70178adc392dfe0beab7d45983d146711ccbfe2c3a167dbbcee73f5"
+  },
+  "result": {
+    "type": "complete",
+    "input_file": "Data\\climate-daily_precipitation-sum_1980-10-01_2023-09-30_a36377\\open_meteo_33.6195_-110.9215.csv",
+    "output_file": "Analysis\\q1\\precip_monthly\\open_meteo_33.6195_-110.9215_monthly.csv",
+    "input_rows": 15705,
+    "output_rows": 516,
+    "target_freq": "monthly",
+    "aggregation": "sum",
+    "daily_source": true,
+    "min_coverage": 0.9,
+    "incomplete_periods_blanked": 0,
+    "value_cols": [
+      "precip_mm"
+    ],
+    "record_years": 43,
+    "claim_result": {
+      "record_gt_1yr": true,
+      "record_gt_10yr": true,
+      "record_gt_30yr": true
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "id": "snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74",
+  "source": "fetch.snow.station",
+  "request": {
+    "elements": [
+      "WTEQ",
+      "PREC",
+      "TAVG",
+      "SNWD"
+    ],
+    "end": "2024-09-30",
+    "start": "1991-10-01",
+    "station": "663:CO:SNTL"
+  },
+  "versions": [
+    {
+      "version": "v1",
+      "retrievedAt": "2026-11-12T21:04:16.771Z",
+      "files": {
+        "snotel_daily.csv": {
+          "sha256": "4663a841fe863593bc2c64c98731939a87d32cc09f88cd4ccb6be0235ffc8e70",
+          "bytes": 581181
+        }
+      },
+      "records": null,
+      "period": {
+        "start": "1991-10-01",
+        "end": "2024-09-30"
+      },
+      "tool": {
+        "method": "fetch.snotel@r:snotelr",
+        "packages": {
+          "snotelr": "1.5.2"
+        },
+        "script_sha256": null
+      },
+      "provenance": ".hydroclaw/runs/2026-11-12T21-04-04-601Z_hydro-run-r.json"
+    }
+  ],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "swe"
+    }
+  ],
+  "current": "v1"
+}

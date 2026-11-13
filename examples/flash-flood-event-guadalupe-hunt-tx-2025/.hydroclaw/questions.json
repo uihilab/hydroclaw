@@ -1,0 +1,14 @@
+{
+  "active": "q1",
+  "questions": [
+    {
+      "id": "q1",
+      "places": null,
+      "period": null,
+      "variables": null,
+      "text": "How extreme was this flash flood at the gage: how fast and how high did it rise, how rare was the rain that caused it against NOAA Atlas 14 and flash flood guidance, how long was the river above NWS flood categories, and what was reported?",
+      "auto": true,
+      "createdAt": "2026-11-13T06:33:24.101Z"
+    }
+  ]
+}

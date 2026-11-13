@@ -1,0 +1,229 @@
+{
+  "id": "q1",
+  "text": "What is the watershed upstream of this outlet, what stream network does the DEM give, and what are its morphometric parameters?",
+  "kind": "question",
+  "recipe": "watershed-delineation",
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "06727500"
+      ],
+      "stations": [],
+      "domains": []
+    },
+    "period": {
+      "start": "1991-10-01",
+      "end": "2024-09-30"
+    },
+    "variables": [],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "geo-dem_e411b4",
+      "folder": "Data/geo-dem_e411b4",
+      "step": "dem",
+      "source": "fetch.geo.dem",
+      "request": {
+        "bbox": {
+          "west": -105.5,
+          "south": 39.95,
+          "east": -105.25,
+          "north": 40.1
+        },
+        "crs": "EPSG:5070",
+        "resolution": 30
+      }
+    },
+    {
+      "id": "geo-hydrography_bae8cc",
+      "folder": "Data/geo-hydrography_bae8cc",
+      "step": "nhd",
+      "source": "fetch.geo.hydrography",
+      "request": {
+        "bbox": {
+          "west": -105.5,
+          "south": 39.95,
+          "east": -105.25,
+          "north": 40.1
+        },
+        "layer": "flowline"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "dem",
+      "what": "USGS 3DEP 30 m DEM over the region (draw the region so it contains the whole basin)",
+      "method": "geo.fetch.3dep@python:py3dep",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/geo-dem_e411b4"
+    },
+    {
+      "id": "filled",
+      "what": "Depression filling (priority flood) with flat resolution",
+      "method": "geo.dem.fill_priority_flood@python:whitebox",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "geo-dem_e411b4"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/filled"
+    },
+    {
+      "id": "fdir",
+      "what": "D8 flow direction",
+      "method": "geo.fdir.d8@python:whitebox",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "filled"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fdir"
+    },
+    {
+      "id": "facc",
+      "what": "Flow accumulation (contributing cells)",
+      "method": "geo.facc.d8@python:whitebox",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "filled",
+          "fdir"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/facc"
+    },
+    {
+      "id": "streams",
+      "what": "Stream network from a 1 km² contributing-area threshold (raster and lines)",
+      "method": "geo.streams.threshold@python:whitebox",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "facc",
+          "fdir"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/streams"
+    },
+    {
+      "id": "basin",
+      "what": "D8 watershed upstream of the study point (outlet snapped to the nearest extracted stream cell within 300 m)",
+      "method": "geo.watershed.d8@python:pysheds",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "fdir",
+          "streams"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/basin"
+    },
+    {
+      "id": "hypsometry",
+      "what": "Hypsometric curve and integral of the basin",
+      "method": "geo.hypsometry.strahler@python:rasterio",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "filled",
+          "basin"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/hypsometry"
+    },
+    {
+      "id": "morphometry",
+      "what": "Morphometric parameters: area, perimeter, basin length, relief ratio, form, circularity and elongation ratios, Strahler orders, drainage density, stream frequency, bifurcation and length ratios",
+      "method": "geo.morph.horton_strahler@python:pysheds",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "basin",
+          "streams",
+          "fdir",
+          "filled"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/morphometry"
+    },
+    {
+      "id": "nhd",
+      "what": "NHDPlus HR flowlines over the region, to check the extracted network",
+      "method": "geo.fetch.nhd_wbd@python:pynhd",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/geo-hydrography_bae8cc"
+    },
+    {
+      "id": "fig_basin",
+      "what": "Map of the basin boundary and stream network over the DEM",
+      "method": "figure.map.cartopy@python:cartopy",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "basin",
+          "streams"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_basin"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "geo-dem_e411b4",
+          "geo-hydrography_bae8cc"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/data_overview"
+    }
+  ],
+  "updatedAt": "2026-11-13T03:25:19.297Z"
+}

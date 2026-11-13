@@ -1070,7 +1070,9 @@ export function useChatRealtimeHandlers({
           markSessionsAsCompleted(abortedSessionId, currentSessionId, selectedSession?.id, pendingSessionId);
           if (pendingSessionId && (!abortedSessionId || pendingSessionId === abortedSessionId)) sessionStorage.removeItem('pendingSessionId');
           setPendingPermissionRequests([]);
-          setChatMessages((previous) => [...previous, { type: 'assistant', content: 'Session interrupted by user.', timestamp: new Date() }]);
+          const stoppedPipelines = Number((latestMessage as any).pipelinesStopped) || 0;
+          const stopNote = stoppedPipelines ? ` Stopped ${stoppedPipelines} running pipeline${stoppedPipelines === 1 ? '' : 's'} it had started.` : '';
+          setChatMessages((previous) => [...previous, { type: 'assistant', content: `Session interrupted by user.${stopNote}`, timestamp: new Date() }]);
         } else {
           clearLoadingIndicators();
           setPendingPermissionRequests([]);

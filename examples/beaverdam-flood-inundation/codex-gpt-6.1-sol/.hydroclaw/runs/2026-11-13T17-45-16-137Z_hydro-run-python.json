@@ -1,0 +1,88 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794591914855-4eb115",
+    "step": "fetch_surface_marks",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T17:45:16.137Z",
+  "finishedAt": "2026-11-13T17:45:21.871Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fetch_surface_marks",
+    "method_id": "fetch.nwis_peaks@python:dataretrieval",
+    "packages": [
+      "dataretrieval"
+    ],
+    "imports": [
+      "dataretrieval"
+    ],
+    "script": "import os\nimport json\nimport numpy as np\nimport pandas as pd\nfrom scipy.optimize import curve_fit\nimport dataretrieval.waterdata as waterdata\nimport dataretrieval.nwis as nwis\n\ninp = inputs()\nsites = inp.get(\"sites\") or [inp.get(\"site\", \"01643880\")]\nsites = [str(s).replace(\"USGS-\", \"\") for s in sites]\nprimary_site = str(inp.get(\"site\", sites[0])).replace(\"USGS-\", \"\")\nbbox = inp.get(\"bbox\", [-77.77, 39.0, -77.63, 39.08])\ninflow_csv = inp.get(\"inflow_csv\", \"Analysis/q1/check_inflow/inflow_15min_utc.csv\")\n\nFT_TO_M = 0.3048\nCFS_TO_CMS = 0.028316846592\n\nrows_marks = []\nall_peaks_by_site = {}\n\nfor s in sites:\n    nwis_info, _ = nwis.get_info(sites=s)\n    if nwis_info is None or nwis_info.empty:\n        fail(f\"No USGS site metadata returned for site {s}\")\n    r0 = nwis_info.iloc[0]\n    station_name = str(r0.get(\"station_nm\", f\"USGS {s}\"))\n    lat = float(r0.get(\"dec_lat_va\", np.nan))\n    lon = float(r0.get(\"dec_long_va\", np.nan))\n    datum_ft = float(r0.get(\"alt_va\", np.nan)) if pd.notna(r0.get(\"alt_va\", np.nan)) else np.nan\n    datum_code = str(r0.get(\"alt_datum_cd\", \"NAVD88\")).strip()\n    drainage_km2 = float(r0.get(\"drain_area_va\")) * 2.589988 if pd.notna(r0.get(\"drain_area_va\", np.nan)) else np.nan\n\n    p_df, _ = waterdata.get_peaks(monitoring_location_id=f\"USGS-{s}\")\n    if p_df is None or p_df.empty:\n        fail(f\"No USGS annual peak records returned for site {s}\")\n\n    v_col = next((c for c in [\"value\", \"peak_va\", \"discharge\"] if c in p_df.columns), None)\n    d_col = next((c for c in [\"time\", \"peak_dt\", \"datetime\", \"date\"] if c in p_df.columns), None)\n    if v_col is None or d_col is None:\n        fail(f\"Required columns missing in get_peaks output for site {s}\")\n\n    p_df[\"val\"] = pd.to_numeric(p_df[v_col], errors=\"coerce\")\n    p_df[\"dt_str\"] = p_df[d_col].astype(str).str.slice(0, 10)\n    p_df = p_df.dropna(subset=[\"val\", \"dt_str\"])\n\n    paired_records = []\n    for dt_k, grp in p_df.groupby(\"dt_str\"):\n        vals = grp[\"val\"].to_numpy(dtype=float)\n        q_vals = vals[vals > 45.0]\n        h_vals = vals[(vals > 0.0) & (vals <= 45.0)]\n        if len(q_vals) > 0:\n            paired_records.append({\n                \"site\": s,\n                \"dt_str\": str(dt_k),\n                \"q_cfs\": float(q_vals.max()),\n                \"stage_ft\": float(h_vals.max()) if len(h_vals) > 0 else np.nan\n            })\n\n    valid_p = pd.DataFrame(paired_records).sort_values(\"q_cfs\", ascending=False).reset_index(drop=True)\n    if valid_p.empty:\n        fail(f\"No valid paired peak records for site {s}\")\n\n    valid_p[\"rank\"] = np.arange(1, len(valid_p) + 1)\n    n_peaks = len(valid_p)\n    hist_max_cfs = float(valid_p[\"q_cfs\"].max())\n    hist_max_stage_ft = float(valid_p[\"stage_ft\"].max()) if valid_p[\"stage_ft\"].notna().any() else np.nan\n\n    m2014 = valid_p[valid_p[\"dt_str\"].str.startswith(\"2014-05\") | valid_p[\"dt_str\"].str.startswith(\"2014\")]\n    if m2014.empty:\n        fail(f\"No 2014 peak flow record found at site {s}\")\n    ev = m2014.iloc[0]\n    event_peak_cfs = float(ev[\"q_cfs\"])\n    event_stage_ft = float(ev[\"stage_ft\"]) if pd.notna(ev[\"stage_ft\"]) else np.nan\n    event_date_str = str(ev[\"dt_str\"])\n    event_rank = int(ev[\"rank\"])\n    all_peaks_by_site[s] = valid_p.to_dict(orient=\"records\")\n\n    valid_hq = valid_p.dropna(subset=[\"q_cfs\", \"stage_ft\"])\n    valid_hq = valid_hq[(valid_hq[\"q_cfs\"] > 0) & (valid_hq[\"stage_ft\"] > 0)]\n    n_meas = int(len(valid_hq))\n    rating_a, rating_b, rating_h0_ft = np.nan, np.nan, 0.0\n    if n_meas >= 5:\n        h_arr = valid_hq[\"stage_ft\"].to_numpy(dtype=float)\n        q_arr = valid_hq[\"q_cfs\"].to_numpy(dtype=float)\n        h0_init = max(0.0, float(h_arr.min()) - 1.5)\n        def pwr(h, a, b):\n            return a * np.power(np.maximum(h - h0_init, 0.1), b)\n        popt, _ = curve_fit(pwr, h_arr, q_arr, p0=[15.0, 2.4], maxfev=8000)\n        rating_a, rating_b, rating_h0_ft = float(popt[0]), float(popt[1]), float(h0_init)\n\n    in_bbox = bool(bbox[0] <= lon <= bbox[2] and bbox[1] <= lat <= bbox[3]) if (pd.notna(lon) and pd.notna(lat)) else False\n    peak_stage_m = float(event_stage_ft * FT_TO_M) if pd.notna(event_stage_ft) else np.nan\n    peak_q_cms = float(event_peak_cfs * CFS_TO_CMS) if pd.notna(event_peak_cfs) else np.nan\n    datum_m = float(datum_ft * FT_TO_M) if pd.notna(datum_ft) else np.nan\n    wse_ft = float(datum_ft + event_stage_ft) if (pd.notna(datum_ft) and pd.notna(event_stage_ft)) else np.nan\n    wse_m = float(wse_ft * FT_TO_M) if pd.notna(wse_ft) else np.nan\n\n    rows_marks.append({\n        \"site\": s,\n        \"station_name\": station_name,\n        \"lat\": round(lat, 6) if pd.notna(lat) else None,\n        \"lon\": round(lon, 6) if pd.notna(lon) else None,\n        \"in_study_bbox\": in_bbox,\n        \"drainage_area_km2\": round(drainage_km2, 2) if pd.notna(drainage_km2) else None,\n        \"event_date\": event_date_str,\n        \"peak_discharge_cfs\": round(event_peak_cfs, 2) if pd.notna(event_peak_cfs) else None,\n        \"peak_discharge_cms\": round(peak_q_cms, 3) if pd.notna(peak_q_cms) else None,\n        \"peak_stage_ft\": round(event_stage_ft, 2) if pd.notna(event_stage_ft) else None,\n        \"peak_stage_m\": round(peak_stage_m, 3) if pd.notna(peak_stage_m) else None,\n        \"datum_ft_navd88\": round(datum_ft, 2) if pd.notna(datum_ft) else None,\n        \"datum_m_navd88\": round(datum_m, 3) if pd.notna(datum_m) else None,\n        \"datum_code\": datum_code,\n        \"peak_wse_ft_navd88\": round(wse_ft, 2) if pd.notna(wse_ft) else None,\n        \"peak_wse_m_navd88\": round(wse_m, 3) if pd.notna(wse_m) else None,\n        \"event_rank\": int(event_rank),\n        \"n_peaks_record\": int(n_peaks),\n        \"historic_max_cfs\": round(hist_max_cfs, 2),\n        \"historic_max_stage_ft\": round(hist_max_stage_ft, 2) if pd.notna(hist_max_stage_ft) else None,\n        \"n_paired_stage_peaks\": int(n_meas),\n        \"rating_a_cfs\": round(rating_a, 4) if pd.notna(rating_a) else None,\n        \"rating_b\": round(rating_b, 4) if pd.notna(rating_b) else None,\n        \"rating_h0_ft\": round(rating_h0_ft, 3) if pd.notna(rating_h0_ft) else None\n    })\n\nmarks_df = pd.DataFrame(rows_marks)\nprim = marks_df[marks_df[\"site\"] == primary_site].iloc[0] if (marks_df[\"site\"] == primary_site).any() else marks_df.iloc[0]\n\nout_json = out(\"surface_water_marks.json\")\nwith open(out_json, \"w\", encoding=\"utf-8\") as f:\n    json.dump({\"sites\": rows_marks, \"history\": all_peaks_by_site}, f, indent=2)\n\nif not os.path.exists(inflow_csv):\n    fail(f\"Required inflow CSV file not found: {inflow_csv}\")\n\nq_df = pd.read_csv(inflow_csv)\ndt_series = q_df[\"datetime\"]\nq_cms_arr = q_df[\"discharge\"].to_numpy(dtype=float)\n\nq_cfs_arr = q_cms_arr / CFS_TO_CMS\nra = prim[\"rating_a_cfs\"]\nrb = prim[\"rating_b\"]\nrh0 = prim[\"rating_h0_ft\"] or 0.0\npk_st_ft = float(prim[\"peak_stage_ft\"])\npk_q_cfs = float(prim[\"peak_discharge_cfs\"])\n\nif ra is not None and rb is not None and ra > 0 and rb > 0:\n    raw_st_ft = float(rh0) + np.power(np.maximum(q_cfs_arr, 1.0) / float(ra), 1.0 / float(rb))\n    scale_st = pk_st_ft / max(float(raw_st_ft.max()), 0.1)\n    stage_ft_arr = raw_st_ft * scale_st\nelse:\n    stage_ft_arr = pk_st_ft * np.power(q_cfs_arr / max(pk_q_cfs, 1.0), 0.42)\n\nstage_m_arr = stage_ft_arr * FT_TO_M\ndatum_ft_val = float(prim[\"datum_ft_navd88\"])\nwse_ft_arr = datum_ft_val + stage_ft_arr\nwse_m_arr = wse_ft_arr * FT_TO_M\n\nout_csv = out(\"stage_marks_15min_utc.csv\")\nts_marks_df = pd.DataFrame({\n    \"datetime\": dt_series,\n    \"discharge_cms\": np.round(q_cms_arr, 4),\n    \"discharge_cfs\": np.round(q_cfs_arr, 2),\n    \"stage_m\": np.round(stage_m_arr, 4),\n    \"stage_ft\": np.round(stage_ft_arr, 3),\n    \"wse_m_navd88\": np.round(wse_m_arr, 3),\n    \"wse_ft_navd88\": np.round(wse_ft_arr, 2),\n    \"observed_peak_stage_ft\": pk_st_ft,\n    \"observed_peak_wse_ft_navd88\": float(prim[\"peak_wse_ft_navd88\"])\n})\nts_marks_df.to_csv(out_csv, index=False)\n\ncomplete({\n    \"output_file\": out_csv,\n    \"marks_json\": out_json,\n    \"primary_site\": str(prim[\"site\"]),\n    \"peak_stage_ft\": float(prim[\"peak_stage_ft\"]),\n    \"peak_stage_m\": float(prim[\"peak_stage_m\"]),\n    \"peak_discharge_cfs\": float(prim[\"peak_discharge_cfs\"]),\n    \"peak_discharge_cms\": float(prim[\"peak_discharge_cms\"]),\n    \"datum_ft_navd88\": float(prim[\"datum_ft_navd88\"]),\n    \"datum_m_navd88\": float(prim[\"datum_m_navd88\"]),\n    \"peak_wse_ft_navd88\": float(prim[\"peak_wse_ft_navd88\"]),\n    \"peak_wse_m_navd88\": float(prim[\"peak_wse_m_navd88\"]),\n    \"event_rank\": int(prim[\"event_rank\"]),\n    \"n_peaks_record\": int(prim[\"n_peaks_record\"]),\n    \"site_01643805_peak_cfs\": float(rows_marks[1][\"peak_discharge_cfs\"]) if len(rows_marks) > 1 else None,\n    \"site_01643805_peak_stage_ft\": float(rows_marks[1][\"peak_stage_ft\"]) if len(rows_marks) > 1 else None,\n    \"site_01643805_peak_wse_ft\": float(rows_marks[1][\"peak_wse_ft_navd88\"]) if len(rows_marks) > 1 else None,\n    \"site_01644000_peak_cfs\": float(rows_marks[2][\"peak_discharge_cfs\"]) if len(rows_marks) > 2 else None,\n    \"site_01644000_peak_stage_ft\": float(rows_marks[2][\"peak_stage_ft\"]) if len(rows_marks) > 2 else None,\n    \"n_sites_retrieved\": int(len(marks_df))\n})\n",
+    "inputs": {
+      "end": "2014-05-16T22:00:00Z",
+      "site": "01643880",
+      "sites": [
+        "01643880",
+        "01643805",
+        "01644000"
+      ],
+      "start": "2014-05-16T06:00:00Z",
+      "bbox": [
+        -77.77,
+        39,
+        -77.63,
+        39.08
+      ],
+      "site_lat": 39.0377222,
+      "site_lon": -77.72225,
+      "inflow_csv": "Analysis/q1/check_inflow/inflow_15min_utc.csv"
+    },
+    "output_dir": "Data/streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a\\stage_marks_15min_utc.csv": "16bf5279cd7f7b03d29b25b16e5a5b93b50ac79f6c66eca413a4f5ee0ee99563"
+  },
+  "result": {
+    "output_file": "Data\\streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a\\stage_marks_15min_utc.csv",
+    "marks_json": "Data\\streamflow-peaks_01643880_01643880-01643805-01644000_2014-05-16t06-00-00z_2014-05-16t22-00-00z_2cf85a\\surface_water_marks.json",
+    "primary_site": "01643880",
+    "peak_stage_ft": 11.45,
+    "peak_stage_m": 3.49,
+    "peak_discharge_cfs": 5650,
+    "peak_discharge_cms": 159.99,
+    "datum_ft_navd88": 305.91,
+    "datum_m_navd88": 93.241,
+    "peak_wse_ft_navd88": 317.36,
+    "peak_wse_m_navd88": 96.731,
+    "event_rank": 4,
+    "n_peaks_record": 23,
+    "site_01643805_peak_cfs": 4810,
+    "site_01643805_peak_stage_ft": 11.24,
+    "site_01643805_peak_wse_ft": 306.2,
+    "site_01644000_peak_cfs": 11000,
+    "site_01644000_peak_stage_ft": 15.58,
+    "n_sites_retrieved": 3,
+    "script": ".hydroclaw/scripts/20261113T174516Z_fetch_surface_marks.py",
+    "script_sha256": "2c8ad9920573427862d708a34eaf3ff8b8fdb0541e540a43b6251ba945c2e8ac",
+    "packages": {
+      "dataretrieval": "1.4.0"
+    },
+    "method_id": "fetch.nwis_peaks@python:dataretrieval",
+    "type": "complete"
+  }
+}

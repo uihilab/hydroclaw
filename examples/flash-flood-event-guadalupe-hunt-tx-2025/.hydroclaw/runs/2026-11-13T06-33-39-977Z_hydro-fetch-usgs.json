@@ -1,0 +1,77 @@
+{
+  "skill": "hydro-fetch-usgs",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "cb898535676efe7abba38dfdc8f371951bfeed63fd9de6efec154002d5d6def8",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.daily",
+    "fetch.streamflow.peaks",
+    "fetch.site.metadata",
+    "fetch.streamflow.sites"
+  ],
+  "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+  "references": [
+    "USGS_NWIS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "q_daily",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:39.977Z",
+  "finishedAt": "2026-11-13T06:33:51.121Z",
+  "exitCode": 0,
+  "params": {
+    "product": "daily",
+    "site": "08165500",
+    "parameter_code": "00060",
+    "output_dir": "Data/streamflow-daily_08165500_daily_b86a0d"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-daily_08165500_daily_b86a0d\\usgs_08165500_daily.csv": "9f5c46e69b842d08c10c4c1b564dc25cb7899d280424ffea30693947aa19cdbd"
+  },
+  "result": {
+    "type": "complete",
+    "site": "USGS-08165500",
+    "parameter_code": "00060",
+    "source": "USGS Water Data OGC API v1",
+    "site_info": {
+      "name": "Guadalupe Rv at Hunt, TX",
+      "lat": 30.0699307434853,
+      "lon": -99.3217121935161,
+      "state": "Texas",
+      "huc": "121002010108",
+      "drainage_area_mi2": 288,
+      "drainage_area_km2": 745.9,
+      "drainage_area_type": "contributing"
+    },
+    "outputs": [
+      "Data\\streamflow-daily_08165500_daily_b86a0d\\usgs_08165500_daily.csv"
+    ],
+    "daily": {
+      "file": "Data\\streamflow-daily_08165500_daily_b86a0d\\usgs_08165500_daily.csv",
+      "start": "1941-10-17",
+      "end": "2026-11-11",
+      "n_days": 25337,
+      "missing_days": 5735,
+      "completeness": 0.8154,
+      "fraction_approved": 0.9975,
+      "record_years": 85.1
+    },
+    "output_file": "Data\\streamflow-daily_08165500_daily_b86a0d\\usgs_08165500_daily.csv",
+    "claim_result": {
+      "record_gt_10yr": true,
+      "record_gt_30yr": true,
+      "daily_completeness_gt_95pct": false
+    }
+  }
+}

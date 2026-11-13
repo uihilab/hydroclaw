@@ -455,13 +455,40 @@ const WORKFLOWS: Workflow[] = [
     id: 'glacier-meltwater-contribution',
     category: 'Cryosphere',
     title: 'Glacier Meltwater Contribution to Streamflow',
-    description: 'Separate glacial meltwater, snowmelt, and rain-driven components of streamflow using hydrograph separation informed by MODIS snow/ice cover extent trends.',
-    datasets: ['USGS NWIS discharge', 'MODIS snow/ice cover', 'RGI glacier outlines'],
+    description: 'Ice-melt share of summer flow, snow-cover decline from gap-filled MODIS, and OGGM glacier mass balance and runoff for the RGI glaciers in the basin.',
+    datasets: ['USGS NWIS discharge', 'MODIS snow/ice cover', 'RGI glacier outlines', 'OGGM'],
     outputs: ['Hydrograph component separation', 'Glacier cover trend map', 'Meltwater contribution fraction'],
     skills: ['hydro-baseflow-separation', 'hydro-plot-timeseries'],
     icon: Snowflake,
     color: '#0284c7',
     bg: '#e0f2fe',
+  },
+
+  {
+    id: 'water-supply-forecast',
+    category: 'Cryosphere',
+    title: 'Seasonal Water-Supply Forecast from Snowpack',
+    description: 'April–July streamflow volume forecast from 1 April SWE and precipitation at SNOTEL stations by principal-components regression, with hindcast skill.',
+    datasets: ['NRCS SNOTEL', 'USGS NWIS discharge'],
+    outputs: ['Forecast volume with interval', 'Hindcast skill table', 'Observed vs forecast plot'],
+    skills: ['hydro-run-python'],
+    icon: Snowflake,
+    color: '#0284c7',
+    bg: '#e0f2fe',
+  },
+
+  // ---- Flash Floods ----
+  {
+    id: 'flash-flood-event',
+    category: 'Flash Floods',
+    title: 'Flash Flood Event Analysis',
+    description: 'Radar rainfall (MRMS), rise rates and flashiness, antecedent rain and NWS flood categories at the gauges of a flash-flood event, with storm reports.',
+    datasets: ['MRMS QPE', 'USGS instantaneous discharge and stage', 'NWS flood categories'],
+    outputs: ['Basin rainfall and hydrographs', 'Event metrics table', 'Flood-category exceedances'],
+    skills: ['hydro-fetch-usgs', 'hydro-run-python'],
+    icon: Zap,
+    color: '#dc2626',
+    bg: '#fee2e2',
   },
 
   // ---- Groundwater (interaction) ----

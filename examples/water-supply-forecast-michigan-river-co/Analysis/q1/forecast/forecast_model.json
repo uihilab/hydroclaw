@@ -1,0 +1,24 @@
+{
+  "method": "principal-components regression (pls::pcr), predictors standardized",
+  "ncomp": 1,
+  "predictors": ["swe_551_CO_SNTL", "wytd_precip_551_CO_SNTL", "swe_565_CO_SNTL", "wytd_precip_565_CO_SNTL"],
+  "coefficients_original_scale": {
+    "(Intercept)": 129467.268177469,
+    "swe_551_CO_SNTL": 98649.35262394,
+    "wytd_precip_551_CO_SNTL": 100012.409471576,
+    "swe_565_CO_SNTL": 100879.521998745,
+    "wytd_precip_565_CO_SNTL": 99297.9755511386
+  },
+  "jackknife_se_m3": 419980.767279855,
+  "loo_nse": 0.389751538479521,
+  "loo_rmsep_by_ncomp": {
+    "1 comps": 419980.767279855,
+    "2 comps": 423331.897961036,
+    "3 comps": 427351.555326483,
+    "4 comps": 465473.934387553
+  },
+  "years": 34,
+  "forecast_date": "04-01",
+  "target_period": ["04-01", "07-31"],
+  "exceedance": [0.1, 0.3, 0.5, 0.7, 0.9]
+}

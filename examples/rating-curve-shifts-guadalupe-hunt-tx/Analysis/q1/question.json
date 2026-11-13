@@ -1,0 +1,159 @@
+{
+  "id": "q1",
+  "text": "What is the stage-discharge relation at this gage, and did it shift after large floods?",
+  "kind": "question",
+  "recipe": "rating-curve-shifts",
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "08165500"
+      ],
+      "stations": [],
+      "domains": []
+    },
+    "period": {
+      "start": "1991-10-01",
+      "end": "2024-09-30"
+    },
+    "variables": [],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "streamflow-measurements_08165500_1991-10-01_2024-09-30",
+      "folder": "Data/streamflow-measurements_08165500_1991-10-01_2024-09-30",
+      "step": "measurements",
+      "source": "fetch.streamflow.measurements",
+      "request": {
+        "end": "2024-09-30",
+        "site": "08165500",
+        "start": "1991-10-01"
+      }
+    },
+    {
+      "id": "streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30",
+      "folder": "Data/streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30",
+      "step": "peaks",
+      "source": "fetch.streamflow.peaks",
+      "request": {
+        "end": "2024-09-30",
+        "product": "peaks",
+        "site": "08165500",
+        "start": "1991-10-01"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "measurements",
+      "what": "USGS field measurements of gage height and discharge; write CSV (date, stage_ft, discharge_cfs)",
+      "method": "fetch.nwis_field_measurements@python:dataretrieval",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-measurements_08165500_1991-10-01_2024-09-30"
+    },
+    {
+      "id": "fit",
+      "what": "Power-law rating Q = a (h - h0)^b fitted to the measurements, with its interval; also plot the curve with the measurements",
+      "method": "rc.power_law@python:scipy",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-measurements_08165500_1991-10-01_2024-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fit"
+    },
+    {
+      "id": "residuals",
+      "what": "Discharge predicted by the curve at each measured stage; write CSV (date, measured_cfs, rated_cfs, residual_pct)",
+      "method": "rc.apply@r:stats",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-measurements_08165500_1991-10-01_2024-09-30"
+        ],
+        "steps": [
+          "fit"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/residuals"
+    },
+    {
+      "id": "shifts",
+      "what": "Shifts: change points in the measurement residuals (residual_pct) over time",
+      "method": "changepoint.pelt@r:changepoint",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "residuals"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/shifts"
+    },
+    {
+      "id": "peaks",
+      "what": "Annual peaks, to relate the shifts to floods",
+      "method": "hydro-fetch-usgs",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30"
+    },
+    {
+      "id": "fig_residuals",
+      "what": "Measurement residuals from the rating over time",
+      "method": "hydro-plot-timeseries",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "residuals"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_residuals"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-measurements_08165500_1991-10-01_2024-09-30",
+          "streamflow-peaks_08165500_peaks_1991-10-01_2024-09-30"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/data_overview"
+    }
+  ],
+  "updatedAt": "2026-11-12T20:56:39.170Z"
+}

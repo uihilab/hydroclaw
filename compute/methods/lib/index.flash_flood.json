@@ -112,22 +112,41 @@
     "mode": "multiplicative",
     "tested": "2026-11-12, runner: same radar and 19 gauges, method mixed (AdjustMixed): leave-one-out on 132 gauge-hours, bias +1.44 -> +0.02 mm, totals x1.33 -> x1.00, RMSE 3.53 -> 4.57 mm (hourly convective ratios are noisy); multiplicative and additive gave RMSE 4.81 and 4.56 mm in the harness run of the same script"
   },
-  "fetch.mrms_aws@python:rasterio": {
-    "file": "python/fetch.radar_grids.py",
-    "capability": "fetch.radar.grids",
-    "needs": [
-      "bbox",
-      "start",
-      "end"
-    ],
-    "packages": [
-      "rasterio",
-      "xarray",
-      "netCDF4"
-    ],
-    "mode": "mrms",
-    "tested": "2026-11-12, runner: bbox -99.6,29.9,-99.0,30.3 (upper Guadalupe, TX): MultiSensor_QPE_01H_Pass2 2025-07-03T18Z..07-04T12Z 19 frames x 40 x 60, max 102.3 mm/h; PrecipRate 08:00..09:40Z step 10 min (11 frames, max 154.6 mm/h); SeamlessHSR 7 frames (max 58.3 dBZ); FLASH_QPE_ARIMAX 3 frames (cap 200 yr); 18-h box-mean total 87.3 mm against Stage IV 88.6 mm"
-  },
+  "fetch.mrms_aws@python:rasterio": [
+    {
+      "file": "python/fetch.radar_grids.py",
+      "capability": "fetch.radar.grids",
+      "needs": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "packages": [
+        "rasterio",
+        "xarray",
+        "netCDF4"
+      ],
+      "mode": "mrms",
+      "tested": "2026-11-12, runner: bbox -99.6,29.9,-99.0,30.3 (upper Guadalupe, TX): MultiSensor_QPE_01H_Pass2 2025-07-03T18Z..07-04T12Z 19 frames x 40 x 60, max 102.3 mm/h; PrecipRate 08:00..09:40Z step 10 min (11 frames, max 154.6 mm/h); SeamlessHSR 7 frames (max 58.3 dBZ); FLASH_QPE_ARIMAX 3 frames (cap 200 yr); 18-h box-mean total 87.3 mm against Stage IV 88.6 mm"
+    },
+    {
+      "file": "python/fetch.radar_grids.py",
+      "capability": "fetch.radar.grids",
+      "needs": [
+        "geometry",
+        "start",
+        "end"
+      ],
+      "packages": [
+        "rasterio",
+        "xarray",
+        "netCDF4",
+        "geopandas"
+      ],
+      "mode": "mrms",
+      "tested": "2026-11-12, runner, geometry variant (parallel downloads): NLDI basin of USGS 08165500 (744 km2) -> box padded by 2 cells, MultiSensor_QPE_01H_Pass2 2025-07-04T00Z..07-05T12Z, 37 frames x 31 x 42, max 102.3 mm/h"
+    }
+  ],
   "fetch.stage4_iem@python:rasterio": {
     "file": "python/fetch.radar_grids.py",
     "capability": "fetch.radar.grids",
@@ -234,17 +253,44 @@
     ],
     "tested": "2026-11-12, runner: TEXAS Flash Flood 2025-07-03..05 from StormEvents_details d2025_c20260819: 88 reports in 7 episodes, 123 direct deaths, times converted from CST-6 to UTC"
   },
-  "fetch.nwps_flood_categories@python:requests": {
-    "file": "python/fetch.nwps_flood_categories.py",
-    "capability": "fetch.flood.thresholds",
+  "fetch.nwps_flood_categories@python:requests": [
+    {
+      "file": "python/fetch.nwps_flood_categories.py",
+      "capability": "fetch.flood.thresholds",
+      "needs": [
+        "lid"
+      ],
+      "packages": [
+        "requests",
+        "pandas"
+      ],
+      "tested": "2026-11-12, runner: HNTT2 (USGS 08165500): action and minor 3.048 m (10 ft), moderate 3.658 m (12 ft), major 6.706 m (22 ft), as on the NWPS gauge page"
+    },
+    {
+      "file": "python/fetch.nwps_flood_categories.py",
+      "capability": "fetch.flood.thresholds",
+      "needs": [
+        "site"
+      ],
+      "packages": [
+        "requests",
+        "pandas"
+      ],
+      "tested": "2026-11-12, runner, site variant: USGS 08165500 resolved by NWPS to HNTT2; same categories (3.048, 3.048, 3.658, 6.706 m)"
+    }
+  ],
+  "py-pynhd": {
+    "file": "python/geo.basin.nldi.py",
+    "capability": "geo.basin.delineate",
     "needs": [
-      "lid"
+      "site"
     ],
     "packages": [
-      "requests",
-      "pandas"
+      "pynhd",
+      "pygeohydro"
     ],
-    "tested": "2026-11-12, runner: HNTT2 (USGS 08165500): action and minor 3.048 m (10 ft), moderate 3.658 m (12 ft), major 6.706 m (22 ft), as on the NWPS gauge page"
+    "runtime": "python",
+    "tested": "2026-11-12: same script as basin.nldi@python:pynhd (index.geo_basin.json), run through the runner for site 08165500: 744.2 km2 against USGS 745.9 km2 (-0.23%); this key exists because the capability index lists the NLDI method as the catalog entry py-pynhd"
   },
   "zr.power_law@python:wradlib": {
     "file": "python/radar.zr.wradlib.py",

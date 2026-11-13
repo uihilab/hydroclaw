@@ -1,0 +1,63 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794589448006-5bd68f",
+    "step": "fig_peak",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T17:04:08.779Z",
+  "finishedAt": "2026-11-13T17:04:11.003Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fig_peak",
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "\nimport pandas as pd\nimport numpy as np\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\napply_publication_style()\np=inputs()\n\ndf=pd.read_csv(p[\"file\"])\ndates=pd.to_datetime(df[p.get(\"date_col\",\"date\")])\ny=pd.to_numeric(df[p[\"column\"]],errors=\"coerce\").to_numpy()\nyy=show(y,\"depth\")\nfig,ax=plt.subplots(figsize=(7.2,3.5))\nif p.get(\"annual\",False):\n    ax.plot(dates.dt.year,yy,\"o-\",color=PALETTE[\"blue_main\"],ms=3,lw=1)\n    ax.set_xlabel(\"Water year\")\nelse:\n    ax.plot(dates,yy,color=PALETTE[\"blue_main\"],lw=.65)\n    ax.set_xlabel(\"Date\")\nax.set_ylabel(label(p[\"quantity_label\"],\"depth\")); ax.margins(x=.02,y=.08)\nname=p[\"output_name\"]; finalize_figure(fig,out(name+\".png\"))\nfig.savefig(out(name+\".pdf\"),format=\"pdf\",dpi=300,bbox_inches=\"tight\")\n\nif p.get(\"annual\",False):\n    extremes=[]\n    for c in [\"peak_swe_mm\",\"peak_doy\",\"melt_rate_mm_day\"]:\n        vals=pd.to_numeric(df[c],errors=\"coerce\")\n        units=\"days since water-year start\" if c==\"peak_doy\" else (\"in/day\" if c==\"melt_rate_mm_day\" else \"in\")\n        for kind,value in [(\"minimum\",vals.min()),(\"maximum\",vals.max())]:\n            for idx in df.index[vals==value]:\n                extremes.append({\"variable\":c,\"extreme\":kind,\"water_year\":int(dates.iloc[idx].year),\"value\":float(value if c==\"peak_doy\" else show(value,\"depth\")),\"units\":units})\n    pd.DataFrame(extremes).to_csv(out(\"extreme_years.csv\"),index=False)\ncomplete({\"figure\":out(name+\".png\"),\"pdf\":out(name+\".pdf\")})\n",
+    "inputs": {
+      "files": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+      "col": "peak_swe_mm",
+      "title": "Peak snow water equivalent",
+      "ylabel": "Peak SWE (mm)",
+      "output_name": "peak_swe",
+      "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+      "column": "peak_swe_mm",
+      "date_col": "date",
+      "annual": true,
+      "quantity_label": "Peak SWE"
+    },
+    "output_dir": "Analysis/q1/fig_peak",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "figure": "Analysis\\q1\\fig_peak\\peak_swe.png",
+    "pdf": "Analysis\\q1\\fig_peak\\peak_swe.pdf",
+    "script": ".hydroclaw/scripts/20261113T170409Z_fig_peak.py",
+    "script_sha256": "b7ec00f82b2e47f98daae2505a752cb3116fb177cc51a5bac3b4469f5b4b811c",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "type": "complete"
+  }
+}

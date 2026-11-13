@@ -1,0 +1,22 @@
+{
+  "id": "snow-station_scope.stations.0_2000-01-01_2026-11-12_a35e74",
+  "source": "fetch.snow.station",
+  "request": {
+    "elements": [
+      "WTEQ",
+      "PREC",
+      "TAVG",
+      "SNWD"
+    ],
+    "end": "2026-11-12",
+    "start": "2000-01-01",
+    "station": "{scope.stations.0}"
+  },
+  "versions": [],
+  "usedBy": [
+    {
+      "question": "q1",
+      "step": "swe"
+    }
+  ]
+}

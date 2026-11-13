@@ -1,0 +1,84 @@
+{
+  "swarmId": "swarm-1794587945268-bd397e",
+  "objective": "Custom analysis",
+  "projectPath": "C:/Users/cerazoramirez/HydroClaw/Example-post-fire-runoff-pecos-hermits-peak",
+  "planFile": ".hydroclaw/questions/q1/plan.json",
+  "questionId": "q1",
+  "status": "complete",
+  "startedAt": "2026-11-13T16:39:05.268Z",
+  "completedAt": "2026-11-13T16:39:05.275Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 60
+  },
+  "startedBy": "agent",
+  "tasks": [
+    {
+      "id": "study_map",
+      "skill": "hydro-map-study-area",
+      "capability": "map.study_area",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:39:05.270Z",
+      "completedAt": "2026-11-13T16:39:05.275Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-33-05-864Z_hydro-map-study-area.json",
+      "cached": true,
+      "output": {
+        "output_file": "Analysis/q1/study_map/study_map.png",
+        "outputs": [
+          "Analysis/q1/study_map/study_map.png",
+          "Analysis/q1/study_map/places.csv"
+        ],
+        "places": [
+          {
+            "id": "08378500",
+            "kind": "USGS gage",
+            "name": "PECOS RIVER NEAR PECOS, NM",
+            "lat": 35.70835,
+            "lon": -105.6827028,
+            "basin_km2": 445
+          }
+        ],
+        "basemap": "cartopy",
+        "tables": [
+          {
+            "name": "Study places",
+            "columns": [
+              "id",
+              "kind",
+              "name",
+              "lat",
+              "lon",
+              "basin_mi2"
+            ],
+            "rows": [
+              [
+                "08378500",
+                "USGS gage",
+                "PECOS RIVER NEAR PECOS, NM",
+                35.7084,
+                -105.6827,
+                171.8
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    }
+  ]
+}

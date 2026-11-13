@@ -1,0 +1,166 @@
+{
+  "$comment": "Geospatial basin methods: NLDI basins, D8 watershed from a pour point, hypsometry, morphometry, land-cover shares, zonal statistics, scope geometry, Thiessen grids.",
+  "basin.nldi@python:pynhd": [
+    {
+      "file": "python/geo.basin.nldi.py",
+      "capability": "geo.basin.delineate",
+      "needs": [
+        "site"
+      ],
+      "packages": [
+        "pynhd",
+        "pygeohydro"
+      ],
+      "tested": "2026-11-12, through run-library-method: site 06727500 (Fourmile Creek above USGS 06727500, Boulder Co. CO): 62.86 km2 against the USGS published drainage area 24.2 mi2 = 62.68 km2 (+0.28%), 31 s"
+    },
+    {
+      "file": "python/geo.basin.nldi.py",
+      "capability": "geo.basin.delineate",
+      "needs": [
+        "lat",
+        "lon"
+      ],
+      "packages": [
+        "pynhd"
+      ],
+      "tested": "2026-11-12, through run-library-method: point (40.0447, -105.4108) on Fourmile Creek: NHDPlus catchment COMID 2889268, upstream basin 41.40 km2 (smaller than the 62.86 km2 gage basin downstream, as it must be), 35 s"
+    }
+  ],
+  "geo.watershed.d8@python:pysheds": {
+    "file": "python/geo.watershed.d8.pysheds.py",
+    "capability": "geo.basin.delineate.dem",
+    "needs": [
+      "path",
+      "outlet"
+    ],
+    "packages": [
+      "pysheds",
+      "rasterio",
+      "geopandas"
+    ],
+    "tested": "2026-11-12, through run-library-method: whitebox D8 pointer and streams (1111-cell threshold) of the 3DEP 30 m DEM over [-105.56,39.97,-105.30,40.10], outlet at USGS 06727500 snapped 38 m: 64.45 km2 against the USGS drainage area 62.68 km2 (+2.8%) and the NLDI basin 62.86 km2"
+  },
+  "geo.hypsometry.strahler@python:rasterio": {
+    "file": "python/geo.hypsometry.py",
+    "capability": "geo.basin.hypsometry",
+    "needs": [
+      "path",
+      "zones"
+    ],
+    "packages": [
+      "rasterio",
+      "geopandas"
+    ],
+    "tested": "2026-11-12, through run-library-method: filled 3DEP 30 m DEM over the NLDI basin of 06727500 (Fourmile Creek above USGS 06727500, Boulder Co. CO): 69706 cells, 1749-3495 m, HI 0.3892 by the elevation-relief ratio and 0.3892 by the area under the curve; an independent rioxarray clip gives the same mean 2428.96 m and HI 0.3892"
+  },
+  "geo.morph.horton_strahler@python:pysheds": {
+    "file": "python/geo.morph.horton_strahler.py",
+    "capability": "geo.basin.morphometry",
+    "needs": [
+      "file",
+      "streams",
+      "fdir",
+      "dem"
+    ],
+    "packages": [
+      "pysheds",
+      "rasterio",
+      "geopandas"
+    ],
+    "tested": "2026-11-12, through run-library-method: D8 watershed of 06727500 (Fourmile Creek above USGS 06727500, Boulder Co. CO) with whitebox pointer, streams (1 km2 threshold) and filled 3DEP DEM: A 64.45 km2 (USGS 62.68 km2), P 71.1 km, L 20.7 km, relief 1739 m, relief ratio 0.084, Rf 0.15, Rc 0.16, Re 0.44, Strahler order 3, 21 streams, Dd 0.70 km/km2, Rb 5.5, RL 4.1; not yet checked against a published morphometry table for this basin"
+  },
+  "geo.lc.cover_statistics@python:pygeohydro": {
+    "file": "python/geo.lc.cover_statistics.py",
+    "capability": "geo.landcover.summary",
+    "needs": [
+      "path",
+      "zones"
+    ],
+    "packages": [
+      "pygeohydro",
+      "rioxarray",
+      "geopandas"
+    ],
+    "tested": "2026-11-12, through run-library-method: NLCD 2021 cover (geo.fetch.nlcd) over the NLDI basin of 06727500 (Fourmile Creek above USGS 06727500, Boulder Co. CO): 70130 cells, class shares sum to 100%, forest (41-43) 63.87% and developed (21-24) 4.47%, equal to an independent rioxarray clip and count"
+  },
+  "zonal.rasterstats@python:rasterstats": {
+    "file": "python/geo.zonal_stats.rasterstats.py",
+    "capability": "geo.zonal_stats",
+    "needs": [
+      "path",
+      "zones"
+    ],
+    "packages": [
+      "rasterstats",
+      "rioxarray",
+      "geopandas"
+    ],
+    "tested": "2026-11-12, through run-library-method: filled 3DEP 30 m DEM (EPSG:5070) over the NLDI basin GeoJSON (EPSG:4326) of 06727500 (Fourmile Creek above USGS 06727500, Boulder Co. CO): mean 2428.961 m from 69706 cells, equal to an independent rioxarray clip (2428.961 m, 69706 cells)"
+  },
+  "py-rasterstats": {
+    "file": "python/geo.zonal_stats.rasterstats.py",
+    "capability": "geo.zonal_stats",
+    "needs": [
+      "path",
+      "zones"
+    ],
+    "packages": [
+      "rasterstats",
+      "rioxarray",
+      "geopandas"
+    ],
+    "tested": "2026-11-12, through run-library-method: filled 3DEP 30 m DEM (EPSG:5070) over the NLDI basin GeoJSON (EPSG:4326) of 06727500 (Fourmile Creek above USGS 06727500, Boulder Co. CO): mean 2428.961 m from 69706 cells, equal to an independent rioxarray clip (2428.961 m, 69706 cells)",
+    "runtime": "python"
+  },
+  "scope.geometry.geopandas@python:geopandas": [
+    {
+      "file": "python/scope.geometry.py",
+      "capability": "scope.geometry",
+      "needs": [
+        "bbox"
+      ],
+      "packages": [
+        "geopandas"
+      ],
+      "tested": "2026-11-12, through run-library-method: bbox {west:-105.56,south:39.97,east:-105.30,north:40.10}: polygon of 320.3 km2 on EPSG:5070, bounds returned unchanged"
+    },
+    {
+      "file": "python/scope.geometry.py",
+      "capability": "scope.geometry",
+      "needs": [
+        "huc"
+      ],
+      "packages": [
+        "geopandas",
+        "pygeohydro"
+      ],
+      "tested": "2026-11-12, through run-library-method: huc 10190005 (St. Vrain, CO) from the WBD via pygeohydro: 2538.8 km2 (WBD lists the HUC8 at about 2540 km2); the first try hit a WBD 504 and the rerun passed"
+    },
+    {
+      "file": "python/scope.geometry.py",
+      "capability": "scope.geometry",
+      "needs": [
+        "lat",
+        "lon"
+      ],
+      "packages": [
+        "geopandas"
+      ],
+      "tested": "2026-11-12, through run-library-method: lat 40.0186, lon -105.3261 (USGS 06727500): one site point written"
+    }
+  ],
+  "thiessen.voronoi@python:scipy": {
+    "file": "python/spatial.thiessen.py",
+    "capability": "spatial.interpolation",
+    "needs": [
+      "file",
+      "value_col"
+    ],
+    "packages": [
+      "scipy",
+      "geopandas",
+      "rioxarray"
+    ],
+    "tested": "2026-11-12, through run-library-method: well depth of 327 NWIS groundwater sites in [-105.30,40.00,-105.00,40.20] (NWIS site file), 500 m grid on EPSG:5070: 244 wells sit in a cell holding their own value, the other 83 share a cell with a nearer well"
+  }
+}

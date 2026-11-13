@@ -1,0 +1,105 @@
+{
+  "skill": "hydro-data-overview",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "72516cac788a0d0a942787485809b63ec641976c5d89ca190df706ce63001e1b",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.data_coverage"
+  ],
+  "method": "Record length, sampling interval, completeness over the study period and gaps of each dataset version",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794517400816-64dc0f",
+    "step": "data_overview",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T21:03:41.982Z",
+  "finishedAt": "2026-11-12T21:03:47.865Z",
+  "exitCode": 0,
+  "params": {
+    "output_dir": "Analysis/q1/data_overview",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/data_overview/data_coverage.png": "75cba0b4c67024306ffec243d1d821518793536abf816d0fd7b84909c3ac9ce6",
+    "Analysis/q1/data_overview/datasets.csv": "e8dc2a75b78f8f2d8ee11fab25df06bc3d0f804185a41abc4ecbb01e512ddd26"
+  },
+  "result": {
+    "output_file": "Analysis/q1/data_overview/data_coverage.png",
+    "outputs": [
+      "Analysis/q1/data_overview/data_coverage.png",
+      "Analysis/q1/data_overview/datasets.csv"
+    ],
+    "n_datasets": 3,
+    "min_completeness_pct": 100,
+    "tables": [
+      {
+        "name": "Datasets",
+        "columns": [
+          "label",
+          "source",
+          "interval",
+          "first",
+          "last",
+          "records",
+          "completeness_pct",
+          "longest_gap_days",
+          "version",
+          "retrieved",
+          "questions"
+        ],
+        "rows": [
+          [
+            "Q1  06614800 daily",
+            "fetch.streamflow.daily",
+            "daily",
+            "1990-10-01",
+            "2024-09-30",
+            12419,
+            100,
+            0,
+            "v1",
+            "2026-11-12",
+            "q1"
+          ],
+          [
+            "Q1  551:CO:SNTL snow.station",
+            "fetch.snow.station",
+            "daily",
+            "1990-10-01",
+            "2024-09-30",
+            12419,
+            100,
+            0,
+            "v1",
+            "2026-11-12",
+            "q1"
+          ],
+          [
+            "Q1  565:CO:SNTL snow.station",
+            "fetch.snow.station",
+            "daily",
+            "1990-10-01",
+            "2024-09-30",
+            12419,
+            100,
+            0,
+            "v1",
+            "2026-11-12",
+            "q1"
+          ]
+        ]
+      }
+    ],
+    "type": "complete"
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "skill": "hydro-fetch-usgs",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "cb898535676efe7abba38dfdc8f371951bfeed63fd9de6efec154002d5d6def8",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "fetch.streamflow.daily",
+    "fetch.streamflow.peaks",
+    "fetch.site.metadata",
+    "fetch.streamflow.sites"
+  ],
+  "method": "USGS Water Data OGC API v1 (daily mean discharge, annual peaks, site metadata)",
+  "references": [
+    "USGS_NWIS"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794501824311-ae4134",
+    "step": "flow",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T16:43:44.391Z",
+  "finishedAt": "2026-11-12T16:43:46.396Z",
+  "exitCode": 0,
+  "params": {
+    "product": "daily",
+    "end": "2026-09-30",
+    "site": "07103700",
+    "start": "2004-10-01",
+    "output_dir": "Data/streamflow-daily_07103700_daily_2004-10-01_2026-09-30"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv": "62ca58fbbc258a987a17305585f4be1d20b28c31ddf4680005ed88738611866f"
+  },
+  "result": {
+    "type": "complete",
+    "site": "USGS-07103700",
+    "parameter_code": "00060",
+    "source": "USGS Water Data OGC API v1",
+    "site_info": {
+      "name": "FOUNTAIN CREEK NEAR COLORADO SPRINGS, CO.",
+      "lat": 38.854722,
+      "lon": -104.8775,
+      "state": "Colorado",
+      "huc": "110200030204",
+      "drainage_area_mi2": 102,
+      "drainage_area_km2": 264.2,
+      "drainage_area_type": "total"
+    },
+    "outputs": [
+      "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv"
+    ],
+    "daily": {
+      "file": "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv",
+      "start": "2004-10-01",
+      "end": "2026-09-30",
+      "n_days": 8035,
+      "missing_days": 0,
+      "completeness": 1,
+      "fraction_approved": 0.9861,
+      "record_years": 22
+    },
+    "output_file": "Data\\streamflow-daily_07103700_daily_2004-10-01_2026-09-30\\usgs_07103700_daily.csv",
+    "claim_result": {
+      "record_gt_10yr": true,
+      "record_gt_30yr": false,
+      "daily_completeness_gt_95pct": true
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "id": "urban-design-storms",
   "title": "Urban design storms and peak discharge",
-  "question": "What peak discharges do the 2- to 100-year 24-hour design storms produce at this outlet, given the basin's imperviousness and soils?",
+  "question": "What peak discharges do the 2- to 100-year 24-hour NOAA Atlas 14 design storms produce at this outlet, given its imperviousness, flow path and soils, and how do they compare with the gage record?",
   "workflows": [
     "urban-stormwater-design"
   ],
@@ -19,41 +19,11 @@
     {
       "id": "basin",
       "capability": "geo.basin.delineate",
-      "purpose": "Drainage basin upstream of the outlet (NLDI, from the gage or the outlet point) and its area; write GeoJSON",
+      "purpose": "Drainage basin upstream of the gage or outlet (NLDI, NHDPlus catchments), its area and the NWIS drainage area for comparison",
       "params": {
         "site": "{scope.site?}",
         "lat": "{scope.lat}",
         "lon": "{scope.lon}"
-      },
-      "paperSection": "data"
-    },
-    {
-      "id": "attrs",
-      "capability": "fetch.basin.attributes",
-      "dependsOn": [
-        "basin"
-      ],
-      "purpose": "NHDPlus basin characteristics accumulated to the outlet catchment: hydrologic soil group shares, mean basin slope, main-channel length",
-      "params": {
-        "product": "nldi",
-        "sites": "{scope.site?}",
-        "lat": "{scope.lat}",
-        "lon": "{scope.lon}"
-      },
-      "paperSection": "data"
-    },
-    {
-      "id": "cover_grid",
-      "capability": "fetch.geo.landcover",
-      "dependsOn": [
-        "basin"
-      ],
-      "purpose": "NLCD land cover over the basin",
-      "params": {
-        "geometry": "{steps.basin.output_file}",
-        "layer": "cover",
-        "year": 2021,
-        "resolution": 30
       },
       "paperSection": "data"
     },
@@ -63,7 +33,7 @@
       "dependsOn": [
         "basin"
       ],
-      "purpose": "NLCD percent developed imperviousness over the basin",
+      "purpose": "NLCD 2021 percent developed imperviousness over the basin (30 m)",
       "params": {
         "geometry": "{steps.basin.output_file}",
         "layer": "impervious",
@@ -73,133 +43,349 @@
       "paperSection": "data"
     },
     {
-      "id": "cover",
-      "capability": "geo.landcover.summary",
-      "dependsOn": [
-        "cover_grid",
-        "basin"
-      ],
-      "purpose": "Basin fractions of NLCD classes grouped into TR-55 cover types",
-      "params": {
-        "path": "{steps.cover_grid.output_file}",
-        "zones": "{steps.basin.output_file}",
-        "groups": {
-          "open_space": [
-            21
-          ],
-          "developed_low": [
-            22
-          ],
-          "developed_medium": [
-            23
-          ],
-          "developed_high": [
-            24
-          ],
-          "forest": [
-            41,
-            42,
-            43
-          ],
-          "shrub_grass": [
-            52,
-            71
-          ],
-          "pasture": [
-            81
-          ],
-          "cropland": [
-            82
-          ],
-          "wetland": [
-            90,
-            95
-          ],
-          "water": [
-            11
-          ],
-          "barren": [
-            31
-          ]
-        }
-      },
-      "paperSection": "methods"
-    },
-    {
       "id": "imperv",
-      "capability": "geo.zonal_stats",
+      "capability": "urban.impervious.basin",
       "dependsOn": [
         "imperv_grid",
         "basin"
       ],
-      "purpose": "Basin-mean percent imperviousness",
+      "purpose": "Total impervious area: coverage-weighted mean NLCD percent impervious over the basin",
       "params": {
         "path": "{steps.imperv_grid.output_file}",
-        "zones": "{steps.basin.output_file}",
-        "stats": [
-          "mean"
-        ]
+        "zones": "{steps.basin.output_file}"
       },
-      "paperSection": "methods"
+      "paperSection": "methods",
+      "method": "urban.tia.coverage_weighted@python:exactextract"
+    },
+    {
+      "id": "dem",
+      "capability": "fetch.geo.dem",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "USGS 3DEP 10 m DEM clipped to the basin (EPSG:5070)",
+      "params": {
+        "geometry": "{steps.basin.output_file}",
+        "resolution": 10
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "flowpath",
+      "capability": "urban.flowpath.longest",
+      "dependsOn": [
+        "dem",
+        "basin"
+      ],
+      "purpose": "Longest D8 flow path (length, slope) and mean basin land slope from the DEM",
+      "params": {
+        "path": "{steps.dem.output_file}",
+        "basins": "{steps.basin.output_file}"
+      },
+      "paperSection": "methods",
+      "method": "urban.flowpath.whitebox@python:pysheds"
+    },
+    {
+      "id": "tc",
+      "capability": "urban.time_of_concentration",
+      "dependsOn": [
+        "flowpath"
+      ],
+      "purpose": "Time of concentration by the NRCS watershed lag equation (NEH 630 eq. 15-4b) from the flow path, the basin slope and the pervious curve number 74 (TR-55 table 2-2a, open space in good condition on hydrologic soil group C; the graph has no open soil-group grid, so change it for other soils)",
+      "params": {
+        "file": "{steps.flowpath.output_file}",
+        "curve_number": 74
+      },
+      "paperSection": "methods",
+      "method": "urban.tc.nrcs_lag@python:numpy"
+    },
+    {
+      "id": "uh",
+      "capability": "urban.unit_hydrograph.synthetic",
+      "dependsOn": [
+        "basin",
+        "tc"
+      ],
+      "purpose": "NRCS dimensionless unit hydrograph (peak rate factor 484) at the 6-minute storm step",
+      "params": {
+        "site": "{steps.basin.outputs.attributes}",
+        "tc": "{steps.tc.output_file}",
+        "unit_duration_h": 0.1,
+        "time_step_min": 6
+      },
+      "paperSection": "methods",
+      "method": "urban.uh.nrcs_dimensionless@python:numpy"
     },
     {
       "id": "atlas14",
-      "capability": "fetch.ocean_http",
-      "purpose": "NOAA Atlas 14 partial-duration precipitation-frequency depths at the outlet (PFDS), 5 minutes to 60 days, 1- to 1000-year, with 90% bounds; write CSV (duration, return_period, depth_in, lower_in, upper_in). Outside Atlas 14 coverage the agent asks for the local IDF source",
+      "capability": "fetch.precipitation.frequency",
+      "purpose": "NOAA Atlas 14 partial-duration depths, 5 minutes to 60 days, 1- to 1000-year, at the outlet",
       "params": {
-        "url": "https://hdsc.nws.noaa.gov/cgi-bin/hdsc/new/fe_text_mean.csv",
+        "url": "https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv",
         "lat": "{scope.lat}",
         "lon": "{scope.lon}",
         "data": "depth",
-        "units": "english",
+        "units": "metric",
         "series": "pds"
       },
       "paperSection": "data"
     },
     {
-      "id": "uh",
-      "capability": "hydrograph.unit",
+      "id": "storm_2",
+      "capability": "urban.design_storm.hyetograph",
       "dependsOn": [
-        "basin",
-        "attrs",
-        "cover",
-        "imperv"
+        "atlas14"
       ],
-      "purpose": "Composite curve number from the cover fractions and soil groups (TR-55 Table 2-2, impervious area at CN 98), NRCS lag from main-channel length, slope and CN, and the NRCS dimensionless unit hydrograph for the basin; write CSV (time_h, q_cfs_per_in) and the CN, lag and time of concentration",
+      "purpose": "2-year 24-hour NRCS nested design storm from the Atlas 14 depths (NEH 630.0407), 6-minute steps",
       "params": {
-        "attributes": "{steps.attrs.output_file}",
-        "cover": "{steps.cover.output_file}",
-        "impervious": "{steps.imperv.output_file}",
-        "basin": "{steps.basin.output_file}",
-        "timestep_h": 0.1
+        "file": "{steps.atlas14.output_file}",
+        "return_period": 2,
+        "time_step_min": 6
       },
-      "paperSection": "methods"
+      "paperSection": "methods",
+      "method": "urban.storm.nrcs_atlas14@python:numpy"
     },
     {
-      "id": "design",
-      "capability": "hydrograph.unit",
+      "id": "excess_2",
+      "capability": "urban.runoff.curve_number",
       "dependsOn": [
-        "atlas14",
-        "uh",
+        "storm_2",
         "imperv"
       ],
-      "purpose": "For each return period: NRCS Type II 24-hour hyetograph scaled to the Atlas 14 24-hour depth, runoff by the composite CN, convolved with the unit hydrograph; for basins under 80 ha also the rational-method peak (C from imperviousness, intensity at the time of concentration) as a check. Write CSV (return_period, depth_in, runoff_in, peak_cfs, time_to_peak_h, rational_cfs) and plot the hyetographs and hydrographs",
+      "purpose": "2-year excess rainfall by the curve-number method: pervious CN 74 raised for the NLCD impervious share at CN 98 (TR-55 composite; total impervious taken as connected)",
       "params": {
-        "depths": "{steps.atlas14.output_file}",
-        "unit_hydrograph": "{steps.uh.output_file}",
+        "file": "{steps.storm_2.output_file}",
         "impervious": "{steps.imperv.output_file}",
-        "storm": "scs_type_ii",
-        "duration_h": 24,
+        "curve_number": 74
+      },
+      "paperSection": "methods",
+      "method": "urban.cn.nrcs_excess@r:RHMS"
+    },
+    {
+      "id": "hydro_2",
+      "capability": "urban.hydrograph.convolution",
+      "dependsOn": [
+        "excess_2",
+        "uh"
+      ],
+      "purpose": "2-year design hydrograph: excess convolved with the unit hydrograph; peak and time to peak",
+      "params": {
+        "file": "{steps.excess_2.output_file}",
+        "uh": "{steps.uh.output_file}"
+      },
+      "paperSection": "results",
+      "method": "urban.conv.discrete@python:numpy"
+    },
+    {
+      "id": "storm_10",
+      "capability": "urban.design_storm.hyetograph",
+      "dependsOn": [
+        "atlas14"
+      ],
+      "purpose": "10-year 24-hour NRCS nested design storm from the Atlas 14 depths (NEH 630.0407), 6-minute steps",
+      "params": {
+        "file": "{steps.atlas14.output_file}",
+        "return_period": 10,
+        "time_step_min": 6
+      },
+      "paperSection": "methods",
+      "method": "urban.storm.nrcs_atlas14@python:numpy"
+    },
+    {
+      "id": "excess_10",
+      "capability": "urban.runoff.curve_number",
+      "dependsOn": [
+        "storm_10",
+        "imperv"
+      ],
+      "purpose": "10-year excess rainfall by the curve-number method: pervious CN 74 raised for the NLCD impervious share at CN 98 (TR-55 composite; total impervious taken as connected)",
+      "params": {
+        "file": "{steps.storm_10.output_file}",
+        "impervious": "{steps.imperv.output_file}",
+        "curve_number": 74
+      },
+      "paperSection": "methods",
+      "method": "urban.cn.nrcs_excess@r:RHMS"
+    },
+    {
+      "id": "hydro_10",
+      "capability": "urban.hydrograph.convolution",
+      "dependsOn": [
+        "excess_10",
+        "uh"
+      ],
+      "purpose": "10-year design hydrograph: excess convolved with the unit hydrograph; peak and time to peak",
+      "params": {
+        "file": "{steps.excess_10.output_file}",
+        "uh": "{steps.uh.output_file}"
+      },
+      "paperSection": "results",
+      "method": "urban.conv.discrete@python:numpy"
+    },
+    {
+      "id": "storm_25",
+      "capability": "urban.design_storm.hyetograph",
+      "dependsOn": [
+        "atlas14"
+      ],
+      "purpose": "25-year 24-hour NRCS nested design storm from the Atlas 14 depths (NEH 630.0407), 6-minute steps",
+      "params": {
+        "file": "{steps.atlas14.output_file}",
+        "return_period": 25,
+        "time_step_min": 6
+      },
+      "paperSection": "methods",
+      "method": "urban.storm.nrcs_atlas14@python:numpy"
+    },
+    {
+      "id": "excess_25",
+      "capability": "urban.runoff.curve_number",
+      "dependsOn": [
+        "storm_25",
+        "imperv"
+      ],
+      "purpose": "25-year excess rainfall by the curve-number method: pervious CN 74 raised for the NLCD impervious share at CN 98 (TR-55 composite; total impervious taken as connected)",
+      "params": {
+        "file": "{steps.storm_25.output_file}",
+        "impervious": "{steps.imperv.output_file}",
+        "curve_number": 74
+      },
+      "paperSection": "methods",
+      "method": "urban.cn.nrcs_excess@r:RHMS"
+    },
+    {
+      "id": "hydro_25",
+      "capability": "urban.hydrograph.convolution",
+      "dependsOn": [
+        "excess_25",
+        "uh"
+      ],
+      "purpose": "25-year design hydrograph: excess convolved with the unit hydrograph; peak and time to peak",
+      "params": {
+        "file": "{steps.excess_25.output_file}",
+        "uh": "{steps.uh.output_file}"
+      },
+      "paperSection": "results",
+      "method": "urban.conv.discrete@python:numpy"
+    },
+    {
+      "id": "storm_100",
+      "capability": "urban.design_storm.hyetograph",
+      "dependsOn": [
+        "atlas14"
+      ],
+      "purpose": "100-year 24-hour NRCS nested design storm from the Atlas 14 depths (NEH 630.0407), 6-minute steps",
+      "params": {
+        "file": "{steps.atlas14.output_file}",
+        "return_period": 100,
+        "time_step_min": 6
+      },
+      "paperSection": "methods",
+      "method": "urban.storm.nrcs_atlas14@python:numpy"
+    },
+    {
+      "id": "excess_100",
+      "capability": "urban.runoff.curve_number",
+      "dependsOn": [
+        "storm_100",
+        "imperv"
+      ],
+      "purpose": "100-year excess rainfall by the curve-number method: pervious CN 74 raised for the NLCD impervious share at CN 98 (TR-55 composite; total impervious taken as connected)",
+      "params": {
+        "file": "{steps.storm_100.output_file}",
+        "impervious": "{steps.imperv.output_file}",
+        "curve_number": 74
+      },
+      "paperSection": "methods",
+      "method": "urban.cn.nrcs_excess@r:RHMS"
+    },
+    {
+      "id": "hydro_100",
+      "capability": "urban.hydrograph.convolution",
+      "dependsOn": [
+        "excess_100",
+        "uh"
+      ],
+      "purpose": "100-year design hydrograph: excess convolved with the unit hydrograph; peak and time to peak",
+      "params": {
+        "file": "{steps.excess_100.output_file}",
+        "uh": "{steps.uh.output_file}"
+      },
+      "paperSection": "results",
+      "method": "urban.conv.discrete@python:numpy"
+    },
+    {
+      "id": "peaks",
+      "capability": "fetch.streamflow.peaks",
+      "purpose": "Annual peak discharge at the gage, to compare the design peaks with the observed flood frequency (gaged outlets only)",
+      "params": {
+        "site": "{scope.site}"
+      },
+      "paperSection": "data",
+      "optional": true
+    },
+    {
+      "id": "ffa",
+      "capability": "frequency.flood.annual",
+      "dependsOn": [
+        "peaks"
+      ],
+      "purpose": "At-site flood frequency as a sanity check on the design peaks (gaged outlets only)",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "confidence": 0.9
+      },
+      "paperSection": "results",
+      "optional": true
+    },
+    {
+      "id": "rational",
+      "capability": "urban.runoff.rational",
+      "dependsOn": [
+        "atlas14",
+        "basin",
+        "tc"
+      ],
+      "purpose": "Rational-method peaks as a check; optional because it needs a runoff coefficient C that no open dataset supplies (scope.runoff_coefficient) and holds only for small basins (under about 80 ha)",
+      "params": {
+        "file": "{steps.atlas14.output_file}",
+        "site": "{steps.basin.outputs.attributes}",
+        "tc": "{steps.tc.output_file}",
+        "runoff_coefficient": "{scope.runoff_coefficient}",
         "return_periods": [
           2,
-          5,
           10,
           25,
-          50,
           100
         ]
       },
-      "paperSection": "results"
+      "paperSection": "results",
+      "optional": true,
+      "method": "urban.rational.peak@python:numpy"
+    },
+    {
+      "id": "fig_hydro",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "hydro_2",
+        "hydro_10",
+        "hydro_25",
+        "hydro_100"
+      ],
+      "purpose": "Design hydrographs for the 2-, 10-, 25- and 100-year storms",
+      "params": {
+        "files": [
+          "{steps.hydro_2.output_file}",
+          "{steps.hydro_10.output_file}",
+          "{steps.hydro_25.output_file}",
+          "{steps.hydro_100.output_file}"
+        ],
+        "col": "discharge",
+        "title": "Design hydrographs",
+        "ylabel": "Discharge (m3/s)",
+        "output_name": "design_hydrographs"
+      },
+      "paperSection": "figures"
     }
   ]
 }

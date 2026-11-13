@@ -1,0 +1,76 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "q_iv",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:30.964Z",
+  "finishedAt": "2026-11-13T06:33:35.549Z",
+  "exitCode": 0,
+  "params": {
+    "name": "q_iv",
+    "method_id": "fetch.nwis_instantaneous@python:dataretrieval",
+    "packages": [
+      "dataretrieval"
+    ],
+    "imports": [
+      "dataretrieval"
+    ],
+    "script": "# USGS continuous (instantaneous) values: discharge 00060, gage height 00065, precipitation 00045,\n# from the USGS Water Data OGC API through dataretrieval.waterdata.get_continuous. Times stay in UTC;\n# approval status, qualifiers and site coordinates are kept; ft3/s -> m3/s, ft -> m, in -> mm; missing stays missing.\n# Params: site or sites, start, end, parameter_code (default 00060), approved_only.\nimport pandas as pd\nfrom dataretrieval import waterdata\np = inputs()\ndef as_list(v):\n    if v is None or v == '': return []\n    return [str(x).strip() for x in (v if isinstance(v, (list, tuple)) else str(v).split(',')) if str(x).strip()]\nsites = [s if s.upper().startswith('USGS-') else 'USGS-' + s for s in as_list(p.get('sites') or p.get('site'))]\npcode = str(p.get('parameter_code') or '00060').zfill(5)\nstart, end = p.get('start'), p.get('end')\nif not sites: fail('site is required (USGS site number, e.g. 08165500)')\nif not (start and end): fail('start and end are required (ISO 8601, UTC)')\nnames = {'00060': 'discharge', '00065': 'stage', '00045': 'precipitation'}\nif pcode not in names: fail(f'parameter_code {pcode} is not one of 00060 (discharge), 00065 (gage height), 00045 (precipitation)')\nvar = names[pcode]\nt0 = pd.Timestamp(start, tz='UTC') if pd.Timestamp(start).tzinfo is None else pd.Timestamp(start).tz_convert('UTC')\nt1 = pd.Timestamp(end, tz='UTC') if pd.Timestamp(end).tzinfo is None else pd.Timestamp(end).tz_convert('UTC')\nif len(str(end)) <= 10: t1 = t1 + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)\ndf, _ = waterdata.get_continuous(monitoring_location_id=sites, parameter_code=pcode,\n                                 time=f\"{t0.strftime('%Y-%m-%dT%H:%M:%SZ')}/{t1.strftime('%Y-%m-%dT%H:%M:%SZ')}\")\nif df is None or df.empty: fail(f'No continuous {var} values (parameter {pcode}) for {sites} between {start} and {end}')\ndf = pd.DataFrame(df.drop(columns='geometry', errors='ignore'))\nv = pd.to_numeric(df['value'], errors='coerce'); u = df['unit_of_measure'].astype(str)\nfactor = {'ft^3/s': 0.028316846592, 'ft3/s': 0.028316846592, 'ft': 0.3048, 'in': 25.4, 'm^3/s': 1.0, 'm': 1.0, 'mm': 1.0}\nunknown = sorted(set(u) - set(factor))\nif unknown: fail(f'Unexpected units {unknown} for parameter {pcode}; no conversion is defined')\ncanon = {'discharge': 'm3 s-1', 'stage': 'm', 'precipitation': 'mm'}[var]\nt = pd.to_datetime(df['time'], utc=True, errors='coerce')\nqual = df['qualifier'].map(lambda q: None if q is None or (isinstance(q, float) and pd.isna(q)) else (','.join(map(str, q)) if isinstance(q, (list, tuple)) else str(q))) if 'qualifier' in df else None\nres = pd.DataFrame({'date': t.dt.strftime('%Y-%m-%dT%H:%M:%SZ'), 'site': df['monitoring_location_id'].str.replace('USGS-', '', regex=False),\n                    var: v * u.map(factor), f'{var}_reported': v, 'unit_reported': u,\n                    'approval_status': df.get('approval_status'), 'qualifier': qual})\nres = res.dropna(subset=['date']).sort_values(['site', 'date']).drop_duplicates(['site', 'date']).reset_index(drop=True)\n# site coordinates (WGS 84) from the monitoring-location record, so the series can be placed on grids\nloc, _ = waterdata.get_monitoring_locations(monitoring_location_id=sites)\nif loc is not None and len(loc):\n    xy = {str(r.monitoring_location_id).replace('USGS-', ''): (r.geometry.y, r.geometry.x) for r in loc.itertuples() if r.geometry is not None}\n    res['lat'] = res['site'].map(lambda s: xy.get(s, (None, None))[0]); res['lon'] = res['site'].map(lambda s: xy.get(s, (None, None))[1])\nif p.get('approved_only') in (True, 'true', 'True', 1):\n    res = res[res['approval_status'].astype(str).str.lower() == 'approved']\n    if res.empty: fail('No approved values in the period; all values are provisional')\nif len(set(res.site)) == 1: res = res.drop(columns='site')\npath = out(f'{var}_instantaneous.csv'); res.to_csv(path, index=False)\nstep = pd.to_datetime(res['date']).diff().dt.total_seconds().div(60)\ncomplete({'output_file': str(path), 'variable': var, 'units': canon, 'parameter_code': pcode, 'rows': int(len(res)), 'sites': [s.replace('USGS-', '') for s in sites],\n          'start': res['date'].iloc[0], 'end': res['date'].iloc[-1], 'time_zone': 'UTC', 'median_step_minutes': float(step.median()) if len(res) > 1 else None,\n          'max_gap_minutes': float(step.max()) if len(res) > 1 else None, 'missing_values': int(res[var].isna().sum()),\n          'approval': res['approval_status'].astype(str).value_counts().astype(int).to_dict(), 'maximum': float(res[var].max()),\n          'time_of_maximum': res.loc[res[var].idxmax(), 'date'], 'source': 'USGS Water Data OGC API continuous (dataretrieval.waterdata.get_continuous)'})\n",
+    "inputs": {
+      "site": "08165500",
+      "start": "2025-06-03",
+      "end": "2025-07-10",
+      "parameter_code": "00060"
+    },
+    "output_dir": "Data/streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d"
+  },
+  "inputs": {},
+  "outputs": {
+    "Data\\streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d\\discharge_instantaneous.csv": "c1a5f6d95ca051ebe6138a82206a6d6a9d0631f8a1b8b46c0754db4ae7341c63"
+  },
+  "result": {
+    "output_file": "Data\\streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d\\discharge_instantaneous.csv",
+    "variable": "discharge",
+    "units": "m3 s-1",
+    "parameter_code": "00060",
+    "rows": 10614,
+    "sites": [
+      "08165500"
+    ],
+    "start": "2025-06-03T00:00:00Z",
+    "end": "2025-07-10T23:55:00Z",
+    "time_zone": "UTC",
+    "median_step_minutes": 5,
+    "max_gap_minutes": 115,
+    "missing_values": 0,
+    "approval": {
+      "Approved": 10614
+    },
+    "maximum": 6626.142102528001,
+    "time_of_maximum": "2025-07-04T10:10:00Z",
+    "source": "USGS Water Data OGC API continuous (dataretrieval.waterdata.get_continuous)",
+    "script": ".hydroclaw/scripts/20261113T063331Z_q_iv.py",
+    "script_sha256": "4ee6a3052c50ca6393faccfbc7109ac92665a507bcdf22b3f86e981ec81c2216",
+    "packages": {
+      "dataretrieval": "1.4.0"
+    },
+    "method_id": "fetch.nwis_instantaneous@python:dataretrieval",
+    "type": "complete"
+  }
+}

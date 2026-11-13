@@ -1,0 +1,55 @@
+{
+  "skill": "hydro-plot-frequency",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "8750b3af0aa1bf86c80b5a279485b262632386817388bc00a92445f91ede3037",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.frequency"
+  ],
+  "method": "matplotlib log-log frequency curve with confidence band and Weibull plotting positions",
+  "references": [
+    "Hunter2007"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540478852-af1689",
+    "step": "fig_curve",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:28:15.093Z",
+  "finishedAt": "2026-11-13T03:28:20.204Z",
+  "exitCode": 0,
+  "params": {
+    "table_file": "Analysis\\q1\\stationary\\usgs_01646500_peaks_flood_frequency.csv",
+    "ams_file": "Analysis\\q1\\stationary\\usgs_01646500_peaks_ams.csv",
+    "output_dir": "Analysis/q1/fig_curve",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Analysis\\q1\\stationary\\usgs_01646500_peaks_flood_frequency.csv": "3df9c5b5f15471fab7bca6dbbf84a1c150d6d69eec166e9e5ec5f00b419d6359",
+    "Analysis\\q1\\stationary\\usgs_01646500_peaks_ams.csv": "cd15710c9cc285ec384b4312155fbf1cad30e166fe3eda4390287bbac7bc2678"
+  },
+  "outputs": {
+    "Analysis\\q1\\fig_curve\\flood_frequency_curve.png": "e2ba3bd6e27eb9211424a5f149b77a8f1967701573ecc0dbbb4b48b54130e9ad",
+    "Analysis\\q1\\fig_curve\\flood_frequency_curve.pdf": "49c5680df5577b9ec69711c4ec859d0c40e97186a1ca7e7f4e1333aedd5c7291"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Analysis\\q1\\fig_curve\\flood_frequency_curve.png",
+    "outputs": [
+      "Analysis\\q1\\fig_curve\\flood_frequency_curve.png",
+      "Analysis\\q1\\fig_curve\\flood_frequency_curve.pdf"
+    ],
+    "points": 84,
+    "claim_result": {
+      "plot_created": true
+    }
+  }
+}

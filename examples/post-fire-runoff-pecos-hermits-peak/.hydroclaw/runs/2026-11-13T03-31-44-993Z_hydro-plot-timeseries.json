@@ -1,0 +1,58 @@
+{
+  "skill": "hydro-plot-timeseries",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "53967a029d719740f208080736001095c2b8af78922f645c6c528cd69d61835d",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "figure.timeseries"
+  ],
+  "method": "matplotlib time-series figure with HydroClaw house style",
+  "references": [
+    "Hunter2007"
+  ],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540695863-552171",
+    "step": "fig_events",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:31:44.993Z",
+  "finishedAt": "2026-11-13T03:31:48.284Z",
+  "exitCode": 0,
+  "params": {
+    "files": "Analysis/q1/events/rainfall_runoff_events.csv",
+    "col": "runoff_coefficient",
+    "title": "Event runoff coefficients",
+    "ylabel": "Runoff coefficient (-)",
+    "output_name": "event_runoff_coefficients",
+    "output_dir": "Analysis/q1/fig_events",
+    "display_units": "us"
+  },
+  "inputs": {
+    "Analysis/q1/events/rainfall_runoff_events.csv": "490527d16bdf5c5709a07016b17c6c3963e1c3f3650bb16f40550b9201a6fe35"
+  },
+  "outputs": {
+    "Analysis\\q1\\fig_events\\event_runoff_coefficients.png": "c0bce0f6b17d5bf3b4b48fc6861752c35808429476b83b8fcde299fa580b10eb",
+    "Analysis\\q1\\fig_events\\event_runoff_coefficients.pdf": "6ae63c1cc52a3b8231317fa22a7ee4d7d21bf340068a952911fa39e14b1394b3"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Analysis\\q1\\fig_events\\event_runoff_coefficients.png",
+    "outputs": [
+      "Analysis\\q1\\fig_events\\event_runoff_coefficients.png",
+      "Analysis\\q1\\fig_events\\event_runoff_coefficients.pdf"
+    ],
+    "series_plotted": 1,
+    "claim_result": {
+      "plot_created": true,
+      "series_plotted": 1
+    }
+  }
+}

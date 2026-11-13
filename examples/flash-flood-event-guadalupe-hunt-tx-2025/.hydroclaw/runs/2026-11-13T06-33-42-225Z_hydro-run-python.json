@@ -1,0 +1,78 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "ari_gage",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:42.225Z",
+  "finishedAt": "2026-11-13T06:33:43.648Z",
+  "exitCode": 0,
+  "params": {
+    "name": "ari_gage",
+    "method_id": "ari.atlas14_interpolation@python:numpy",
+    "packages": [
+      "numpy",
+      "pandas"
+    ],
+    "imports": [
+      "numpy"
+    ],
+    "script": "# Rainfall exceedance of observed accumulations, per duration, from the maximum sliding-window total\n# of the observed series at its native step (time-based rolling sums of interval totals).\n#   ari: against a precipitation-frequency table (NOAA Atlas 14 PFDS, or precip.idf output). The ARI is\n#        interpolated linearly in log(ARI) between the tabulated depths that bracket the accumulation\n#        (numpy.interp); outside the table it is reported as below or above the tabulated range. The\n#        exceedance ratio is the accumulation over the depth at reference_ari.\n#   ffg: against flash flood guidance by duration (IEM ffg_bypoint table); ratio = accumulation / FFG.\n# Inputs: file (series with a precipitation column, mm), frequency or ffg (table). Params: durations,\n# start, end, reference_ari, min_coverage.\nimport re\nimport numpy as np\nimport pandas as pd\np = inputs()\nmode = str(\"ari\" or 'ari')\nif not p.get('file'): fail(\"input 'file' (precipitation series) is missing\")\nd = pd.read_csv(p['file'])\ntc = next((c for c in d.columns if c.lower() in ('date', 'time', 'datetime', 'valid')), None)\nif tc is None: fail('the precipitation series has no date column')\npc = 'precipitation' if 'precipitation' in d.columns else next((c for c in d.columns if c.startswith('precipitation') and pd.api.types.is_numeric_dtype(d[c])), None)\nif pc is None: fail(f'the series has no precipitation column (columns: {list(d.columns)})')\nd[tc] = pd.to_datetime(d[tc], utc=True, errors='coerce')\nif 'site' in d.columns and d['site'].nunique() > 1:\n    site = p.get('site') or d['site'].iloc[0]; d = d[d['site'].astype(str) == str(site)]\nelse: site = d['site'].iloc[0] if 'site' in d.columns else None\nx = d.set_index(tc)[pc].astype(float).sort_index()\nx = x[~x.index.duplicated()]\ndef utc(v):\n    t = pd.Timestamp(v)\n    return t.tz_localize('UTC') if t.tzinfo is None else t.tz_convert('UTC')\nif p.get('start'): x = x[x.index >= utc(p['start'])]\nif p.get('end'): x = x[x.index <= utc(p['end'])]\nif x.dropna().empty: fail('no precipitation values in the window')\nstep = x.index.to_series().diff().median()\nmincov = float(p.get('min_coverage') or 0.85)\ndef hours(label):\n    m = re.match(r'^\\s*([0-9.]+)\\s*-?\\s*(min|m|hr|h|hour|day|d)\\w*\\s*$', str(label).lower())\n    if not m: return None\n    return float(m.group(1)) * {'min': 1 / 60, 'm': 1 / 60, 'hr': 1, 'h': 1, 'hour': 1, 'day': 24, 'd': 24}[m.group(2)]\ndef max_accumulation(h):\n    win = pd.Timedelta(hours=h)\n    if win < step: return None\n    s = x.rolling(win).sum(); n = x.notna().astype(int).rolling(win).sum()\n    need = mincov * (win / step)\n    s = s[n >= need - 1e-9]\n    if s.dropna().empty: return None\n    t = s.idxmax(); return float(s.max()), t\nrows = []\nif mode == 'ari':\n    if not p.get('frequency'): fail(\"input 'frequency' (precipitation-frequency table) is missing\")\n    f = pd.read_csv(p['frequency'])\n    dcol = 'duration' if 'duration' in f else None\n    rcol = next((c for c in ('return_period_yr', 'return_period', 'ari') if c in f), None)\n    vcol = next((c for c in ('depth_mm', 'depth', 'precipitation_mm', 'precipitation') if c in f), None)\n    if 'depth_in' in f and vcol is None: f['depth_mm'] = f['depth_in'] * 25.4; vcol = 'depth_mm'\n    if not (dcol and rcol and vcol): fail(f'the frequency table needs duration, return period and depth columns (columns: {list(f.columns)})')\n    f['hours'] = f['duration_hours'] if 'duration_hours' in f else f[dcol].map(hours)\n    ref = float(p.get('reference_ari') or 100)\n    durs = p.get('durations') or ['1h', '2h', '3h', '6h', '12h', '24h']\n    for lab in ([durs] if isinstance(durs, str) else durs):\n        h = hours(lab)\n        tab = f[np.isclose(f['hours'], h)].sort_values(rcol)\n        if tab.empty: rows.append({'duration': lab, 'duration_hours': h, 'note': 'duration not in the frequency table'}); continue\n        acc = max_accumulation(h)\n        if acc is None: rows.append({'duration': lab, 'duration_hours': h, 'note': 'window shorter than the series step or too few values'}); continue\n        val, t = acc\n        dep = tab[vcol].to_numpy(float); ari = tab[rcol].to_numpy(float)\n        if val < dep[0]: a, flag = float(ari[0]), 'below_table'\n        elif val > dep[-1]: a, flag = float(ari[-1]), 'above_table'\n        else: a, flag = float(np.exp(np.interp(val, dep, np.log(ari)))), 'interpolated'\n        refdep = tab.loc[np.isclose(tab[rcol], ref), vcol]\n        rows.append({'duration': lab, 'duration_hours': h, 'precipitation': round(val, 2), 'end_of_window': t.strftime('%Y-%m-%dT%H:%M:%SZ'),\n                     'return_period': round(a, 2), 'return_period_flag': flag,\n                     'reference_ari': ref, 'reference_depth': float(refdep.iloc[0]) if len(refdep) else None,\n                     'precipitation_exceedance_ratio': round(val / float(refdep.iloc[0]), 3) if len(refdep) else None})\n    note = 'ARI interpolated linearly in log(ARI) between bracketing tabulated depths; flags mark values outside the table'\nelse:\n    if not p.get('ffg'): fail(\"input 'ffg' (flash flood guidance table) is missing\")\n    g = pd.read_csv(p['ffg'])\n    hcol = next((c for c in ('duration_hours', 'hour', 'hours') if c in g), None)\n    vcol = next((c for c in g.columns if c.startswith('flash_flood_guidance') or c == 'ffg_mm'), None)\n    if not (hcol and vcol): fail(f'the guidance table needs duration (hours) and guidance (mm) columns (columns: {list(g.columns)})')\n    for _, r in g.iterrows():\n        h = float(r[hcol]); ffg = r[vcol]\n        if pd.isna(ffg): rows.append({'duration': f'{h:g}h', 'duration_hours': h, 'note': 'no guidance issued for this duration'}); continue\n        acc = max_accumulation(h)\n        if acc is None: rows.append({'duration': f'{h:g}h', 'duration_hours': h, 'note': 'window shorter than the series step or too few values'}); continue\n        val, t = acc\n        rows.append({'duration': f'{h:g}h', 'duration_hours': h, 'precipitation': round(val, 2), 'end_of_window': t.strftime('%Y-%m-%dT%H:%M:%SZ'),\n                     'flash_flood_guidance': round(float(ffg), 2), 'precipitation_exceedance_ratio': round(val / float(ffg), 3), 'exceeds': bool(val >= float(ffg))})\n    note = 'ratio of the maximum sliding-window accumulation to the guidance of the same duration'\nres = pd.DataFrame(rows)\nif site is not None: res.insert(0, 'site', site)\npath = out(f'precipitation_{mode}_exceedance.csv'); res.to_csv(path, index=False)\nsummary = {'output_file': str(path), 'mode': mode, 'durations': int(len(res)), 'series_step_minutes': step / pd.Timedelta(minutes=1),\n           'window_start': x.index[0].strftime('%Y-%m-%dT%H:%M:%SZ'), 'window_end': x.index[-1].strftime('%Y-%m-%dT%H:%M:%SZ'), 'method': note}\nif 'return_period' in res and res['return_period'].notna().any():\n    i = res['return_period'].idxmax(); summary.update(max_return_period=float(res.loc[i, 'return_period']), max_return_period_duration=res.loc[i, 'duration'], max_return_period_flag=res.loc[i, 'return_period_flag'])\nif 'precipitation_exceedance_ratio' in res and res['precipitation_exceedance_ratio'].notna().any():\n    i = res['precipitation_exceedance_ratio'].idxmax(); summary.update(max_ratio=float(res.loc[i, 'precipitation_exceedance_ratio']), max_ratio_duration=res.loc[i, 'duration'])\ncomplete(summary)\n",
+    "inputs": {
+      "file": "Data\\streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b7c739\\precipitation_instantaneous.csv",
+      "frequency": "Data\\precipitation-frequency_2289ee\\atlas14_pfds.csv",
+      "durations": [
+        "1h",
+        "2h",
+        "3h",
+        "6h",
+        "12h",
+        "24h"
+      ],
+      "reference_ari": 100
+    },
+    "output_dir": "Analysis/q1/ari_gage",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\ari_gage\\precipitation_ari_exceedance.csv": "214acf089d82b6e231ca3318ecf6f15d45619204157026ea6e2f651736c10c2f"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\ari_gage\\precipitation_ari_exceedance.csv",
+    "mode": "ari",
+    "durations": 6,
+    "series_step_minutes": 5,
+    "window_start": "2025-06-03T00:00:00Z",
+    "window_end": "2025-07-10T23:55:00Z",
+    "method": "ARI interpolated linearly in log(ARI) between bracketing tabulated depths; flags mark values outside the table",
+    "max_return_period": 107.97,
+    "max_return_period_duration": "3h",
+    "max_return_period_flag": "interpolated",
+    "max_ratio": 1.016,
+    "max_ratio_duration": "3h",
+    "script": ".hydroclaw/scripts/20261113T063342Z_ari_gage.py",
+    "script_sha256": "a2b10425e75c38570cd1a2482d07032728ee876fc3bdc2cadac2a2e8d8c0e294",
+    "packages": {
+      "numpy": "2.5.4",
+      "pandas": "3.1.1"
+    },
+    "method_id": "ari.atlas14_interpolation@python:numpy",
+    "type": "complete"
+  }
+}

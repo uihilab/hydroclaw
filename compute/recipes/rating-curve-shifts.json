@@ -65,7 +65,8 @@
       "params": {
         "file": "{steps.residuals.output_file}",
         "model": "mean",
-        "penalty": "BIC"
+        "penalty": "BIC",
+        "file_column": "residual_pct"
       },
       "paperSection": "results"
     },

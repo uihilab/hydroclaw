@@ -1,0 +1,77 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794540478852-af1689",
+    "step": "magnification",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T03:28:02.114Z",
+  "finishedAt": "2026-11-13T03:28:15.726Z",
+  "exitCode": 0,
+  "params": {
+    "name": "magnification",
+    "method_id": "nsffa.magnification_ln2@python:statsmodels",
+    "packages": [
+      "statsmodels",
+      "scipy"
+    ],
+    "imports": [
+      "statsmodels"
+    ],
+    "script": "# Flood magnification and recurrence reduction under a log-linear trend in annual peaks (Vogel,\n# Yaindl and Walter 2011): ln Q = a + b t + e with e ~ N(0, s^2) (two-parameter lognormal, constant\n# variance), fitted by OLS (statsmodels). Over decade_step years the T-year flood grows by\n# M = exp(b * decade_step) for every T; the flood that is the T-year flood today recurs every\n# T_future = 1 / (1 - Phi(z_T - b*decade_step/s)) years then (recurrence reduction R = T / T_future),\n# and the flood that will be the T-year flood then recurs every 1 / (1 - Phi(z_T + b*decade_step/s)) years today.\n# Risk: chance of at least one exceedance of the stationary (whole-record LN2) T-year flood over\n# design_life years after reference_year, under the trend and without it.\n# Input: file (date + peak); params value_col, return_periods, decade_step, design_life, reference_year.\nimport numpy as np, pandas as pd\nimport statsmodels.api as sm\nfrom scipy.stats import norm\np = inputs()\nif not p.get('file'): fail(\"input 'file' (annual peaks) is missing\")\nd = pd.read_csv(p['file'])\ndc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time')), None)\nif dc is None: fail(\"input 'file' has no date column\")\nvc = p.get('value_col') or p.get('file_column')\nif not vc:\n    num = [c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) != 1: fail(f\"input 'file' has {len(num)} numeric columns ({', '.join(num)}); give value_col\")\n    vc = num[0]\ndt = pd.to_datetime(d[dc], errors='coerce'); q = pd.to_numeric(d[vc], errors='coerce')\nf = pd.DataFrame({'wy': dt.dt.year + (dt.dt.month >= 10), 'q': q}).dropna()\nf = f[f.q > 0].groupby('wy', as_index=False).q.max()\nif len(f) < 20: fail(f'only {len(f)} positive annual peaks; the trend needs at least 20')\nt = f.wy.to_numpy(float); y = np.log(f.q.to_numpy(float))\nres = sm.OLS(y, sm.add_constant(t)).fit()\na, b = res.params; s = float(np.sqrt(res.mse_resid))\ndstep = float(p.get('decade_step') or 10); life = int(p.get('design_life') or 50)\nref = int(p.get('reference_year') or t.max())\nTs = np.atleast_1d(np.asarray(p.get('return_periods') or [10, 100], float))\nmu_s, sd_s = y.mean(), y.std(ddof=1)\nrows = []\nfor T in Ts:\n    z = norm.ppf(1 - 1 / T)\n    t_future = 1 / norm.sf(z - b * dstep / s)\n    q_stat = float(np.exp(mu_s + sd_s * z))\n    years = ref + 1 + np.arange(life)\n    pex = norm.sf((np.log(q_stat) - (a + b * years)) / s)\n    rows.append({'return_period': T, 'magnification_factor': float(np.exp(b * dstep)),\n                 'return_period_after_step_of_todays_flood': float(t_future), 'recurrence_reduction_factor': float(T / t_future),\n                 'return_period_today_of_future_flood': float(1 / norm.sf(z + b * dstep / s)),\n                 f'flood_today_{vc}': float(np.exp(a + b * ref + s * z)), f'flood_after_step_{vc}': float(np.exp(a + b * (ref + dstep) + s * z)),\n                 f'stationary_flood_{vc}': q_stat, 'design_life_risk_trend': float(1 - np.prod(1 - pex)),\n                 'design_life_risk_stationary': float(1 - (1 - 1 / T) ** life)})\ntab = pd.DataFrame(rows); path = out('flood_magnification.csv'); tab.to_csv(path, index=False)\ncomplete({'output_file': path, 'n': len(f), 'trend_ln_per_year': float(b), 'trend_se': float(res.bse[1]), 'trend_p_value': float(res.pvalues[1]),\n          'residual_sd_ln': s, 'decade_step': dstep, 'reference_year': ref, 'design_life': life,\n          'magnification_factor': float(np.exp(b * dstep)),\n          **{f'recurrence_reduction_{int(T)}': r['recurrence_reduction_factor'] for T, r in zip(Ts, rows)},\n          **{f'risk_trend_{int(T)}': r['design_life_risk_trend'] for T, r in zip(Ts, rows)}})\n",
+    "inputs": {
+      "file": "Data\\streamflow-peaks_01646500_peaks_1940-10-01_2024-09-30\\usgs_01646500_peaks.csv",
+      "value_col": "flow_cfs",
+      "return_periods": [
+        10,
+        100
+      ],
+      "decade_step": 10,
+      "design_life": 50
+    },
+    "output_dir": "Analysis/q1/magnification",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\magnification\\flood_magnification.csv": "883a1109a6b2dc36853c541b4e830921b825adb5fdfe2154bb671a849e9d15b5"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\magnification\\flood_magnification.csv",
+    "n": 84,
+    "trend_ln_per_year": 0.0002686933918959952,
+    "trend_se": 0.002149761115999228,
+    "trend_p_value": 0.9008393101026735,
+    "residual_sd_ln": 0.4777357397000503,
+    "decade_step": 10,
+    "reference_year": 2024,
+    "design_life": 50,
+    "magnification_factor": 1.0026905469611795,
+    "recurrence_reduction_10": 1.0099061763723045,
+    "recurrence_reduction_100": 1.0150884056846723,
+    "risk_trend_10": 0.9967374272457568,
+    "risk_trend_100": 0.43804192270605546,
+    "script": ".hydroclaw/scripts/20261113T032804Z_magnification.py",
+    "script_sha256": "58327d61763e398b69587ce1a3126e3b9840ec88a5c92299cc45620be6c98353",
+    "packages": {
+      "statsmodels": "0.15.0",
+      "scipy": "1.18.1"
+    },
+    "method_id": "nsffa.magnification_ln2@python:statsmodels",
+    "type": "complete"
+  }
+}

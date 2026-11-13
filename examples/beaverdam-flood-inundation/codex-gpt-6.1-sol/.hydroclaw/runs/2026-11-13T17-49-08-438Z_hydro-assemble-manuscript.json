@@ -1,0 +1,91 @@
+{
+  "skill": "hydro-assemble-manuscript",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "0a166e37ffcc84c446c691040c074bf322f205d4092c09b8f27dc20e94d81558",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "report.manuscript"
+  ],
+  "method": "Deterministic assembly from run records; Quarto or python-docx/LaTeX rendering",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-13T17:49:08.438Z",
+  "finishedAt": "2026-11-13T17:49:08.786Z",
+  "exitCode": 0,
+  "params": {},
+  "inputs": {},
+  "outputs": {
+    "Reporting\\paper\\manuscript.qmd": "0f2b046a818bd5c7ba3a84abad2077849601a90e0c768d335fe686e3e1ad0d5d",
+    "Reporting\\paper\\facts.md": "32d6dba6e9c19e6ae508a1f33d6c6272c803829104c6c82838f70738775b00f2",
+    "Reporting\\paper\\facts.json": "b9319fcd76510eeb30fb6144ffdb9ec1b2af1a26583394417c2cc9bbb140b1e2",
+    "Reporting\\paper\\references.bib": "828858a99a4e4ea46738fcb48b8a4b094d6cf239c0219c857b3fac3f9df1c1ab",
+    "Reporting\\paper\\manuscript.docx": "95136efdb47b9baee985426450d867fbe4817b20bf99abc21587a4660e308ea8",
+    "Reporting\\paper\\manuscript.tex": "66b367f674f617676ce9fe073fc256f9408d472b7fee3578d2b7ce582df4b11b"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Reporting\\paper\\manuscript.qmd",
+    "outputs": [
+      "Reporting\\paper\\manuscript.qmd",
+      "Reporting\\paper\\facts.md",
+      "Reporting\\paper\\facts.json",
+      "Reporting\\paper\\references.bib",
+      "Reporting\\paper\\manuscript.docx",
+      "Reporting\\paper\\manuscript.tex"
+    ],
+    "result_sections": [
+      "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "roughness_low",
+      "roughness_high"
+    ],
+    "figures": [
+      "Analysis\\q1\\fig_inundation_simulation\\maximum_depth_sensitivity.png",
+      "Analysis/q1/study_map/study_map.png"
+    ],
+    "references": [
+      "Chegini2021",
+      "DeCicco2024dataRetrieval",
+      "HirschDeCicco2015",
+      "NOAACOOPS",
+      "USGS_3DEP",
+      "USGS_NLDI",
+      "USGS_NWIS"
+    ],
+    "unresolved_citations": [],
+    "slots_to_write": [
+      "abstract",
+      "introduction",
+      "data",
+      "methods",
+      "results",
+      "discussion",
+      "conclusions"
+    ],
+    "agent_sections_to_draft": [
+      "data",
+      "methods",
+      "results"
+    ],
+    "author_sections_open": [
+      "abstract",
+      "introduction",
+      "discussion",
+      "conclusions"
+    ],
+    "notes": [
+      "Quarto not installed: rendered .docx and .tex directly"
+    ],
+    "claim_result": {
+      "all_citations_resolved": true,
+      "has_results": true,
+      "narrative_complete": false
+    }
+  }
+}

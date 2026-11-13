@@ -1,0 +1,92 @@
+{
+  "skill": "hydro-assemble-manuscript",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "0a166e37ffcc84c446c691040c074bf322f205d4092c09b8f27dc20e94d81558",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [
+    "report.manuscript"
+  ],
+  "method": "Deterministic assembly from run records; Quarto or python-docx/LaTeX rendering",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-13T17:17:59.595Z",
+  "finishedAt": "2026-11-13T17:18:00.144Z",
+  "exitCode": 0,
+  "params": {},
+  "inputs": {},
+  "outputs": {
+    "Reporting\\paper\\manuscript.qmd": "7ae47ee0d525ed34b44a0b4cc6d447766a5da3ef42238c21d1556fa43b9b88f4",
+    "Reporting\\paper\\facts.md": "ca172b0f8320bb16ab911a3e7a3720a5ded56b129af732eb4b3b3cd4d7f7635e",
+    "Reporting\\paper\\facts.json": "bdce1698e177bb7967493fd27fe04a72a00291576353dc2cbc06e77eef45c62b",
+    "Reporting\\paper\\references.bib": "f7e8f282afc3d4a25041a70a581fe560407506c65d00376c409a2b2782d0bf87",
+    "Reporting\\paper\\manuscript.docx": "110c8e43abc9746cb4de615962ef24f73c3ef98540e205707e1e15eadf7acaa2",
+    "Reporting\\paper\\manuscript.tex": "09e65f9e63dfd5393b89111021d253182e29ffff7ae622fedefe201b742fbf46"
+  },
+  "result": {
+    "type": "complete",
+    "output_file": "Reporting\\paper\\manuscript.qmd",
+    "outputs": [
+      "Reporting\\paper\\manuscript.qmd",
+      "Reporting\\paper\\facts.md",
+      "Reporting\\paper\\facts.json",
+      "Reporting\\paper\\references.bib",
+      "Reporting\\paper\\manuscript.docx",
+      "Reporting\\paper\\manuscript.tex"
+    ],
+    "result_sections": [
+      "Dynamic 2-D flood inundation (shallow-water equations) on a DEM, forced by an observed hydrograph and/or rainfall",
+      "roughness_low",
+      "roughness_high"
+    ],
+    "figures": [
+      "Analysis\\q1\\inflow_hydrograph\\timeseries_plot.png",
+      "Analysis/q1/study_map/study_map.png",
+      "Analysis/q1/data_overview/data_coverage.png"
+    ],
+    "references": [
+      "Chegini2021",
+      "DeCicco2024dataRetrieval",
+      "Hunter2007",
+      "NOAACOOPS",
+      "USGS_3DEP",
+      "USGS_NLDI",
+      "USGS_NWIS"
+    ],
+    "unresolved_citations": [],
+    "slots_to_write": [
+      "abstract",
+      "introduction",
+      "data",
+      "methods",
+      "results",
+      "discussion",
+      "conclusions"
+    ],
+    "agent_sections_to_draft": [
+      "data",
+      "methods",
+      "results"
+    ],
+    "author_sections_open": [
+      "abstract",
+      "introduction",
+      "discussion",
+      "conclusions"
+    ],
+    "notes": [
+      "Quarto not installed: rendered .docx and .tex directly"
+    ],
+    "claim_result": {
+      "all_citations_resolved": true,
+      "has_results": true,
+      "narrative_complete": false
+    }
+  }
+}

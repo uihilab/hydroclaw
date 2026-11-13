@@ -73,6 +73,7 @@
       "purpose": "Monthly potential evapotranspiration by Thornthwaite, the PET of NOAA's operational PDSI; write CSV (date, pet_mm)",
       "params": {
         "file": "{steps.monthly_t.output_file}",
+        "file_column": "temp_c",
         "latitude": "{scope.lat}",
         "method": "thornthwaite"
       },
@@ -93,7 +94,8 @@
         "calibration_start": "{scope.period.start}",
         "calibration_end": "{scope.period.end}"
       },
-      "paperSection": "results"
+      "paperSection": "results",
+      "method": "pdsi.palmer@python:climate-indices"
     },
     {
       "id": "events",
@@ -107,7 +109,8 @@
         "threshold": -2,
         "min_duration": 3,
         "pooling": "inter_event",
-        "inter_event_time": 2
+        "inter_event_time": 2,
+        "value_col": "pdsi"
       },
       "paperSection": "results"
     },

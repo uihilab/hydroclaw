@@ -1,0 +1,1196 @@
+{
+  "swarmId": "swarm-1794588655753-656a8e",
+  "objective": "Niwot snowpack trends with quality checks and uncertainty",
+  "projectPath": "C:\\Users\\cerazoramirez\\HydroClaw\\Example-snowpack-trends-niwot-co",
+  "planFile": ".hydroclaw/questions/q1/plan.json",
+  "questionId": "q1",
+  "status": "complete",
+  "startedAt": "2026-11-13T16:50:55.754Z",
+  "completedAt": "2026-11-13T16:52:11.130Z",
+  "budget": {
+    "maxWorkers": 4,
+    "maxWallTimeMin": 60
+  },
+  "startedBy": "page",
+  "tasks": [
+    {
+      "id": "swe",
+      "skill": "hydro-run-r",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL snow water equivalent, precipitation and temperature (station triplet, e.g. 1050:CO:SNTL)",
+      "runtime": "r",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "swe",
+        "method_id": "fetch.snotel@r:snotelr",
+        "packages": [
+          "snotelr"
+        ],
+        "script": "suppressMessages(library(snotelr))\np <- inputs()\ntrip <- strsplit(as.character(p$station), \":\")[[1]]\nif (length(trip) < 1 || !grepl(\"^[0-9]+$\", trip[1])) fail(\"station must be a SNOTEL triplet such as 663:CO:SNTL\")\nid <- as.integer(trip[1]); st <- if (length(trip) > 1) toupper(trip[2]) else NA; net <- if (length(trip) > 2) tolower(trip[3]) else \"sntl\"\nel <- if (is.null(p$elements)) c(\"WTEQ\", \"PREC\", \"TAVG\", \"SNWD\") else toupper(trimws(unlist(strsplit(as.character(unlist(p$elements)), \",\"))))\ncols <- list(WTEQ = c(swe_mm = \"snow_water_equivalent\"), PREC = c(precipitation_cumulative_mm = \"precipitation_cumulative\"),\n  TAVG = c(tavg_c = \"temperature_mean\"), TMAX = c(tmax_c = \"temperature_max\"), TMIN = c(tmin_c = \"temperature_min\"),\n  SNWD = c(snow_depth_mm = \"snow_depth\"), PRCP = c(precipitation_increment_mm = \"precipitation\"))\nbad <- setdiff(el, names(cols)); if (length(bad)) fail(paste(\"Elements not served by snotelr:\", paste(bad, collapse = \",\"), \"(use WTEQ, PREC, TAVG, TMAX, TMIN, SNWD, PRCP)\"))\n# snotelr requests the NRCS metric daily report (mm, cm, degC) and scales snow depth to mm\nd <- snotel_download(site_id = id, network = net, metric = TRUE, internal = TRUE)\nif (is.null(d) || !nrow(d)) fail(paste(\"No SNOTEL data for\", p$station))\nif (!is.na(st) && toupper(d$state[1]) != st) fail(sprintf(\"SNOTEL site %d is in %s, not %s: check the triplet\", id, d$state[1], st))\nd$date <- as.Date(d$date); d <- d[order(d$date), ]\nres <- data.frame(date = d$date)\nfor (e in el) res[[names(cols[[e]])]] <- as.numeric(d[[cols[[e]]]])\nif (\"PREC\" %in% el) {\n  # Daily precipitation from the accumulated gauge; negative steps (resets, gauge noise) set missing\n  pr <- c(NA, diff(res$precipitation_cumulative_mm)); pr[!is.na(pr) & pr < 0] <- NA\n  dd <- c(NA, diff(as.numeric(res$date))); pr[!is.na(dd) & dd != 1] <- NA\n  res$precipitation_mm <- round(pr, 2)\n}\nstart <- if (!is.null(p$start)) as.Date(p$start) else min(res$date)\nend <- if (!is.null(p$end)) as.Date(p$end) else max(res$date)\nres <- res[res$date >= start & res$date <= end, ]\nif (!nrow(res)) fail(sprintf(\"SNOTEL %s has no data between %s and %s (record %s to %s)\", p$station, start, end, min(d$date), max(d$date)))\nres$station <- sprintf(\"%d:%s:%s\", id, d$state[1], toupper(d$network[1]))\nres$date <- format(res$date)\npath <- out(\"snotel_daily.csv\"); write.csv(res, path, row.names = FALSE)\ngaps <- as.integer(end - start) + 1 - nrow(res)\ncomplete(list(output_file = path, station = res$station[1], site_name = trimws(d$site_name[1]), rows = nrow(res),\n  start = res$date[1], end = res$date[nrow(res)], requested_start = format(start), requested_end = format(end), missing_days = gaps,\n  lat = d$latitude[1], lon = d$longitude[1], elevation_m = d$elev[1], elements = el,\n  units = list(swe_mm = \"mm\", precipitation_mm = \"mm/day\", precipitation_cumulative_mm = \"mm\", tavg_c = \"degC\", snow_depth_mm = \"mm\"),\n  source = \"NRCS SNOTEL daily report (snotelr::snotel_download)\"))\n",
+        "inputs": {
+          "station": "663:CO:SNTL",
+          "elements": [
+            "WTEQ",
+            "PREC",
+            "TAVG",
+            "SNWD"
+          ],
+          "start": "1991-10-01",
+          "end": "2024-09-30"
+        },
+        "output_dir": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:50:55.759Z",
+      "completedAt": "2026-11-13T16:51:02.618Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-50-56-719Z_hydro-run-r.json",
+      "cached": false,
+      "output": {
+        "output_file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+        "station": "663:CO:SNTL",
+        "site_name": "niwot",
+        "rows": 12054,
+        "start": "1991-10-01",
+        "end": "2024-09-30",
+        "requested_start": "1991-10-01",
+        "requested_end": "2024-09-30",
+        "missing_days": 0,
+        "lat": 40.04,
+        "lon": -105.55,
+        "elevation_m": 3030,
+        "elements": [
+          "WTEQ",
+          "PREC",
+          "TAVG",
+          "SNWD"
+        ],
+        "units": {
+          "swe_mm": "mm",
+          "precipitation_mm": "mm/day",
+          "precipitation_cumulative_mm": "mm",
+          "tavg_c": "degC",
+          "snow_depth_mm": "mm"
+        },
+        "source": "NRCS SNOTEL daily report (snotelr::snotel_download)",
+        "script": ".hydroclaw/scripts/20261113T165057Z_swe.R",
+        "packages": {
+          "snotelr": "1.5.2"
+        },
+        "method_id": "fetch.snotel@r:snotelr",
+        "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "metrics",
+      "skill": "hydro-run-python",
+      "capability": "snow.metrics",
+      "purpose": "Water-year snowpack metrics; write CSV (date = end of water year, peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day)",
+      "runtime": "python",
+      "dependsOn": [
+        "swe",
+        "quality",
+        "range_flags"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "metrics",
+        "method_id": "swe.metrics_xclim@python:xclim",
+        "packages": [
+          "xclim"
+        ],
+        "imports": [
+          "xclim"
+        ],
+        "script": "# Snow and frozen-ground methods built on xclim (Bourgault et al. 2023). MODE (set per library\n# entry) picks the method:\n#   partition:<binary|brown|auer|dai_annual|dai_seasonal>  daily rain-snow partition of precipitation\n#   fraction        snowfall fraction of precipitation per water year (partition summed)\n#   ros:musselman2018 | ros:freudiger2014   rain-on-snow days from precipitation, temperature and SWE\n#   metrics         water-year snowpack metrics (peak SWE and day, season start, end, length, max melt)\n#   lag             days from peak SWE to the mean date of high flows per water year\n#   constant_density  SWE from snow depth with one bulk density (Sturm et al. 2010 mean, 312 kg m-3)\n#   freezing_index  air freezing (Jul-Jun) and thawing (calendar-year) indices in K d\n# Inputs: file = daily CSV with a date column. Columns are found by variable id with an optional\n# unit suffix (snow_water_equivalent_mm, precipitation_mm, air_temperature_c, snow_depth_m,\n# discharge_cms) or by common station names (swe, wteq, prcp, tavg, snwd, flow); give\n# <variable>_column to choose one. Units are converted from the suffix; a column without a\n# unit suffix is taken in canonical units (mm, degC, m, m3 s-1). flow (lag only) may be a second\n# file. Params: year_start_month (10), threshold_c (0), phase_method (binary), rain_threshold_mm,\n# swe_threshold_mm, min_melt_fraction, density_kg_m3 (312), quantile (0.9), season_threshold_mm (4),\n# season_window_days (14), min_coverage (0.9).\nimport numpy as np\nimport pandas as pd\nimport xarray as xr\nimport xclim.compute as xc\n\nMODE = \"metrics\"\np = inputs()\nMON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']\nALIASES = {\n    'snow_water_equivalent': ['swe', 'wteq', 'snw'],\n    'precipitation': ['precip', 'prcp', 'ppt', 'pr'],\n    'air_temperature': ['tavg', 'tmean', 'tas', 'temperature', 'temp'],\n    'snow_depth': ['snwd', 'hs', 'snd', 'depth'],\n    'discharge': ['flow', 'streamflow', 'q'],\n}\nLENGTH_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'inches': 25.4}\nLENGTH_M = {k: v / 1000.0 for k, v in LENGTH_MM.items()}\nFLOW = {'cms': 1.0, 'm3s': 1.0, 'm3_s': 1.0, 'cfs': 0.028316846592}\nUNITS = {'snow_water_equivalent': LENGTH_MM, 'precipitation': LENGTH_MM, 'snow_depth': LENGTH_M, 'discharge': FLOW}\nTEMP_UNITS = {'c', 'degc', 'f', 'degf', 'k'}\n\n\ndef table(key):\n    path = p.get(key)\n    if not path:\n        fail(f\"input '{key}' is missing; this method reads it\")\n    d = pd.read_csv(path)\n    dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n    if dc is None:\n        fail(f\"input '{key}' has no date column\")\n    d[dc] = pd.to_datetime(d[dc].astype(str).str[:10], errors='coerce')\n    return d.dropna(subset=[dc]).drop_duplicates(dc).set_index(dc).sort_index()\n\n\ndef column(d, var, key='file'):\n    \"\"\"The column holding var, converted to canonical units, on a complete daily index.\"\"\"\n    names = [var] + ALIASES.get(var, [])\n    known = set(UNITS.get(var, {})) | (TEMP_UNITS if var == 'air_temperature' else set())\n    cols = [str(c) for c in d.columns]\n    pick, unit = None, ''\n    given = p.get(f'{var}_column')\n    if given:\n        if given not in cols:\n            fail(f\"input '{key}' has no column '{given}'\")\n        pick = given\n        unit = next((given.lower()[len(n) + 1:] for n in names if given.lower().startswith(n + '_') and given.lower()[len(n) + 1:] in known), '')\n    else:\n        for n in names:\n            exact = [c for c in cols if c.lower() == n]\n            if exact:\n                pick = exact[0]\n                break\n            suff = [c for c in cols if c.lower().startswith(n + '_') and c.lower()[len(n) + 1:] in known]\n            if len(suff) == 1:\n                pick, unit = suff[0], suff[0].lower()[len(n) + 1:]\n                break\n    if pick is None:\n        fail(f\"input '{key}' has no {var} column (columns: {', '.join(cols)}); give {var}_column\")\n    v = pd.to_numeric(d[pick], errors='coerce')\n    if var == 'air_temperature':\n        if unit in ('f', 'degf'):\n            v = (v - 32) * 5 / 9\n        elif unit == 'k':\n            v = v - 273.15\n    elif unit:\n        v = v * UNITS[var][unit]\n    return v.asfreq('D'), pick\n\n\ndef da(s, units):\n    return xr.DataArray(s.to_numpy(dtype=float), coords={'time': s.index.values}, dims='time', attrs={'units': units})\n\n\ndef wy_freq():\n    m = int(p.get('year_start_month') or 10)\n    return f'YS-{MON[m - 1]}', m\n\n\ndef series_of(arr, name):\n    if isinstance(arr, xr.Dataset):     # xclim indicators can return a Dataset holding the one index\n        arr = arr[list(arr.data_vars)[0]]\n    s = arr.to_series()\n    s.index = pd.to_datetime(s.index)\n    return s.rename(name)\n\n\ndef water_years(index, m):\n    return [t.year + (1 if m > 1 else 0) for t in index]\n\n\ndef partition(pr, tas, method):\n    kw = {} if method.startswith('dai') else {'thresh': f\"{float(p.get('threshold_c') or 0)} degC\"}\n    P, T = da(pr, 'mm/d'), da(tas, 'degC')\n    snow = series_of(xc.snowfall_approximation(P, T, method=method, **kw), 'snowfall_mm')\n    rain = series_of(xc.rain_approximation(P, T, method=method, **kw), 'rainfall_mm')\n    return snow, rain, kw.get('thresh', 'not used (Dai 2008 curve)')\n\n\nd = table('file')\nkind, _, sub = str(MODE).partition(':')\nmin_cov = float(p.get('min_coverage') or 0.9)\n\nif kind == 'partition':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    snow, rain, thresh = partition(pr, tas, sub)\n    res = pd.DataFrame({'precipitation_mm': pr, 'air_temperature_c': tas, 'snowfall_mm': snow, 'rainfall_mm': rain})\n    res.index.name = 'date'\n    path = out('precipitation_phase.csv')\n    res.round(3).to_csv(path, date_format='%Y-%m-%d')\n    ok = res.dropna()\n    complete({'output_file': path, 'rows': len(res), 'method': sub, 'threshold': thresh, 'columns_used': [pc, tc],\n              'snowfall_total_mm': round(float(ok.snowfall_mm.sum()), 1), 'rainfall_total_mm': round(float(ok.rainfall_mm.sum()), 1),\n              'function': 'xclim.compute.snowfall_approximation, xclim.compute.rain_approximation'})\n\nif kind == 'fraction':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    method = p.get('phase_method') or 'binary'\n    snow, rain, thresh = partition(pr, tas, method)\n    freq, m = wy_freq()\n    both = pd.concat([pr.rename('p'), snow.rename('s')], axis=1)\n    both = both[both.p.notna() & both.s.notna()]\n    tot = both.resample(freq).sum()\n    cov = (pr.notna() & tas.notna()).resample(freq).mean().reindex(tot.index)\n    frac = (tot.s / tot.p.replace(0, np.nan)).where(cov >= min_cov)\n    res = pd.DataFrame({'precipitation_mm': tot.p, 'snowfall_mm': tot.s, 'snowfall_fraction': frac, 'coverage': cov})\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowfall_fraction.csv')\n    res.round(4).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'phase_method': method, 'threshold': thresh, 'year_start_month': m,\n              'mean_snowfall_fraction': round(float(frac.mean()), 3) if frac.notna().any() else None,\n              'years_dropped_for_coverage': int(frac.isna().sum()), 'function': 'xclim.compute.snowfall_approximation'})\n\nif kind == 'ros':\n    pr, pc = column(d, 'precipitation')\n    tas, tc = column(d, 'air_temperature')\n    swe, sc = column(d, 'snow_water_equivalent')\n    method = p.get('phase_method') or 'binary'\n    _, rain, thresh = partition(pr, tas, method)\n    defaults = {'musselman2018': (10.0, 10.0, 0.2), 'freudiger2014': (3.0, 10.0, 0.2)}\n    if sub not in defaults:\n        fail(f'unknown rain-on-snow criterion {sub}')\n    r0, s0, f0 = defaults[sub]\n    rmin = float(p['rain_threshold_mm']) if p.get('rain_threshold_mm') is not None else r0\n    smin = float(p['swe_threshold_mm']) if p.get('swe_threshold_mm') is not None else s0\n    fmin = float(p['min_melt_fraction']) if p.get('min_melt_fraction') is not None else f0\n    prev = swe.shift(1)\n    melt = (prev - swe).clip(lower=0)\n    ros = (rain >= rmin) & (prev >= smin)\n    if fmin is not None:\n        ros &= (melt / (rain + melt)) >= fmin\n    ok = rain.notna() & prev.notna() & swe.notna()\n    ev = pd.DataFrame({'rainfall_mm': rain, 'snow_water_equivalent_mm': prev, 'swe_loss_mm': melt, 'air_temperature_c': tas})[ros & ok]\n    ev.index.name = 'date'\n    path = out('rain_on_snow_days.csv')\n    ev.round(2).to_csv(path, date_format='%Y-%m-%d')\n    freq, m = wy_freq()\n    cnt = pd.DataFrame({'count': (ros & ok).astype(int).resample(freq).sum(), 'days_with_data': ok.astype(int).resample(freq).sum()})\n    cnt.index = water_years(cnt.index, m)\n    cnt.index.name = 'water_year'\n    cpath = out('rain_on_snow_counts.csv')\n    cnt.to_csv(cpath)\n    complete({'output_file': path, 'outputs': {'counts': cpath}, 'criterion': sub, 'rain_threshold_mm': rmin, 'swe_threshold_mm': smin,\n              'min_melt_fraction': fmin, 'phase_method': method, 'threshold': thresh, 'ros_days': int(len(ev)),\n              'swe_on': 'previous day', 'melt': 'daily SWE loss (previous day minus today, floored at 0)',\n              'function': 'xclim.compute.rain_approximation'})\n\nif kind == 'metrics':\n    swe, sc = column(d, 'snow_water_equivalent')\n    freq, m = wy_freq()\n    S = da(swe, 'kg m-2')\n    th = float(p.get('season_threshold_mm') or 4)\n    free = float(p.get('snow_free_threshold_mm') or 0)\n    win = int(p.get('season_window_days') or 14)\n    kw = {'thresh': f'{th} kg m-2', 'window': win, 'freq': freq}\n    extra = {\n        'season_start_calendar_doy': xc.snw_season_start(S, **kw),\n        'season_end_calendar_doy': xc.snw_season_end(S, **kw),\n        'season_length_days': xc.snw_season_length(S, **kw),\n        'max_3day_melt_mm': xc.snow_melt_we_max(S, window=3, freq=freq),\n    }\n    peak = series_of(xc.snw_max(S, freq=freq), 'peak_swe_mm')\n    rows = []\n    for start in peak.index:\n        y0 = pd.Timestamp(start)\n        y1 = y0 + pd.DateOffset(years=1) - pd.Timedelta(days=1)\n        w = swe.loc[y0:y1]\n        r = {'date': y1, 'water_year': y1.year, 'peak_swe_mm': np.nan, 'peak_date': None, 'peak_doy': np.nan,\n             'melt_out_date': None, 'melt_out_doy': np.nan, 'melt_rate_mm_day': np.nan, 'coverage': float(w.notna().mean()) if len(w) else 0.0}\n        if r['coverage'] >= min_cov and w.notna().any() and w.max() > free:\n            tp = w.idxmax()   # first day of the water-year maximum\n            r.update(peak_swe_mm=float(w.max()), peak_date=tp.strftime('%Y-%m-%d'), peak_doy=(tp - y0).days + 1)\n            after = w.loc[tp:]\n            gone = after[after <= free]\n            if len(gone):\n                to = gone.index[0]\n                days = (to - tp).days\n                r.update(melt_out_date=to.strftime('%Y-%m-%d'), melt_out_doy=(to - y0).days + 1,\n                         melt_rate_mm_day=(r['peak_swe_mm'] - float(w.loc[to])) / days if days > 0 else np.nan)\n        rows.append(r)\n    res = pd.DataFrame(rows)\n    for k, v in extra.items():\n        s = series_of(v, k)\n        res[k] = s.reindex(peak.index).to_numpy()\n    res.loc[res.coverage < min_cov, list(extra)] = np.nan\n    path = out('snowpack_metrics.csv')\n    res.round(2).to_csv(path, index=False, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'column_used': sc, 'snow_free_threshold_mm': free, 'season_threshold_kg_m2': th,\n              'season_window_days': win, 'year_start_month': m,\n              'doy': 'peak_doy and melt_out_doy are days of the water year (1 = first day); season_*_calendar_doy are xclim calendar days',\n              'melt_rate': 'peak SWE minus SWE on the melt-out day, over the days between them (dates, not day numbers)',\n              'years_dropped_for_coverage': int((res.coverage < min_cov).sum()),\n              'function': 'xclim.compute.snw_max, snw_season_start, snw_season_end, snw_season_length, snow_melt_we_max'})\n\nif kind == 'lag':\n    swe, sc = column(d, 'snow_water_equivalent')\n    fd = table('flow') if p.get('flow') else d\n    q, qc = column(fd, 'discharge', 'flow' if p.get('flow') else 'file')\n    start, end = max(swe.index[0], q.index[0]), min(swe.index[-1], q.index[-1])\n    if (end - start).days < 365:\n        fail('SWE and discharge share less than a year of dates')\n    swe, q = swe.loc[start:end], q.loc[start:end]\n    freq, m = wy_freq()\n    qq = float(p.get('quantile') or 0.9)\n    lag = xc.lag_snowpack_flow_peaks(da(swe, 'kg m-2'), da(q, 'm3 s-1'), freq=freq, q=qq)\n    res = series_of(lag, 'lag_days').to_frame()\n    res.index = water_years(res.index, m)\n    res.index.name = 'water_year'\n    path = out('snowpack_flow_lag.csv')\n    res.round(1).to_csv(path)\n    complete({'output_file': path, 'rows': len(res), 'quantile': qq, 'median_lag_days': float(res.lag_days.median()),\n              'columns_used': [sc, qc], 'function': 'xclim.compute.lag_snowpack_flow_peaks'})\n\nif kind == 'constant_density':\n    snd, c = column(d, 'snow_depth')\n    rho = float(p.get('density_kg_m3') or 312)\n    swe = series_of(xc.snd_to_snw(da(snd, 'm'), const=f'{rho} kg m-3', out_units='kg m-2'), 'snow_water_equivalent_mm')\n    res = pd.DataFrame({'snow_depth_m': snd, 'snow_water_equivalent_mm': swe})\n    res.index.name = 'date'\n    path = out('swe_from_depth.csv')\n    res.round(2).to_csv(path, date_format='%Y-%m-%d')\n    complete({'output_file': path, 'rows': len(res), 'density_kg_m3': rho, 'column_used': c, 'function': 'xclim.compute.snd_to_snw'})\n\nif kind == 'freezing_index':\n    import xclim.indicators.atmos as atmos\n    tas, tc = column(d, 'air_temperature')\n    th = f\"{float(p.get('threshold_c') or 0)} degC\"\n    T = da(tas, 'degC')\n    T.attrs['standard_name'] = 'air_temperature'\n    fi = series_of(atmos.freezing_degree_days(tas=T, thresh=th, freq='YS-JUL'), 'freezing_index_K_d')\n    ti = series_of(atmos.thawing_degree_days(tas=T, thresh=th, freq='YS'), 'thawing_index_K_d')\n    fi.index = [f'{t.year}-{t.year + 1}' for t in fi.index]\n    ti.index = [str(t.year) for t in ti.index]\n    fpath, tpath = out('freezing_index.csv'), out('thawing_index.csv')\n    fi.to_frame().rename_axis('freezing_season').round(1).to_csv(fpath)\n    ti.to_frame().rename_axis('year').round(1).to_csv(tpath)\n    complete({'output_file': fpath, 'outputs': {'thawing': tpath}, 'threshold': th, 'column_used': tc,\n              'missing_values': 'a season or year with any missing day is NaN (xclim missing-value check)',\n              'function': 'xclim.indicators.atmos.freezing_degree_days, thawing_degree_days'})\n\nfail(f'unknown mode {MODE}')\n",
+        "inputs": {
+          "file": "Analysis\\q1\\range_flags\\swe_flagged.csv",
+          "year_start_month": 10,
+          "value_col": "swe_mm",
+          "min_coverage": 1,
+          "snow_free_threshold_mm": 0
+        },
+        "output_dir": "Analysis/q1/metrics",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:51:11.107Z",
+      "completedAt": "2026-11-13T16:51:49.003Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-25-696Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "rows": 33,
+        "column_used": "swe_mm",
+        "snow_free_threshold_mm": 0,
+        "season_threshold_kg_m2": 4,
+        "season_window_days": 14,
+        "year_start_month": 10,
+        "doy": "peak_doy and melt_out_doy are days of the water year (1 = first day); season_*_calendar_doy are xclim calendar days",
+        "melt_rate": "peak SWE minus SWE on the melt-out day, over the days between them (dates, not day numbers)",
+        "years_dropped_for_coverage": 0,
+        "function": "xclim.compute.snw_max, snw_season_start, snw_season_end, snw_season_length, snow_melt_we_max",
+        "script": ".hydroclaw/scripts/20261113T165127Z_metrics.py",
+        "script_sha256": "5ff082ab5a5fcf82aff06feaa49cd8f80ed03e876765ce7de5aefbd593243575",
+        "packages": {
+          "xclim": "1.0.0"
+        },
+        "method_id": "swe.metrics_xclim@python:xclim",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "trend_peak",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Trend in peak SWE",
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "value_col": "peak_swe_mm",
+        "output_dir": "Analysis/q1/trend_peak",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T16:51:49.004Z",
+      "completedAt": "2026-11-13T16:51:56.079Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-50-771Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "peak_swe_mm",
+        "n_records": 33,
+        "period": [
+          "1992-09-30",
+          "2024-09-30"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 33,
+        "mann_kendall": {
+          "S": -24,
+          "var_S": 4161.33,
+          "Z": -0.3565,
+          "tau": -0.0455,
+          "p_value": 0.721434,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": -0.4762,
+          "p_value": 0.633907,
+          "variance_factor": 0.5605,
+          "significant_lags": 1,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": -0.479416,
+          "intercept": 388.670655,
+          "slope_per_decade": -4.7942,
+          "units": "peak_swe_mm per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 6,
+          "date": "1998-09-30",
+          "K_statistic": 93,
+          "p_value": 0.492427,
+          "significant": false,
+          "mean_before": 429.2571,
+          "mean_after": 360.2962
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend_peak\\snowpack_metrics_trend.json"
+      }
+    },
+    {
+      "id": "trend_timing",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Trend in the date of peak SWE",
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "value_col": "peak_doy",
+        "output_dir": "Analysis/q1/trend_timing",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T16:51:56.082Z",
+      "completedAt": "2026-11-13T16:52:02.233Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-57-095Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "peak_doy",
+        "n_records": 33,
+        "period": [
+          "1992-09-30",
+          "2024-09-30"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 33,
+        "mann_kendall": {
+          "S": -33,
+          "var_S": 4155.67,
+          "Z": -0.4964,
+          "tau": -0.0625,
+          "p_value": 0.619614,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": -0.4964,
+          "p_value": 0.619614,
+          "variance_factor": 1,
+          "significant_lags": 0,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": -0.10728,
+          "intercept": 202.716475,
+          "slope_per_decade": -1.0728,
+          "units": "peak_doy per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 24,
+          "date": "2016-09-30",
+          "K_statistic": 61,
+          "p_value": 1,
+          "significant": false,
+          "mean_before": 202.8,
+          "mean_after": 194.875
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend_timing\\snowpack_metrics_trend.json"
+      }
+    },
+    {
+      "id": "trend_melt",
+      "skill": "hydro-mann-kendall",
+      "capability": "trend.monotonic",
+      "purpose": "Trend in the melt rate",
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "value_col": "melt_rate_mm_day",
+        "output_dir": "Analysis/q1/trend_melt",
+        "display_units": "us"
+      },
+      "claimChecks": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "claims": {
+        "passed": [
+          "series_gt_20yr",
+          "annual_or_coarser"
+        ],
+        "failed": [],
+        "valid": true
+      },
+      "startedAt": "2026-11-13T16:51:56.290Z",
+      "completedAt": "2026-11-13T16:52:02.342Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-57-469Z_hydro-mann-kendall.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "variable": "melt_rate_mm_day",
+        "n_records": 33,
+        "period": [
+          "1992-09-30",
+          "2024-09-30"
+        ],
+        "timestep": "annual",
+        "timestep_days": 365,
+        "record_years": 33,
+        "mann_kendall": {
+          "S": -76,
+          "var_S": 4165.33,
+          "Z": -1.1621,
+          "tau": -0.1439,
+          "p_value": 0.245203,
+          "trend": "no_trend",
+          "significant": false
+        },
+        "modified_mann_kendall": {
+          "Z": -1.7692,
+          "p_value": 0.076865,
+          "variance_factor": 0.4315,
+          "significant_lags": 1,
+          "trend": "no_trend",
+          "significant": false,
+          "method": "Hamed & Rao (1998)"
+        },
+        "sens_slope": {
+          "slope_per_step": -0.070754,
+          "intercept": 9.542063,
+          "slope_per_decade": -0.7075,
+          "units": "melt_rate_mm_day per decade (annual timestep)"
+        },
+        "pettitt_change_point": {
+          "last_index_before_change": 24,
+          "date": "2016-09-30",
+          "K_statistic": 100,
+          "p_value": 0.395606,
+          "significant": false,
+          "mean_before": 10.6596,
+          "mean_after": 7.5675
+        },
+        "claim_result": {
+          "series_gt_20yr": true,
+          "annual_or_coarser": true,
+          "autocorr_checked": true,
+          "trend_detected": false,
+          "trend_direction": "no_trend"
+        },
+        "output_file": "Analysis\\q1\\trend_melt\\snowpack_metrics_trend.json"
+      }
+    },
+    {
+      "id": "fig_peak",
+      "skill": "hydro-plot-timeseries",
+      "capability": "figure.timeseries",
+      "purpose": "Peak SWE by water year",
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "files": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+        "col": "peak_swe_mm",
+        "title": "Peak snow water equivalent",
+        "ylabel": "Peak SWE (mm)",
+        "output_name": "peak_swe",
+        "output_dir": "Analysis/q1/fig_peak",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:51:56.771Z",
+      "completedAt": "2026-11-13T16:52:03.026Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-58-957Z_hydro-plot-timeseries.json",
+      "cached": false,
+      "output": {
+        "type": "complete",
+        "output_file": "Analysis\\q1\\fig_peak\\peak_swe.png",
+        "outputs": [
+          "Analysis\\q1\\fig_peak\\peak_swe.png",
+          "Analysis\\q1\\fig_peak\\peak_swe.pdf"
+        ],
+        "series_plotted": 1,
+        "claim_result": {
+          "plot_created": true,
+          "series_plotted": 1
+        }
+      }
+    },
+    {
+      "id": "quality",
+      "skill": "hydro-run-python",
+      "capability": "qaqc.completeness",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "swe"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "quality",
+        "method_id": "completeness.pandas@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\np=inputs()\nd=pd.read_csv(p[\"file\"])\ndc=p.get(\"date_col\",\"date\")\nif dc not in d: fail(\"Date column absent; columns: \"+\", \".join(d.columns))\nwanted=p.get(\"value_col\",\"swe\")\ncandidates=[c for c in [wanted,\"swe_mm\",\"snow_water_equivalent\",\"swe\"] if c in d]\ncandidates=list(dict.fromkeys(candidates))\nif wanted in d: vc=wanted\nelif len(candidates)==1: vc=candidates[0]\nelse: fail(\"Cannot identify the SWE column unambiguously: \"+\", \".join(d.columns))\ndates=pd.to_datetime(d[dc],errors=\"coerce\")\nif dates.isna().any(): fail(\"Invalid dates in daily input\")\nif dates.duplicated().any(): fail(\"Duplicate daily dates require review\")\nseries=pd.Series(pd.to_numeric(d[vc],errors=\"coerce\").to_numpy(),index=dates).sort_index()\nstart=pd.Timestamp(p[\"start\"]); end=pd.Timestamp(p[\"end\"])\nidx=pd.date_range(start,end,freq=\"D\")\nseries=series.reindex(idx)\nif series.notna().sum()==0: fail(\"No valid daily SWE observations in the scoped period\")\ndef longest(mask):\n    a=pd.Series(np.asarray(mask,dtype=bool))\n    return int(a.groupby(a.ne(a.shift()).cumsum()).sum().max()) if len(a) else 0\nwy=idx.year+(idx.month>=int(p.get(\"year_start_month\",10)))\nrows=[]\nfor year in sorted(set(wy)):\n    s=series[wy==year]\n    missing=s.isna()\n    rows.append({\"water_year\":int(year),\"expected_days\":len(s),\"valid_days\":int(s.notna().sum()),\"missing_days\":int(missing.sum()),\"coverage\":float(s.notna().mean()),\"longest_gap_days\":longest(missing),\"negative_days\":int((s<0).sum()),\"coverage_eligible\":bool(s.notna().mean()>=float(p.get(\"min_coverage\",.95))),\"fully_observed\":bool(s.notna().all())})\ntable=pd.DataFrame(rows)\npath=out(\"water_year_completeness.csv\"); table.to_csv(path,index=False)\nflags=[c for c in d if any(k in c.lower() for k in (\"flag\",\"quality\",\"qc\"))]\nflag_summary={c:{str(k):int(v) for k,v in d[c].fillna(\"<missing>\").value_counts().items()} for c in flags}\nmeta={\"value_col\":vc,\"input_units\":\"mm (fetch.snotel contract)\",\"expected_days\":len(idx),\"valid_days\":int(series.notna().sum()),\"missing_days\":int(series.isna().sum()),\"longest_gap_days\":longest(series.isna()),\"fully_observed_years\":int(table.fully_observed.sum()),\"coverage_eligible_years\":int(table.coverage_eligible.sum()),\"provider_quality_columns\":flags,\"provider_flags\":flag_summary,\"provider_flags_status\":\"retained; interpretation requires provider metadata\" if flags else \"not supplied by the fetched table; provider QC cannot be verified\",\"no_imputation\":True}\nwith open(out(\"quality_summary.json\"),\"w\") as f: json.dump(meta,f,indent=2)\ncomplete({\"output_file\":str(path),**meta})",
+        "inputs": {
+          "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+          "date_col": "date",
+          "value_col": "swe",
+          "year_start_month": 10,
+          "start": "1991-10-01",
+          "end": "2024-09-30",
+          "min_coverage": 1
+        },
+        "output_dir": "Analysis/q1/quality",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:51:02.618Z",
+      "completedAt": "2026-11-13T16:51:07.281Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-04-635Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\quality\\water_year_completeness.csv",
+        "value_col": "swe_mm",
+        "input_units": "mm (fetch.snotel contract)",
+        "expected_days": 12054,
+        "valid_days": 12054,
+        "missing_days": 0,
+        "longest_gap_days": 0,
+        "fully_observed_years": 33,
+        "coverage_eligible_years": 33,
+        "provider_quality_columns": [],
+        "provider_flags": {},
+        "provider_flags_status": "not supplied by the fetched table; provider QC cannot be verified",
+        "no_imputation": true,
+        "script": ".hydroclaw/scripts/20261113T165105Z_quality.py",
+        "script_sha256": "3647afc1246c00142bc940655da3d4b9a3cac409bdf7be0d7608e4e871ce85e8",
+        "packages": {
+          "pandas": "3.1.1"
+        },
+        "method_id": "completeness.pandas@python:pandas",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "range_flags",
+      "skill": "hydro-run-python",
+      "capability": "qaqc.range",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "swe",
+        "quality"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "name": "range_flags",
+        "method_id": "range.flags@python:pandas",
+        "packages": [
+          "pandas"
+        ],
+        "imports": [
+          "pandas"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\np=inputs(); d=pd.read_csv(p[\"file\"])\ndc=p.get(\"date_col\",\"date\"); vc=p[\"value_col\"]\nif dc not in d or vc not in d: fail(\"Required date/SWE column missing: \"+\", \".join(d.columns))\nd[dc]=pd.to_datetime(d[dc],errors=\"coerce\")\nif d[dc].isna().any() or d[dc].duplicated().any(): fail(\"Invalid or duplicate daily dates\")\nd=d.sort_values(dc).reset_index(drop=True)\nx=pd.to_numeric(d[vc],errors=\"coerce\")\nd[\"flag_missing\"]=x.isna()\nd[\"flag_negative\"]=x.lt(float(p.get(\"min\",0)))\ndelta=x.diff().where(d[dc].diff().dt.days.eq(1))\nsd=delta.std()\nd[\"flag_spike\"]=delta.abs().gt(float(p.get(\"spike_sd\",6))*sd) if np.isfinite(sd) and sd>0 else False\nruns=(x.ne(x.shift())|d[dc].diff().dt.days.ne(1)).cumsum()\nlengths=x.groupby(runs).transform(\"size\")\nd[\"flag_flatline_positive\"]=x.gt(0)&lengths.ge(int(p.get(\"flatline_days\",14)))\nd[\"flag_flatline_zero\"]=x.eq(0)&lengths.ge(int(p.get(\"flatline_days\",14)))\ncounts={c:int(d[c].sum()) for c in d if c.startswith(\"flag_\")}\npath=out(\"swe_flagged.csv\"); d.to_csv(path,index=False)\nwith open(out(\"flag_summary.json\"),\"w\") as f: json.dump({\"counts\":counts,\"policy\":\"Flags retained for review. Zero-SWE plateaus are normal snow-free conditions; positive plateaus and spikes are screening flags, not automatic deletions. No interpolation.\",\"units\":\"mm\"},f,indent=2)\nif counts[\"flag_negative\"]: fail(\"Negative SWE values found; see swe_flagged.csv. Review before metrics.\")\ncomplete({\"output_file\":str(path),\"value_col\":vc,\"flag_counts\":counts,\"observations_removed\":0})",
+        "inputs": {
+          "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+          "date_col": "date",
+          "value_col": "swe_mm",
+          "min": 0,
+          "spike_sd": 6,
+          "flatline_days": 14
+        },
+        "output_dir": "Analysis/q1/range_flags",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:51:07.281Z",
+      "completedAt": "2026-11-13T16:51:11.107Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-08-847Z_hydro-run-python.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis\\q1\\range_flags\\swe_flagged.csv",
+        "value_col": "swe_mm",
+        "flag_counts": {
+          "flag_missing": 0,
+          "flag_negative": 0,
+          "flag_spike": 26,
+          "flag_flatline_positive": 101,
+          "flag_flatline_zero": 4416
+        },
+        "observations_removed": 0,
+        "script": ".hydroclaw/scripts/20261113T165109Z_range_flags.py",
+        "script_sha256": "dc8a6e8a01fa505f2168162227fa8779ec1a9fbe462bdf468cbe8c2659b1f97c",
+        "packages": {
+          "pandas": "3.1.1"
+        },
+        "method_id": "range.flags@python:pandas",
+        "type": "complete"
+      }
+    },
+    {
+      "id": "acf_peak",
+      "skill": "hydro-run-python",
+      "capability": "stats.autocorrelation",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "name": "acf_peak",
+        "method_id": "acf.ljungbox@python:statsmodels",
+        "packages": [
+          "statsmodels"
+        ],
+        "imports": [
+          "statsmodels"
+        ],
+        "script": "# HydroClaw generic method caller (Python). The library entry's call spec names one\n# function of an established package and how the step's inputs map onto its arguments;\n# this caller reads the step's data files, makes that one call and writes the result.\n# No method code is written per method, and none by the agent.\n#\n# Spec: { \"function\": \"pkg.module.fn\", \"args\": [ref, ...], \"kwargs\": {name: ref},\n#         \"result\": \"record\" | \"series\" | \"frame\", \"name\": \"<output column or file stem>\",\n#         \"fields\": {out_name: \"attr.path\"} (optional, for record results) }\n# Refs: \"$values:<key>[:<column>]\"  1-D float array of a column of the CSV given as input <key>, gaps dropped\n#       \"$series:<key>[:<column>]\"  pandas Series indexed by date, gaps kept\n#       \"$frame:<key>\"              the whole table\n#       \"$dates:<key>\"              the date column\n#       \"$param:<name>\"             a capability parameter (left out when the step does not give it)\n#       \"$prob:<name>\", \"$exceed:<name>\"  1-1/T and 1/T of the return periods in a parameter\n#       \"$values:<key>@<other>\"     values of <key> on the dates where <other> also has a value\n#       \"$before:<key>\", \"$after:<key>\"   values before / from the split_date parameter\n#       \"$values:<key>:<col>&<col2>\"  values of <col> on rows where <col2> also has a value\n#       \"$t:<key>\"                  days since the first value, on the same rows as $values\n#       \"$neg:<key>:<col>\"          the column times -1\n#       \"$one_minus:<name>\", \"$conf:<name>\"  1 - p of a parameter (probabilities, confidence level)\n#       \"$npfn:<name>\"              the numpy statistic a parameter names (\"mean\", \"median\")\n#       \"$path:<key>\"               an input file's absolute path (raster and vector tools)\n#       \"$out:<file name>\"          an output file of the step; result \"file\" reports it\n#       \"$prev\"                     the previous call's result (in \"then\")\n# Column names may carry a unit suffix: \"skew_surge\" finds skew_surge_m.\n#       anything else               a literal\n# \"then\": [{\"function\": ..., \"args\", \"kwargs\"} | {\"method\": name, \"args\", \"kwargs\"} | {\"attr\": name} |\n#          {\"splat\": true, \"function\": ...}]   further calls on the result (\"splat\" passes a tuple result as\n#          leading arguments), e.g. fit a distribution, then compute its quantiles.\nimport importlib, json, os\nimport numpy as np\nimport pandas as pd\n\nSPEC = json.loads(\"{\\\"function\\\":\\\"statsmodels.stats.diagnostic.acorr_ljungbox\\\",\\\"args\\\":[\\\"$values:file\\\"],\\\"kwargs\\\":{\\\"lags\\\":\\\"$param:nlags\\\"},\\\"result\\\":\\\"frame\\\",\\\"name\\\":\\\"ljung_box\\\"}\")\np = inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\nimport re as _re\n_named = {b for m in _re.findall(r'\\$\\w+:([^\"\\]]+)', json.dumps(SPEC)) for b in _re.split(r'[:@&]', m)}\nIGNORED = sorted(k for k in p if k not in _named and not k.endswith('_column') and k not in ('column', 'split_date'))\n_complete = complete\n\n\ndef complete(result):\n    _complete({**result, **({'ignored_params': IGNORED} if IGNORED else {})})\n_tables = {}\n\n\ndef table(key):\n    if key not in _tables:\n        path = p.get(key)\n        if not path:\n            fail(f\"input '{key}' is missing; this method reads it\")\n        try:\n            d = pd.read_csv(path)\n        except Exception as e:\n            fail(f\"cannot read input '{key}' ({path}): {e}\")\n        dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n        if dc is not None:\n            d[dc] = pd.to_datetime(d[dc], errors='coerce')\n            d = d.set_index(dc).sort_index()\n        _tables[key] = d\n    return _tables[key]\n\n\ndef column(key, col=None):\n    d = table(key)\n    col = col or p.get(f'{key}_column') or p.get('column')\n    if col and col not in d.columns:\n        # files name columns with a unit suffix (skew_surge_m for skew_surge)\n        cand = [c for c in d.columns if str(c).startswith(col + '_')]\n        if len(cand) == 1:\n            col = cand[0]\n        elif p.get(f'{key}_column') in d.columns:\n            # the call spec's default column is absent: the plan names the file's own column\n            col = p.get(f'{key}_column')\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return pd.to_numeric(d[col], errors='coerce'), col\n    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) > 1:\n        # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n        stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]\n        named = [c for c in num if str(c) == stem or str(c).startswith(stem + '_')]\n        if len(named) == 1:\n            return d[named[0]], named[0]\n    if len(num) != 1:\n        fail(f\"input '{key}' has {len(num)} numeric columns ({', '.join(map(str, num))}); give the column to use as '{key}_column'\")\n    return d[num[0]], num[0]\n\n\nMISSING = object()\n\n\ndef resolve(ref):\n    if isinstance(ref, list):\n        return [resolve(r) for r in ref]\n    if isinstance(ref, dict):\n        return {k: v for k, v in ((k, resolve(r)) for k, r in ref.items()) if v is not MISSING}\n    if not isinstance(ref, str) or not ref.startswith('$'):\n        return ref\n    if ref == '$prev':\n        return STATE['prev']\n    kind, _, rest = ref[1:].partition(':')\n    key, _, col = rest.partition(':')\n    if kind == 'param':\n        return p[key] if p.get(key) is not None else MISSING\n    if kind == 'prob':      # non-exceedance probabilities of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 - 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'exceed':    # exceedance probabilities 1/T of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'one_minus':  # 1 - p, e.g. exceedance to non-exceedance probability\n        return MISSING if p.get(key) is None else 1 - np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'conf':      # confidence level 1 - alpha\n        return MISSING if p.get(key) is None else 1 - float(p[key])\n    if kind == 'npfn':      # a numpy statistic named by a parameter (\"mean\", \"median\", \"std\")\n        if p.get(key) is None:\n            return MISSING\n        if not hasattr(np, str(p[key])):\n            fail(f\"'{key}' must name a numpy statistic, got {p[key]}\")\n        return getattr(np, str(p[key]))\n    if kind == 'path':      # an input file's absolute path (raster and vector tools read files themselves)\n        if not p.get(key):\n            fail(f\"input '{key}' is missing; this method reads it\")\n        return os.path.abspath(p[key])\n    if kind == 'out':       # an output file of this step (absolute path in the output folder)\n        path = os.path.abspath(out(key))\n        STATE['outs'].append(path)\n        return path\n    if kind == 'frame':\n        return table(key)\n    if kind == 'dates':\n        return table(key).index\n    key, _, other = key.partition('@')   # \"<key>@<other>\": only dates where both inputs have values\n    col, _, partner = col.partition('&')  # \"<column>&<column2>\": only rows where both columns have values\n    s, _ = column(key, col or None)\n    if partner:\n        s = s[column(key, partner)[0].notna()]\n    if kind == 'neg':       # the column times -1 (e.g. depth to height z for TEOS-10)\n        return -s.dropna().to_numpy(dtype=float)\n    if other:\n        o, _ = column(other)\n        both = pd.concat([s, o], axis=1, join='inner').dropna()\n        if len(both) < 3:\n            fail(f\"inputs '{key}' and '{other}' share fewer than 3 dates with values\")\n        s = both.iloc[:, 0]\n    if kind in ('before', 'after'):     # split at the split_date parameter\n        if not p.get('split_date'):\n            fail(\"this method compares two periods; give 'split_date' or a second input\")\n        cut = pd.Timestamp(p['split_date'])\n        s = s[s.index < cut] if kind == 'before' else s[s.index >= cut]\n        kind = 'values'\n    if kind == 'series':\n        return s\n    if kind == 't':         # time in days since the first value, on the same dates as $values\n        idx = s.dropna().index\n        if not isinstance(idx, pd.DatetimeIndex):\n            fail(f\"input '{key}' has no date column\")\n        return ((idx - idx[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float)\n    if kind == 'values':\n        v = s.dropna().to_numpy(dtype=float)\n        if not len(v):\n            fail(f\"input '{key}' has no values\")\n        return v\n    fail(f'unknown reference {ref}')\n\n\nSTATE = {'prev': None, 'outs': []}\n\n\ndef function(name):\n    parts = name.split('.')\n    for i in range(len(parts) - 1, 0, -1):\n        try:\n            obj = importlib.import_module('.'.join(parts[:i]))\n        except ImportError:\n            continue\n        for a in parts[i:]:\n            obj = getattr(obj, a)\n        return obj\n    fail(f'cannot import {name}')\n\n\ndef plain(x, depth=0):\n    if depth > 4:\n        return str(x)\n    if isinstance(x, (np.floating, np.integer, np.bool_)):\n        return x.item()\n    if isinstance(x, np.ndarray):\n        return x.tolist()\n    if isinstance(x, (pd.Series, pd.Index)):\n        return x.tolist()\n    if isinstance(x, (str, int, float, bool)) or x is None:\n        return x\n    if isinstance(x, type) or callable(x):\n        return None\n    if isinstance(x, dict):\n        return {str(k): plain(v, depth + 1) for k, v in x.items()}\n    if isinstance(x, (list, tuple)) and not hasattr(x, '_asdict'):\n        return [plain(v, depth + 1) for v in x]\n    if hasattr(x, '_asdict'):\n        return {k: plain(v, depth + 1) for k, v in x._asdict().items() if not k.startswith('_')}\n    # scipy result objects: their public numeric attributes\n    fields = {k: getattr(x, k) for k in ('statistic', 'pvalue', 'df', 'statistic_location', 'statistic_sign') if hasattr(x, k)}\n    if not fields and hasattr(x, '__dict__'):\n        fields = {k: v for k, v in vars(x).items() if not k.startswith('_')}\n    fields = {k: plain(v, depth + 1) for k, v in fields.items()}\n    return {k: v for k, v in fields.items() if v is not None} if fields else str(x)\n\n\nargs = [a for a in resolve(SPEC.get('args', [])) if a is not MISSING]\nkwargs = resolve(SPEC.get('kwargs', {}))\nfn = function(SPEC['function'])\ntry:\n    res = fn(*args, **kwargs)\nexcept Exception as e:\n    fail(f\"{SPEC['function']} failed: {type(e).__name__}: {e}\")\nfor step in SPEC.get('then', []):\n    STATE['prev'] = res\n    what = step.get('function') or step.get('method') or step.get('attr')\n    try:\n        if 'attr' in step:\n            res = res[step['attr']] if isinstance(res, dict) else getattr(res, step['attr'])\n            continue\n        a = [x for x in resolve(step.get('args', [])) if x is not MISSING]\n        k = resolve(step.get('kwargs', {}))\n        if 'method' in step:\n            res = getattr(res, step['method'])(*a, **k)\n        else:\n            lead = list(res) if step.get('splat') else []\n            res = function(step['function'])(*lead, *a, **k)\n    except Exception as e:\n        fail(f\"{what} failed: {type(e).__name__}: {e}\")\n\nname = SPEC.get('name', 'result')\nkind = SPEC.get('result', 'record')\nif kind == 'file':      # the tool wrote its result to the \"$out:\" path(s)\n    made = [f for f in STATE['outs'] if os.path.exists(f)]\n    if not made:\n        fail(f\"{SPEC['function']} wrote none of its output files ({', '.join(STATE['outs'])}); returned {res!r}\")\n    complete({'output_file': made[-1], 'outputs': made, 'function': SPEC['function']})\nif kind == 'series':\n    ref = next((r for r in SPEC.get('args', []) if isinstance(r, str) and r[:8] in ('$values:', '$series:')), None)\n    if ref is None:\n        fail('a series result needs a $values or $series argument')\n    bits = ref.split(':')\n    s, col = column(bits[1].split('@')[0], bits[2] if len(bits) > 2 else None)\n    if isinstance(res, pd.Series) and len(res) == len(s):\n        res = res.to_numpy()\n    vals = np.asarray(res, dtype=float).ravel()\n    base = s.dropna() if len(vals) == s.dropna().size else s\n    if len(vals) != len(base):\n        fail(f\"{SPEC['function']} returned {len(vals)} values for {len(base)} inputs\")\n    frame = pd.DataFrame({col: base.to_numpy(), name: vals}, index=base.index)\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index_label='date' if isinstance(frame.index, pd.DatetimeIndex) else 'index')\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nif kind == 'frame':\n    if isinstance(res, pd.Series):\n        res = res.to_frame(name)\n    if isinstance(res, dict):\n        res = pd.DataFrame({k: np.atleast_1d(np.asarray(plain(v), dtype=object)) for k, v in res.items()})\n    if isinstance(res, tuple) and len({np.size(a) for a in res}) == 1:   # (x, y, ...) arrays become columns\n        res = pd.DataFrame({f'c{i}': np.ravel(a) for i, a in enumerate(res)})\n    if not isinstance(res, pd.DataFrame) and np.ndim(res) == 1:\n        res = pd.DataFrame({name: np.asarray(res)})\n    frame = res if isinstance(res, pd.DataFrame) else pd.DataFrame(np.asarray(res))\n    if SPEC.get('columns') and frame.shape[1] == len(SPEC['columns']):\n        frame.columns = SPEC['columns']\n    if SPEC.get('index_from'):      # e.g. the return periods the rows belong to\n        idx = resolve(SPEC['index_from'])\n        if idx is not MISSING and len(np.atleast_1d(idx)) == len(frame):\n            frame.insert(0, SPEC['index_from'].split(':')[-1], np.atleast_1d(idx))\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index=not isinstance(frame.index, pd.RangeIndex))\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nrec = plain(res)\nif SPEC.get('fields'):\n    def pick(o, path):\n        for a in path.split('.'):\n            o = o[int(a)] if isinstance(o, list) else o.get(a) if isinstance(o, dict) else None\n        return o\n    rec = {k: pick(rec, v) for k, v in SPEC['fields'].items()}\nif not isinstance(rec, dict):\n    rec = {name: rec}\npath = out(f'{name}.json')\nwith open(path, 'w') as f:\n    json.dump(rec, f, indent=1, default=str)\ncomplete({**{k: v for k, v in rec.items() if isinstance(v, (int, float, str, bool)) or v is None}, 'output_file': path, 'function': SPEC['function']})\n",
+        "inputs": {
+          "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+          "date_col": "date",
+          "value_col": "peak_swe_mm",
+          "nlags": 5
+        },
+        "output_dir": "Analysis/q1/acf_peak",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T16:51:49.003Z",
+      "completedAt": "2026-11-13T16:51:56.771Z",
+      "error": "Skill 'hydro-run-python' failed: input 'file' has 10 numeric columns (water_year, peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day, coverage, season_start_calendar_doy, season_end_calendar_doy, season_length_days, max_3day_melt_mm); give the column to use as 'file_column'. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-49-973Z_hydro-run-python.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "acf_timing",
+      "skill": "hydro-run-python",
+      "capability": "stats.autocorrelation",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "name": "acf_timing",
+        "method_id": "acf.ljungbox@python:statsmodels",
+        "packages": [
+          "statsmodels"
+        ],
+        "imports": [
+          "statsmodels"
+        ],
+        "script": "# HydroClaw generic method caller (Python). The library entry's call spec names one\n# function of an established package and how the step's inputs map onto its arguments;\n# this caller reads the step's data files, makes that one call and writes the result.\n# No method code is written per method, and none by the agent.\n#\n# Spec: { \"function\": \"pkg.module.fn\", \"args\": [ref, ...], \"kwargs\": {name: ref},\n#         \"result\": \"record\" | \"series\" | \"frame\", \"name\": \"<output column or file stem>\",\n#         \"fields\": {out_name: \"attr.path\"} (optional, for record results) }\n# Refs: \"$values:<key>[:<column>]\"  1-D float array of a column of the CSV given as input <key>, gaps dropped\n#       \"$series:<key>[:<column>]\"  pandas Series indexed by date, gaps kept\n#       \"$frame:<key>\"              the whole table\n#       \"$dates:<key>\"              the date column\n#       \"$param:<name>\"             a capability parameter (left out when the step does not give it)\n#       \"$prob:<name>\", \"$exceed:<name>\"  1-1/T and 1/T of the return periods in a parameter\n#       \"$values:<key>@<other>\"     values of <key> on the dates where <other> also has a value\n#       \"$before:<key>\", \"$after:<key>\"   values before / from the split_date parameter\n#       \"$values:<key>:<col>&<col2>\"  values of <col> on rows where <col2> also has a value\n#       \"$t:<key>\"                  days since the first value, on the same rows as $values\n#       \"$neg:<key>:<col>\"          the column times -1\n#       \"$one_minus:<name>\", \"$conf:<name>\"  1 - p of a parameter (probabilities, confidence level)\n#       \"$npfn:<name>\"              the numpy statistic a parameter names (\"mean\", \"median\")\n#       \"$path:<key>\"               an input file's absolute path (raster and vector tools)\n#       \"$out:<file name>\"          an output file of the step; result \"file\" reports it\n#       \"$prev\"                     the previous call's result (in \"then\")\n# Column names may carry a unit suffix: \"skew_surge\" finds skew_surge_m.\n#       anything else               a literal\n# \"then\": [{\"function\": ..., \"args\", \"kwargs\"} | {\"method\": name, \"args\", \"kwargs\"} | {\"attr\": name} |\n#          {\"splat\": true, \"function\": ...}]   further calls on the result (\"splat\" passes a tuple result as\n#          leading arguments), e.g. fit a distribution, then compute its quantiles.\nimport importlib, json, os\nimport numpy as np\nimport pandas as pd\n\nSPEC = json.loads(\"{\\\"function\\\":\\\"statsmodels.stats.diagnostic.acorr_ljungbox\\\",\\\"args\\\":[\\\"$values:file\\\"],\\\"kwargs\\\":{\\\"lags\\\":\\\"$param:nlags\\\"},\\\"result\\\":\\\"frame\\\",\\\"name\\\":\\\"ljung_box\\\"}\")\np = inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\nimport re as _re\n_named = {b for m in _re.findall(r'\\$\\w+:([^\"\\]]+)', json.dumps(SPEC)) for b in _re.split(r'[:@&]', m)}\nIGNORED = sorted(k for k in p if k not in _named and not k.endswith('_column') and k not in ('column', 'split_date'))\n_complete = complete\n\n\ndef complete(result):\n    _complete({**result, **({'ignored_params': IGNORED} if IGNORED else {})})\n_tables = {}\n\n\ndef table(key):\n    if key not in _tables:\n        path = p.get(key)\n        if not path:\n            fail(f\"input '{key}' is missing; this method reads it\")\n        try:\n            d = pd.read_csv(path)\n        except Exception as e:\n            fail(f\"cannot read input '{key}' ({path}): {e}\")\n        dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n        if dc is not None:\n            d[dc] = pd.to_datetime(d[dc], errors='coerce')\n            d = d.set_index(dc).sort_index()\n        _tables[key] = d\n    return _tables[key]\n\n\ndef column(key, col=None):\n    d = table(key)\n    col = col or p.get(f'{key}_column') or p.get('column')\n    if col and col not in d.columns:\n        # files name columns with a unit suffix (skew_surge_m for skew_surge)\n        cand = [c for c in d.columns if str(c).startswith(col + '_')]\n        if len(cand) == 1:\n            col = cand[0]\n        elif p.get(f'{key}_column') in d.columns:\n            # the call spec's default column is absent: the plan names the file's own column\n            col = p.get(f'{key}_column')\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return pd.to_numeric(d[col], errors='coerce'), col\n    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) > 1:\n        # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n        stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]\n        named = [c for c in num if str(c) == stem or str(c).startswith(stem + '_')]\n        if len(named) == 1:\n            return d[named[0]], named[0]\n    if len(num) != 1:\n        fail(f\"input '{key}' has {len(num)} numeric columns ({', '.join(map(str, num))}); give the column to use as '{key}_column'\")\n    return d[num[0]], num[0]\n\n\nMISSING = object()\n\n\ndef resolve(ref):\n    if isinstance(ref, list):\n        return [resolve(r) for r in ref]\n    if isinstance(ref, dict):\n        return {k: v for k, v in ((k, resolve(r)) for k, r in ref.items()) if v is not MISSING}\n    if not isinstance(ref, str) or not ref.startswith('$'):\n        return ref\n    if ref == '$prev':\n        return STATE['prev']\n    kind, _, rest = ref[1:].partition(':')\n    key, _, col = rest.partition(':')\n    if kind == 'param':\n        return p[key] if p.get(key) is not None else MISSING\n    if kind == 'prob':      # non-exceedance probabilities of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 - 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'exceed':    # exceedance probabilities 1/T of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'one_minus':  # 1 - p, e.g. exceedance to non-exceedance probability\n        return MISSING if p.get(key) is None else 1 - np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'conf':      # confidence level 1 - alpha\n        return MISSING if p.get(key) is None else 1 - float(p[key])\n    if kind == 'npfn':      # a numpy statistic named by a parameter (\"mean\", \"median\", \"std\")\n        if p.get(key) is None:\n            return MISSING\n        if not hasattr(np, str(p[key])):\n            fail(f\"'{key}' must name a numpy statistic, got {p[key]}\")\n        return getattr(np, str(p[key]))\n    if kind == 'path':      # an input file's absolute path (raster and vector tools read files themselves)\n        if not p.get(key):\n            fail(f\"input '{key}' is missing; this method reads it\")\n        return os.path.abspath(p[key])\n    if kind == 'out':       # an output file of this step (absolute path in the output folder)\n        path = os.path.abspath(out(key))\n        STATE['outs'].append(path)\n        return path\n    if kind == 'frame':\n        return table(key)\n    if kind == 'dates':\n        return table(key).index\n    key, _, other = key.partition('@')   # \"<key>@<other>\": only dates where both inputs have values\n    col, _, partner = col.partition('&')  # \"<column>&<column2>\": only rows where both columns have values\n    s, _ = column(key, col or None)\n    if partner:\n        s = s[column(key, partner)[0].notna()]\n    if kind == 'neg':       # the column times -1 (e.g. depth to height z for TEOS-10)\n        return -s.dropna().to_numpy(dtype=float)\n    if other:\n        o, _ = column(other)\n        both = pd.concat([s, o], axis=1, join='inner').dropna()\n        if len(both) < 3:\n            fail(f\"inputs '{key}' and '{other}' share fewer than 3 dates with values\")\n        s = both.iloc[:, 0]\n    if kind in ('before', 'after'):     # split at the split_date parameter\n        if not p.get('split_date'):\n            fail(\"this method compares two periods; give 'split_date' or a second input\")\n        cut = pd.Timestamp(p['split_date'])\n        s = s[s.index < cut] if kind == 'before' else s[s.index >= cut]\n        kind = 'values'\n    if kind == 'series':\n        return s\n    if kind == 't':         # time in days since the first value, on the same dates as $values\n        idx = s.dropna().index\n        if not isinstance(idx, pd.DatetimeIndex):\n            fail(f\"input '{key}' has no date column\")\n        return ((idx - idx[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float)\n    if kind == 'values':\n        v = s.dropna().to_numpy(dtype=float)\n        if not len(v):\n            fail(f\"input '{key}' has no values\")\n        return v\n    fail(f'unknown reference {ref}')\n\n\nSTATE = {'prev': None, 'outs': []}\n\n\ndef function(name):\n    parts = name.split('.')\n    for i in range(len(parts) - 1, 0, -1):\n        try:\n            obj = importlib.import_module('.'.join(parts[:i]))\n        except ImportError:\n            continue\n        for a in parts[i:]:\n            obj = getattr(obj, a)\n        return obj\n    fail(f'cannot import {name}')\n\n\ndef plain(x, depth=0):\n    if depth > 4:\n        return str(x)\n    if isinstance(x, (np.floating, np.integer, np.bool_)):\n        return x.item()\n    if isinstance(x, np.ndarray):\n        return x.tolist()\n    if isinstance(x, (pd.Series, pd.Index)):\n        return x.tolist()\n    if isinstance(x, (str, int, float, bool)) or x is None:\n        return x\n    if isinstance(x, type) or callable(x):\n        return None\n    if isinstance(x, dict):\n        return {str(k): plain(v, depth + 1) for k, v in x.items()}\n    if isinstance(x, (list, tuple)) and not hasattr(x, '_asdict'):\n        return [plain(v, depth + 1) for v in x]\n    if hasattr(x, '_asdict'):\n        return {k: plain(v, depth + 1) for k, v in x._asdict().items() if not k.startswith('_')}\n    # scipy result objects: their public numeric attributes\n    fields = {k: getattr(x, k) for k in ('statistic', 'pvalue', 'df', 'statistic_location', 'statistic_sign') if hasattr(x, k)}\n    if not fields and hasattr(x, '__dict__'):\n        fields = {k: v for k, v in vars(x).items() if not k.startswith('_')}\n    fields = {k: plain(v, depth + 1) for k, v in fields.items()}\n    return {k: v for k, v in fields.items() if v is not None} if fields else str(x)\n\n\nargs = [a for a in resolve(SPEC.get('args', [])) if a is not MISSING]\nkwargs = resolve(SPEC.get('kwargs', {}))\nfn = function(SPEC['function'])\ntry:\n    res = fn(*args, **kwargs)\nexcept Exception as e:\n    fail(f\"{SPEC['function']} failed: {type(e).__name__}: {e}\")\nfor step in SPEC.get('then', []):\n    STATE['prev'] = res\n    what = step.get('function') or step.get('method') or step.get('attr')\n    try:\n        if 'attr' in step:\n            res = res[step['attr']] if isinstance(res, dict) else getattr(res, step['attr'])\n            continue\n        a = [x for x in resolve(step.get('args', [])) if x is not MISSING]\n        k = resolve(step.get('kwargs', {}))\n        if 'method' in step:\n            res = getattr(res, step['method'])(*a, **k)\n        else:\n            lead = list(res) if step.get('splat') else []\n            res = function(step['function'])(*lead, *a, **k)\n    except Exception as e:\n        fail(f\"{what} failed: {type(e).__name__}: {e}\")\n\nname = SPEC.get('name', 'result')\nkind = SPEC.get('result', 'record')\nif kind == 'file':      # the tool wrote its result to the \"$out:\" path(s)\n    made = [f for f in STATE['outs'] if os.path.exists(f)]\n    if not made:\n        fail(f\"{SPEC['function']} wrote none of its output files ({', '.join(STATE['outs'])}); returned {res!r}\")\n    complete({'output_file': made[-1], 'outputs': made, 'function': SPEC['function']})\nif kind == 'series':\n    ref = next((r for r in SPEC.get('args', []) if isinstance(r, str) and r[:8] in ('$values:', '$series:')), None)\n    if ref is None:\n        fail('a series result needs a $values or $series argument')\n    bits = ref.split(':')\n    s, col = column(bits[1].split('@')[0], bits[2] if len(bits) > 2 else None)\n    if isinstance(res, pd.Series) and len(res) == len(s):\n        res = res.to_numpy()\n    vals = np.asarray(res, dtype=float).ravel()\n    base = s.dropna() if len(vals) == s.dropna().size else s\n    if len(vals) != len(base):\n        fail(f\"{SPEC['function']} returned {len(vals)} values for {len(base)} inputs\")\n    frame = pd.DataFrame({col: base.to_numpy(), name: vals}, index=base.index)\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index_label='date' if isinstance(frame.index, pd.DatetimeIndex) else 'index')\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nif kind == 'frame':\n    if isinstance(res, pd.Series):\n        res = res.to_frame(name)\n    if isinstance(res, dict):\n        res = pd.DataFrame({k: np.atleast_1d(np.asarray(plain(v), dtype=object)) for k, v in res.items()})\n    if isinstance(res, tuple) and len({np.size(a) for a in res}) == 1:   # (x, y, ...) arrays become columns\n        res = pd.DataFrame({f'c{i}': np.ravel(a) for i, a in enumerate(res)})\n    if not isinstance(res, pd.DataFrame) and np.ndim(res) == 1:\n        res = pd.DataFrame({name: np.asarray(res)})\n    frame = res if isinstance(res, pd.DataFrame) else pd.DataFrame(np.asarray(res))\n    if SPEC.get('columns') and frame.shape[1] == len(SPEC['columns']):\n        frame.columns = SPEC['columns']\n    if SPEC.get('index_from'):      # e.g. the return periods the rows belong to\n        idx = resolve(SPEC['index_from'])\n        if idx is not MISSING and len(np.atleast_1d(idx)) == len(frame):\n            frame.insert(0, SPEC['index_from'].split(':')[-1], np.atleast_1d(idx))\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index=not isinstance(frame.index, pd.RangeIndex))\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nrec = plain(res)\nif SPEC.get('fields'):\n    def pick(o, path):\n        for a in path.split('.'):\n            o = o[int(a)] if isinstance(o, list) else o.get(a) if isinstance(o, dict) else None\n        return o\n    rec = {k: pick(rec, v) for k, v in SPEC['fields'].items()}\nif not isinstance(rec, dict):\n    rec = {name: rec}\npath = out(f'{name}.json')\nwith open(path, 'w') as f:\n    json.dump(rec, f, indent=1, default=str)\ncomplete({**{k: v for k, v in rec.items() if isinstance(v, (int, float, str, bool)) or v is None}, 'output_file': path, 'function': SPEC['function']})\n",
+        "inputs": {
+          "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+          "date_col": "date",
+          "value_col": "peak_doy",
+          "nlags": 5
+        },
+        "output_dir": "Analysis/q1/acf_timing",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T16:51:49.003Z",
+      "completedAt": "2026-11-13T16:51:56.570Z",
+      "error": "Skill 'hydro-run-python' failed: input 'file' has 10 numeric columns (water_year, peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day, coverage, season_start_calendar_doy, season_end_calendar_doy, season_length_days, max_3day_melt_mm); give the column to use as 'file_column'. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-49-835Z_hydro-run-python.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "acf_melt",
+      "skill": "hydro-run-python",
+      "capability": "stats.autocorrelation",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "metrics"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "name": "acf_melt",
+        "method_id": "acf.ljungbox@python:statsmodels",
+        "packages": [
+          "statsmodels"
+        ],
+        "imports": [
+          "statsmodels"
+        ],
+        "script": "# HydroClaw generic method caller (Python). The library entry's call spec names one\n# function of an established package and how the step's inputs map onto its arguments;\n# this caller reads the step's data files, makes that one call and writes the result.\n# No method code is written per method, and none by the agent.\n#\n# Spec: { \"function\": \"pkg.module.fn\", \"args\": [ref, ...], \"kwargs\": {name: ref},\n#         \"result\": \"record\" | \"series\" | \"frame\", \"name\": \"<output column or file stem>\",\n#         \"fields\": {out_name: \"attr.path\"} (optional, for record results) }\n# Refs: \"$values:<key>[:<column>]\"  1-D float array of a column of the CSV given as input <key>, gaps dropped\n#       \"$series:<key>[:<column>]\"  pandas Series indexed by date, gaps kept\n#       \"$frame:<key>\"              the whole table\n#       \"$dates:<key>\"              the date column\n#       \"$param:<name>\"             a capability parameter (left out when the step does not give it)\n#       \"$prob:<name>\", \"$exceed:<name>\"  1-1/T and 1/T of the return periods in a parameter\n#       \"$values:<key>@<other>\"     values of <key> on the dates where <other> also has a value\n#       \"$before:<key>\", \"$after:<key>\"   values before / from the split_date parameter\n#       \"$values:<key>:<col>&<col2>\"  values of <col> on rows where <col2> also has a value\n#       \"$t:<key>\"                  days since the first value, on the same rows as $values\n#       \"$neg:<key>:<col>\"          the column times -1\n#       \"$one_minus:<name>\", \"$conf:<name>\"  1 - p of a parameter (probabilities, confidence level)\n#       \"$npfn:<name>\"              the numpy statistic a parameter names (\"mean\", \"median\")\n#       \"$path:<key>\"               an input file's absolute path (raster and vector tools)\n#       \"$out:<file name>\"          an output file of the step; result \"file\" reports it\n#       \"$prev\"                     the previous call's result (in \"then\")\n# Column names may carry a unit suffix: \"skew_surge\" finds skew_surge_m.\n#       anything else               a literal\n# \"then\": [{\"function\": ..., \"args\", \"kwargs\"} | {\"method\": name, \"args\", \"kwargs\"} | {\"attr\": name} |\n#          {\"splat\": true, \"function\": ...}]   further calls on the result (\"splat\" passes a tuple result as\n#          leading arguments), e.g. fit a distribution, then compute its quantiles.\nimport importlib, json, os\nimport numpy as np\nimport pandas as pd\n\nSPEC = json.loads(\"{\\\"function\\\":\\\"statsmodels.stats.diagnostic.acorr_ljungbox\\\",\\\"args\\\":[\\\"$values:file\\\"],\\\"kwargs\\\":{\\\"lags\\\":\\\"$param:nlags\\\"},\\\"result\\\":\\\"frame\\\",\\\"name\\\":\\\"ljung_box\\\"}\")\np = inputs()\n# Step parameters the spec never reads are reported with the result, not dropped silently.\nimport re as _re\n_named = {b for m in _re.findall(r'\\$\\w+:([^\"\\]]+)', json.dumps(SPEC)) for b in _re.split(r'[:@&]', m)}\nIGNORED = sorted(k for k in p if k not in _named and not k.endswith('_column') and k not in ('column', 'split_date'))\n_complete = complete\n\n\ndef complete(result):\n    _complete({**result, **({'ignored_params': IGNORED} if IGNORED else {})})\n_tables = {}\n\n\ndef table(key):\n    if key not in _tables:\n        path = p.get(key)\n        if not path:\n            fail(f\"input '{key}' is missing; this method reads it\")\n        try:\n            d = pd.read_csv(path)\n        except Exception as e:\n            fail(f\"cannot read input '{key}' ({path}): {e}\")\n        dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\n        if dc is not None:\n            d[dc] = pd.to_datetime(d[dc], errors='coerce')\n            d = d.set_index(dc).sort_index()\n        _tables[key] = d\n    return _tables[key]\n\n\ndef column(key, col=None):\n    d = table(key)\n    col = col or p.get(f'{key}_column') or p.get('column')\n    if col and col not in d.columns:\n        # files name columns with a unit suffix (skew_surge_m for skew_surge)\n        cand = [c for c in d.columns if str(c).startswith(col + '_')]\n        if len(cand) == 1:\n            col = cand[0]\n        elif p.get(f'{key}_column') in d.columns:\n            # the call spec's default column is absent: the plan names the file's own column\n            col = p.get(f'{key}_column')\n    if col:\n        if col not in d.columns:\n            fail(f\"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})\")\n        return pd.to_numeric(d[col], errors='coerce'), col\n    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) > 1:\n        # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)\n        stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]\n        named = [c for c in num if str(c) == stem or str(c).startswith(stem + '_')]\n        if len(named) == 1:\n            return d[named[0]], named[0]\n    if len(num) != 1:\n        fail(f\"input '{key}' has {len(num)} numeric columns ({', '.join(map(str, num))}); give the column to use as '{key}_column'\")\n    return d[num[0]], num[0]\n\n\nMISSING = object()\n\n\ndef resolve(ref):\n    if isinstance(ref, list):\n        return [resolve(r) for r in ref]\n    if isinstance(ref, dict):\n        return {k: v for k, v in ((k, resolve(r)) for k, r in ref.items()) if v is not MISSING}\n    if not isinstance(ref, str) or not ref.startswith('$'):\n        return ref\n    if ref == '$prev':\n        return STATE['prev']\n    kind, _, rest = ref[1:].partition(':')\n    key, _, col = rest.partition(':')\n    if kind == 'param':\n        return p[key] if p.get(key) is not None else MISSING\n    if kind == 'prob':      # non-exceedance probabilities of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 - 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'exceed':    # exceedance probabilities 1/T of the return periods in a parameter\n        if p.get(key) is None:\n            return MISSING\n        return 1 / np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'one_minus':  # 1 - p, e.g. exceedance to non-exceedance probability\n        return MISSING if p.get(key) is None else 1 - np.atleast_1d(np.asarray(p[key], dtype=float))\n    if kind == 'conf':      # confidence level 1 - alpha\n        return MISSING if p.get(key) is None else 1 - float(p[key])\n    if kind == 'npfn':      # a numpy statistic named by a parameter (\"mean\", \"median\", \"std\")\n        if p.get(key) is None:\n            return MISSING\n        if not hasattr(np, str(p[key])):\n            fail(f\"'{key}' must name a numpy statistic, got {p[key]}\")\n        return getattr(np, str(p[key]))\n    if kind == 'path':      # an input file's absolute path (raster and vector tools read files themselves)\n        if not p.get(key):\n            fail(f\"input '{key}' is missing; this method reads it\")\n        return os.path.abspath(p[key])\n    if kind == 'out':       # an output file of this step (absolute path in the output folder)\n        path = os.path.abspath(out(key))\n        STATE['outs'].append(path)\n        return path\n    if kind == 'frame':\n        return table(key)\n    if kind == 'dates':\n        return table(key).index\n    key, _, other = key.partition('@')   # \"<key>@<other>\": only dates where both inputs have values\n    col, _, partner = col.partition('&')  # \"<column>&<column2>\": only rows where both columns have values\n    s, _ = column(key, col or None)\n    if partner:\n        s = s[column(key, partner)[0].notna()]\n    if kind == 'neg':       # the column times -1 (e.g. depth to height z for TEOS-10)\n        return -s.dropna().to_numpy(dtype=float)\n    if other:\n        o, _ = column(other)\n        both = pd.concat([s, o], axis=1, join='inner').dropna()\n        if len(both) < 3:\n            fail(f\"inputs '{key}' and '{other}' share fewer than 3 dates with values\")\n        s = both.iloc[:, 0]\n    if kind in ('before', 'after'):     # split at the split_date parameter\n        if not p.get('split_date'):\n            fail(\"this method compares two periods; give 'split_date' or a second input\")\n        cut = pd.Timestamp(p['split_date'])\n        s = s[s.index < cut] if kind == 'before' else s[s.index >= cut]\n        kind = 'values'\n    if kind == 'series':\n        return s\n    if kind == 't':         # time in days since the first value, on the same dates as $values\n        idx = s.dropna().index\n        if not isinstance(idx, pd.DatetimeIndex):\n            fail(f\"input '{key}' has no date column\")\n        return ((idx - idx[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float)\n    if kind == 'values':\n        v = s.dropna().to_numpy(dtype=float)\n        if not len(v):\n            fail(f\"input '{key}' has no values\")\n        return v\n    fail(f'unknown reference {ref}')\n\n\nSTATE = {'prev': None, 'outs': []}\n\n\ndef function(name):\n    parts = name.split('.')\n    for i in range(len(parts) - 1, 0, -1):\n        try:\n            obj = importlib.import_module('.'.join(parts[:i]))\n        except ImportError:\n            continue\n        for a in parts[i:]:\n            obj = getattr(obj, a)\n        return obj\n    fail(f'cannot import {name}')\n\n\ndef plain(x, depth=0):\n    if depth > 4:\n        return str(x)\n    if isinstance(x, (np.floating, np.integer, np.bool_)):\n        return x.item()\n    if isinstance(x, np.ndarray):\n        return x.tolist()\n    if isinstance(x, (pd.Series, pd.Index)):\n        return x.tolist()\n    if isinstance(x, (str, int, float, bool)) or x is None:\n        return x\n    if isinstance(x, type) or callable(x):\n        return None\n    if isinstance(x, dict):\n        return {str(k): plain(v, depth + 1) for k, v in x.items()}\n    if isinstance(x, (list, tuple)) and not hasattr(x, '_asdict'):\n        return [plain(v, depth + 1) for v in x]\n    if hasattr(x, '_asdict'):\n        return {k: plain(v, depth + 1) for k, v in x._asdict().items() if not k.startswith('_')}\n    # scipy result objects: their public numeric attributes\n    fields = {k: getattr(x, k) for k in ('statistic', 'pvalue', 'df', 'statistic_location', 'statistic_sign') if hasattr(x, k)}\n    if not fields and hasattr(x, '__dict__'):\n        fields = {k: v for k, v in vars(x).items() if not k.startswith('_')}\n    fields = {k: plain(v, depth + 1) for k, v in fields.items()}\n    return {k: v for k, v in fields.items() if v is not None} if fields else str(x)\n\n\nargs = [a for a in resolve(SPEC.get('args', [])) if a is not MISSING]\nkwargs = resolve(SPEC.get('kwargs', {}))\nfn = function(SPEC['function'])\ntry:\n    res = fn(*args, **kwargs)\nexcept Exception as e:\n    fail(f\"{SPEC['function']} failed: {type(e).__name__}: {e}\")\nfor step in SPEC.get('then', []):\n    STATE['prev'] = res\n    what = step.get('function') or step.get('method') or step.get('attr')\n    try:\n        if 'attr' in step:\n            res = res[step['attr']] if isinstance(res, dict) else getattr(res, step['attr'])\n            continue\n        a = [x for x in resolve(step.get('args', [])) if x is not MISSING]\n        k = resolve(step.get('kwargs', {}))\n        if 'method' in step:\n            res = getattr(res, step['method'])(*a, **k)\n        else:\n            lead = list(res) if step.get('splat') else []\n            res = function(step['function'])(*lead, *a, **k)\n    except Exception as e:\n        fail(f\"{what} failed: {type(e).__name__}: {e}\")\n\nname = SPEC.get('name', 'result')\nkind = SPEC.get('result', 'record')\nif kind == 'file':      # the tool wrote its result to the \"$out:\" path(s)\n    made = [f for f in STATE['outs'] if os.path.exists(f)]\n    if not made:\n        fail(f\"{SPEC['function']} wrote none of its output files ({', '.join(STATE['outs'])}); returned {res!r}\")\n    complete({'output_file': made[-1], 'outputs': made, 'function': SPEC['function']})\nif kind == 'series':\n    ref = next((r for r in SPEC.get('args', []) if isinstance(r, str) and r[:8] in ('$values:', '$series:')), None)\n    if ref is None:\n        fail('a series result needs a $values or $series argument')\n    bits = ref.split(':')\n    s, col = column(bits[1].split('@')[0], bits[2] if len(bits) > 2 else None)\n    if isinstance(res, pd.Series) and len(res) == len(s):\n        res = res.to_numpy()\n    vals = np.asarray(res, dtype=float).ravel()\n    base = s.dropna() if len(vals) == s.dropna().size else s\n    if len(vals) != len(base):\n        fail(f\"{SPEC['function']} returned {len(vals)} values for {len(base)} inputs\")\n    frame = pd.DataFrame({col: base.to_numpy(), name: vals}, index=base.index)\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index_label='date' if isinstance(frame.index, pd.DatetimeIndex) else 'index')\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nif kind == 'frame':\n    if isinstance(res, pd.Series):\n        res = res.to_frame(name)\n    if isinstance(res, dict):\n        res = pd.DataFrame({k: np.atleast_1d(np.asarray(plain(v), dtype=object)) for k, v in res.items()})\n    if isinstance(res, tuple) and len({np.size(a) for a in res}) == 1:   # (x, y, ...) arrays become columns\n        res = pd.DataFrame({f'c{i}': np.ravel(a) for i, a in enumerate(res)})\n    if not isinstance(res, pd.DataFrame) and np.ndim(res) == 1:\n        res = pd.DataFrame({name: np.asarray(res)})\n    frame = res if isinstance(res, pd.DataFrame) else pd.DataFrame(np.asarray(res))\n    if SPEC.get('columns') and frame.shape[1] == len(SPEC['columns']):\n        frame.columns = SPEC['columns']\n    if SPEC.get('index_from'):      # e.g. the return periods the rows belong to\n        idx = resolve(SPEC['index_from'])\n        if idx is not MISSING and len(np.atleast_1d(idx)) == len(frame):\n            frame.insert(0, SPEC['index_from'].split(':')[-1], np.atleast_1d(idx))\n    path = out(f'{name}.csv')\n    frame.to_csv(path, index=not isinstance(frame.index, pd.RangeIndex))\n    complete({'output_file': path, 'rows': len(frame), 'function': SPEC['function']})\nrec = plain(res)\nif SPEC.get('fields'):\n    def pick(o, path):\n        for a in path.split('.'):\n            o = o[int(a)] if isinstance(o, list) else o.get(a) if isinstance(o, dict) else None\n        return o\n    rec = {k: pick(rec, v) for k, v in SPEC['fields'].items()}\nif not isinstance(rec, dict):\n    rec = {name: rec}\npath = out(f'{name}.json')\nwith open(path, 'w') as f:\n    json.dump(rec, f, indent=1, default=str)\ncomplete({**{k: v for k, v in rec.items() if isinstance(v, (int, float, str, bool)) or v is None}, 'output_file': path, 'function': SPEC['function']})\n",
+        "inputs": {
+          "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv",
+          "date_col": "date",
+          "value_col": "melt_rate_mm_day",
+          "nlags": 5
+        },
+        "output_dir": "Analysis/q1/acf_melt",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T16:51:49.004Z",
+      "completedAt": "2026-11-13T16:51:56.290Z",
+      "error": "Skill 'hydro-run-python' failed: input 'file' has 10 numeric columns (water_year, peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day, coverage, season_start_calendar_doy, season_end_calendar_doy, season_length_days, max_3day_melt_mm); give the column to use as 'file_column'. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-49-737Z_hydro-run-python.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "uncertainty_peak",
+      "skill": "hydro-run-python",
+      "capability": "uncertainty.bootstrap",
+      "purpose": null,
+      "runtime": null,
+      "dependsOn": [
+        "metrics",
+        "acf_peak"
+      ],
+      "status": "skipped",
+      "node": null,
+      "params": {
+        "name": "uncertainty_peak",
+        "method_id": "bootstrap.moving_block@python:arch",
+        "packages": [
+          "arch"
+        ],
+        "imports": [
+          "arch"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\nfrom scipy.stats import theilslopes\nfrom arch.bootstrap import MovingBlockBootstrap\np=inputs(); d=pd.read_csv(p[\"file\"])\ndc=p.get(\"date_col\",\"date\"); vc=p[\"value_col\"]\nif dc not in d or vc not in d: fail(\"Annual date/value column missing\")\ndates=pd.to_datetime(d[dc],errors=\"coerce\")\nif dates.isna().any(): fail(\"Invalid annual dates\")\nd=d.assign(_year=dates.dt.year,_value=pd.to_numeric(d[vc],errors=\"coerce\")).sort_values(\"_year\")\nif d._year.duplicated().any(): fail(\"More than one value per year\")\nvalid=d.dropna(subset=[\"_value\"])\nx=valid._year.to_numpy(dtype=float); y=valid._value.to_numpy(dtype=float)\nif len(y)<10: fail(\"Fewer than ten annual values\")\nif not np.isfinite(y).all(): fail(\"Non-finite annual values\")\nif not np.all(np.diff(x)==1): fail(\"Internal missing annual values: consecutive-year residual block bootstrap is invalid. Review eligibility and re-plan without compressing calendar gaps.\")\nfit=theilslopes(y,x,alpha=1-float(p.get(\"alpha\",.05)),method=\"joint\")\nfitted=fit.intercept+fit.slope*x\nresidual=y-fitted\nresidual=residual-np.mean(residual)\nalpha=float(p.get(\"alpha\",.05)); nb=int(p.get(\"n_boot\",5000))\nunit=\"d/decade\" if vc==\"peak_doy\" else (\"in/d/decade\" if vc==\"melt_rate_mm_day\" else \"in/decade\")\nfactor=1.0 if vc==\"peak_doy\" else 1.0/25.4\nrows=[]; draws=[]\nfor bl in p.get(\"block_lengths\",[2,3,5]):\n    bl=int(bl)\n    if bl>=len(y): fail(\"Block length must be less than record length\")\n    bs=MovingBlockBootstrap(bl,residual,seed=int(p.get(\"seed\",663)))\n    slopes=[]\n    for args, kwargs in bs.bootstrap(nb):\n        yy=fitted+np.asarray(args[0])\n        slopes.append(float(theilslopes(yy,x,method=\"joint\").slope)*10)\n    lo,hi=np.quantile(slopes,[alpha/2,1-alpha/2])\n    rows.append({\"variable\":vc,\"n\":len(y),\"first_year\":int(x[0]),\"last_year\":int(x[-1]),\"block_length_years\":bl,\"confidence_level\":1-alpha,\"n_boot\":nb,\"seed\":int(p.get(\"seed\",663)),\"slope_per_decade_si\":float(fit.slope*10),\"ci_low_si\":float(lo),\"ci_high_si\":float(hi),\"slope_report\":float(fit.slope*10*factor),\"ci_low_report\":float(lo*factor),\"ci_high_report\":float(hi*factor),\"report_units\":unit,\"method\":\"moving-block resampling of centered Theil-Sen residuals; percentile interval\",\"primary\":bl==3})\n    draws.extend({\"block_length_years\":bl,\"replicate\":i+1,\"slope_per_decade_si\":v} for i,v in enumerate(slopes))\npath=out(\"slope_intervals.csv\"); pd.DataFrame(rows).to_csv(path,index=False)\nreps=out(\"slope_replicates.csv\"); pd.DataFrame(draws).to_csv(reps,index=False)\nextremes=[]\nfor which,value in [(\"minimum\",float(y.min())),(\"maximum\",float(y.max()))]:\n    for year in x[y==value]:\n        extremes.append({\"variable\":vc,\"extreme\":which,\"water_year\":int(year),\"value_si\":value,\"value_report\":value*factor,\"units\":\"d since October 1 (October 1 = day 1)\" if vc==\"peak_doy\" else (\"in/d\" if vc==\"melt_rate_mm_day\" else \"in\")})\next=out(\"extreme_years.csv\"); pd.DataFrame(extremes).to_csv(ext,index=False)\nprimary=next(r for r in rows if r[\"primary\"])\ncomplete({\"output_file\":str(path),\"replicates\":str(reps),\"extremes\":str(ext),\"n\":len(y),\"slope\":primary[\"slope_report\"],\"ci_low\":primary[\"ci_low_report\"],\"ci_high\":primary[\"ci_high_report\"],\"units\":unit,\"confidence_level\":1-alpha,\"block_length_years\":3,\"block_length_sensitivity\":[2,3,5],\"method\":primary[\"method\"]})",
+        "inputs": {
+          "file": "{steps.metrics.file}",
+          "date_col": "date",
+          "value_col": "peak_swe_mm",
+          "statistic": "sen_slope",
+          "scheme": "moving_block",
+          "n_boot": 5000,
+          "alpha": 0.05,
+          "seed": 663,
+          "block_lengths": [
+            2,
+            3,
+            5
+          ],
+          "resampling": "detrended_residuals"
+        },
+        "output_dir": "Analysis/q1/uncertainty_peak",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": null,
+      "completedAt": null,
+      "error": null,
+      "provenanceFile": null,
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "uncertainty_timing",
+      "skill": "hydro-run-python",
+      "capability": "uncertainty.bootstrap",
+      "purpose": null,
+      "runtime": null,
+      "dependsOn": [
+        "metrics",
+        "acf_timing"
+      ],
+      "status": "skipped",
+      "node": null,
+      "params": {
+        "name": "uncertainty_timing",
+        "method_id": "bootstrap.moving_block@python:arch",
+        "packages": [
+          "arch"
+        ],
+        "imports": [
+          "arch"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\nfrom scipy.stats import theilslopes\nfrom arch.bootstrap import MovingBlockBootstrap\np=inputs(); d=pd.read_csv(p[\"file\"])\ndc=p.get(\"date_col\",\"date\"); vc=p[\"value_col\"]\nif dc not in d or vc not in d: fail(\"Annual date/value column missing\")\ndates=pd.to_datetime(d[dc],errors=\"coerce\")\nif dates.isna().any(): fail(\"Invalid annual dates\")\nd=d.assign(_year=dates.dt.year,_value=pd.to_numeric(d[vc],errors=\"coerce\")).sort_values(\"_year\")\nif d._year.duplicated().any(): fail(\"More than one value per year\")\nvalid=d.dropna(subset=[\"_value\"])\nx=valid._year.to_numpy(dtype=float); y=valid._value.to_numpy(dtype=float)\nif len(y)<10: fail(\"Fewer than ten annual values\")\nif not np.isfinite(y).all(): fail(\"Non-finite annual values\")\nif not np.all(np.diff(x)==1): fail(\"Internal missing annual values: consecutive-year residual block bootstrap is invalid. Review eligibility and re-plan without compressing calendar gaps.\")\nfit=theilslopes(y,x,alpha=1-float(p.get(\"alpha\",.05)),method=\"joint\")\nfitted=fit.intercept+fit.slope*x\nresidual=y-fitted\nresidual=residual-np.mean(residual)\nalpha=float(p.get(\"alpha\",.05)); nb=int(p.get(\"n_boot\",5000))\nunit=\"d/decade\" if vc==\"peak_doy\" else (\"in/d/decade\" if vc==\"melt_rate_mm_day\" else \"in/decade\")\nfactor=1.0 if vc==\"peak_doy\" else 1.0/25.4\nrows=[]; draws=[]\nfor bl in p.get(\"block_lengths\",[2,3,5]):\n    bl=int(bl)\n    if bl>=len(y): fail(\"Block length must be less than record length\")\n    bs=MovingBlockBootstrap(bl,residual,seed=int(p.get(\"seed\",663)))\n    slopes=[]\n    for args, kwargs in bs.bootstrap(nb):\n        yy=fitted+np.asarray(args[0])\n        slopes.append(float(theilslopes(yy,x,method=\"joint\").slope)*10)\n    lo,hi=np.quantile(slopes,[alpha/2,1-alpha/2])\n    rows.append({\"variable\":vc,\"n\":len(y),\"first_year\":int(x[0]),\"last_year\":int(x[-1]),\"block_length_years\":bl,\"confidence_level\":1-alpha,\"n_boot\":nb,\"seed\":int(p.get(\"seed\",663)),\"slope_per_decade_si\":float(fit.slope*10),\"ci_low_si\":float(lo),\"ci_high_si\":float(hi),\"slope_report\":float(fit.slope*10*factor),\"ci_low_report\":float(lo*factor),\"ci_high_report\":float(hi*factor),\"report_units\":unit,\"method\":\"moving-block resampling of centered Theil-Sen residuals; percentile interval\",\"primary\":bl==3})\n    draws.extend({\"block_length_years\":bl,\"replicate\":i+1,\"slope_per_decade_si\":v} for i,v in enumerate(slopes))\npath=out(\"slope_intervals.csv\"); pd.DataFrame(rows).to_csv(path,index=False)\nreps=out(\"slope_replicates.csv\"); pd.DataFrame(draws).to_csv(reps,index=False)\nextremes=[]\nfor which,value in [(\"minimum\",float(y.min())),(\"maximum\",float(y.max()))]:\n    for year in x[y==value]:\n        extremes.append({\"variable\":vc,\"extreme\":which,\"water_year\":int(year),\"value_si\":value,\"value_report\":value*factor,\"units\":\"d since October 1 (October 1 = day 1)\" if vc==\"peak_doy\" else (\"in/d\" if vc==\"melt_rate_mm_day\" else \"in\")})\next=out(\"extreme_years.csv\"); pd.DataFrame(extremes).to_csv(ext,index=False)\nprimary=next(r for r in rows if r[\"primary\"])\ncomplete({\"output_file\":str(path),\"replicates\":str(reps),\"extremes\":str(ext),\"n\":len(y),\"slope\":primary[\"slope_report\"],\"ci_low\":primary[\"ci_low_report\"],\"ci_high\":primary[\"ci_high_report\"],\"units\":unit,\"confidence_level\":1-alpha,\"block_length_years\":3,\"block_length_sensitivity\":[2,3,5],\"method\":primary[\"method\"]})",
+        "inputs": {
+          "file": "{steps.metrics.file}",
+          "date_col": "date",
+          "value_col": "peak_doy",
+          "statistic": "sen_slope",
+          "scheme": "moving_block",
+          "n_boot": 5000,
+          "alpha": 0.05,
+          "seed": 663,
+          "block_lengths": [
+            2,
+            3,
+            5
+          ],
+          "resampling": "detrended_residuals"
+        },
+        "output_dir": "Analysis/q1/uncertainty_timing",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": null,
+      "completedAt": null,
+      "error": null,
+      "provenanceFile": null,
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "uncertainty_melt",
+      "skill": "hydro-run-python",
+      "capability": "uncertainty.bootstrap",
+      "purpose": null,
+      "runtime": null,
+      "dependsOn": [
+        "metrics",
+        "acf_melt"
+      ],
+      "status": "skipped",
+      "node": null,
+      "params": {
+        "name": "uncertainty_melt",
+        "method_id": "bootstrap.moving_block@python:arch",
+        "packages": [
+          "arch"
+        ],
+        "imports": [
+          "arch"
+        ],
+        "script": "import json\nimport numpy as np\nimport pandas as pd\nfrom scipy.stats import theilslopes\nfrom arch.bootstrap import MovingBlockBootstrap\np=inputs(); d=pd.read_csv(p[\"file\"])\ndc=p.get(\"date_col\",\"date\"); vc=p[\"value_col\"]\nif dc not in d or vc not in d: fail(\"Annual date/value column missing\")\ndates=pd.to_datetime(d[dc],errors=\"coerce\")\nif dates.isna().any(): fail(\"Invalid annual dates\")\nd=d.assign(_year=dates.dt.year,_value=pd.to_numeric(d[vc],errors=\"coerce\")).sort_values(\"_year\")\nif d._year.duplicated().any(): fail(\"More than one value per year\")\nvalid=d.dropna(subset=[\"_value\"])\nx=valid._year.to_numpy(dtype=float); y=valid._value.to_numpy(dtype=float)\nif len(y)<10: fail(\"Fewer than ten annual values\")\nif not np.isfinite(y).all(): fail(\"Non-finite annual values\")\nif not np.all(np.diff(x)==1): fail(\"Internal missing annual values: consecutive-year residual block bootstrap is invalid. Review eligibility and re-plan without compressing calendar gaps.\")\nfit=theilslopes(y,x,alpha=1-float(p.get(\"alpha\",.05)),method=\"joint\")\nfitted=fit.intercept+fit.slope*x\nresidual=y-fitted\nresidual=residual-np.mean(residual)\nalpha=float(p.get(\"alpha\",.05)); nb=int(p.get(\"n_boot\",5000))\nunit=\"d/decade\" if vc==\"peak_doy\" else (\"in/d/decade\" if vc==\"melt_rate_mm_day\" else \"in/decade\")\nfactor=1.0 if vc==\"peak_doy\" else 1.0/25.4\nrows=[]; draws=[]\nfor bl in p.get(\"block_lengths\",[2,3,5]):\n    bl=int(bl)\n    if bl>=len(y): fail(\"Block length must be less than record length\")\n    bs=MovingBlockBootstrap(bl,residual,seed=int(p.get(\"seed\",663)))\n    slopes=[]\n    for args, kwargs in bs.bootstrap(nb):\n        yy=fitted+np.asarray(args[0])\n        slopes.append(float(theilslopes(yy,x,method=\"joint\").slope)*10)\n    lo,hi=np.quantile(slopes,[alpha/2,1-alpha/2])\n    rows.append({\"variable\":vc,\"n\":len(y),\"first_year\":int(x[0]),\"last_year\":int(x[-1]),\"block_length_years\":bl,\"confidence_level\":1-alpha,\"n_boot\":nb,\"seed\":int(p.get(\"seed\",663)),\"slope_per_decade_si\":float(fit.slope*10),\"ci_low_si\":float(lo),\"ci_high_si\":float(hi),\"slope_report\":float(fit.slope*10*factor),\"ci_low_report\":float(lo*factor),\"ci_high_report\":float(hi*factor),\"report_units\":unit,\"method\":\"moving-block resampling of centered Theil-Sen residuals; percentile interval\",\"primary\":bl==3})\n    draws.extend({\"block_length_years\":bl,\"replicate\":i+1,\"slope_per_decade_si\":v} for i,v in enumerate(slopes))\npath=out(\"slope_intervals.csv\"); pd.DataFrame(rows).to_csv(path,index=False)\nreps=out(\"slope_replicates.csv\"); pd.DataFrame(draws).to_csv(reps,index=False)\nextremes=[]\nfor which,value in [(\"minimum\",float(y.min())),(\"maximum\",float(y.max()))]:\n    for year in x[y==value]:\n        extremes.append({\"variable\":vc,\"extreme\":which,\"water_year\":int(year),\"value_si\":value,\"value_report\":value*factor,\"units\":\"d since October 1 (October 1 = day 1)\" if vc==\"peak_doy\" else (\"in/d\" if vc==\"melt_rate_mm_day\" else \"in\")})\next=out(\"extreme_years.csv\"); pd.DataFrame(extremes).to_csv(ext,index=False)\nprimary=next(r for r in rows if r[\"primary\"])\ncomplete({\"output_file\":str(path),\"replicates\":str(reps),\"extremes\":str(ext),\"n\":len(y),\"slope\":primary[\"slope_report\"],\"ci_low\":primary[\"ci_low_report\"],\"ci_high\":primary[\"ci_high_report\"],\"units\":unit,\"confidence_level\":1-alpha,\"block_length_years\":3,\"block_length_sensitivity\":[2,3,5],\"method\":primary[\"method\"]})",
+        "inputs": {
+          "file": "{steps.metrics.file}",
+          "date_col": "date",
+          "value_col": "melt_rate_mm_day",
+          "statistic": "sen_slope",
+          "scheme": "moving_block",
+          "n_boot": 5000,
+          "alpha": 0.05,
+          "seed": 663,
+          "block_lengths": [
+            2,
+            3,
+            5
+          ],
+          "resampling": "detrended_residuals"
+        },
+        "output_dir": "Analysis/q1/uncertainty_melt",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": null,
+      "completedAt": null,
+      "error": null,
+      "provenanceFile": null,
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "fig_seasonal",
+      "skill": "hydro-run-python",
+      "capability": "figure.seasonal",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "quality",
+        "range_flags",
+        "swe"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "name": "fig_seasonal",
+        "method_id": "figure.seasonal.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib",
+          "pandas"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "# Month-by-year view of a series: a heatmap of monthly values (one column per year, one row per\n# month) or, with mode 'climatology', the median and interquartile range of each calendar month\n# across years. Daily or sub-daily input is aggregated to months ('how': mean, or sum for\n# precipitation-like columns); a month with fewer than min_coverage (0.8) of its days is left empty.\n# Inputs: file (CSV with a date column), column (the one numeric column otherwise), how, mode\n# ('heatmap' or 'climatology'), min_coverage, label, cmap, output_name.\nimport json\nimport numpy as np, pandas as pd\nimport matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt\nfrom matplotlib.ticker import MaxNLocator\nfrom hydro_style import apply_publication_style, finalize_figure, column_label, PALETTE\n\np = inputs()\nMONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']\n\n\ndef table(key):\n    v = p.get(key)\n    if isinstance(v, list): v = v[0] if v else None\n    if isinstance(v, dict): v = v.get('output_file') or v.get('file')\n    if not v: fail(f\"input '{key}' is missing\")\n    return str(v), pd.read_csv(v)\n\n\nf, d = table('file')\ndc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time', 'timestamp')), None)\nif dc is None: fail(f'{f} has no date column')\ncol = p.get('column')\nif col and col not in d.columns: fail(f\"{f} has no column '{col}' ({', '.join(map(str, d.columns))})\")\nif not col:\n    num = [c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) != 1: fail(f\"{f} has {len(num)} numeric columns ({', '.join(map(str, num))}); give 'column'\")\n    col = num[0]\ns = pd.Series(pd.to_numeric(d[col], errors='coerce').values, index=pd.to_datetime(d[dc], errors='coerce')).dropna()\ns = s[s.index.notna()].sort_index()\nprecip = any(k in col.lower() for k in ('precip', 'prcp', 'rain', 'ppt'))\nhow = p.get('how') or ('sum' if precip else 'mean')\nif how not in ('mean', 'sum'): fail(f\"how must be 'mean' or 'sum', not '{how}'\")\ncov = float(p.get('min_coverage', 0.8))\nstep = s.index.to_series().diff().median()\nif step < pd.Timedelta(days=27):\n    daily = s.resample('D').sum(min_count=1) if how == 'sum' else s.resample('D').mean()\n    g = daily.resample('MS')\n    val = g.sum(min_count=1) if how == 'sum' else g.mean()\n    val[(g.count() / val.index.days_in_month) < cov] = np.nan\nelse:\n    val = s.resample('MS').mean()\nval = val.dropna()\nif val.empty: fail(f'no month of {col} meets the coverage of {cov:.0%}')\ntbl = pd.DataFrame({'year': val.index.year, 'month': val.index.month, 'value': val.values})\nyears = np.arange(tbl.year.min(), tbl.year.max() + 1)\nM = np.full((12, len(years)), np.nan)\nM[tbl.month.values - 1, tbl.year.values - years[0]] = tbl.value.values\nlab = column_label(col, p.get('label'))\nlab = f'{lab}, monthly {\"total\" if how == \"sum\" else \"mean\"}'\n\napply_publication_style(font_size=12, axes_linewidth=1.2)\nmode = p.get('mode') or 'heatmap'\nif mode == 'heatmap':\n    fig, ax = plt.subplots(figsize=(max(6, 0.12 * len(years) + 3), 4))\n    m = ax.pcolormesh(np.arange(years[0] - 0.5, years[-1] + 1), np.arange(0.5, 13), M, shading='flat',\n                      cmap=p.get('cmap') or ('YlGnBu' if precip else 'viridis'))\n    ax.set_yticks(range(1, 13)); ax.set_yticklabels(MONTHS); ax.invert_yaxis()\n    ax.set_xlabel('Year'); ax.set_ylabel('Month')\n    ax.xaxis.set_major_locator(MaxNLocator(integer=True))\n    fig.colorbar(m, ax=ax, pad=0.02).set_label(lab)\nelif mode == 'climatology':\n    clim = tbl.groupby('month').value.describe()\n    fig, ax = plt.subplots(figsize=(6, 3.8))\n    ax.fill_between(clim.index, clim['25%'], clim['75%'], color=PALETTE['blue_main'], alpha=0.25, lw=0, label='interquartile range')\n    ax.plot(clim.index, clim['50%'], 'o-', color=PALETTE['blue_main'], ms=4, label=f'median, {years[0]}-{years[-1]}')\n    ax.set_xticks(range(1, 13)); ax.set_xticklabels(MONTHS); ax.set_xlim(0.5, 12.5)\n    ax.set_xlabel('Month'); ax.set_ylabel(lab)\n    ax.legend(loc='upper left', bbox_to_anchor=(0, -0.18), frameon=False, fontsize=9, ncols=2)\nelse:\n    fail(f\"mode must be 'heatmap' or 'climatology', not '{mode}'\")\nname = p.get('output_name') or f'seasonal_{col}'\nwritten = finalize_figure(fig, out(f'{name}.png'), bbox_inches='tight')\ntp = out(f'{name}_monthly.csv'); tbl.to_csv(tp, index=False)\nmed = tbl.groupby('month').value.median()\nres = {'column': col, 'how': how, 'mode': mode, 'months': int(len(tbl)), 'first_year': int(years[0]), 'last_year': int(years[-1]),\n       'wettest_or_highest_month': MONTHS[int(med.idxmax()) - 1], 'median_of_that_month': float(med.max())}\ncomplete({'output_file': written[0], 'figure': written[0], 'outputs': written + [tp], **res})\n",
+        "inputs": {
+          "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+          "date_col": "date",
+          "value_col": "swe_mm",
+          "min_coverage": 0.95,
+          "statistic": "mean",
+          "ylabel": "SWE (in)",
+          "output": "swe_seasonality"
+        },
+        "output_dir": "Analysis/q1/fig_seasonal",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T16:51:11.107Z",
+      "completedAt": "2026-11-13T16:51:16.907Z",
+      "error": "Skill 'hydro-run-python' failed: Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv has 5 numeric columns (swe_mm, precipitation_cumulative_mm, tavg_c, snow_depth_mm, precipitation_mm); give 'column'. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-12-405Z_hydro-run-python.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "fig_daily",
+      "skill": "hydro-plot-timeseries",
+      "capability": "figure.timeseries",
+      "purpose": null,
+      "runtime": "python",
+      "dependsOn": [
+        "quality",
+        "range_flags",
+        "swe"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "files": [
+          "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv"
+        ],
+        "date_col": "date",
+        "value_cols": [
+          "swe_mm"
+        ],
+        "ylabel": "SWE (in)",
+        "output": "daily_swe",
+        "output_dir": "Analysis/q1/fig_daily",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T16:51:11.107Z",
+      "completedAt": "2026-11-13T16:51:14.809Z",
+      "error": "Skill 'hydro-plot-timeseries' failed: Set 'col' for snotel_daily.csv: numeric columns are ['swe_mm', 'precipitation_cumulative_mm', 'tavg_c']. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-12-509Z_hydro-plot-timeseries.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "fig_trend_peak",
+      "skill": "hydro-run-python",
+      "capability": "figure.trend",
+      "purpose": "Annual series with Sen slope and Mann-Kendall test: Trend in peak SWE",
+      "runtime": "python",
+      "dependsOn": [
+        "trend_peak"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "name": "fig_trend_peak",
+        "method_id": "figure.trend.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib",
+          "scipy",
+          "pandas"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "# Annual values with the Sen (1968) slope line and the Mann-Kendall test (Mann 1945; Kendall 1975):\n# S statistic, variance corrected for ties, normal approximation with continuity correction, two-sided\n# p-value. The line is the Theil-Sen fit (scipy.stats.theilslopes, Conover intercept).\n# Inputs: file (CSV with a year column, water_year or year, or a date column; one value per year),\n# column (the value column; the one numeric column otherwise), ylabel, output_name.\nimport json, math\nimport numpy as np, pandas as pd\nfrom scipy import stats\nimport matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt\nfrom matplotlib.ticker import MaxNLocator\nfrom hydro_style import apply_publication_style, finalize_figure, column_label, PALETTE\n\np = inputs()\n\n\ndef table(key):\n    v = p.get(key)\n    if isinstance(v, list): v = v[0] if v else None\n    if isinstance(v, dict): v = v.get('output_file') or v.get('file')\n    if not v: fail(f\"input '{key}' is missing\")\n    return str(v), pd.read_csv(v)\n\n\nf, d = table('file')\nyc = next((c for c in d.columns if str(c).lower() in ('water_year', 'year', 'wy', 'climate_year')), None)\ndc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time')), None)\nif yc is None and dc is None: fail(f'{f} has no year or date column')\nyears = pd.to_numeric(d[yc], errors='coerce') if yc else pd.to_datetime(d[dc], errors='coerce').dt.year\ncol = p.get('column')\nif col and col not in d.columns: fail(f\"{f} has no column '{col}' ({', '.join(map(str, d.columns))})\")\nif not col:\n    num = [c for c in d.columns if c not in (yc, dc) and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) != 1: fail(f\"{f} has {len(num)} numeric columns ({', '.join(map(str, num))}); give 'column'\")\n    col = num[0]\ns = pd.Series(pd.to_numeric(d[col], errors='coerce').values, index=years.values).dropna()\ns = s[pd.notna(s.index)]\nif s.index.duplicated().any(): fail(f'{f} has more than one value for some years ({sorted(set(s.index[s.index.duplicated()]))[:5]}); give one value per year')\ns = s.sort_index()\nif len(s) < 10: fail(f'{len(s)} annual values of {col}; the Mann-Kendall normal approximation needs at least 10')\nx = s.index.values.astype(float); y = s.values.astype(float); n = len(y)\n\nS = float(sum(np.sign(y[i + 1:] - y[i]).sum() for i in range(n - 1)))\n_, ties = np.unique(y, return_counts=True)\nvar = (n * (n - 1) * (2 * n + 5) - sum(t * (t - 1) * (2 * t + 5) for t in ties if t > 1)) / 18.0\nz = (S - np.sign(S)) / math.sqrt(var) if var > 0 else 0.0\npval = float(2 * stats.norm.sf(abs(z)))\ntau = S / (n * (n - 1) / 2)\nslope, intercept, lo, hi = stats.theilslopes(y, x, alpha=0.95)\n\nylab = column_label(col, p.get('ylabel'))\nunit = ylab[ylab.rfind('(') + 1:-1] if ylab.endswith(')') else 'units'\napply_publication_style(font_size=12, axes_linewidth=1.2)\nfig, ax = plt.subplots(figsize=(7, 3.8))\nax.plot(x, y, 'o-', ms=4, lw=0.8, color=PALETTE['blue_main'], label='annual value')\nax.plot(x, intercept + slope * x, color=PALETTE['red_strong'], lw=1.6,\n        label=f'Sen slope {slope * 10:+.3g} {unit} per decade (Mann-Kendall p = {pval:.3f})')\nax.set_xlabel('Water year' if str(yc).lower() == 'water_year' else 'Year'); ax.set_ylabel(ylab)\nax.xaxis.set_major_locator(MaxNLocator(integer=True))\nax.legend(loc='upper left', bbox_to_anchor=(0, -0.18), frameon=False, fontsize=9)\nname = p.get('output_name') or f'trend_{col}'\nwritten = finalize_figure(fig, out(f'{name}.png'), bbox_inches='tight')\nres = {'column': col, 'n': n, 'first_year': int(x[0]), 'last_year': int(x[-1]), 'sen_slope_per_year': float(slope),\n       'sen_slope_per_decade': float(slope * 10), 'slope_95ci_per_year': [float(lo), float(hi)], 'intercept': float(intercept),\n       'mk_S': S, 'mk_z': float(z), 'mk_p': pval, 'kendall_tau': float(tau)}\nsp = out(f'{name}_trend.json'); json.dump(res, open(sp, 'w'), indent=1)\ncomplete({'output_file': written[0], 'figure': written[0], 'outputs': written + [sp], **res})\n",
+        "inputs": {
+          "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv"
+        },
+        "output_dir": "Analysis/q1/fig_trend_peak",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T16:51:56.570Z",
+      "completedAt": "2026-11-13T16:52:07.083Z",
+      "error": "Skill 'hydro-run-python' failed: Analysis\\q1\\metrics\\snowpack_metrics.csv has 9 numeric columns (peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day, coverage, season_start_calendar_doy, season_end_calendar_doy, season_length_days, max_3day_melt_mm); give 'column'. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-58-618Z_hydro-run-python.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "fig_trend_timing",
+      "skill": "hydro-run-python",
+      "capability": "figure.trend",
+      "purpose": "Annual series with Sen slope and Mann-Kendall test: Trend in the date of peak SWE",
+      "runtime": "python",
+      "dependsOn": [
+        "trend_timing"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "name": "fig_trend_timing",
+        "method_id": "figure.trend.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib",
+          "scipy",
+          "pandas"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "# Annual values with the Sen (1968) slope line and the Mann-Kendall test (Mann 1945; Kendall 1975):\n# S statistic, variance corrected for ties, normal approximation with continuity correction, two-sided\n# p-value. The line is the Theil-Sen fit (scipy.stats.theilslopes, Conover intercept).\n# Inputs: file (CSV with a year column, water_year or year, or a date column; one value per year),\n# column (the value column; the one numeric column otherwise), ylabel, output_name.\nimport json, math\nimport numpy as np, pandas as pd\nfrom scipy import stats\nimport matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt\nfrom matplotlib.ticker import MaxNLocator\nfrom hydro_style import apply_publication_style, finalize_figure, column_label, PALETTE\n\np = inputs()\n\n\ndef table(key):\n    v = p.get(key)\n    if isinstance(v, list): v = v[0] if v else None\n    if isinstance(v, dict): v = v.get('output_file') or v.get('file')\n    if not v: fail(f\"input '{key}' is missing\")\n    return str(v), pd.read_csv(v)\n\n\nf, d = table('file')\nyc = next((c for c in d.columns if str(c).lower() in ('water_year', 'year', 'wy', 'climate_year')), None)\ndc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time')), None)\nif yc is None and dc is None: fail(f'{f} has no year or date column')\nyears = pd.to_numeric(d[yc], errors='coerce') if yc else pd.to_datetime(d[dc], errors='coerce').dt.year\ncol = p.get('column')\nif col and col not in d.columns: fail(f\"{f} has no column '{col}' ({', '.join(map(str, d.columns))})\")\nif not col:\n    num = [c for c in d.columns if c not in (yc, dc) and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) != 1: fail(f\"{f} has {len(num)} numeric columns ({', '.join(map(str, num))}); give 'column'\")\n    col = num[0]\ns = pd.Series(pd.to_numeric(d[col], errors='coerce').values, index=years.values).dropna()\ns = s[pd.notna(s.index)]\nif s.index.duplicated().any(): fail(f'{f} has more than one value for some years ({sorted(set(s.index[s.index.duplicated()]))[:5]}); give one value per year')\ns = s.sort_index()\nif len(s) < 10: fail(f'{len(s)} annual values of {col}; the Mann-Kendall normal approximation needs at least 10')\nx = s.index.values.astype(float); y = s.values.astype(float); n = len(y)\n\nS = float(sum(np.sign(y[i + 1:] - y[i]).sum() for i in range(n - 1)))\n_, ties = np.unique(y, return_counts=True)\nvar = (n * (n - 1) * (2 * n + 5) - sum(t * (t - 1) * (2 * t + 5) for t in ties if t > 1)) / 18.0\nz = (S - np.sign(S)) / math.sqrt(var) if var > 0 else 0.0\npval = float(2 * stats.norm.sf(abs(z)))\ntau = S / (n * (n - 1) / 2)\nslope, intercept, lo, hi = stats.theilslopes(y, x, alpha=0.95)\n\nylab = column_label(col, p.get('ylabel'))\nunit = ylab[ylab.rfind('(') + 1:-1] if ylab.endswith(')') else 'units'\napply_publication_style(font_size=12, axes_linewidth=1.2)\nfig, ax = plt.subplots(figsize=(7, 3.8))\nax.plot(x, y, 'o-', ms=4, lw=0.8, color=PALETTE['blue_main'], label='annual value')\nax.plot(x, intercept + slope * x, color=PALETTE['red_strong'], lw=1.6,\n        label=f'Sen slope {slope * 10:+.3g} {unit} per decade (Mann-Kendall p = {pval:.3f})')\nax.set_xlabel('Water year' if str(yc).lower() == 'water_year' else 'Year'); ax.set_ylabel(ylab)\nax.xaxis.set_major_locator(MaxNLocator(integer=True))\nax.legend(loc='upper left', bbox_to_anchor=(0, -0.18), frameon=False, fontsize=9)\nname = p.get('output_name') or f'trend_{col}'\nwritten = finalize_figure(fig, out(f'{name}.png'), bbox_inches='tight')\nres = {'column': col, 'n': n, 'first_year': int(x[0]), 'last_year': int(x[-1]), 'sen_slope_per_year': float(slope),\n       'sen_slope_per_decade': float(slope * 10), 'slope_95ci_per_year': [float(lo), float(hi)], 'intercept': float(intercept),\n       'mk_S': S, 'mk_z': float(z), 'mk_p': pval, 'kendall_tau': float(tau)}\nsp = out(f'{name}_trend.json'); json.dump(res, open(sp, 'w'), indent=1)\ncomplete({'output_file': written[0], 'figure': written[0], 'outputs': written + [sp], **res})\n",
+        "inputs": {
+          "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv"
+        },
+        "output_dir": "Analysis/q1/fig_trend_timing",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T16:52:02.238Z",
+      "completedAt": "2026-11-13T16:52:11.042Z",
+      "error": "Skill 'hydro-run-python' failed: Analysis\\q1\\metrics\\snowpack_metrics.csv has 9 numeric columns (peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day, coverage, season_start_calendar_doy, season_end_calendar_doy, season_length_days, max_3day_melt_mm); give 'column'. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-52-03-818Z_hydro-run-python.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "fig_trend_melt",
+      "skill": "hydro-run-python",
+      "capability": "figure.trend",
+      "purpose": "Annual series with Sen slope and Mann-Kendall test: Trend in the melt rate",
+      "runtime": "python",
+      "dependsOn": [
+        "trend_melt"
+      ],
+      "status": "failed",
+      "node": null,
+      "params": {
+        "name": "fig_trend_melt",
+        "method_id": "figure.trend.matplotlib@python:matplotlib",
+        "packages": [
+          "matplotlib",
+          "scipy",
+          "pandas"
+        ],
+        "imports": [
+          "matplotlib"
+        ],
+        "script": "# Annual values with the Sen (1968) slope line and the Mann-Kendall test (Mann 1945; Kendall 1975):\n# S statistic, variance corrected for ties, normal approximation with continuity correction, two-sided\n# p-value. The line is the Theil-Sen fit (scipy.stats.theilslopes, Conover intercept).\n# Inputs: file (CSV with a year column, water_year or year, or a date column; one value per year),\n# column (the value column; the one numeric column otherwise), ylabel, output_name.\nimport json, math\nimport numpy as np, pandas as pd\nfrom scipy import stats\nimport matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt\nfrom matplotlib.ticker import MaxNLocator\nfrom hydro_style import apply_publication_style, finalize_figure, column_label, PALETTE\n\np = inputs()\n\n\ndef table(key):\n    v = p.get(key)\n    if isinstance(v, list): v = v[0] if v else None\n    if isinstance(v, dict): v = v.get('output_file') or v.get('file')\n    if not v: fail(f\"input '{key}' is missing\")\n    return str(v), pd.read_csv(v)\n\n\nf, d = table('file')\nyc = next((c for c in d.columns if str(c).lower() in ('water_year', 'year', 'wy', 'climate_year')), None)\ndc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time')), None)\nif yc is None and dc is None: fail(f'{f} has no year or date column')\nyears = pd.to_numeric(d[yc], errors='coerce') if yc else pd.to_datetime(d[dc], errors='coerce').dt.year\ncol = p.get('column')\nif col and col not in d.columns: fail(f\"{f} has no column '{col}' ({', '.join(map(str, d.columns))})\")\nif not col:\n    num = [c for c in d.columns if c not in (yc, dc) and pd.api.types.is_numeric_dtype(d[c])]\n    if len(num) != 1: fail(f\"{f} has {len(num)} numeric columns ({', '.join(map(str, num))}); give 'column'\")\n    col = num[0]\ns = pd.Series(pd.to_numeric(d[col], errors='coerce').values, index=years.values).dropna()\ns = s[pd.notna(s.index)]\nif s.index.duplicated().any(): fail(f'{f} has more than one value for some years ({sorted(set(s.index[s.index.duplicated()]))[:5]}); give one value per year')\ns = s.sort_index()\nif len(s) < 10: fail(f'{len(s)} annual values of {col}; the Mann-Kendall normal approximation needs at least 10')\nx = s.index.values.astype(float); y = s.values.astype(float); n = len(y)\n\nS = float(sum(np.sign(y[i + 1:] - y[i]).sum() for i in range(n - 1)))\n_, ties = np.unique(y, return_counts=True)\nvar = (n * (n - 1) * (2 * n + 5) - sum(t * (t - 1) * (2 * t + 5) for t in ties if t > 1)) / 18.0\nz = (S - np.sign(S)) / math.sqrt(var) if var > 0 else 0.0\npval = float(2 * stats.norm.sf(abs(z)))\ntau = S / (n * (n - 1) / 2)\nslope, intercept, lo, hi = stats.theilslopes(y, x, alpha=0.95)\n\nylab = column_label(col, p.get('ylabel'))\nunit = ylab[ylab.rfind('(') + 1:-1] if ylab.endswith(')') else 'units'\napply_publication_style(font_size=12, axes_linewidth=1.2)\nfig, ax = plt.subplots(figsize=(7, 3.8))\nax.plot(x, y, 'o-', ms=4, lw=0.8, color=PALETTE['blue_main'], label='annual value')\nax.plot(x, intercept + slope * x, color=PALETTE['red_strong'], lw=1.6,\n        label=f'Sen slope {slope * 10:+.3g} {unit} per decade (Mann-Kendall p = {pval:.3f})')\nax.set_xlabel('Water year' if str(yc).lower() == 'water_year' else 'Year'); ax.set_ylabel(ylab)\nax.xaxis.set_major_locator(MaxNLocator(integer=True))\nax.legend(loc='upper left', bbox_to_anchor=(0, -0.18), frameon=False, fontsize=9)\nname = p.get('output_name') or f'trend_{col}'\nwritten = finalize_figure(fig, out(f'{name}.png'), bbox_inches='tight')\nres = {'column': col, 'n': n, 'first_year': int(x[0]), 'last_year': int(x[-1]), 'sen_slope_per_year': float(slope),\n       'sen_slope_per_decade': float(slope * 10), 'slope_95ci_per_year': [float(lo), float(hi)], 'intercept': float(intercept),\n       'mk_S': S, 'mk_z': float(z), 'mk_p': pval, 'kendall_tau': float(tau)}\nsp = out(f'{name}_trend.json'); json.dump(res, open(sp, 'w'), indent=1)\ncomplete({'output_file': written[0], 'figure': written[0], 'outputs': written + [sp], **res})\n",
+        "inputs": {
+          "file": "Analysis\\q1\\metrics\\snowpack_metrics.csv"
+        },
+        "output_dir": "Analysis/q1/fig_trend_melt",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": null,
+      "startedAt": "2026-11-13T16:52:02.346Z",
+      "completedAt": "2026-11-13T16:52:11.130Z",
+      "error": "Skill 'hydro-run-python' failed: Analysis\\q1\\metrics\\snowpack_metrics.csv has 9 numeric columns (peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day, coverage, season_start_calendar_doy, season_end_calendar_doy, season_length_days, max_3day_melt_mm); give 'column'. ",
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-52-03-866Z_hydro-run-python.json",
+      "cached": false,
+      "output": null
+    },
+    {
+      "id": "study_map",
+      "skill": "hydro-map-study-area",
+      "capability": "map.study_area",
+      "purpose": "Map of the study area: gauges, stations and basins, with a locator",
+      "runtime": "python",
+      "dependsOn": [],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/study_map",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:50:55.759Z",
+      "completedAt": "2026-11-13T16:50:59.413Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-50-57-328Z_hydro-map-study-area.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/study_map/study_map.png",
+        "outputs": [
+          "Analysis/q1/study_map/study_map.png",
+          "Analysis/q1/study_map/places.csv"
+        ],
+        "places": [
+          {
+            "id": "study",
+            "kind": "study area",
+            "name": "Niwot SNOTEL, CO",
+            "lat": 40.04,
+            "lon": -105.54,
+            "basin_km2": null
+          }
+        ],
+        "basemap": "cartopy",
+        "tables": [
+          {
+            "name": "Study places",
+            "columns": [
+              "id",
+              "kind",
+              "name",
+              "lat",
+              "lon",
+              "basin_mi2"
+            ],
+            "rows": [
+              [
+                "study",
+                "study area",
+                "Niwot SNOTEL, CO",
+                40.04,
+                -105.54,
+                null
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    },
+    {
+      "id": "data_overview",
+      "skill": "hydro-data-overview",
+      "capability": "figure.data_coverage",
+      "purpose": "Record length, coverage and gaps of every dataset",
+      "runtime": "python",
+      "dependsOn": [
+        "swe"
+      ],
+      "status": "complete",
+      "node": null,
+      "params": {
+        "output_dir": "Analysis/q1/data_overview",
+        "display_units": "us"
+      },
+      "claimChecks": [],
+      "claims": {
+        "passed": [],
+        "failed": [],
+        "valid": null
+      },
+      "startedAt": "2026-11-13T16:51:02.618Z",
+      "completedAt": "2026-11-13T16:51:07.538Z",
+      "error": null,
+      "provenanceFile": ".hydroclaw/runs/2026-11-13T16-51-05-003Z_hydro-data-overview.json",
+      "cached": false,
+      "output": {
+        "output_file": "Analysis/q1/data_overview/data_coverage.png",
+        "outputs": [
+          "Analysis/q1/data_overview/data_coverage.png",
+          "Analysis/q1/data_overview/datasets.csv"
+        ],
+        "n_datasets": 1,
+        "min_completeness_pct": 100,
+        "tables": [
+          {
+            "name": "Datasets",
+            "columns": [
+              "label",
+              "source",
+              "interval",
+              "first",
+              "last",
+              "records",
+              "completeness_pct",
+              "longest_gap_days",
+              "version",
+              "retrieved",
+              "questions"
+            ],
+            "rows": [
+              [
+                "Q1  663:CO:SNTL snow.station",
+                "fetch.snow.station",
+                "daily",
+                "1991-10-01",
+                "2024-09-30",
+                12054,
+                100,
+                0,
+                "v1",
+                "2026-11-12",
+                "q1"
+              ]
+            ]
+          }
+        ],
+        "type": "complete"
+      }
+    }
+  ]
+}

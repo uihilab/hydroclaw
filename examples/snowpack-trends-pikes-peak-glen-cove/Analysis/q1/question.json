@@ -1,0 +1,330 @@
+{
+  "id": "q1",
+  "text": "How have peak snow water equivalent, its date and the melt rate changed at this snow station?",
+  "kind": "question",
+  "recipe": "snowpack-trends",
+  "plan": ".hydroclaw/questions/q1/plan.json",
+  "scope": {
+    "places": {
+      "sites": [
+        "07103700"
+      ],
+      "stations": [
+        "1057:CO:SNTL"
+      ],
+      "domains": []
+    },
+    "period": {
+      "start": "2004-10-01",
+      "end": "2026-09-30"
+    },
+    "variables": [
+      {
+        "id": "swe"
+      },
+      {
+        "id": "precipitation"
+      },
+      {
+        "id": "temperature"
+      },
+      {
+        "id": "snow_depth"
+      },
+      {
+        "id": "discharge"
+      }
+    ],
+    "units": "us"
+  },
+  "datasets": [
+    {
+      "id": "snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74",
+      "folder": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74",
+      "step": "swe",
+      "source": "fetch.snow.station",
+      "request": {
+        "elements": [
+          "WTEQ",
+          "PREC",
+          "TAVG",
+          "SNWD"
+        ],
+        "end": "2026-09-30",
+        "start": "2004-10-01",
+        "station": "1057:CO:SNTL"
+      }
+    },
+    {
+      "id": "streamflow-daily_07103700_daily",
+      "folder": "Data/streamflow-daily_07103700_daily",
+      "step": "flow",
+      "source": "fetch.streamflow.daily",
+      "request": {
+        "product": "daily",
+        "site": "07103700"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "swe",
+      "what": "Daily SNOTEL snow water equivalent, precipitation and temperature (station triplet, e.g. 1050:CO:SNTL)",
+      "method": "fetch.snotel@r:snotelr",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74"
+    },
+    {
+      "id": "metrics",
+      "what": "Water-year snowpack metrics; write CSV (date = end of water year, peak_swe_mm, peak_doy, melt_out_doy, melt_rate_mm_day)",
+      "method": "swe.metrics_xclim@python:xclim",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/metrics"
+    },
+    {
+      "id": "trend_peak",
+      "what": "Trend in peak SWE",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_peak"
+    },
+    {
+      "id": "trend_timing",
+      "what": "Trend in the date of peak SWE",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_timing"
+    },
+    {
+      "id": "trend_melt",
+      "what": "Trend in the melt rate",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_melt"
+    },
+    {
+      "id": "flow",
+      "what": "Daily values at a gage (discharge by default; stage with parameter_code 00065)",
+      "method": "hydro-fetch-usgs",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Data/streamflow-daily_07103700_daily"
+    },
+    {
+      "id": "snowfall_frac",
+      "what": "Snowfall fraction of precipitation per water year",
+      "method": "snowfall_fraction.partition_sum@python:xclim",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/snowfall_frac"
+    },
+    {
+      "id": "snow_drought",
+      "what": "Warm and dry snow drought per water year from SWE and precipitation percentiles",
+      "method": "snow_drought.warm_dry@python:scipy",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/snow_drought"
+    },
+    {
+      "id": "rain_on_snow",
+      "what": "Rain-on-snow days from precipitation, temperature and SWE",
+      "method": "ros.musselman2018@python:xclim",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/rain_on_snow"
+    },
+    {
+      "id": "snow_flow_lag",
+      "what": "Lag from peak SWE to the mean date of high flows per water year",
+      "method": "lag.xclim@python:xclim",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74",
+          "streamflow-daily_07103700_daily"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/snow_flow_lag"
+    },
+    {
+      "id": "flow_timing",
+      "what": "Annual streamflow timing (centre of volume, spring pulse onset)",
+      "method": "timing.center_of_volume@r:fasstr",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "streamflow-daily_07103700_daily"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/flow_timing"
+    },
+    {
+      "id": "trend_max_melt",
+      "what": "Monotonic trend test and slope",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_max_melt"
+    },
+    {
+      "id": "trend_season_len",
+      "what": "Monotonic trend test and slope",
+      "method": "hydro-mann-kendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_season_len"
+    },
+    {
+      "id": "trend_sfe_frac",
+      "what": "Monotonic trend test and slope",
+      "method": "trend.mk_hamed_rao@python:pymannkendall",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [
+          "snowfall_frac"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/trend_sfe_frac"
+    },
+    {
+      "id": "fig_swe_regime",
+      "what": "Multi-panel figure comparing places on shared axes",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74"
+        ],
+        "steps": [
+          "metrics"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_swe_regime"
+    },
+    {
+      "id": "fig_melt_attribution",
+      "what": "Multi-panel figure comparing places on shared axes",
+      "method": "figure.multipanel.matplotlib@python:matplotlib",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74",
+          "streamflow-daily_07103700_daily"
+        ],
+        "steps": [
+          "metrics",
+          "snowfall_frac",
+          "snow_drought",
+          "rain_on_snow",
+          "snow_flow_lag",
+          "flow_timing"
+        ],
+        "questions": []
+      },
+      "folder": "Analysis/q1/fig_melt_attribution"
+    },
+    {
+      "id": "study_map",
+      "what": "Map of the study area: gauges, stations and basins, with a locator",
+      "method": "hydro-map-study-area",
+      "status": "ready",
+      "reads": {
+        "datasets": [],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/study_map"
+    },
+    {
+      "id": "data_overview",
+      "what": "Record length, coverage and gaps of every dataset",
+      "method": "hydro-data-overview",
+      "status": "ready",
+      "reads": {
+        "datasets": [
+          "snow-station_1057-co-sntl_2004-10-01_2026-09-30_a35e74",
+          "streamflow-daily_07103700_daily"
+        ],
+        "steps": [],
+        "questions": []
+      },
+      "folder": "Analysis/q1/data_overview"
+    }
+  ],
+  "updatedAt": "2026-11-12T16:54:22.947Z"
+}

@@ -1,0 +1,16 @@
+parameter,value
+area_km2,53.584199999998745
+perimeter_km,55.37999999998021
+basin_length_km,15.588139722237363
+relief_m,1048.075927734375
+relief_ratio,0.06723547173747971
+form_factor,0.22052009526314034
+circularity_ratio,0.21955367572832765
+elongation_ratio,0.5298819733655745
+max_strahler_order,3.0
+stream_count,19.0
+stream_length_km,35.47416664540921
+drainage_density_km_per_km2,0.6620266169021847
+stream_frequency_per_km2,0.3545821342858612
+bifurcation_ratio,5.0
+length_ratio,3.380484813147726

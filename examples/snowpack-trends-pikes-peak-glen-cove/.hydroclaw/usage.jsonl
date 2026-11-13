@@ -1,0 +1,5 @@
+{"at":"2026-11-12T16:27:03.054Z","stage":"analysis","question":"q1","provider":"gemini","model":"gemini-4-argon-low","input":30799,"output":1365,"cacheRead":91034,"cacheCreation":0,"v":2,"weighted":41267}
+{"at":"2026-11-12T16:29:05.835Z","stage":"analysis","question":"q1","provider":"gemini","model":"gemini-4-argon-low","input":34577,"output":1665,"cacheRead":127559,"cacheCreation":0,"v":2,"weighted":48998}
+{"at":"2026-11-12T16:38:16.222Z","stage":"analysis","question":"q1","provider":"gemini","model":"gemini-4-argon-low","input":133942,"output":6454,"cacheRead":1121350,"cacheCreation":0,"v":2,"weighted":252531}
+{"at":"2026-11-12T16:42:31.325Z","stage":"analysis","question":"q1","provider":"gemini","model":"gemini-4-argon-low","input":30127,"output":7664,"cacheRead":81976,"cacheCreation":0,"v":2,"weighted":45989}
+{"at":"2026-11-12T16:55:27.690Z","stage":"analysis","question":"q1","provider":"gemini","model":"gemini-4-argon-low","input":147268,"output":22936,"cacheRead":2206395,"cacheCreation":0,"v":2,"weighted":390844}

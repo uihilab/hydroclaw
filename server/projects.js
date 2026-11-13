@@ -67,7 +67,7 @@ import sqlite3 from 'sqlite3';
 import { open } from 'sqlite';
 import os from 'os';
 import { listAgentSessions, getAgentSessionMessages } from './agent/sessions.js';
-import { HANDOFF_RE, linkedThreads, linkedThreadIds } from './utils/freshTurns.js';
+import { HANDOFF_RE, linkedThreads, linkedThreadIds, allThreadLinks } from './utils/freshTurns.js';
 import { API_PROVIDERS } from './agent/endpoints.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -2132,8 +2132,18 @@ async function getCodexSessions(projectPath, options = {}) {
 
     // Return limited sessions for performance (0 = unlimited for deletion).
     // Threads that continue another conversation (utils/freshTurns.js) show inside it.
+    // A chat continued in linked threads is as recent as its latest thread; otherwise it keeps
+    // its first turn's time, sinks out of the limited list, and the open chat is deselected.
     const linked = await linkedThreadIds();
-    const dedupedSessions = Array.from(new Map(sessions.filter((session) => !linked.has(session.id)).map((session) => [session.id, session])).values());
+    const links = await allThreadLinks();
+    const byId = new Map(sessions.map((session) => [session.id, session]));
+    const dedupedSessions = Array.from(new Map(sessions.filter((session) => !linked.has(session.id)).map((session) => {
+      const threads = (links[session.id] || []).map((id) => byId.get(id)).filter(Boolean);
+      if (!threads.length) return [session.id, session];
+      const latest = Math.max(new Date(session.lastActivity).getTime(), ...threads.map((t) => new Date(t.lastActivity).getTime()));
+      const messageCount = threads.reduce((n, t) => n + (t.messageCount || 0), session.messageCount || 0);
+      return [session.id, { ...session, lastActivity: new Date(latest), messageCount }];
+    })).values()).sort((a, b) => new Date(b.lastActivity) - new Date(a.lastActivity));
     return limit > 0 ? dedupedSessions.slice(0, limit) : dedupedSessions;
 
   } catch (error) {

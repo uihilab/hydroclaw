@@ -1,0 +1,72 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "events",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:35:30.836Z",
+  "finishedAt": "2026-11-13T06:35:31.282Z",
+  "exitCode": 0,
+  "params": {
+    "name": "events",
+    "method_id": "events.hydrograph_metrics@r:hydroEvents",
+    "packages": [
+      "hydroEvents"
+    ],
+    "script": "# Flood-event hydrograph metrics from instantaneous discharge (UTC, m3 s-1).\n# Events: local maxima separated by troughs at least delta_y below the peak (hydroEvents::eventMaxima;\n# negative delta_y is a fraction of the peak), kept when the peak exceeds min_peak. Rising limb: from the\n# event's preceding trough to the peak (hydroEvents::limbs). The rise starts at the last time on the rising\n# limb when discharge is at most Qtrough + rise_start_fraction (Qpeak - Qtrough) (default 0.05), so flat\n# baseflow before the storm is not counted. Rise time = start of rise to peak (h); rate of rise =\n# (Qpeak - Qstart) / rise time (m3 s-1 h-1); unit peak discharge = Qpeak / area (m3 s-1 km-2);\n# Saharia et al. (2017) flashiness = rate of rise / area. With rainfall, the lag time is the time from the\n# centroid of the rainfall in the rain_window_hours before the peak (interval mid-times) to the peak.\n# Inputs: file (date, discharge), precipitation (optional; date, precipitation), site (optional; drainage_area).\n# Params: delta_y, min_peak, drainage_area_km2, rain_window_hours, rise_start_fraction.\np <- inputs()\nif (is.null(p$file)) fail(\"input 'file' (instantaneous discharge) is missing\")\nd <- read.csv(p$file, check.names = FALSE)\nif (!all(c(\"date\", \"discharge\") %in% names(d))) fail(sprintf(\"the discharge file needs date and discharge columns (columns: %s)\", paste(names(d), collapse = \", \")))\nd$t <- as.POSIXct(sub(\"Z$\", \"\", d$date), format = \"%Y-%m-%dT%H:%M:%S\", tz = \"UTC\")\nd <- d[!is.na(d$t) & is.finite(d$discharge), ]\nd <- d[order(d$t), ]\nif (nrow(d) < 10) fail(\"fewer than 10 valid discharge values\")\nq <- d$discharge; tt <- d$t\nstep <- stats::median(as.numeric(diff(tt), units = \"mins\"))\ndy <- if (is.null(p$delta_y)) -0.5 else as.numeric(p$delta_y)\nev <- hydroEvents::eventMaxima(q, delta.y = dy, delta.x = 1, threshold = -1, out.style = \"summary\")\nif (is.null(ev) || !nrow(ev)) fail(\"no events found; lower delta_y\")\nlb <- hydroEvents::limbs(data = q, dates = NULL, events = ev, to.plot = FALSE)\narea <- p$drainage_area_km2\nif (is.null(area) && !is.null(p$site)) {\n  s <- read.csv(p$site, check.names = FALSE)\n  col <- grep(\"^drainage_area\", names(s), value = TRUE)[1]\n  if (!is.na(col)) area <- as.numeric(s[[col]][1])\n}\narea <- if (is.null(area)) NA_real_ else as.numeric(area)\nrain <- NULL\nif (!is.null(p$precipitation)) {\n  r <- read.csv(p$precipitation, check.names = FALSE)\n  pc <- if (\"precipitation\" %in% names(r)) \"precipitation\" else grep(\"^precipitation\", names(r), value = TRUE)[1]\n  # rainfall times may come with or without seconds (domain means are written as YYYY-MM-DDTHH:MM)\n  r$t <- as.POSIXct(sub(\"Z$\", \"\", r$date), format = \"%Y-%m-%dT%H:%M:%S\", tz = \"UTC\")\n  r$t[is.na(r$t)] <- as.POSIXct(sub(\"Z$\", \"\", r$date[is.na(r$t)]), format = \"%Y-%m-%dT%H:%M\", tz = \"UTC\")\n  r <- r[!is.na(r$t) & is.finite(r[[pc]]), ]\n  rstep <- stats::median(as.numeric(diff(sort(unique(r$t))), units = \"secs\"))\n  rain <- data.frame(mid = r$t - rstep / 2, p = r[[pc]])\n}\nwin <- if (is.null(p$rain_window_hours)) 24 else as.numeric(p$rain_window_hours)\nminpk <- if (is.null(p$min_peak)) -Inf else as.numeric(p$min_peak)\nfr <- if (is.null(p$rise_start_fraction)) 0.05 else as.numeric(p$rise_start_fraction)\nrows <- list()\nfor (k in seq_len(nrow(lb))) {\n  i0 <- lb$ris.srt[k]; ip <- lb$ris.end[k]; i1 <- lb$fal.end[k]\n  if (q[ip] <= minpk || ip <= i0) next\n  low <- which(q[i0:ip] <= q[i0] + fr * (q[ip] - q[i0]))\n  is <- i0 + max(low) - 1\n  rise_h <- as.numeric(difftime(tt[ip], tt[is], units = \"hours\"))\n  gaps <- as.numeric(diff(tt[is:ip]), units = \"mins\")\n  after <- if (ip < length(tt)) as.numeric(difftime(tt[ip + 1], tt[ip], units = \"mins\")) else NA_real_\n  rate <- (q[ip] - q[is]) / rise_h\n  lag <- NA_real_; rain_mm <- NA_real_\n  if (!is.null(rain)) {\n    w <- rain[rain$mid > tt[ip] - win * 3600 & rain$mid <= tt[ip], ]\n    if (nrow(w) && sum(w$p) > 0) {\n      cen <- sum(as.numeric(w$mid) * w$p) / sum(w$p)\n      lag <- (as.numeric(tt[ip]) - cen) / 3600; rain_mm <- sum(w$p)\n    }\n  }\n  rows[[length(rows) + 1]] <- data.frame(\n    date = format(tt[i0], \"%Y-%m-%dT%H:%M:%SZ\", tz = \"UTC\"), rise_start = format(tt[is], \"%Y-%m-%dT%H:%M:%SZ\", tz = \"UTC\"), peak_time = format(tt[ip], \"%Y-%m-%dT%H:%M:%SZ\", tz = \"UTC\"),\n    end = format(tt[i1], \"%Y-%m-%dT%H:%M:%SZ\", tz = \"UTC\"), discharge = q[ip], discharge_at_trough = q[i0], discharge_at_rise_start = q[is],\n    trough_to_peak_hours = round(as.numeric(difftime(tt[ip], tt[i0], units = \"hours\")), 3),\n    hydrograph_rise_time = round(rise_h, 3), discharge_rise_rate = round(rate, 3),\n    unit_discharge = if (is.finite(area)) round(q[ip] / area, 4) else NA_real_,\n    flashiness_saharia = if (is.finite(area)) round(rate / area, 5) else NA_real_,\n    lag_time = round(lag, 3), event_rainfall_mm = rain_mm,\n    gap_on_rising_limb = length(gaps) > 0 && max(gaps) > 3 * step, gap_after_peak = is.finite(after) && after > 3 * step)\n}\nif (!length(rows)) fail(\"no event peaks exceed min_peak\")\nres <- do.call(rbind, rows)\npath <- out(\"flood_event_metrics.csv\"); write.csv(res, path, row.names = FALSE)\nbig <- res[which.max(res$discharge), ]\ncomplete(list(output_file = path, events = nrow(res), sampling_minutes = step, drainage_area_km2 = area,\n  delta_y = dy, rise_start_fraction = fr, min_peak = if (is.finite(minpk)) minpk else NULL, rain_window_hours = win, rainfall = !is.null(rain),\n  largest_peak = big$discharge, largest_peak_time = big$peak_time, largest_rise_time_h = big$hydrograph_rise_time,\n  largest_rise_rate = big$discharge_rise_rate, largest_unit_discharge = big$unit_discharge, largest_lag_time_h = big$lag_time,\n  events_with_gaps = sum(res$gap_on_rising_limb | res$gap_after_peak), functions = \"hydroEvents::eventMaxima, hydroEvents::limbs\"))\n",
+    "inputs": {
+      "file": "Data\\streamflow-instantaneous_08165500_2025-06-03_2025-07-10_b86a0d\\discharge_instantaneous.csv",
+      "precipitation": "Analysis\\q1\\qpe_basin\\basin_mean_precipitation.csv",
+      "drainage_area_km2": 745.9,
+      "delta_y": -0.5,
+      "rain_window_hours": 24
+    },
+    "output_dir": "Analysis/q1/events",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/events/flood_event_metrics.csv": "a75b3285a4536539e3ab8fb608dad9291781490be94d3e0483725e4485044e7e"
+  },
+  "result": {
+    "output_file": "Analysis/q1/events/flood_event_metrics.csv",
+    "events": 5,
+    "sampling_minutes": 5,
+    "drainage_area_km2": 745.9,
+    "delta_y": -0.5,
+    "rise_start_fraction": 0.05,
+    "min_peak": null,
+    "rain_window_hours": 24,
+    "rainfall": true,
+    "largest_peak": 6626.142102528,
+    "largest_peak_time": "2025-07-04T10:10:00Z",
+    "largest_rise_time_h": 1.833,
+    "largest_rise_rate": 3459.804,
+    "largest_unit_discharge": 8.8834,
+    "largest_lag_time_h": 2.595,
+    "events_with_gaps": 1,
+    "functions": "hydroEvents::eventMaxima, hydroEvents::limbs",
+    "script": ".hydroclaw/scripts/20261113T063531Z_events.R",
+    "packages": {
+      "hydroEvents": "0.13.0"
+    },
+    "method_id": "events.hydrograph_metrics@r:hydroEvents",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}

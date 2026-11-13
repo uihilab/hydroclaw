@@ -1,0 +1,45 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-fetch",
+  "run": null,
+  "startedAt": "2026-11-13T16:23:11.109Z",
+  "finishedAt": "2026-11-13T16:23:12.139Z",
+  "exitCode": 0,
+  "params": {
+    "script": "import inspect\nimport hydro_style\ncomplete({'unit_members':[x for x in dir(hydro_style) if 'unit' in x.lower() or 'scope' in x.lower()], 'show_doc':hydro_style.show.__doc__, 'module_doc':hydro_style.__doc__})",
+    "name": "figure_units_interface",
+    "inputs": {},
+    "packages": [
+      "matplotlib"
+    ]
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "unit_members": [
+      "UNIT_SUFFIX",
+      "unit"
+    ],
+    "show_doc": "SI values in the study's units (numbers, numpy arrays and pandas objects).\nsi: the SI unit the values are in when it is not the quantity's own (e.g. 'm²' for area).",
+    "module_doc": "\ncompute/skills/_shared/hydro_style.py\n─────────────────────────────────────\nHydroClaw's publication figure style, used by every figure-producing skill\nand available to method scripts run by hydro-run-python\n(`from hydro_style import ...`).\n\nIt follows the figures4papers conventions (Chen Liu, github.com/ChenLiu-1996/\nfigures4papers, CC BY-NC 4.0) as curated for hydrology in HydroSuiteAnalysis\n(scripts/pipeline/fig_style.py): Helvetica/Arial sans-serif, no top/right\nspines, frameless legends, minimal or no grid, white background, tight layout\nwith pad 2, 300 dpi (editable SVG text), and the blue / red / green / neutral\nsemantic palette.\n\nSemantics (keep them consistent across figures in a paper):\n  reference dataset   → blue_main   (e.g. AORC)\n  evaluated dataset   → red_strong  (e.g. NLDAS-3)\n  observations        → neutral_dark (e.g. GHCN stations)\n  improvements        → greens; contrasts/thresholds → reds; background → neutral\n\nUsage:\n    from hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, DEFAULT_COLORS\n    apply_publication_style()                      # once, before creating figures\n    fig, ax = plt.subplots(figsize=(7, 4))\n    ax.plot(x, y_ref, color=ROLE_COLORS['reference'], label='AORC')\n    finalize_figure(fig, 'Figures/precip_climatology.png', formats=['png', 'pdf'])\n",
+    "script": ".hydroclaw/scripts/20261113T162312Z_figure_units_interface.py",
+    "script_sha256": "1fd730ed1a454c1cb09f93063012b0a6e1e7f56402c22b5eeae0aa457a093e2c",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": null,
+    "type": "complete"
+  }
+}

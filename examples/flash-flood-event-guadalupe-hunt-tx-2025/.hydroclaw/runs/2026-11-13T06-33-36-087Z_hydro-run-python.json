@@ -1,0 +1,62 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "<hydroclaw>\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794551608893-8856bc",
+    "step": "basin",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-13T06:33:36.087Z",
+  "finishedAt": "2026-11-13T06:33:43.369Z",
+  "exitCode": 0,
+  "params": {
+    "name": "basin",
+    "method_id": "py-pynhd",
+    "packages": [
+      "pynhd",
+      "pygeohydro"
+    ],
+    "script": "import os\n# Use the PROJ/GDAL data bundled with the venv's rasterio/pyproj, not a system install's.\nfor k in ('PROJ_LIB', 'PROJ_DATA', 'GDAL_DATA'): os.environ.pop(k, None)\nimport json\nimport pandas as pd\nfrom pynhd import NLDI\n# Upstream basin of a USGS gage (or of the NHDPlus flowline at a point) from the NLDI: the\n# NHDPlus V2 catchments upstream of the gage, aggregated to one polygon; area on EPSG:5070.\np = inputs()\nsite = str(p.get('site') or '').strip().upper().replace('USGS-', '')\nnldi = NLDI()\nif site:\n    basin = nldi.get_basins(site, split_catchment=bool(p.get('split_catchment', False)))\n    outlet = {'site': site}\nelse:\n    if p.get('lat') is None or p.get('lon') is None:\n        fail('geo.basin.delineate needs a USGS site, or lat and lon')\n    lon, lat = float(p['lon']), float(p['lat'])\n    # NHDPlus V2 catchment that contains the point; its featureid is the flowline COMID\n    from pynhd import WaterData\n    from shapely.geometry import Point\n    c = WaterData('catchmentsp').bygeom(Point(lon, lat), 4326)\n    if c is None or c.empty:\n        fail(f'no NHDPlus catchment contains ({lon}, {lat})')\n    comid = str(int(c['featureid'].iloc[0]))\n    basin = nldi.get_basins(comid, fsource='comid')\n    outlet = {'comid': comid, 'lat': lat, 'lon': lon}\nif basin is None or basin.empty:\n    fail(f'the NLDI returned no basin for {outlet}')\nbasin = basin.reset_index().to_crs(4326)\narea = float(basin.to_crs(5070).area.sum() / 1e6)\nrow = {**outlet, 'area_km2': round(area, 3)}\nif site:\n    # The gage's published drainage area (NWIS site file), the check the capability asks for.\n    try:\n        import pygeohydro\n        info = pygeohydro.NWIS().get_info({'site': site}, expanded=True)\n        da = pd.to_numeric(info['drain_area_va'], errors='coerce').dropna()\n        if len(da):\n            row['usgs_drainage_area_km2'] = round(float(da.iloc[0]) * 2.589988, 3)\n            row['difference_pct'] = round(100 * (area - row['usgs_drainage_area_km2']) / row['usgs_drainage_area_km2'], 2)\n    except Exception as e:\n        row['usgs_drainage_area_note'] = f'NWIS site file not read: {type(e).__name__}'\ngj = out('basin.geojson')\nbasin.to_file(gj, driver='GeoJSON')\nattrs = out('basin_attributes.csv')\npd.DataFrame([row]).to_csv(attrs, index=False)\ncomplete({'output_file': str(gj), 'attributes_file': str(attrs), 'source': 'USGS NLDI via pynhd.NLDI.get_basins', **row})\n",
+    "inputs": {
+      "site": "08165500",
+      "lat": 30.0622,
+      "lon": -99.3214
+    },
+    "output_dir": "Analysis/q1/basin",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis\\q1\\basin\\basin.geojson": "347c4d6b797a2bc217ea9483dec01947ecc0ee46067dc340431a88c594abd445"
+  },
+  "result": {
+    "output_file": "Analysis\\q1\\basin\\basin.geojson",
+    "attributes_file": "Analysis\\q1\\basin\\basin_attributes.csv",
+    "source": "USGS NLDI via pynhd.NLDI.get_basins",
+    "site": "08165500",
+    "area_km2": 744.184,
+    "usgs_drainage_area_km2": 745.917,
+    "difference_pct": -0.23,
+    "script": ".hydroclaw/scripts/20261113T063336Z_basin.py",
+    "script_sha256": "6c99db20079fe49af391a9fda9a1689cc58f95849c35e99bb7f3445ffb3b4bb2",
+    "packages": {
+      "pynhd": "0.19.4",
+      "pygeohydro": "0.19.4"
+    },
+    "method_id": "py-pynhd",
+    "type": "complete"
+  }
+}

@@ -316,6 +316,10 @@
         "cn": {
           "type": "table<static,*>[curve_number]:attributes",
           "optional": true
+        },
+        "impervious": {
+          "type": "table<static,*>[impervious_cover]:attributes",
+          "optional": true
         }
       },
       "out": {
@@ -351,7 +355,8 @@
         "pitfalls": [
           "The CN method is an event method: cumulative rainfall must restart with each storm; run it on one event at a time, not on a continuous multi-day record.",
           "Below about 12 mm (0.5 in) of rainfall, runoff is very sensitive to CN and Ia; TR-55 cautions against CN runoff for such small storms and for CN below 40.",
-          "Moving from Ia = 0.2S to Ia = 0.05S needs the Hawkins/Woodward CN conversion; keeping the same CN with 0.05 overstates runoff."
+          "Moving from Ia = 0.2S to Ia = 0.05S needs the Hawkins/Woodward CN conversion; keeping the same CN with 0.05 overstates runoff.",
+          "Taking NLCD total impervious area as directly connected (CN 98) gives an upper bound on runoff; TR-55 figure 2-4 lowers the composite CN for unconnected impervious area."
         ]
       }
     },
@@ -1069,7 +1074,7 @@
     },
     "urban.flowpath.whitebox": {
       "capability": "urban.flowpath.longest",
-      "label": "Longest flow path by D8 flow distance (WhiteboxTools LongestFlowpath)",
+      "label": "Longest flow path by D8 flow distance (WhiteboxTools LongestFlowpath, pysheds)",
       "procedure": "Compute D8 flow directions on the conditioned DEM; within each basin raster, find the cell with the greatest downstream flow distance to the basin outlet; trace the D8 path from that cell to the outlet; its length is the longest flow path and its mean slope is the elevation drop divided by the length.",
       "references": [
         "Lindsay2016gat"
@@ -1085,7 +1090,8 @@
           "runtime": "python",
           "package": "pysheds",
           "function": "pysheds.grid.Grid.distance_to_outlet",
-          "call": "grid.distance_to_outlet(x, y, fdir).max()"
+          "call": "grid.distance_to_outlet(x, y, fdir).max()",
+          "script": "python/urban.flowpath.d8.py"
         }
       ],
       "validation": [
@@ -1248,7 +1254,8 @@
           "runtime": "python",
           "package": "numpy",
           "function": "numpy.convolve",
-          "call": "np.convolve(excess_mm, uh_m3s_per_mm, mode='full')"
+          "call": "np.convolve(excess_mm, uh_m3s_per_mm, mode='full')",
+          "script": "python/urban.hydrograph.convolve.py"
         },
         {
           "runtime": "r",
@@ -1258,6 +1265,11 @@
         }
       ],
       "validation": [
+        {
+          "kind": "check_values",
+          "source": "NEH 630 chapter 16 (2007) example 16-1, tables 16-3 and 16-4 (pp. 16-11 to 16-12): 0.3-h incremental runoff (CN 85) convolved with the 0.3-h unit hydrograph; composite peak 2,356 ft3/s at 6.3 h",
+          "url": "https://directives.nrcs.usda.gov/sites/default/files2/1720461096/Chapter%2016%20-%20Hydrographs.pdf"
+        },
         {
           "kind": "cross_implementation",
           "source": "numpy.convolve versus R stats::convolve(type = 'open') on the same excess and unit hydrograph"

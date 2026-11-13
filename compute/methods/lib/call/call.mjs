@@ -26,6 +26,8 @@ function table(key) {
 function column(key, col) {
   const t = table(key);
   col = col || p[`${key}_column`] || p.column;
+  // the call spec's default column is absent: the plan names the file's own column
+  if (col && !t.head.includes(col) && t.head.includes(p[`${key}_column`])) col = p[`${key}_column`];
   const numeric = (h) => t.cols[h].every((c) => c === '' || c === 'NA' || Number.isFinite(Number(c)));
   if (col && !t.head.includes(col)) fail(`input '${key}' has no column '${col}' (columns: ${t.head.join(', ')})`);
   if (!col) {

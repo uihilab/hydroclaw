@@ -1,0 +1,4 @@
+scenario,manning_n,extent_km2,extent_mi2,max_depth_m,max_depth_ft,csi_vs_baseline
+low_roughness,0.025,1.6245,0.6272,4.316,14.16,0.9637
+baseline,0.035,1.6857,0.6509,4.338,14.23,1.0
+high_roughness,0.05,1.791,0.6915,4.452,14.61,0.9412

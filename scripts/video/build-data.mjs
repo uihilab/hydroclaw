@@ -26,14 +26,18 @@ const lib = await libraryEntries();
 // Layout (world units, origin at the centre): domains on an ellipse around the shared domain;
 // families, capabilities as golden-angle spirals; methods and implementations around their parent;
 // datasets on each domain's outer ring.
+// Nine scientific domains every 40 degrees on an ellipse (x 1.1, y 0.72), starting at the top.
 const DOMAINS = [
   ['glue', 'Shared methodology', 0, 0],
-  ['hydrology', 'Hydrology', -0.6, -0.66],
-  ['hydroclimate', 'Hydroclimate', 0.58, -0.66],
-  ['ocean_coastal', 'Ocean and coastal', 1.05, 0.04],
-  ['water_quality', 'Water quality', 0.58, 0.72],
-  ['geospatial', 'Geospatial analysis', -0.58, 0.72],
-  ['statistics', 'Statistical methods', -1.05, 0.04],
+  ['hydroclimate', 'Hydroclimate', 0, -0.72],
+  ['snow', 'Snow and ice', 0.707, -0.552],
+  ['ocean_coastal', 'Ocean and coastal', 1.083, -0.125],
+  ['flash_flood', 'Flash floods', 0.953, 0.36],
+  ['water_quality', 'Water quality', 0.376, 0.677],
+  ['urban', 'Urban hydrology', -0.376, 0.677],
+  ['geospatial', 'Geospatial analysis', -0.953, 0.36],
+  ['statistics', 'Statistical methods', -1.083, -0.125],
+  ['hydrology', 'Hydrology', -0.707, -0.552],
 ];
 const W = 1000, H = 600;
 const GA = Math.PI * (3 - Math.sqrt(5));

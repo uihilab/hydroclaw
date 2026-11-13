@@ -14,9 +14,14 @@
       "lat",
       "lon",
       "period.start",
-      "period.end"
+      "period.end",
+      "event_date"
     ],
-    "minYears": 6
+    "minYears": 6,
+    "fields": {
+      "event_date": "Date the fire was contained (or ignited): splits the record into before and after",
+      "event_label": "Name of the fire, shown on the figures (optional)"
+    }
   },
   "steps": [
     {
@@ -87,11 +92,29 @@
       "dependsOn": [
         "events"
       ],
-      "purpose": "Runoff coefficients and event peaks before against after the fire (ask the user for the fire date and pass it as split_date)",
+      "purpose": "Runoff coefficients of events before and after the fire (Mann-Whitney U, two-sided)",
       "params": {
         "file": "{steps.events.output_file}",
         "test": "mann_whitney",
-        "alternative": "two-sided"
+        "alternative": "two-sided",
+        "file_column": "runoff_coefficient",
+        "split_date": "{scope.event_date}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "before_after_peaks",
+      "capability": "stats.two_sample",
+      "dependsOn": [
+        "events"
+      ],
+      "purpose": "Event peak discharge before and after the fire (Mann-Whitney U, two-sided)",
+      "params": {
+        "file": "{steps.events.output_file}",
+        "test": "mann_whitney",
+        "alternative": "two-sided",
+        "file_column": "peak_cfs",
+        "split_date": "{scope.event_date}"
       },
       "paperSection": "results"
     },
@@ -105,9 +128,15 @@
       "params": {
         "files": "{steps.events.output_file}",
         "col": "runoff_coefficient",
-        "title": "Event runoff coefficients",
         "ylabel": "Runoff coefficient (-)",
-        "output_name": "event_runoff_coefficients"
+        "output_name": "event_runoff_coefficients",
+        "mark_dates": [
+          {
+            "date": "{scope.event_date}",
+            "label": "{scope.event_label?}"
+          }
+        ],
+        "kind": "events"
       },
       "paperSection": "figures"
     }

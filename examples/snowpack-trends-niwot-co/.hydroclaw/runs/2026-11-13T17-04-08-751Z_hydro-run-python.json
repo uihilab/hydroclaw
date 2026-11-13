@@ -1,0 +1,62 @@
+{
+  "skill": "hydro-run-python",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "353a9be9924bcf39b97796383111befc91ece2e9e80e7ff1c1710e4c37ccbdab",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "python",
+  "runtimeVersion": "Python 3.13.7",
+  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "capabilities": [],
+  "method": "Method script against an established package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794589448006-5bd68f",
+    "step": "fig_daily",
+    "questionId": "q1",
+    "startedBy": "agent"
+  },
+  "startedAt": "2026-11-13T17:04:08.751Z",
+  "finishedAt": "2026-11-13T17:04:11.239Z",
+  "exitCode": 0,
+  "params": {
+    "name": "fig_daily",
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "packages": [
+      "matplotlib"
+    ],
+    "imports": [
+      "matplotlib"
+    ],
+    "script": "\nimport pandas as pd\nimport numpy as np\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nfrom hydro_style import apply_publication_style, finalize_figure, PALETTE, ROLE_COLORS, show, label\napply_publication_style()\np=inputs()\n\ndf=pd.read_csv(p[\"file\"])\ndates=pd.to_datetime(df[p.get(\"date_col\",\"date\")])\ny=pd.to_numeric(df[p[\"column\"]],errors=\"coerce\").to_numpy()\nyy=show(y,\"depth\")\nfig,ax=plt.subplots(figsize=(7.2,3.5))\nif p.get(\"annual\",False):\n    ax.plot(dates.dt.year,yy,\"o-\",color=PALETTE[\"blue_main\"],ms=3,lw=1)\n    ax.set_xlabel(\"Water year\")\nelse:\n    ax.plot(dates,yy,color=PALETTE[\"blue_main\"],lw=.65)\n    ax.set_xlabel(\"Date\")\nax.set_ylabel(label(p[\"quantity_label\"],\"depth\")); ax.margins(x=.02,y=.08)\nname=p[\"output_name\"]; finalize_figure(fig,out(name+\".png\"))\nfig.savefig(out(name+\".pdf\"),format=\"pdf\",dpi=300,bbox_inches=\"tight\")\ncomplete({\"figure\":out(name+\".png\"),\"pdf\":out(name+\".pdf\")})\n",
+    "inputs": {
+      "file": "Data/snow-station_663-co-sntl_1991-10-01_2024-09-30_a35e74/snotel_daily.csv",
+      "value_col": "swe_mm",
+      "file_column": "swe_mm",
+      "column": "swe_mm",
+      "col": "swe_mm",
+      "date_col": "date",
+      "ylabel": "Snow water equivalent (in)",
+      "output_name": "daily_swe",
+      "quantity_label": "Snow water equivalent"
+    },
+    "output_dir": "Analysis/q1/fig_daily",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {},
+  "result": {
+    "figure": "Analysis\\q1\\fig_daily\\daily_swe.png",
+    "pdf": "Analysis\\q1\\fig_daily\\daily_swe.pdf",
+    "script": ".hydroclaw/scripts/20261113T170409Z_fig_daily.py",
+    "script_sha256": "46aa5a40c0d14e3cf967976d99468c1bfc323b6d4e5e4c8ba19a20c018612ac5",
+    "packages": {
+      "matplotlib": "3.11.2"
+    },
+    "method_id": "figure.timeseries.matplotlib@python:matplotlib",
+    "type": "complete"
+  }
+}

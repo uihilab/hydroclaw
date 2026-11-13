@@ -1,0 +1,83 @@
+{
+  "skill": "hydro-run-r",
+  "skillVersion": "1.0.0",
+  "entrypointSha256": "2757c04092750196105548edeb9ece9a257bc116160b1b54fdc12313debd98ca",
+  "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
+  "runtime": "r",
+  "runtimeVersion": "Rscript (R) version 4.6.0 (2026-04-24)",
+  "interpreter": "C:\\Program Files\\R\\R-4.6.0\\bin\\Rscript.exe",
+  "capabilities": [],
+  "method": "Method script against an established R package (see method_id and packages in the run record)",
+  "references": [],
+  "skillScope": "core",
+  "skillStatus": "core",
+  "source": null,
+  "via": "hydro-swarm",
+  "run": {
+    "swarmId": "swarm-1794517400816-64dc0f",
+    "step": "forecast",
+    "questionId": "q1",
+    "startedBy": "page"
+  },
+  "startedAt": "2026-11-12T21:03:40.237Z",
+  "finishedAt": "2026-11-12T21:03:45.274Z",
+  "exitCode": 0,
+  "params": {
+    "name": "forecast",
+    "method_id": "wsf.pcr_garen1992@r:pls",
+    "packages": [
+      "pls"
+    ],
+    "script": "# Output rows are dated by the last day of the target period. Seasonal water-supply forecast by\n# principal-components regression (Garen 1992; NRCS practice),\n# with pls::pcr (Mevik and Wehrens 2007). For each water year the predictors are, at every snow\n# station, SWE on the forecast date and precipitation accumulated from the start of the water year\n# through that date; the target is the streamflow volume (m3) over the target period. Predictors\n# are standardized; the number of components is the one with the lowest leave-one-out (jackknife)\n# RMSE unless n_components is given. Hindcasts are the leave-one-out predictions; forecast\n# quantiles for each exceedance probability are the fitted value plus the standard normal quantile\n# of the non-exceedance probability times the jackknife standard error (Garen 1992).\n# Inputs: predictors = daily station CSV (long format with a station column), or a list of station\n# files, with\n# SWE (snow_water_equivalent[_mm|_in], swe) and accumulated water-year precipitation\n# (precipitation_cumulative[_mm]) or complete daily precipitation (precipitation[_mm|_in], prcp);\n# flow = daily discharge (discharge [m3 s-1], discharge_cms or discharge_cfs, flow_cfs).\n# Params: forecast_date (04-01), target_period ([\"04-01\", \"07-31\"]), n_components, exceedance\n# ([0.1, 0.3, 0.5, 0.7, 0.9]), year_start_month (10), min_years (15).\nsuppressPackageStartupMessages(library(pls))\np <- inputs()\nnum <- function(v, d) if (is.null(v)) d else as.numeric(unlist(v))\nfd <- if (is.null(p$forecast_date)) \"04-01\" else p$forecast_date\ntp <- if (is.null(p$target_period)) c(\"04-01\", \"07-31\") else unlist(p$target_period)\nexc <- num(p$exceedance, c(0.1, 0.3, 0.5, 0.7, 0.9))\nm0 <- num(p$year_start_month, 10)\nminy <- num(p$min_years, 15)\nread_dated <- function(key) {\n  if (is.null(p[[key]])) fail(sprintf(\"input '%s' is missing\", key))\n  read_dated_path(p[[key]], key)\n}\nread_dated_path <- function(path, key) {\n  x <- utils::read.csv(path, check.names = FALSE)\n  dc <- names(x)[tolower(names(x)) %in% c(\"date\", \"datetime\", \"time\")][1]\n  if (is.na(dc)) fail(sprintf(\"input '%s' has no date column\", key))\n  x$.date <- as.Date(substr(as.character(x[[dc]]), 1, 10)); x[!is.na(x$.date), ]\n}\nto_mm <- c(mm = 1, cm = 10, m = 1000, `in` = 25.4)\npick <- function(x, names_, units, what) {\n  for (n in names_) {\n    if (n %in% tolower(names(x))) return(list(col = names(x)[tolower(names(x)) == n][1], f = 1))\n    cand <- names(x)[startsWith(tolower(names(x)), paste0(n, \"_\")) & substring(tolower(names(x)), nchar(n) + 2) %in% names(units)]\n    if (length(cand) == 1) return(list(col = cand, f = units[[substring(tolower(cand), nchar(n) + 2)]]))\n  }\n  fail(sprintf(\"no %s column (columns: %s)\", what, paste(names(x), collapse = \", \")))\n}\n# predictors: one long-format file, or several station files (one per fetch step)\npf <- unlist(p$predictors)\nif (!length(pf)) fail(\"input 'predictors' is missing\")\npr <- do.call(rbind, lapply(seq_along(pf), function(i) {\n  x <- read_dated_path(pf[[i]], \"predictors\")\n  if (!\"station\" %in% names(x)) x$station <- if (length(pf) > 1) sprintf(\"station%d\", i) else \"station\"\n  x[, unique(c(\".date\", \"station\", setdiff(names(x), c(\".date\", \"station\"))))]\n}))\nif (!\"station\" %in% names(pr)) pr$station <- \"station\"\nsw <- pick(pr, c(\"snow_water_equivalent\", \"swe\", \"wteq\"), to_mm, \"SWE\")\n# water-year-to-date precipitation: the accumulated gauge (SNOTEL PREC, precipitation_cumulative) on the\n# forecast date when the file has it, otherwise the sum of daily precipitation over complete windows\npc <- tryCatch(pick(pr, c(\"precipitation_cumulative\"), to_mm, \"accumulated precipitation\"), error = function(e) NULL)\npp <- if (is.null(pc)) pick(pr, c(\"precipitation\", \"prcp\", \"precip\"), to_mm, \"daily precipitation\") else NULL\nq <- read_dated(\"flow\")\nqq <- pick(q, c(\"discharge\", \"flow\", \"streamflow\"), c(cms = 1, m3s = 1, cfs = 0.028316846592), \"discharge\")\nwy <- function(d) as.integer(format(d, \"%Y\")) + (as.integer(format(d, \"%m\")) >= m0 & m0 > 1)\nday_in <- function(y, mmdd) { m <- as.integer(substr(mmdd, 1, 2)); as.Date(sprintf(\"%d-%s\", if (m >= m0 && m0 > 1) y - 1 else y, mmdd)) }\nyears <- sort(unique(wy(pr$.date)))\nrows <- list()\nfor (y in years) {\n  t <- day_in(y, fd); s0 <- day_in(y, sprintf(\"%02d-01\", m0))\n  r <- list(water_year = y)\n  for (st in unique(pr$station)) {\n    x <- pr[pr$station == st, ]\n    tag <- gsub(\"[^A-Za-z0-9]+\", \"_\", st)\n    v <- x[[sw$col]][x$.date == t] * sw$f\n    r[[paste0(\"swe_\", tag)]] <- if (length(v) == 1) v else NA\n    if (!is.null(pc)) {\n      a <- x[[pc$col]][x$.date == t] * pc$f\n      r[[paste0(\"wytd_precip_\", tag)]] <- if (length(a) == 1) a else NA\n    } else {\n      pv <- x[[pp$col]][x$.date >= s0 & x$.date <= t] * pp$f\n      r[[paste0(\"wytd_precip_\", tag)]] <- if (sum(is.finite(pv)) == as.numeric(t - s0) + 1) sum(pv) else NA\n    }\n  }\n  a <- day_in(y, tp[1]); b <- day_in(y, tp[2])\n  qw <- q[q$.date >= a & q$.date <= b, ]\n  r$volume_m3 <- if (nrow(qw) == as.numeric(b - a) + 1 && all(is.finite(qw[[qq$col]]))) sum(qw[[qq$col]] * qq$f) * 86400 else NA\n  rows[[length(rows) + 1]] <- r\n}\ntab <- do.call(rbind, lapply(rows, as.data.frame))\npreds <- setdiff(names(tab), c(\"water_year\", \"volume_m3\"))\nok <- stats::complete.cases(tab[, preds, drop = FALSE])\ntrain <- tab[ok & is.finite(tab$volume_m3), ]\nif (nrow(train) < miny) fail(sprintf(\"%d years have all predictors and the target volume; at least %d are needed\", nrow(train), miny))\nX <- train[, preds, drop = FALSE]\nmaxc <- min(length(preds), nrow(train) - 2)\nfit <- pcr(volume_m3 ~ ., data = cbind(volume_m3 = train$volume_m3, X), ncomp = maxc, scale = TRUE, validation = \"LOO\")\ncv <- RMSEP(fit, estimate = \"CV\", intercept = FALSE)$val[1, 1, ]\nk <- if (!is.null(p$n_components)) as.integer(p$n_components) else as.integer(which.min(cv))\nloo <- fit$validation$pred[, 1, k]\nse <- sqrt(mean((train$volume_m3 - loo)^2))\nnse_loo <- 1 - sum((train$volume_m3 - loo)^2) / sum((train$volume_m3 - mean(train$volume_m3))^2)\nallx <- tab[ok, , drop = FALSE]\nfitted_all <- as.numeric(predict(fit, newdata = allx[, preds, drop = FALSE], ncomp = k))\nres <- data.frame(date = format(vapply(allx$water_year, function(y) as.numeric(day_in(y, tp[2])), 0) + as.Date(\"1970-01-01\")), water_year = allx$water_year, observed_volume_m3 = allx$volume_m3, fitted_m3 = round(fitted_all))\nres$loo_hindcast_m3 <- NA; res$loo_hindcast_m3[match(train$water_year, res$water_year)] <- round(loo)\nfor (e in exc) res[[sprintf(\"exceed_%02d_m3\", round(100 * e))]] <- round(pmax(0, fitted_all + stats::qnorm(1 - e) * se))\npath <- out(\"water_supply_forecast.csv\"); utils::write.csv(res, path, row.names = FALSE)\nco <- coef(fit, ncomp = k, intercept = TRUE)[, 1, 1]\nmodel <- list(method = \"principal-components regression (pls::pcr), predictors standardized\", ncomp = k, predictors = preds,\n              coefficients_original_scale = as.list(co), jackknife_se_m3 = se, loo_nse = nse_loo, loo_rmsep_by_ncomp = as.list(cv),\n              years = nrow(train), forecast_date = fd, target_period = tp, exceedance = exc)\nmpath <- out(\"forecast_model.json\")\nwriteLines(jsonlite::toJSON(model, auto_unbox = TRUE, digits = NA, pretty = TRUE), mpath)\ncomplete(list(output_file = path, outputs = list(model = mpath), years_fitted = nrow(train), predictors = preds, ncomp = k,\n              jackknife_se_m3 = round(se), loo_nse = round(nse_loo, 3), mean_volume_m3 = round(mean(train$volume_m3)),\n              `function` = \"pls::pcr\"))\n",
+    "inputs": {
+      "predictors": [
+        "Data/snow-station_551-co-sntl_1990-10-01_2024-09-30_3fa158/snotel_daily.csv",
+        "Data/snow-station_565-co-sntl_1990-10-01_2024-09-30_3fa158/snotel_daily.csv"
+      ],
+      "flow": "Data\\streamflow-daily_06614800_daily_1990-10-01_2024-09-30\\usgs_06614800_daily.csv",
+      "forecast_date": "04-01",
+      "target_period": [
+        "04-01",
+        "07-31"
+      ],
+      "exceedance": [
+        0.1,
+        0.3,
+        0.5,
+        0.7,
+        0.9
+      ]
+    },
+    "output_dir": "Analysis/q1/forecast",
+    "display_units": "us"
+  },
+  "inputs": {},
+  "outputs": {
+    "Analysis/q1/forecast/water_supply_forecast.csv": "86b66142e8ebb0ea68fb4a49043e76773d176731721d39c04d3dba4ade3df40e"
+  },
+  "result": {
+    "output_file": "Analysis/q1/forecast/water_supply_forecast.csv",
+    "outputs": {
+      "model": "Analysis/q1/forecast/forecast_model.json"
+    },
+    "years_fitted": 34,
+    "predictors": [
+      "swe_551_CO_SNTL",
+      "wytd_precip_551_CO_SNTL",
+      "swe_565_CO_SNTL",
+      "wytd_precip_565_CO_SNTL"
+    ],
+    "ncomp": 1,
+    "jackknife_se_m3": 419981,
+    "loo_nse": 0.39,
+    "mean_volume_m3": 2157211,
+    "function": "pls::pcr",
+    "script": ".hydroclaw/scripts/20261112T210341Z_forecast.R",
+    "packages": {
+      "pls": "2.9.0"
+    },
+    "method_id": "wsf.pcr_garen1992@r:pls",
+    "r_version": "R version 4.6.0 (2026-04-24 ucrt)",
+    "type": "complete"
+  }
+}
