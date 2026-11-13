@@ -104,7 +104,7 @@ The app is served at `http://localhost:5200` (or the port set in `.env`). R meth
 
 ## Documentation
 
-The documentation is published at <https://uihilab.github.io/hydroclaw/> from `docs/` (built with MkDocs by `.github/workflows/docs.yml`). In the repository's Settings → Pages → Build and deployment, set the source to **GitHub Actions**. The user guide is also available on the Docs page of the app: getting started, projects, the method graph, adding a capability, data, agents, and tips. Agent CLIs (Claude Code, Codex, Antigravity, and Cursor) are checked for updates and retirements in Settings → Agents. Google retired Gemini CLI for individual accounts in June 2026; HydroClaw runs Antigravity CLI (`agy`) for the Gemini provider when it is installed.
+The documentation is published at <https://uihilab.github.io/hydroclaw/> from `docs/` (built with MkDocs by `.github/workflows/docs.yml`). The user guide is also available on the Docs page of the app: getting started, projects, the method graph, adding a capability, data, agents, and tips. Agent CLIs (Claude Code, Codex, Antigravity, and Cursor) are checked for updates and retirements in Settings → Agents. Google retired Gemini CLI for individual accounts in June 2026; HydroClaw runs Antigravity CLI (`agy`) for the Gemini provider when it is installed.
 
 ## Configuration
 
