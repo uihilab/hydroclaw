@@ -39,6 +39,9 @@ theme:
     - search.highlight
     - content.code.copy
 
+extra_css:
+  - stylesheets/app-docs.css
+
 markdown_extensions:
   - admonition
   - attr_list

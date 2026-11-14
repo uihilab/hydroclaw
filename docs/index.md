@@ -1,44 +1,66 @@
-# HydroClaw
+# HydroClaw user guide
 
-**Agentic hydrology and environmental workflows, with provenance and reliability.**
+HydroClaw sits between a language-model agent and hydrological compute tools. The agent scopes the question, chooses methods, and explains results. HydroClaw fetches the data, runs established methods in isolated Python and R package environments, on this computer or on a compute node, records the provenance of every number, and assembles the manuscript from the run records.
 
-HydroClaw sits between language-model agents and hydrological compute tools. The agent scopes the question, chooses methods and explains results; HydroClaw fetches the data, runs established and validated methods in private environments, records the provenance of every number, and assembles the manuscript from the run records.
+HydroClaw is an Express server and a React web app. You open it in a browser, create a study, and work through it on the Study page. The agent is docked on the right and acts only when you send it a message.
 
-![The study page: questions with the state of their plans and runs, the next step, token use against the study's budget, and the agent docked beside the study.](images/study.png)
+## What a study is
 
-## How a study works
+A study is the work behind one paper: its questions, the places it covers, and their periods. A study can cover several places at once (domains in its scope, and plan steps that run for each). Each study is a folder under the studies folder (`~/HydroClaw` by default). The folder holds the data, the plan, the run records, the figures, and the manuscript, so the Study page and the agent always read the same state.
 
-A study is the work behind one paper: its questions, the places it covers and their periods. Its folder (under `~/HydroClaw` by default) holds the data, the run records and the manuscript. The Study page takes it through five stages:
+## How a study flows
 
-1. **Scope.** The places and the period: a point or a region on the map, or, through the agent, stations of any network (stream gages, tide gauges, wells, buoys) and several domains in one study.
-2. **Data.** Open datasets that cover the scope are listed with their access needs; files you already have are registered in place.
-3. **Analysis.** A plan is built over the method graph: data, transforms, the analysis method, and the diagnostics that test its assumptions. The plan runs in one call, and unchanged steps are served from the cache.
-4. **Results.** Tables, figures and assumption checks, each traced to its run record.
-5. **Manuscript.** The study area, data, methods and results are written from the run records; the author approves each section and writes the rest.
+The Study page has five stages. Each stage shows a status mark, and the **Next** bar at the top of the page names the next action.
 
-![The plan of one question: datasets on the left, methods from the method graph in the middle, figures and checks on the right.](images/plan.png)
+1. **Scope.** The places and the period. On the map, a point or a region; through the agent, also stations of any network (stream gages, tide gauges, wells, buoys) and several domains in one study, each question naming the places it uses. Confirm the scope; the planner uses it to pick data and check coverage.
+2. **Data.** The plan lists the data it will fetch. Files you already have are registered in place and never copied.
+3. **Analysis.** Choose an analysis (a ready-made recipe or any capability of the method graph) and build the plan. The plan holds the data steps, the transforms, the analysis method, and the checks of the method's assumptions. Run the whole plan in one call; unchanged steps reuse cached results.
+4. **Results.** Key numbers, figures, and quality checks, each traced to a run record in `.hydroclaw/runs/`.
+5. **Manuscript.** HydroClaw writes `Reporting/paper/manuscript.qmd` from the run records: study area, data, methods with parameters and references, results, and data and software availability. The agent writes only the narrative sections (abstract, introduction, discussion, conclusions), then reviews the paper against the evidence.
 
-A study with several places gets a question that compares them. Its figures are drawn by a skill from the recipe's figure specifications, so the agent writes no script for them.
+## Sections of the app
 
-![Figures that compare the places of a study on shared axes, with the study map and data coverage.](images/comparison.png)
+The header has these sections:
 
-## The method graph
+| Section | What it holds |
+|---|---|
+| Studies | A map of your studies, a table with each study's stage and next step, and **New study** |
+| Methods | The method graph, a form to add a capability, runnable skills, and agent procedures |
+| Literature | Recent papers from EarthArXiv, HESS, WRR, and USGS Publications |
+| Benchmark | The benchmark: its settings, data, task checks, run queue, and results; each run is a HydroClaw study |
+| Docs | This guide |
+| Settings | Agent providers, the studies folder, theme and language, the machine's environment, compute nodes, messaging, and the identity used for study versions |
 
-Everything HydroClaw can plan with is data in `compute/graph/`: variables, typed capabilities (hyperedges between data types such as `series<daily,point>[discharge]`), methods with their procedures, implementations in established packages, validation cases and references, datasets with access and coverage, and assumptions linked to the diagnostics that test them. Planning is a search for the cheapest path from available data to the requested output.
+Inside a study, a second bar has **Study**, **Data sources**, and, under **Workbench**, **Files**, **Shell**, **Versions**, and **Compute** (the nodes registered in Settings → Compute).
 
-![The Methods page: one capability with the datasets and transforms that feed it, and the assumption checks and analyses that use it.](images/method-graph.png)
+## Pages in this guide
 
-## Quick start
+| Page | What it covers |
+|---|---|
+| [Getting started](guide/getting-started.md) | Install, run, sign in to an agent provider, create a first study, first conversation |
+| [Studies](guide/studies.md) | The Study page stage by stage: scope, plan, running, results, checks, decisions, manuscript |
+| [Method graph](guide/method-graph.md) | Capabilities, methods, implementations, datasets, the Methods page, how the planner uses the graph |
+| [Adding capabilities](guide/adding-capabilities.md) | Adding a capability for one study or for every study, and sharing it upstream, with a worked example |
+| [Data](guide/data.md) | Datasets, scope keys, fetching, registering your own files, credentials |
+| [Agents](guide/agents.md) | Providers, the agent tools, agent procedures versus runnable skills, inducing a missing method |
+| [Messaging](guide/messaging.md) | Working with a study's agent from Discord, Telegram, Slack or WhatsApp: setup, commands, approvals |
+| [Compute nodes](guide/compute.md) | Registering an SSH machine or a Slurm cluster, placing plan steps on it, what it cannot do |
+| [Security](guide/security.md) | What HydroClaw protects and what it does not: network, sessions, agents, compute nodes, residual risks |
+| [Tips](guide/tips.md) | Phrasing goals, re-running, budgets, recipes, provenance, file locations, common errors |
 
-Requirements: [Node.js](https://nodejs.org/) 20 or later (22 LTS recommended), Python 3.10 or later, and optionally R, Docker and Quarto.
+## A typical first session
 
-```bash
-git clone https://github.com/uihilab/hydroclaw.git
-cd hydroclaw
-npm install
-cp .env.example .env
-node scripts/setup-python-env.js
-npm run dev
-```
+1. Start HydroClaw and sign in to an agent provider in Settings → **Agent**.
+2. On **Studies**, select **New study** and name it.
+3. On the Scope stage, click the place on the map (or draw a region) and set the period, then select **Confirm scope**. The agent can set a scope with several stations or domains from one message.
+4. On the Analysis stage, choose **Flood frequency at a stream gage** under **Choose an analysis…**, select **Build plan**, review the steps, and select **Run plan**.
+5. Read the numbers, figures, and checks on the Results stage.
+6. On the Manuscript stage, select **Assemble**, then ask the agent to write the open sections and review the paper.
 
-Open `http://localhost:5200` (or the port set in `.env`). Then follow [Getting started](guide/getting-started.md), or open the [example study](example-study.md) to see a finished one.
+## Principles that shape the app
+
+- **The agent does not compute.** All analysis runs through HydroClaw's tools, never through scripts the agent writes and runs in a shell.
+- **Numbers come from run records.** The agent quotes numbers only from tool results and names the run record.
+- **Methods are established and checked.** Each method names its references and where its reference values come from. A method HydroClaw cannot run yet is shown as missing, not improvised.
+- **Credentials stay with you.** HydroClaw checks whether data credentials exist on the machine; it never asks for, reads, or stores them.
+- **Isolated package environments, not sandboxes.** Python packages install into `compute/.venv` and R packages into `compute/.Rlib`, never into your global environments. Analysis code runs with your account's permissions; see [Security](guide/security.md).
