@@ -1,0 +1,42 @@
+{#- HydroClaw's own icons, copied from src/components/icons/HydroIcons.tsx:
+    a 24 grid, a 1.5 stroke, square caps and mitred joins. -#}
+{% macro icon(name, size=16) -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+{%- if name == 'studies' -%}
+<path d="M3 5.5 9 3.5l6 2 6-2v15l-6 2-6-2-6 2z"/><path d="M9 3.5v15M15 5.5v15" opacity=".35"/><path d="M4.5 15c2.5-.5 3-3 5.5-3s3 2.5 5.5 2 3-2.5 4.5-3"/>
+{%- elif name == 'methods' -%}
+<rect x="3" y="4" width="5" height="4"/><rect x="3" y="16" width="5" height="4"/><rect x="11" y="10" width="5" height="4"/><path d="M8 6h1.5l1.5 5M8 18h1.5l1.5-5M16 12h4.5M18.5 10l2 2-2 2"/>
+{%- elif name == 'literature' -%}
+<path d="M7 3h11v16H7z"/><path d="M4 6v15h11"/><path d="M9.5 13c1.2 0 1.6-5 3-5s1.6 3 3 3"/>
+{%- elif name == 'benchmark' -%}
+<path d="M3 3v18h18"/><path d="M6 16 10 10l4 3 5-7"/><path d="M6 14.5 10 9l4 2.5 5-6" stroke-dasharray="2 2" opacity=".55"/>
+{%- elif name == 'docs' -%}
+<path d="M3 5h6.5L12 7.5 14.5 5H21v14h-6.5L12 21l-2.5-2H3z"/><path d="M12 7.5V21"/>
+{%- elif name == 'settings' -%}
+<path d="M4 6h16M4 12h16M4 18h16" opacity=".45"/><path d="M9 4v4M15 10v4M7 16v4"/>
+{%- elif name == 'theme' -%}
+<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>
+{%- elif name == 'menu' -%}
+<path d="M4 7h16M4 12h16M4 17h16"/>
+{%- elif name == 'close' -%}
+<path d="M6 6l12 12M18 6L6 18"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}
+
+{#- The HydroClaw mark in colour (BrandMark): the claw takes the text colour. -#}
+{% macro brand_mark(cls) -%}
+<svg width="34" height="34" viewBox="0 0 128 128" fill="none" aria-hidden="true" class="{{ cls }}">
+<defs>
+<linearGradient id="hc-mark-drop" x1="48" y1="38" x2="84" y2="114" gradientUnits="userSpaceOnUse"><stop stop-color="#2FA4E0"/><stop offset="1" stop-color="#1667BE"/></linearGradient>
+<clipPath id="hc-mark-clip"><path d="M64 34C57 45 39 63 39 82a25 25 0 0 0 50 0C89 63 71 45 64 34z"/></clipPath>
+</defs>
+<rect x="51" y="6" width="26" height="23" rx="7" fill="currentColor"/>
+<circle cx="64" cy="17.5" r="4.5" class="fill-background"/>
+<path d="M49 24 23 44c-6 4.6-7 10.4-3.6 16.4L34 86M79 24l26 20c6 4.6 7 10.4 3.6 16.4L94 86" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M64 34C57 45 39 63 39 82a25 25 0 0 0 50 0C89 63 71 45 64 34z" fill="url(#hc-mark-drop)"/>
+<path clip-path="url(#hc-mark-clip)" d="M36 86C46 76 56 76 64 84S82 92 92 82V112H36z" fill="#0E4E98"/>
+<path clip-path="url(#hc-mark-clip)" d="M36 86C46 76 56 76 64 84S82 92 92 82" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+<g fill="#fff" stroke="#14A39A" stroke-width="2.6"><circle cx="50.8" cy="78.3" r="4.4"/><circle cx="64" cy="84" r="4.4"/><circle cx="77.2" cy="89.7" r="4.4"/></g>
+</svg>
+{%- endmacro %}

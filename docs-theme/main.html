@@ -1,0 +1,170 @@
+{#- The documentation site in the HydroClaw frame: the same header, Docs page
+    (Guide list and article), and footer as the app (src/components/shell/HydroShell.tsx,
+    src/components/docs/DocsView.tsx), with the same Tailwind classes. Styles are
+    built by `npm run docs:css` into assets/hydroclaw.css. -#}
+{%- from "partials/icons.html" import icon, brand_mark -%}
+{%- set sections = [
+  [('studies', 'Studies', 'guide/studies/'), ('methods', 'Methods', 'guide/method-graph/'), ('literature', 'Literature', '#sections-of-the-app')],
+  [('benchmark', 'Benchmark', '#sections-of-the-app'), ('docs', 'Docs', '')],
+] -%}
+{%- macro section_href(target) -%}
+{%- if target.startswith('#') -%}{{ '' | url }}{{ target }}{%- else -%}{{ target | url }}{%- endif -%}
+{%- endmacro -%}
+<!doctype html>
+<html lang="{{ config.theme.locale | default('en') }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  {%- if page and page.meta and page.meta.description %}
+  <meta name="description" content="{{ page.meta.description }}">
+  {%- elif config.site_description %}
+  <meta name="description" content="{{ config.site_description }}">
+  {%- endif %}
+  {%- if page and page.canonical_url %}
+  <link rel="canonical" href="{{ page.canonical_url }}">
+  {%- endif %}
+  <title>{% if page and page.title and not page.is_homepage %}{{ page.title | striptags }} · {% endif %}{{ config.site_name }}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ 'images/hydroclaw-logo.svg' | url }}">
+  <meta name="theme-color" content="#1e3048">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ 'assets/hydroclaw.css' | url }}">
+  <script>
+    // Light or dark, as the app: the saved choice, else the system's.
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem('hydroclaw-docs-theme'); } catch (e) {}
+      var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (dark) document.documentElement.classList.add('dark');
+    })();
+  </script>
+</head>
+<body>
+<div class="fixed inset-0 flex flex-col bg-background text-foreground">
+
+  <header class="hc-caps relative flex items-center justify-between gap-4 border-b border-border px-4 py-2.5 text-[13px] md:items-end md:gap-8 md:px-6 md:pb-3 md:pt-4">
+    <div class="flex min-w-0 items-baseline gap-4">
+      <a href="{{ '' | url }}" class="flex items-center gap-2 text-foreground md:gap-2.5" aria-label="HydroClaw home">
+        {{ brand_mark('h-7 w-7 text-[#0B2A4A] dark:text-slate-100 md:h-[34px] md:w-[34px]') }}
+        <span class="hc-wordmark text-[22px] md:text-[30px]">HydroClaw</span>
+      </a>
+    </div>
+    <nav class="hidden items-center gap-5 whitespace-nowrap md:flex lg:gap-6">
+      {%- for group in sections %}
+      <div class="flex items-center gap-5 lg:gap-6">
+        {%- if not loop.first %}<span class="h-4 border-l border-border"></span>{% endif %}
+        {%- for key, label, target in group %}
+        <a href="{{ section_href(target) }}" {% if key == 'docs' %}aria-current="page"{% endif %} title="{{ label }}" class="hc-link flex items-center gap-1.5">
+          {{ icon(key) }}<span class="hidden lg:inline">{{ label }}</span>
+        </a>
+        {%- endfor %}
+      </div>
+      {%- endfor %}
+      <span class="h-4 border-l border-border"></span>
+      <a href="{{ 'configuration/' | url }}" class="hc-link flex items-center gap-1.5" title="Settings">{{ icon('settings') }}<span class="hidden lg:inline">Settings</span></a>
+      <button type="button" data-hc-theme class="hc-link" aria-label="Light or dark">{{ icon('theme') }}</button>
+    </nav>
+    <div class="flex items-center gap-4 md:hidden">
+      <button type="button" data-hc-theme class="hc-link" aria-label="Light or dark">{{ icon('theme', 18) }}</button>
+      <button type="button" id="hc-menu-button" class="hc-link" aria-label="Menu" aria-expanded="false">
+        <span data-hc-menu-open>{{ icon('menu', 20) }}</span><span data-hc-menu-close class="hidden">{{ icon('close', 20) }}</span>
+      </button>
+    </div>
+    <button type="button" id="hc-menu-backdrop" class="fixed inset-0 z-[1090] hidden cursor-default md:hidden" aria-label="Close menu"></button>
+    <nav id="hc-menu" class="absolute inset-x-0 top-full z-[1100] hidden flex-col border-b border-border bg-background px-4 py-1 shadow-lg md:hidden">
+      {%- for group in sections %}{% for key, label, target in group %}
+      <a href="{{ section_href(target) }}" {% if key == 'docs' %}aria-current="page"{% endif %} class="hc-link flex items-center gap-2.5 py-2.5">{{ icon(key) }}{{ label }}</a>
+      {%- endfor %}{% endfor %}
+      <a href="{{ 'configuration/' | url }}" class="hc-link flex items-center gap-2.5 border-t border-border py-2.5">{{ icon('settings') }}Settings</a>
+    </nav>
+  </header>
+
+  <div class="min-h-0 flex-1">
+    <div class="hc-flat h-full min-h-0">
+      <div class="flex h-full min-h-0 flex-col md:flex-row">
+        <div class="border-b border-border px-4 py-2 md:hidden">
+          <select aria-label="Guide page" onchange="window.location.href = this.value"
+            class="w-full rounded-sm border border-border bg-background px-2 py-1.5 text-[13px] text-foreground">
+            {%- for section in nav %}
+            {%- if section.children %}
+            <optgroup label="{{ section.title }}">
+              {%- for item in section.children %}{% if item.url is defined %}
+              <option value="{{ item.url | url }}" {% if item.active %}selected{% endif %}>{{ item.title }}</option>
+              {%- endif %}{% endfor %}
+            </optgroup>
+            {%- elif section.url is defined %}
+            <option value="{{ section.url | url }}" {% if section.active %}selected{% endif %}>{{ section.title }}</option>
+            {%- endif %}
+            {%- endfor %}
+          </select>
+        </div>
+        <nav class="hidden w-64 shrink-0 overflow-y-auto border-r border-border px-5 py-4 md:block">
+          {%- for section in nav %}
+          {%- if section.children %}
+          <div class="hc-caps mb-2 text-[11px] text-muted-foreground/80{% if not loop.first %} mt-6{% endif %}">{{ section.title }}</div>
+          {%- for item in section.children %}{% if item.url is defined %}
+          <a href="{{ item.url | url }}"
+            class="block w-full border-l-2 py-1.5 pl-2.5 text-left text-[13px] {% if item.active %}border-primary font-semibold text-foreground{% else %}border-transparent text-foreground/85 hover:border-border{% endif %}">{{ item.title }}</a>
+          {%- endif %}{% endfor %}
+          {%- elif section.url is defined %}
+          <a href="{{ section.url | url }}"
+            class="block w-full border-l-2 py-1.5 pl-2.5 text-left text-[13px] {% if section.active %}border-primary font-semibold text-foreground{% else %}border-transparent text-foreground/85 hover:border-border{% endif %}">{{ section.title }}</a>
+          {%- endif %}
+          {%- endfor %}
+          <p class="mt-6 text-[11.5px] text-muted-foreground">
+            These pages are <code>docs/</code> in the repository; the Guide is also the Docs page of the app. Contributing: <a class="underline hover:text-foreground" href="{{ config.repo_url }}/blob/main/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a>.
+          </p>
+        </nav>
+        <main id="hc-docs-main" class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 md:px-10 md:py-6">
+          <article class="prose prose-sm max-w-3xl dark:prose-invert prose-headings:font-semibold prose-a:text-primary prose-code:before:content-none prose-code:after:content-none prose-pre:rounded-sm prose-table:block prose-table:overflow-x-auto">
+            {{ page.content }}
+          </article>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <footer class="flex items-center justify-between gap-4 border-t border-border px-4 py-2 text-[12px] text-muted-foreground md:gap-6 md:px-6">
+    <a href="https://hydroinformatics.tulane.edu/" target="_blank" rel="noopener noreferrer" title="HydroInformatics Lab @ Tulane University"
+      class="flex items-center gap-3 text-muted-foreground hover:text-foreground">
+      <img src="{{ 'assets/logo_hilab.png' | url }}" alt="HILab" class="h-9 w-9 rounded-sm bg-white object-contain p-0.5 md:h-11 md:w-11">
+      <span class="leading-tight"><span class="block text-[12.5px] font-semibold tracking-[.03em] text-foreground/90">HydroInformatics Lab</span>
+        <span class="block text-[11.5px]">@Tulane University</span></span>
+    </a>
+    <nav class="hc-caps flex items-center gap-5 text-[12.5px]">
+      <a class="hc-link" href="{{ config.repo_url }}" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a class="hc-link" href="{{ config.repo_url }}/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a>
+    </nav>
+  </footer>
+</div>
+<script>
+  (function () {
+    var root = document.documentElement;
+    document.querySelectorAll('[data-hc-theme]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var dark = root.classList.toggle('dark');
+        try { localStorage.setItem('hydroclaw-docs-theme', dark ? 'dark' : 'light'); } catch (e) {}
+      });
+    });
+    var button = document.getElementById('hc-menu-button');
+    var menu = document.getElementById('hc-menu');
+    var backdrop = document.getElementById('hc-menu-backdrop');
+    function setMenu(open) {
+      menu.classList.toggle('hidden', !open);
+      menu.classList.toggle('flex', open);
+      backdrop.classList.toggle('hidden', !open);
+      button.setAttribute('aria-expanded', String(open));
+      button.querySelector('[data-hc-menu-open]').classList.toggle('hidden', open);
+      button.querySelector('[data-hc-menu-close]').classList.toggle('hidden', !open);
+    }
+    button.addEventListener('click', function () { setMenu(menu.classList.contains('hidden')); });
+    backdrop.addEventListener('click', function () { setMenu(false); });
+    // Links to other sites open in a new tab, as on the app's Docs page.
+    document.querySelectorAll('#hc-docs-main a[href^="http"]').forEach(function (a) {
+      if (a.host !== window.location.host) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    });
+  })();
+</script>
+</body>
+</html>

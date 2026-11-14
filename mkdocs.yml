@@ -1,4 +1,6 @@
 # Documentation site, built by .github/workflows/docs.yml and published to GitHub Pages.
+# The theme (docs-theme/) is the app's frame: the same header, Docs page and footer.
+# Its styles come from the app's Tailwind setup: npm run docs:css (commit the result).
 # Preview: pip install -r docs/requirements.txt, then mkdocs serve.
 site_name: HydroClaw
 site_description: Agentic hydrology and environmental workflows, with provenance and reliability.
@@ -11,50 +13,32 @@ copyright: HydroClaw is free software under the GNU AGPL-3.0, with portions unde
 
 exclude_docs: |
   hydroclaw-readiness-audit.md
+  requirements.txt
+
+# The Guide's overview is index.md at the site root; guide/index.md is the same
+# page as the app reads it (links relative to docs/guide/).
+not_in_nav: |
+  guide/index.md
 
 theme:
-  name: material
-  logo: images/hydroclaw-logo.svg
-  favicon: images/hydroclaw-logo.svg
-  palette:
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      primary: blue grey
-      accent: indigo
-      toggle:
-        icon: material/brightness-7
-        name: Dark mode
-    - media: "(prefers-color-scheme: dark)"
-      scheme: slate
-      primary: blue grey
-      accent: indigo
-      toggle:
-        icon: material/brightness-4
-        name: Light mode
-  features:
-    - navigation.sections
-    - navigation.top
-    - navigation.footer
-    - navigation.indexes
-    - search.highlight
-    - content.code.copy
+  name: null
+  custom_dir: docs-theme
+  locale: en
 
-extra_css:
-  - stylesheets/app-docs.css
+plugins: []
 
 markdown_extensions:
   - admonition
   - attr_list
+  - md_in_html
   - tables
-  - toc:
-      permalink: true
-  - pymdownx.highlight
-  - pymdownx.superfences
+  - fenced_code
+  - toc
 
+# Labels as the app's Docs page shows them (each page's first heading).
 nav:
-  - Home: index.md
-  - User guide:
-      - guide/index.md
+  - Guide:
+      - Overview: index.md
       - Getting started: guide/getting-started.md
       - Studies: guide/studies.md
       - Method graph: guide/method-graph.md
@@ -63,11 +47,12 @@ nav:
       - Agents: guide/agents.md
       - Messaging: guide/messaging.md
       - Compute nodes: guide/compute.md
-      - Security: guide/security.md
+      - Security constraints and risks: guide/security.md
       - Tips: guide/tips.md
-  - Example study: example-study.md
+  - Example:
+      - "Example study: compound flooding at three Gulf estuaries": example-study.md
   - Reference:
-      - Workflows, skills and endpoints: hydroclaw-workflows.md
-      - Configuration: configuration.md
-      - Troubleshooting: faq.md
-  - Credits: credits.md
+      - HydroClaw workflows: hydroclaw-workflows.md
+      - Configuration reference: configuration.md
+      - FAQ — Troubleshooting: faq.md
+      - Credits: credits.md

@@ -38,7 +38,7 @@ const run = async (fn: () => Promise<any>) => {
 };
 
 const project = z.string().describe("Absolute path of the current project (your cwd).");
-const goalShape = z.object({ capability: z.string().optional(), type: z.string().optional(), variables: z.array(z.string()).optional(), space: z.string().optional(), params: z.record(z.any()).optional() });
+const goalShape = z.object({ capability: z.string().optional(), type: z.string().optional(), variables: z.array(z.string()).optional(), space: z.string().optional(), params: z.record(z.string(), z.any()).optional() });
 
 type Tool = { name: string; description: string; shape: z.ZodRawShape; handler: (a: any) => Promise<any>; core?: boolean };
 
@@ -71,10 +71,10 @@ const TOOLS: Tool[] = [
     description: "Record the study spec (merged by id): study_area {site (USGS gage; fills lat, lon, huc, state), sites [gage ids], stations [weather station ids], huc, state, bbox, lat, lon, name}, period, datasets [{id, role: reference|evaluated|observation|input, registered?}], domains [{id, bbox?|huc?|site?|geometryFile?, parent?}], variables [{id, units?}], strata (season|month|year|decade|water_year), units (si|us: what figures and tables report in; by default US customary for places in the US, SI elsewhere; ask the user). confirm: true once the user agrees. Returns the study's nextAction.",
     shape: {
       project_path: project,
-      study_area: z.record(z.any()).optional(),
+      study_area: z.record(z.string(), z.any()).optional(),
       period: z.object({ start: z.string().optional(), end: z.string().optional() }).optional(),
-      datasets: z.array(z.record(z.any())).optional(),
-      domains: z.array(z.record(z.any())).optional(),
+      datasets: z.array(z.record(z.string(), z.any())).optional(),
+      domains: z.array(z.record(z.string(), z.any())).optional(),
       variables: z.array(z.any()).optional(),
       strata: z.array(z.string()).optional(),
       units: z.enum(['si', 'us']).nullable().optional(),
@@ -100,10 +100,10 @@ const TOOLS: Tool[] = [
       prefer: z.array(z.string()).optional(),
       avoid: z.array(z.string()).optional(),
       explore: z.boolean().optional(),
-      edits: z.object({ add: z.array(z.record(z.any())).optional(), remove: z.array(z.string()).optional(), replace: z.record(z.record(z.any())).optional() }).optional(),
+      edits: z.object({ add: z.array(z.record(z.string(), z.any())).optional(), remove: z.array(z.string()).optional(), replace: z.record(z.string(), z.record(z.string(), z.any())).optional() }).optional(),
       recipe_id: z.string().optional(),
-      steps: z.array(z.record(z.any())).optional(),
-      overrides: z.record(z.any()).optional(),
+      steps: z.array(z.record(z.string(), z.any())).optional(),
+      overrides: z.record(z.string(), z.any()).optional(),
       skip: z.array(z.string()).optional(),
       title: z.string().optional(),
     },
@@ -117,7 +117,7 @@ const TOOLS: Tool[] = [
     description: "Run a question's confirmed plan as one pipeline (no further turns needed); unchanged steps reuse cached results unless fresh: true. To run steps on a compute node (hydro list_compute_nodes), pass node (every step) or placement {step id | capability | '*': node id | 'local'}; node_options {step | '*': {partition, time, gpus, cpus, mem, account}} for Slurm.",
     shape: {
       project_path: project, question: z.string().optional(), max_wall_time_min: z.number().optional(), fresh: z.boolean().optional(),
-      node: z.string().optional(), placement: z.record(z.string()).optional(), node_options: z.record(z.any()).optional(),
+      node: z.string().optional(), placement: z.record(z.string(), z.string()).optional(), node_options: z.record(z.string(), z.any()).optional(),
     },
     handler: ({ project_path, max_wall_time_min, fresh, question, node, placement, node_options }) =>
       runPlan(project_path, max_wall_time_min, !!fresh, question, { node, placement, nodeOptions: node_options }),
@@ -160,9 +160,9 @@ const TOOLS: Tool[] = [
     description: "Add a capability the method graph lacks, in the project layer (<project>/.hydroclaw/graph/domains/<domain>.json, status proposed), or with layer 'user' for every study on this instance (~/.hydroclaw/graph), so the planner can use it. Written only when the graph lint and the contribution rules pass; otherwise returns the errors. capabilities {id: {label, family, in, out, params?, assumptions?, needs_data?}}; methods {id: {capability, label, procedure, references, validation [{kind, source}], implementations? [{runtime, package, function}]}}; new variables {id: {label, units, cf?}}, references {id: {doi|url, cite}}, families {id: label}, datasets as needed. Ids must be new to the shared graph. dry_run checks without writing.",
     shape: {
       project_path: project, domain: z.string(), label: z.string().optional(),
-      capabilities: z.record(z.any()), methods: z.record(z.any()),
-      variables: z.record(z.any()).optional(), references: z.record(z.any()).optional(),
-      families: z.record(z.string()).optional(), datasets: z.record(z.any()).optional(),
+      capabilities: z.record(z.string(), z.any()), methods: z.record(z.string(), z.any()),
+      variables: z.record(z.string(), z.any()).optional(), references: z.record(z.string(), z.any()).optional(),
+      families: z.record(z.string(), z.string()).optional(), datasets: z.record(z.string(), z.any()).optional(),
       layer: z.enum(["project", "user"]).optional(), dry_run: z.boolean().optional(),
     },
     handler: ({ project_path, dry_run, ...proposal }) => proposeCapability(project_path, { ...proposal, dryRun: !!dry_run }),
@@ -190,9 +190,9 @@ const TOOLS: Tool[] = [
     description: "Register data the user already has (file or folder; netcdf|zarr|parquet|csv), used in place. variables: {canonical: {var, units, toUnits?, scale?, offset?, agg?}}. produces: {port: 'kind<time,space>[variables]'} types it for the method graph, so plans use it as a source (e.g. {flow: 'series<daily,point>[discharge]'}). scope: project|user.",
     shape: {
       project_path: project, id: z.string(), path: z.string(), format: z.string().optional(), pattern: z.string().optional(),
-      variables: z.record(z.any()).optional(), grid: z.record(z.any()).optional(), period: z.record(z.any()).optional(),
+      variables: z.record(z.string(), z.any()).optional(), grid: z.record(z.string(), z.any()).optional(), period: z.record(z.string(), z.any()).optional(),
       description: z.string().optional(), scope: z.enum(["project", "user"]).optional(),
-      produces: z.record(z.string()).optional(),
+      produces: z.record(z.string(), z.string()).optional(),
     },
     handler: ({ project_path, ...d }) => registerDataset(project_path, d),
   },
@@ -211,14 +211,14 @@ const TOOLS: Tool[] = [
   },
   {
     name: "run_hydro_skill", description: "Run one skill now (file params relative to the project).",
-    shape: { skill_id: z.string(), params: z.record(z.any()), project_path: project },
+    shape: { skill_id: z.string(), params: z.record(z.string(), z.any()), project_path: project },
     handler: ({ skill_id, params, project_path }) => runSkill(skill_id, params, project_path),
   },
   {
     name: "run_hydro_pipeline", description: "Run an ad-hoc graph of skills when no recipe fits. Params may use {steps.<id>.<field>}.",
     shape: {
       objective: z.string(), project_path: project,
-      tasks: z.array(z.object({ id: z.string(), skill: z.string(), params: z.record(z.any()).optional(), dependsOn: z.array(z.string()).optional(), claimChecks: z.array(z.string()).optional() })),
+      tasks: z.array(z.object({ id: z.string(), skill: z.string(), params: z.record(z.string(), z.any()).optional(), dependsOn: z.array(z.string()).optional(), claimChecks: z.array(z.string()).optional() })),
       max_wall_time_min: z.number().optional(),
     },
     handler: ({ objective, project_path, tasks, max_wall_time_min }) => runPipeline(tasks, project_path, objective, max_wall_time_min),
@@ -228,7 +228,7 @@ const TOOLS: Tool[] = [
     description: "Run a short script against an established package in HydroClaw's private env (helpers: inputs(), out('file'), complete({...})). Prefer register_skills when the method will be reused.",
     shape: {
       project_path: project, runtime: z.enum(["python", "r", "node"]), script: z.string(),
-      method_id: z.string().optional(), name: z.string().optional(), inputs: z.record(z.any()).optional(),
+      method_id: z.string().optional(), name: z.string().optional(), inputs: z.record(z.string(), z.any()).optional(),
       packages: z.array(z.string()).optional(), imports: z.array(z.string()).optional(),
     },
     handler: (a) => runMethod({ projectPath: a.project_path, runtime: a.runtime, script: a.script, name: a.name, inputs: a.inputs, packages: a.packages, imports: a.imports, methodId: a.method_id }),
@@ -260,19 +260,19 @@ const TOOLS: Tool[] = [
   {
     name: "register_skills",
     description: "Induce skill, step 3: turn source functions into project skills. Each {id, capability, function: '<module.py>:<fn>', inputs?: {<arg>: {from: param|csv|csv_column|json|netcdf|path|constant, param?, type?, column?, value?, optional?}}, output?: {name, caption, units}}. Omitted inputs are drafted from the signature and returned for review.",
-    shape: { project_path: project, source_id: z.string(), skills: z.array(z.record(z.any())) },
+    shape: { project_path: project, source_id: z.string(), skills: z.array(z.record(z.string(), z.any())) },
     handler: ({ project_path, source_id, skills }) => registerSkills(project_path, source_id, skills),
   },
   {
     name: "set_references",
     description: "Induce skill, step 4: record published values to reproduce [{id, label, value, units?, source?, rel?, abs?}].",
-    shape: { project_path: project, references: z.array(z.record(z.any())) },
+    shape: { project_path: project, references: z.array(z.record(z.string(), z.any())) },
     handler: ({ project_path, references }) => setReferences(project_path, references),
   },
   {
     name: "validate_skill",
     description: "Induce skill, step 5: run a skill and compare outputs with expected values, expect [{path: 'metrics.<name>' | field, ref?, value?, rel?, abs?}]. All pass → validated.",
-    shape: { project_path: project, skill_id: z.string(), params: z.record(z.any()), expect: z.array(z.record(z.any())) },
+    shape: { project_path: project, skill_id: z.string(), params: z.record(z.string(), z.any()), expect: z.array(z.record(z.string(), z.any())) },
     handler: ({ project_path, skill_id, params, expect }) => validateSkill(project_path, skill_id, params, expect),
   },
   {
@@ -297,7 +297,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "set_budget", description: "Change the project's token budget (only when the user asks): total and/or perStage.",
-    shape: { project_path: project, total: z.number().optional(), perStage: z.record(z.number()).optional() },
+    shape: { project_path: project, total: z.number().optional(), perStage: z.record(z.string(), z.number()).optional() },
     handler: ({ project_path, ...b }) => setBudget(project_path, b),
   },
 ];
@@ -337,7 +337,7 @@ for (const t of ALL ? TOOLS : TOOLS.filter((x) => x.core)) {
 if (!ALL) {
   server.tool("hydro",
     `Run an advanced HydroClaw tool: {tool, args}. Call with only {tool} to get its arguments. Tools: ${advanced.map((t) => t.name).join(', ')}.`,
-    { tool: z.string(), args: z.record(z.any()).optional() },
+    { tool: z.string(), args: z.record(z.string(), z.any()).optional() },
     ({ tool, args }) => run(async () => {
       const t = advanced.find((x) => x.name === tool) || TOOLS.find((x) => x.name === tool);
       if (!t) return { ok: false, error: `Unknown tool "${tool}". Tools: ${advanced.map((x) => x.name).join(', ')}` };

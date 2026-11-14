@@ -1,7 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
-import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
 export default defineConfig(({ command, mode }) => {
   // Load env file based on `mode` in the current working directory.
@@ -15,20 +14,12 @@ export default defineConfig(({ command, mode }) => {
   const port = env.PORT || 3100
 
   return {
-    plugins: [
-      react(),
-      nodePolyfills({
-        protocolImports: true,
-        exclude: ['fs']
-      }),
-    ],
+    plugins: [react()],
     resolve: {
       preserveSymlinks: true,
       alias: {
         'node:fs': path.resolve(__dirname, 'src/fs-stub.js'),
-        'fs': path.resolve(__dirname, 'src/fs-stub.js'),
-        'vite-plugin-node-polyfills/shims/process': path.resolve(__dirname, 'node_modules/vite-plugin-node-polyfills/shims/process/dist/index.js'),
-        'vite-plugin-node-polyfills/shims/buffer': path.resolve(__dirname, 'node_modules/vite-plugin-node-polyfills/shims/buffer/dist/index.js')
+        'fs': path.resolve(__dirname, 'src/fs-stub.js')
       }
     },
     server: {
