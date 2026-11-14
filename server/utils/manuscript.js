@@ -75,6 +75,15 @@ export function uncheckedNumbers(text, facts) {
 }
 const SLOT = /<!-- SLOT:(\w+) -->\n?([\s\S]*?)\n?<!-- \/SLOT:\1 -->/;
 
+/** Words of a section's prose: figures, tables, captions and citations are not counted. */
+export function wordCount(text) {
+  const body = String(text || '')
+    .replace(/!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?/g, ' ')
+    .split('\n').filter((l) => !/^\s*(\||: )/.test(l)).join('\n')
+    .replace(/\[[^\]]*@[^\]]*\]/g, ' ');
+  return (body.match(/[A-Za-z0-9][\w'’.-]*/g) || []).length;
+}
+
 const slug = (s) => s.toLowerCase().replace(/\{[^}]*\}/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** Sections and figures of the manuscript, with the file's modification time for polling. */
@@ -107,6 +116,9 @@ export async function readManuscript(projectPath) {
       open: !!slot && (!slotText || slotText.startsWith('*[')),
       text: slot ? (slotText.startsWith('*[') ? '' : slotText) : content,
       placeholder: slot && slotText.startsWith('*[') ? slotText.replace(/^\*\[|\]\*$/g, '') : null,
+      // Length against the assembler's target for the section (facts.json length).
+      words: written ? wordCount(written) : 0,
+      targetWords: slot ? facts?.length?.[slot[1]] ?? null : null,
     });
   }
   const figures = await Promise.all([...body.matchAll(/!\[([^\]]*)\]\(([^)]+)\)(\{#([\w-]+)\})?/g)].map(async (m) => {
@@ -115,7 +127,7 @@ export async function readManuscript(projectPath) {
     const st = await fs.stat(path.join(projectPath, rel)).catch(() => null);
     return { id: m[4] || slug(m[2]), caption: m[1], path: rel, modified: st?.mtimeMs || 0 };
   }));
-  return { exists: true, modified: stat.mtimeMs, sections, figures, notes: await readNotes(projectPath), facts: !!facts };
+  return { exists: true, modified: stat.mtimeMs, sections, figures, notes: await readNotes(projectPath), facts: !!facts, targetWords: facts?.targetWords ?? null };
 }
 
 /** The author approves (or withdraws approval of) a section as it reads now. */

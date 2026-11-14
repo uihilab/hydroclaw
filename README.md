@@ -72,6 +72,12 @@ Smaller worked examples, each a study run from its recipe without agent requests
 - [examples/water-supply-forecast-michigan-river-co](examples/water-supply-forecast-michigan-river-co): April–July volume forecast for the Michigan River from 1 April snow water equivalent at two SNOTEL stations, with hindcast skill.
 - [examples/rating-curve-shifts-guadalupe-hunt-tx](examples/rating-curve-shifts-guadalupe-hunt-tx): rating-curve fit and shifts from field measurements of the Guadalupe River at Hunt, Texas.
 
+## Token use
+
+Agent tokens are the running cost of a study, and HydroClaw is designed to spend them on planning and explanation only. A plan runs as one pipeline from a single `run_plan` call, or from **Run plan** on the Study page with no agent involved, and unchanged steps are reused from the cache. Eight core tools and a dispatcher are sent with each turn; the other 26 tools are described only when the agent asks for one. Tool replies are capped (six outputs, twelve metrics, three tables of eight rows, failed checks only), and the full results stay in the run records. The planner fills in package calls that have a tested library script, so the agent writes no code for them. Capability procedures load on demand through `describe_capability`, and each manuscript section reads only its part of the facts sheet through `get_facts`.
+
+Each study has a token budget, 400,000 weighted tokens by default with a share per stage. Cache reads count at one tenth. When a stage runs out, the tools tell the agent to stop and ask the user. Once the study's budget is used, a new request is refused before any agent starts. The Study page shows usage against the budget by stage and by question, and every turn is recorded in `.hydroclaw/usage.jsonl`. In the Gulf example, Codex took the three-estuary study from scope to drafted Methods and Results in 468,850 weighted tokens over six requests. [Token use](docs/guide/tokens.md) describes each mechanism.
+
 ## Agents
 
 Settings → Agent lists the providers:
@@ -104,7 +110,7 @@ The app is served at `http://localhost:5200` (or the port set in `.env`). R meth
 
 ## Documentation
 
-The documentation is published at <https://uihilab.github.io/hydroclaw/> from `docs/` (built with MkDocs by `.github/workflows/docs.yml`). The user guide is also available on the Docs page of the app: getting started, projects, the method graph, adding a capability, data, agents, and tips. Agent CLIs (Claude Code, Codex, Antigravity, and Cursor) are checked for updates and retirements in Settings → Agents. Google retired Gemini CLI for individual accounts in June 2026; HydroClaw runs Antigravity CLI (`agy`) for the Gemini provider when it is installed.
+The documentation is published at <https://uihilab.github.io/hydroclaw/> from `docs/` (built with MkDocs by `.github/workflows/docs.yml`). The user guide is also available on the Docs page of the app: getting started, studies, the method graph, adding a capability, data, agents, token use, and tips. Agent CLIs (Claude Code, Codex, Antigravity, and Cursor) are checked for updates and retirements in Settings → Agents. Google retired Gemini CLI for individual accounts in June 2026; HydroClaw runs Antigravity CLI (`agy`) for the Gemini provider when it is installed.
 
 ## Configuration
 

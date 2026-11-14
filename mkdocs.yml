@@ -16,9 +16,11 @@ exclude_docs: |
   requirements.txt
 
 # The Guide's overview is index.md at the site root; guide/index.md is the same
-# page as the app reads it (links relative to docs/guide/).
+# page as the app reads it (links relative to docs/guide/). sections/ holds one page
+# per header section of the app, linked from the header.
 not_in_nav: |
   guide/index.md
+  sections/*.md
 
 theme:
   name: null
@@ -48,6 +50,7 @@ nav:
       - Messaging: guide/messaging.md
       - Compute nodes: guide/compute.md
       - Security constraints and risks: guide/security.md
+      - Token use: guide/tokens.md
       - Tips: guide/tips.md
   - Example:
       - "Example study: compound flooding at three Gulf estuaries": example-study.md

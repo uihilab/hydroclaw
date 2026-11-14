@@ -32,12 +32,14 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 COMPUTE = HERE.parent.parent
 SKILLS = COMPUTE / 'skills'
+sys.path.insert(0, str(HERE))
+import apa  # noqa: E402  APA 7 citations and references
 
 
 def emit(**f):
@@ -64,27 +66,6 @@ def parse_bib(text):
         fields = {k.lower(): v.strip() for k, v in re.findall(r'(\w+)\s*=\s*\{((?:[^{}]|\{[^{}]*\})*)\}', body)}
         entries[key] = {'kind': kind, 'raw': m.group(0), **fields}
     return entries
-
-
-def author_year(e):
-    au = e.get('author', '')
-    # A braced author is one organization, whose name may contain "and".
-    authors = [au.strip('{}')] if au.startswith('{') and au.endswith('}') else [a.strip() for a in re.split(r'\s+and\s+', au)]
-    def surname(a):
-        a = a.strip('{}')
-        if len(authors) == 1 and au.startswith('{'):
-            return a
-        return a.split(',')[0].strip() if ',' in a else a.split()[-1] if a else '?'
-    names = [surname(a) for a in authors if a and a.lower() != 'others']
-    if not names:
-        who = '?'
-    elif len(names) == 1:
-        who = names[0]
-    elif len(names) == 2 and 'others' not in e.get('author', ''):
-        who = f"{names[0]} and {names[1]}"
-    else:
-        who = f"{names[0]} et al."
-    return re.sub(r'[{}\\\']', '', who), e.get('year', 'n.d.')
 
 
 # ── Templating ─────────────────────────────────────────────────────────────────
@@ -216,12 +197,25 @@ def catalog():
 
 def graph():
     """Methods and references of the method graph (compute/graph/domains/*.json)."""
-    methods, refs = {}, {}
-    for p in sorted((COMPUTE / 'graph' / 'domains').glob('*.json')):
-        d = load_json(p, {}) or {}
-        methods.update(d.get('methods') or {})
-        refs.update(d.get('references') or {})
+    methods, refs, _ = graph_all()
     return methods, refs
+
+
+def graph_all():
+    """Methods, references and datasets of the method graph, with the user and project layers."""
+    methods, refs, datasets = {}, {}, {}
+    roots = [COMPUTE / 'graph' / 'domains', Path.home() / '.hydroclaw' / 'graph' / 'domains', Path.cwd() / '.hydroclaw' / 'graph' / 'domains']
+    for root in roots:
+        try:
+            files = sorted(root.glob('*.json')) if root.is_dir() else []
+        except OSError:
+            files = []
+        for p in files:
+            d = load_json(p, {}) or {}
+            methods.update(d.get('methods') or {})
+            refs.update(d.get('references') or {})
+            datasets.update(d.get('datasets') or {})
+    return methods, refs, datasets
 
 
 def graph_method(mid, gm):
@@ -380,36 +374,169 @@ AUTHOR_SLOTS = {
 }
 
 
-def datasets_used(project):
-    """Data/<dataset>/dataset.json of the study, current version first."""
+def graph_dataset_for(source, request, gds):
+    """The method-graph dataset a retrieval came from: the one the request names, else the one
+    whose fetch capability and fetch parameters match the request. None when it cannot be told."""
+    if request.get('dataset') in gds:
+        return request['dataset']
+    # The fetch skill's defaults complete the request (e.g. the parameter code it asks for by default).
+    request = {**fetch_defaults(source), **request}
+    cands = []
+    for gid, g in gds.items():
+        if g.get('fetch') != source:
+            continue
+        fp = g.get('fetchParams') or {}
+        if any(k in request and str(request[k]) != str(v) for k, v in fp.items()):
+            continue
+        cands.append((sum(1 for k in fp if k in request), gid))
+    if not cands:
+        return None
+    best = max(c[0] for c in cands)
+    top = [gid for n, gid in cands if n == best]
+    if len(top) == 1:
+        return top[0]
+    # Several datasets fit equally: usable only when they share their references.
+    refsets = {tuple(sorted(gds[g].get('references') or [])) for g in top}
+    return top[0] if len(refsets) == 1 else None
+
+
+_FETCH_DEFAULTS = None
+
+
+def fetch_defaults(capability):
+    """Default params of the one fetch skill that provides a capability ({} when none or several)."""
+    global _FETCH_DEFAULTS
+    if _FETCH_DEFAULTS is None:
+        _FETCH_DEFAULTS = {}
+        for f in SKILLS.glob('*/skill.json'):
+            m = load_json(f, {}) or {}
+            for c in m.get('capabilities') or []:
+                _FETCH_DEFAULTS.setdefault(c, []).append((m.get('params') or {}).get('defaults') or {})
+    found = _FETCH_DEFAULTS.get(capability) or []
+    return {k: v for k, v in found[0].items() if k != 'output_dir'} if len(found) == 1 else {}
+
+
+def datasets_used(project, gds=None):
+    """Data/<dataset>/dataset.json of the study, current version first, with the method-graph
+    dataset it came from (label, provider, license and the references that cite it)."""
+    gds = gds if gds is not None else graph_all()[2]
     out = []
     for meta in sorted((project / 'Data').glob('*/dataset.json')):
         d = load_json(meta, {}) or {}
         ver = next((v for v in d.get('versions', []) if v.get('version') == d.get('current')), None)
+        request = d.get('request') or {}
+        gid = graph_dataset_for(d.get('source'), request, gds)
+        g = gds.get(gid) or {}
         out.append({'id': d.get('id') or meta.parent.name, 'folder': f"Data/{meta.parent.name}", 'source': d.get('source'),
-                    'request': d.get('request') or {}, 'version': d.get('current'), 'retrieved': (ver or {}).get('retrievedAt'),
-                    'records': (ver or {}).get('records'), 'tool': (ver or {}).get('tool'), 'versions': len(d.get('versions', [])),
-                    'used_by': d.get('usedBy', [])})
+                    'request': request, 'version': d.get('current'), 'retrieved': (ver or {}).get('retrievedAt'),
+                    'records': (ver or {}).get('records'), 'period': (ver or {}).get('period'), 'tool': (ver or {}).get('tool'),
+                    'versions': len(d.get('versions', [])), 'used_by': d.get('usedBy', []),
+                    'graph_id': gid, 'label': g.get('label') or d.get('label'), 'provider': g.get('provider') or d.get('provider'),
+                    'license': g.get('license'), 'references': list(g.get('references') or d.get('references') or []),
+                    'resolution': (g.get('coverage') or {}).get('resolution')})
     return out
 
 
+# ── Software citations ─────────────────────────────────────────────────────────
+def _people_from_text(text):
+    """'Jane Doe [aut, cre], John Roe [aut]' or 'The pandas Development Team' -> BibTeX author field."""
+    text = re.sub(r'<[^>]*>|\([^)]*\)', '', text or '').strip()
+    if not text:
+        return ''
+    chunks = [c.strip() for c in re.split(r',(?![^\[]*\])|\band\b', text) if c.strip()]
+    names = []
+    for c in chunks:
+        roles = re.search(r'\[([^\]]*)\]', c)
+        if roles and 'aut' not in roles.group(1) and 'cre' not in roles.group(1):
+            continue
+        c = re.sub(r'\[[^\]]*\]', '', c).strip()
+        if not c or '@' in c:
+            continue
+        words = c.split()
+        group = len(words) > 3 or any(w.lower() in ('team', 'developers', 'contributors', 'project', 'inc', 'inc.', 'foundation', 'core') for w in words)
+        names.append('{' + c + '}' if group or len(words) == 1 else f"{words[-1]}, {' '.join(words[:-1])}")
+    return ' and '.join(names[:20])
+
+
+def python_package_entry(name, version):
+    try:
+        from importlib import metadata
+        m = metadata.metadata(name)
+    except Exception:
+        m = None
+    author = ''
+    url = f"https://pypi.org/project/{name}/"
+    if m is not None:
+        author = m.get('Author') or ''
+        if not author and m.get('Author-email'):
+            author = re.sub(r'<[^>]*>', '', m.get('Author-email')).strip().strip('"')
+        if not author:
+            author = m.get('Maintainer') or re.sub(r'<[^>]*>', '', m.get('Maintainer-email') or '').strip().strip('"')
+        for pu in m.get_all('Project-URL') or []:
+            label, _, link = pu.partition(',')
+            if label.strip().lower() in ('homepage', 'home', 'source', 'repository', 'documentation') and link.strip():
+                url = link.strip()
+                break
+        else:
+            url = (m.get('Home-page') or '').strip() or url
+    return {'kind': 'software', 'author': _people_from_text(author) or '{' + f"{name} developers" + '}', 'title': name,
+            'version': version, 'url': url, 'year': ''}
+
+
+def r_package_entry(name, version):
+    desc = {}
+    for lib in (COMPUTE / '.Rlib', ):
+        p = lib / name / 'DESCRIPTION'
+        if p.exists():
+            key = None
+            for line in p.read_text(encoding='utf-8', errors='replace').splitlines():
+                if re.match(r'^[A-Za-z@/.]+:', line):
+                    key, _, val = line.partition(':')
+                    desc[key] = val.strip()
+                elif key:
+                    desc[key] += ' ' + line.strip()
+    year = (re.search(r'(\d{4})', desc.get('Date/Publication', '') or desc.get('Date', '') or '') or [None, ''])[1] if desc else ''
+    url = (desc.get('URL', '').split(',')[0].strip() if desc.get('URL') else '') or f"https://CRAN.R-project.org/package={name}"
+    author = desc.get('Author', '')
+    if not author and desc.get('Authors@R'):
+        author = ', '.join(f"{g} {f}" for g, f in re.findall(r'person\(\s*"([^"]+)"\s*,\s*"([^"]+)"[^)]*role\s*=\s*c?\(?[^)]*"(?:aut|cre)"', desc['Authors@R']))
+    return {'kind': 'software', 'author': _people_from_text(author) or '{' + f"{name} developers" + '}', 'title': f"{name}: {desc.get('Title', '').strip()}".rstrip(': '),
+            'version': version, 'url': url, 'year': year}
+
+
+def software_key(name):
+    return 'pkg_' + re.sub(r'[^A-Za-z0-9]+', '_', name).strip('_')
+
+
+RUNTIME_NAMES = {'python': 'Python', 'r': 'R', 'node': 'Node.js'}
+BASE_R = {'base', 'stats', 'utils', 'graphics', 'grDevices', 'methods', 'datasets', 'tools', 'parallel', 'grid', 'splines', 'stats4', 'tcltk', 'compiler'}
+
+
 def method_of(s, res, params, cat, gm):
-    """What a step did, as the method graph or the skill describes it."""
+    """What a step did, as the method graph or the skill describes it. 'origin' says whether the
+    method is established (cited) or was developed for this study (described in full, no citation)."""
     mid = res.get('method_id')
     pk = {p: v for p, v in (res.get('packages') or {}).items() if v}
     if mid and mid in cat:
         m = cat[mid]
         refs = [m['citation']] if m.get('citation') and not m['citation'].startswith('http') else []
-        return {'id': mid, 'label': m.get('summary') or mid, 'procedure': m.get('summary') or '', 'function': m.get('function'), 'packages': pk, 'references': refs}
+        return {'id': mid, 'label': m.get('summary') or mid, 'procedure': m.get('summary') or '', 'function': m.get('function'), 'packages': pk,
+                'references': refs, 'origin': 'established' if refs else 'developed for this study'}
     gmeth = graph_method(mid, gm) if mid else None
     if gmeth:
-        return {'id': mid, 'label': gmeth['label'], 'procedure': gmeth['procedure'], 'function': gmeth['function'], 'packages': pk, 'references': gmeth['references']}
+        return {'id': mid, 'label': gmeth['label'], 'procedure': gmeth['procedure'], 'function': gmeth['function'], 'packages': pk,
+                'references': gmeth['references'], 'origin': 'established' if gmeth['references'] else 'developed for this study'}
     if mid:
-        return {'id': mid, 'label': prose(s['purpose']) or mid, 'procedure': '', 'function': None, 'packages': pk, 'references': []}
+        return {'id': mid, 'label': prose(s['purpose']) or mid, 'procedure': '', 'function': None, 'packages': pk, 'references': [],
+                'origin': 'developed for this study'}
     man = manifest(s['skill'])
     tpl = man.get('methodsText') or ''
+    refs = list(man.get('references', []))
+    origin = 'established' if refs else 'developed for this study'
+    if man.get('induced') and not man.get('validation'):
+        origin += ' (implemented for this study, not yet validated against published values)'
     return {'id': s['skill'], 'label': man.get('name') or s['skill'], 'procedure': fill(tpl, params, res) if tpl else man.get('method', ''),
-            'function': None, 'packages': {}, 'references': list(man.get('references', []))}
+            'function': None, 'packages': {}, 'references': refs, 'origin': origin}
 
 
 def numbers_in(v, out):
@@ -435,7 +562,7 @@ def numbers_in(v, out):
     return out
 
 
-def build(project, out_dir, title, authors, journal):
+def build(project, out_dir, title, authors, journal, target_words=10000):
     brief = load_json(project / 'workflow_brief.json', {}) or {}
     scope = brief.get('scope') or {}
     period = scope.get('period') or {}
@@ -445,24 +572,26 @@ def build(project, out_dir, title, authors, journal):
     if not steps:
         fail("No successful runs recorded in .hydroclaw/ yet; run the analysis before assembling the manuscript")
     cat = catalog()
-    gm, _ = graph()
+    gm, graph_refs, gds = graph_all()
     labels = capability_labels()
     rel = os.path.relpath(project, out_dir).replace('\\', '/')
     # The study's units: the user's choice, else by location as the plan uses (server/utils/layout.js).
     area = scope.get('studyArea') or {}
     units = scope.get('units') or ('us' if (area.get('sites') or area.get('site') or area.get('huc') or area.get('state')
                                             or any(re.fullmatch(r'\d{7}', str(x)) for x in area.get('stations') or [])) else 'si')
-    datasets = datasets_used(project)
+    datasets = datasets_used(project, gds)
 
-    cited, software, methods, figures, results, facts_steps = set(), {}, {}, [], [], []
+    cited, runtimes, packages, methods, figures, results, facts_steps = set(), {}, {}, {}, [], [], []
     for s in steps:
         rec = s['record']
         params, res = rec.get('params') or {}, rec.get('result') or {}
-        if rec.get('runtime'):
-            software[rec['runtime']] = rec.get('runtimeVersion') or rec['runtime']
+        runtime = (rec.get('runtime') or '').lower()
+        if runtime:
+            v = re.search(r'\d+\.\d+(?:\.\d+)?', str(rec.get('runtimeVersion') or ''))
+            runtimes[runtime] = v.group(0) if v else runtimes.get(runtime, '')
         for p, v in (res.get('packages') or {}).items():
-            if v:
-                software[p] = v
+            if v and not (runtime == 'r' and p in BASE_R):
+                packages[p] = (runtime or 'python', v)
         cap = s['capability'] or ''
         m = method_of(s, res, params, cat, gm)
         cited.update(m['references'])
@@ -491,37 +620,71 @@ def build(project, out_dir, title, authors, journal):
     decisions = [json.loads(line) for line in (project / '.hydroclaw' / 'decisions.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()] \
         if (project / '.hydroclaw' / 'decisions.jsonl').exists() else []
     commit = next((s['record'].get('hydroclawCommit') for s in steps if s['record'].get('hydroclawCommit')), None)
-    bib_all = parse_bib((COMPUTE / 'references.bib').read_text(encoding='utf-8'))
-    graph_refs = graph()[1]
 
-    # facts.md: what the agent drafts from and the author checks against.
+    # ── The bibliography (APA 7): methods, datasets, software, and what the author added ──
+    dataset_keys = {k for d in datasets for k in d['references']}
+    cited |= dataset_keys
+    software = software_entries(runtimes, packages, commit)
+    B = bibliography(out_dir, graph_refs, software, dataset_keys, datasets)
+    cited |= set(software)
+
+    # facts.md: what the sections are drafted from and the author checks against.
+    budget = length_budget(target_words)
     F = [f"# Facts for: {title}", '',
-         'Everything here comes from the study\'s run records. Draft the Study area and data, Methods and Results sections from it only: '
-         'every number in them must appear here (converted to the study\'s units where a figure or table shows them), cite with the keys given, '
-         'and describe methods as a paper does (what was done and why, the package and its citation), not where scripts or records are stored.', '',
-         f"Units for the text, tables and figures: {'US customary (ft, ft³/s, in, mi²)' if units == 'us' else 'SI (m, m³/s, mm, km²)'}. "
-         'Values below are as the scripts recorded them; the unit is in each name (m, cfs, cms, km2).', '',
-         f"Period: {period.get('start')} to {period.get('end')}.", '']
+         'Everything here comes from the study\'s run records. Every number in the manuscript must appear here (converted to the study\'s units '
+         'where needed). Cite with the keys given; the paper is formatted in APA Style (7th edition).', '',
+         '## Study', '',
+         f"- Title: {title}",
+         f"- Units for the text, tables and figures: {'US customary (ft, ft³/s, in, mi²)' if units == 'us' else 'SI (m, m³/s, mm, km²)'}. "
+         'Values below are as the scripts recorded them; the unit is in each name (m, cfs, cms, km2).',
+         f"- Period: {period.get('start')} to {period.get('end')}.",
+         f"- Journal template: {journal}.",
+         f"- Target length of the main text: about {target_words:,} words (abstract to conclusions, without references, tables and captions).", '',
+         md_table(['section', 'slot', 'target words'], [[lab, sid, f"{n:,}"] for sid, lab, n in budget]), '']
     if many:
         F += ['## Questions', ''] + [f"- **{q['id'].upper()}** ({q.get('kind') or 'question'}): {q.get('text') or ''}" for q in questions] + ['']
+    else:
+        F += ['## Questions', '', f"- **Q1**: {questions[0].get('text') or title}", '']
     if places:
         F += ['## Places', '', md_table(['id', 'kind', 'name', 'lat', 'lon', 'basin km²'],
                                          [[p.get('id'), p.get('kind'), p.get('name'), round(p.get('lat', 0), 4), round(p.get('lon', 0), 4), p.get('basin_km2') or '']
                                           for p in places]), '']
     if datasets:
-        F += ['## Datasets', '', md_table(['dataset', 'source', 'request', 'version', 'retrieved', 'records', 'used by'],
-                                           [[d['id'], d['source'], ', '.join(f"{k} {v}" for k, v in d['request'].items()), d['version'],
+        F += ['## Datasets', '', md_table(['dataset', 'product', 'provider', 'request', 'period', 'retrieved', 'records', 'cite as', 'used by'],
+                                           [[d['id'], d['label'] or d['source'], d['provider'] or '—', request_text(d['request']), period_text(d['period']),
                                              (d['retrieved'] or '')[:10], d['records'] if d['records'] is not None else '',
+                                             '; '.join('@' + k for k in d['references']) or 'no citation recorded',
                                              ', '.join(f"{u['question']}/{u['step']}" for u in d['used_by'])] for d in datasets]), '']
+        F += ['## Data citations', '',
+              'Cite each dataset where it is described (Study area and data) with its key. Rendered citations (APA 7):', '']
+        seen = set()
+        for d in datasets:
+            sig = (d['label'] or d['source'], tuple(d['references']))
+            if sig in seen:
+                continue
+            seen.add(sig)
+            if d['references']:
+                F.append(f"- {d['label'] or d['source']} ({d['provider'] or 'provider not recorded'}): "
+                         + '; '.join(f"@{k} → {B.intext([k])}" for k in d['references'] if B.has(k))
+                         + (f". License: {d['license']}." if d.get('license') else ''))
+            else:
+                F.append(f"- {d['label'] or d['source']}: no citation recorded in the method graph. Ask the author for the dataset's citation; do not invent one.")
+        F.append('')
     F += ['## Methods', '']
     for m in methods.values():
         pk = ', '.join(f"{p} {v}" for p, v in m['packages'].items())
+        refs = [r for r in m['references'] if B.has(r)]
         F += [f"### {m['label']}", '', m['procedure'] or '', '',
+              f"- Origin: {m['origin']}",
               f"- Implementation: {('`' + m['function'] + '`') if m['function'] else '—'}{f' ({pk})' if pk else ''}",
-              f"- References: {', '.join('@' + r for r in m['references']) or '—'}",
+              f"- References: {'; '.join(f'@{r} → {B.intext([r])}' for r in refs) if refs else 'none: developed for this study. Describe it fully (what it computes, inputs, steps, parameters, outputs); no citation is needed.'}",
               f"- Used in: {', '.join(sorted(set(m['used_in'])))}", '']
     if decisions:
         F += ['## Analysis decisions', ''] + [f"- {('(' + d['question'] + ') ') if d.get('question') else ''}{d['what']}" + (f" — {d['why']}" if d.get('why') else '') for d in decisions] + ['']
+    F += ['## Software', '', 'Cite software in Methods where it is used, and in the availability statements. Rendered citations (APA 7):', '']
+    for k, e in software.items():
+        F.append(f"- {e['title'].split(':')[0]} {e.get('version') or ''}".rstrip() + f": @{k} → {B.intext([k])}")
+    F.append('')
     F += ['## Results', '']
     for q in questions:
         mine = [x for x in facts_steps if x['question'] == q['id'] and (x['sentence'] or x['tables'] or x['figure'])]
@@ -535,25 +698,24 @@ def build(project, out_dir, title, authors, journal):
             for t in x['tables']:
                 F += [t['markdown'], '', f": {x['what']}{f' ({t['caption']})' if t['caption'] else ''}", '']
             if x['figure']:
-                F += [f"Figure `{x['figure']['id']}`: embed as `![<caption>]({x['figure']['path']}){{#{x['figure']['id']}}}`", '']
-    F += ['## References available', '']
-    for k in sorted(cited):
-        if k in bib_all:
-            who, yr = author_year(bib_all[k])
-            F.append(f"- @{k}: {who} ({yr}). {bib_all[k].get('title', '').strip('{}')}")
-        elif (graph_refs.get(k) or {}).get('cite'):
-            F.append(f"- @{k}: {graph_refs[k]['cite']}")
+                F += [f"Figure `{x['figure']['id']}`: embed as `![<caption>]({x['figure']['path']}){{#{x['figure']['id']}}}`; refer to it as `@{x['figure']['id']}`", '']
+    F += ['## References available', '',
+          'Key, in-text forms (parenthetical; narrative), and the APA 7 reference. Other works must be verified and added to Reporting/paper/references.bib before they are cited.', '']
+    for k in B.ordered(cited):
+        F.append(f"- @{k}: {B.intext([k])}; {B.narrative(k)}. {B.reference_text(k)}")
     F.append('')
     facts_md = '\n'.join(F)
     facts_json = {'title': title, 'units': units, 'period': period, 'questions': questions, 'places': places, 'datasets': datasets,
-                  'methods': list(methods.values()), 'steps': facts_steps, 'references': sorted(cited)}
+                  'methods': list(methods.values()), 'steps': facts_steps, 'references': sorted(cited),
+                  'assembledAt': datetime.now(timezone.utc).isoformat(), 'targetWords': target_words,
+                  'length': {sid: n for sid, _, n in budget}}
 
     # The manuscript: agent-drafted and author sections as slots, availability from the records.
     qmd_path = out_dir / 'manuscript.qmd'
     slots = existing_slots(qmd_path)
     L = ['---', f'title: "{title}"', 'author:'] + [f'  - name: "{a}"' for a in (authors or ['Author Name'])]
-    L += [f'date: "{date.today().isoformat()}"', 'bibliography: references.bib', 'format:', '  docx: default', '  pdf:', '    documentclass: article',
-          '    cite-method: natbib', '---', '',
+    L += [f'date: "{date.today().isoformat()}"', 'bibliography: references.bib', 'csl: apa.csl', 'link-citations: true',
+          'format:', '  docx: default', '  pdf:', '    documentclass: article', '---', '',
           '## Abstract {.unnumbered}', '', slot('abstract', slots, AUTHOR_SLOTS['abstract']), '',
           '## Introduction', '', slot('introduction', slots, AUTHOR_SLOTS['introduction']), '',
           '## Study Area and Data', '', slot('data', slots, AGENT_SLOTS['data']), '',
@@ -561,25 +723,169 @@ def build(project, out_dir, title, authors, journal):
           '## Results', '', slot('results', slots, AGENT_SLOTS['results']), '',
           '## Discussion', '', slot('discussion', slots, AUTHOR_SLOTS['discussion']), '',
           '## Conclusions', '', slot('conclusions', slots, AUTHOR_SLOTS['conclusions']), '',
-          '## Data Availability', '']
-    if datasets:
-        L.append('The data were retrieved from public services: ' + '; '.join(
-            f"{d['source'].replace('fetch.', '')} {', '.join(str(v) for k, v in d['request'].items() if k in ('station', 'site', 'product', 'variable'))}"
-            f" (retrieved {(d['retrieved'] or '')[:10]})" for d in datasets) + '. Each dataset\'s request, version and file checksums are kept with the study.')
-    else:
-        L.append('All inputs and their checksums are recorded with the study\'s run records.')
-    L += ['', '## Software and Code Availability', '']
-    L.append('Analyses were run with HydroClaw' + (f" (commit {commit[:10]})" if commit else '') + ' using '
-             + ', '.join(f"{k} {v}" if k not in ('python', 'r', 'node') else str(v) for k, v in software.items()) + '. '
-             + 'Each result links to the exact script and package versions in its run record (`.hydroclaw/runs/`); the scripts are in `.hydroclaw/scripts/`.')
+          '## Data Availability', '', data_availability(datasets, B), '',
+          '## Software and Code Availability', '', software_availability(software, runtimes, packages, commit), '']
     repro = reproduction_rows(project)
     if repro:
-        L += ['', '## Appendix: Reproduction of Published Values', '',
+        L += ['## Appendix: Reproduction of Published Values', '',
               '| Quantity | Published | Reproduced | Tolerance | Match |', '|---|---:|---:|---:|---|']
         L += [f"| {r['label']} | {fmt(r['expected'])} | {fmt(r['got'])} | {fmt(r['tolerance'])} | {'yes' if r['pass'] else 'no'} |" for r in repro]
         L += ['', ': Reproduction of published values', '']
-    L += ['', '## References', '', '::: {#refs}', ':::', '']
-    return '\n'.join(L), cited, figures, results, (facts_md, facts_json)
+    L += ['## References', '', '::: {#refs}', ':::', '']
+    return '\n'.join(L), cited, figures, results, (facts_md, facts_json), B
+
+
+LENGTH_SHARE = [('abstract', 'Abstract', 0.025), ('introduction', 'Introduction', 0.14), ('data', 'Study area and data', 0.11),
+                ('methods', 'Methods', 0.25), ('results', 'Results', 0.24), ('discussion', 'Discussion', 0.195), ('conclusions', 'Conclusions', 0.04)]
+
+
+def length_budget(total):
+    """Words per section for a main text of about `total` words; the abstract stays within 150–300."""
+    out = []
+    for sid, label, share in LENGTH_SHARE:
+        n = int(round(total * share / 50.0) * 50)
+        if sid == 'abstract':
+            n = min(max(n, 150), 300)
+        out.append((sid, label, n))
+    return out
+
+
+def request_text(req):
+    keep = {k: v for k, v in (req or {}).items() if k not in ('crs',)}
+    parts = []
+    for k, v in keep.items():
+        if isinstance(v, dict):
+            v = ', '.join(f"{a} {b}" for a, b in v.items())
+        elif isinstance(v, list):
+            v = ', '.join(str(x) for x in v[:8]) + (' …' if len(v) > 8 else '')
+        parts.append(f"{k} {v}")
+    return '; '.join(parts)
+
+
+def period_text(p):
+    if isinstance(p, dict):
+        return f"{p.get('start', '')} to {p.get('end', '')}".strip()
+    return str(p or '')
+
+
+def places_of(req):
+    """The stations, sites or area a request covered, as a phrase."""
+    for k in ('stations', 'sites', 'station', 'site', 'gage', 'gauge', 'station_id', 'site_no'):
+        v = req.get(k)
+        if v:
+            ids = [str(x) for x in (v if isinstance(v, list) else str(v).split(','))]
+            ids = [i.strip() for i in ids if i.strip() and not i.strip().startswith(('scope.', '{'))]
+            if ids:
+                word = 'station' if 'station' in k or 'gauge' in k else 'site'
+                shown = ids[:6]
+                return f"{word}{'s' if len(ids) > 1 else ''} {', '.join(shown[:-1]) + (' and ' if len(shown) > 1 else '') + shown[-1]}" + (f" and {len(ids) - 6} more" if len(ids) > 6 else '')
+    if req.get('huc'):
+        return f"hydrologic unit {req['huc']}"
+    if req.get('bbox'):
+        return 'the study area'
+    return ''
+
+
+def ids_of(req):
+    for k in ('stations', 'sites', 'station', 'site', 'gage', 'gauge', 'station_id', 'site_no'):
+        v = req.get(k)
+        if v:
+            ids = [str(x).strip() for x in (v if isinstance(v, list) else str(v).split(','))]
+            return ('station' if ('station' in k or 'gauge' in k) else 'site'), [i for i in ids if i and not i.startswith(('scope.', '{'))]
+    return None, []
+
+
+def series(items):
+    items = list(items)
+    if len(items) <= 2:
+        return ' and '.join(items)
+    return ', '.join(items[:-1]) + ', and ' + items[-1]
+
+
+def data_availability(datasets, B):
+    if not datasets:
+        return 'All inputs used in this study, with their checksums, are archived with the study materials.'
+    groups = {}
+    for d in datasets:
+        groups.setdefault((d['label'] or d['source'], d['provider'] or '', tuple(d['references'])), []).append(d)
+    sentences = []
+    for (label, provider, refs), ds in groups.items():
+        word, ids, areas = None, [], set()
+        for d in ds:
+            w, i = ids_of(d['request'])
+            if i:
+                word = word or w
+                ids += [x for x in i if x not in ids]
+            elif places_of(d['request']):
+                areas.add(places_of(d['request']))
+        where = ''
+        if ids:
+            shown = ids[:8]
+            where = f" for {word}{'s' if len(ids) > 1 else ''} {series(shown)}" + (f" and {len(ids) - 8} others" if len(ids) > 8 else '')
+        elif areas:
+            where = ' for ' + series(sorted(areas))
+        retrieved = sorted({(d['retrieved'] or '')[:10] for d in ds if d['retrieved']})
+        cite = f" [{'; '.join('@' + k for k in refs)}]" if refs else ''
+        source = provider or 'their provider'
+        if provider and ' ' in provider and not provider.lower().startswith('the '):
+            source = 'the ' + provider
+        name = label if refs or provider else f"Data retrieved with {label}"
+        s = f"{name[:1].upper() + name[1:]}{where} are available from {source}{cite}"
+        s += f" (accessed {apa.long_date(retrieved[-1])})." if retrieved else '.'
+        lic = next((d['license'] for d in ds if d.get('license')), None)
+        if lic:
+            s += f" License: {lic}."
+        sentences.append(s)
+    sentences.append('The exact requests, versions, and file checksums of every dataset are archived with the study materials.')
+    return ' '.join(sentences)
+
+
+def software_entries(runtimes, packages, commit):
+    """APA software references for the runtimes, packages, and HydroClaw itself (keys pkg_*, HydroClaw)."""
+    out = {}
+    if 'python' in runtimes:
+        out['pkg_python'] = {'kind': 'software', 'author': '{Python Software Foundation}', 'title': 'Python', 'version': runtimes['python'],
+                             'url': 'https://www.python.org/', 'year': ''}
+    if 'r' in runtimes:
+        out['pkg_R'] = {'kind': 'software', 'author': '{R Core Team}', 'title': 'R: A language and environment for statistical computing',
+                        'version': runtimes['r'], 'publisher': 'R Foundation for Statistical Computing', 'url': 'https://www.R-project.org/', 'year': ''}
+    if 'node' in runtimes:
+        out['pkg_node'] = {'kind': 'software', 'author': '{OpenJS Foundation}', 'title': 'Node.js', 'version': runtimes['node'],
+                           'url': 'https://nodejs.org/', 'year': ''}
+    for name, (runtime, version) in sorted(packages.items(), key=lambda kv: kv[0].lower()):
+        out[software_key(name)] = r_package_entry(name, version) if runtime == 'r' else python_package_entry(name, version)
+    out['HydroClaw'] = {'kind': 'software', 'author': 'Erazo Ramirez, Carlos and Demir, Ibrahim', 'title': 'HydroClaw',
+                        'version': commit[:10] if commit else '', 'url': 'https://github.com/uihilab/hydroclaw',
+                        'year': str(date.today().year)}
+    return out
+
+
+def software_availability(software, runtimes, packages, commit):
+    rt = [f"{RUNTIME_NAMES.get(r, r)} {v}".strip() + f" [@{'pkg_R' if r == 'r' else 'pkg_' + r}]" for r, v in runtimes.items() if r in RUNTIME_NAMES]
+    pk = [f"{name} {version} [@{software_key(name)}]" for name, (_, version) in sorted(packages.items(), key=lambda kv: kv[0].lower())]
+    text = 'The analyses were run in ' + (series(rt) if rt else 'the runtimes recorded with each result')
+    text += (f" with the packages {series(pk)}." if pk else '.')
+    text += (' The workflow was planned, run, and recorded with HydroClaw [@HydroClaw]'
+             + (f" (commit {commit[:10]})" if commit else '') + '. The script, package versions, inputs, and checksums behind every '
+             'result are archived with the study materials.')
+    return text
+
+
+def bibliography(out_dir, graph_refs, software, dataset_keys, datasets):
+    """Every work the paper may cite: the verified bibliography, the method graph's references,
+    software, and the entries the author or agent added to Reporting/paper/references.bib."""
+    master = parse_bib((COMPUTE / 'references.bib').read_text(encoding='utf-8'))
+    existing = parse_bib((out_dir / 'references.bib').read_text(encoding='utf-8')) if (out_dir / 'references.bib').exists() else {}
+    entries = {k: v for k, v in existing.items() if not k.startswith('pkg_') and k != 'HydroClaw'}
+    entries.update({k: apa.from_apa_string(k, v) for k, v in graph_refs.items() if v.get('cite') and k not in master})
+    entries.update(master)
+    entries.update(software)
+    # Datasets change over time: their reference gives the date they were retrieved (APA 7, 10.9).
+    for d in datasets:
+        for k in d['references']:
+            if k in entries and d.get('retrieved'):
+                entries[k] = {**entries[k], 'urldate': max(entries[k].get('urldate', ''), d['retrieved'][:10])}
+    return apa.Bibliography(entries, dataset_keys=dataset_keys, software_keys=set(software))
 
 
 def reproduction_rows(project):
@@ -596,108 +902,225 @@ def reproduction_rows(project):
     return rows
 
 
-def misc_entry(key, ref):
-    m = re.match(r'(.+?)\.?\s*\((\d{4})\)\.\s*(.+)', ref['cite'])
-    who, year, title = (m.group(1), m.group(2), m.group(3).rstrip('.')) if m else (key, '', ref['cite'])
-    raw = (f"@misc{{{key},\n  author = {{{{{who}}}}},\n  year = {{{year}}},\n  title = {{{title}}}"
-           + (f",\n  howpublished = {{\\url{{{ref['url']}}}}}" if ref.get('url') else '') + '\n}')
-    return {'kind': 'misc', 'raw': raw, 'author': f"{{{who}}}", 'year': year, 'title': title}
+CITE_KEY = r'@([A-Za-z0-9_]+)(?![\w-])'
 
 
-def write_bib(cited, out_dir, slot_text=''):
-    master = parse_bib((COMPUTE / 'references.bib').read_text(encoding='utf-8'))
-    # Entries the author/agent added for the narrative are kept across re-assembly.
-    existing = parse_bib((out_dir / 'references.bib').read_text(encoding='utf-8')) if (out_dir / 'references.bib').exists() else {}
-    added = {k: v for k, v in existing.items() if k not in master}
-    cited = set(cited) | set(re.findall(r'@([A-Za-z0-9_]+)', slot_text))
-    used = {k: master[k] for k in sorted(cited) if k in master}
-    used.update({k: v for k, v in added.items()})
-    missing = sorted(k for k in cited if k not in master and k not in added)
-    # Data services in the method graph have a citation but no BibTeX entry.
-    graph_refs = graph()[1]
-    for k in missing:
-        if (graph_refs.get(k) or {}).get('cite'):
-            used[k] = misc_entry(k, graph_refs[k])
-    missing = [k for k in missing if k not in used]
-    (out_dir / 'references.bib').write_text('\n\n'.join(e['raw'] for e in used.values()) + '\n', encoding='utf-8')
+def cited_in(text):
+    """Citation keys used in the manuscript text (not figure or table cross-references)."""
+    keys = set()
+    for m in re.finditer(r'(?<![\w.])@([A-Za-z0-9_]+)(?![\w-])', text):
+        keys.add(m.group(1))
+    return keys
+
+
+def write_bib(B, cited, out_dir, text=''):
+    """references.bib for Quarto (BibLaTeX types dataset and software, read by apa.csl): every
+    work cited by the facts, the availability statements, or the written sections."""
+    master_raw = parse_bib((COMPUTE / 'references.bib').read_text(encoding='utf-8'))
+    keys = set(cited) | cited_in(text)
+    used, missing, out = [], [], []
+    for k in sorted(keys):
+        if not B.has(k):
+            missing.append(k)
+            continue
+        e = B.e[k]
+        if k in master_raw and e.get('kind') not in ('dataset', 'software') and 'urldate' not in e:
+            out.append(master_raw[k]['raw'])
+        else:
+            out.append(apa.bibtex(k, e))
+        used.append(k)
+    (out_dir / 'references.bib').write_text('\n\n'.join(out) + '\n', encoding='utf-8')
     return used, missing
 
 
-# ── Direct renderers (used when Quarto isn't installed) ────────────────────────
+# ── Direct renderers (used when Quarto isn't installed): APA 7 citations ──────
 def md_blocks(qmd):
     body = qmd.split('---', 2)[2] if qmd.startswith('---') else qmd
     body = re.sub(r'<!-- /?SLOT:\w+ -->\n?', '', body)
     return [b for b in re.split(r'\n\s*\n', body) if b.strip()]
 
 
-def cite_text(text, bib):
-    def one(k):
-        return ', '.join(author_year(bib[k])) if k in bib else k
-    text = re.sub(r'\[((?:@[A-Za-z0-9_]+;?\s*)+)\]', lambda m: '(' + '; '.join(one(k) for k in re.findall(r'@([A-Za-z0-9_]+)', m.group(1))) + ')', text)
-    return re.sub(r'@([A-Za-z0-9_]+)', lambda m: (lambda a: f"{a[0]} ({a[1]})")(author_year(bib[m.group(1)])) if m.group(1) in bib else m.group(0), text)
+def crossref_numbers(qmd):
+    """Figure and table numbers by order of appearance ({#fig-…}, {#tbl-…})."""
+    nums, count = {}, {'fig': 0, 'tbl': 0}
+    for m in re.finditer(r'\{#((fig|tbl)-[\w-]+)\}', qmd):
+        if m.group(1) not in nums:
+            count[m.group(2)] += 1
+            nums[m.group(1)] = count[m.group(2)]
+    return nums
 
 
-def render_docx(qmd, bib, title, authors, out_dir, project):
+def apa_text(text, B, nums):
+    """Pandoc citations and cross-references to APA 7 text: [@a; @b] -> (A, 2001; B & C, 1998); @a -> A (2001); @fig-x -> Figure 1."""
+    def xref(ref):
+        kind = 'Figure' if ref.startswith('fig-') else 'Table'
+        return f"{kind} {nums.get(ref, '?')}"
+
+    def group(m):
+        inner = m.group(1)
+        if not re.search(r'@[\w-]', inner):
+            return m.group(0)
+        parts = [p.strip() for p in inner.split(';')]
+        refs = [re.match(r'^-?@((?:fig|tbl)-[\w-]+)$', p) for p in parts]
+        if all(refs):
+            return '(' + ', '.join(xref(r.group(1)) for r in refs) + ')'
+        plain = [re.fullmatch(r'-?@([A-Za-z0-9_]+)', p) for p in parts]
+        if all(plain):
+            if any(p.startswith('-@') for p in parts):     # [-@key]: year only
+                return '(' + '; '.join(B.year(x.group(1)) if B.has(x.group(1)) else x.group(1) for x in plain) + ')'
+            return B.intext([x.group(1) for x in plain])
+        items = []
+        for p in parts:
+            mm = re.match(r'^(.*?)-?@([A-Za-z0-9_]+)(.*)$', p)
+            if not mm:
+                items.append(p)
+                continue
+            pre, k, post = mm.group(1).strip(), mm.group(2), mm.group(3).strip().lstrip(',').strip()
+            item = B.parenthetical_item(k) if B.has(k) else k
+            items.append(' '.join(x for x in (pre, item) if x) + (f", {post}" if post else ''))
+        return '(' + '; '.join(items) + ')'
+
+    text = re.sub(r'\[([^\[\]]*@[^\[\]]*)\]', group, text)
+    text = re.sub(r'(?<![\w.])@((?:fig|tbl)-[\w-]+)', lambda m: xref(m.group(1)), text)
+    return re.sub(r'(?<![\w.])@([A-Za-z0-9_]+)(?![\w-])', lambda m: B.narrative(m.group(1)) if B.has(m.group(1)) else m.group(0), text)
+
+
+def inline_runs(text):
+    """Markdown emphasis to (text, bold, italic, code) runs."""
+    out = []
+    for part in re.split(r'(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|_[^_\s][^_]*_|`[^`]+`)', text):
+        if not part:
+            continue
+        if part.startswith('**'):
+            out.append((part[2:-2], True, False, False))
+        elif part.startswith('`'):
+            out.append((part[1:-1], False, False, True))
+        elif (part.startswith('*') or part.startswith('_')) and len(part) > 2:
+            out.append((part[1:-1], False, True, False))
+        else:
+            out.append((part, False, False, False))
+    return out
+
+
+def render_docx(qmd, B, title, authors, out_dir, project):
     from docx import Document
-    from docx.shared import Inches
+    from docx.shared import Inches, Pt
     doc = Document()
+    doc.styles['Normal'].font.name = 'Times New Roman'
+    doc.styles['Normal'].font.size = Pt(12)
     doc.add_heading(title, 0)
     doc.add_paragraph(', '.join(authors or []))
+    nums = crossref_numbers(qmd)
+    cited = cited_in(qmd)
+
+    def para(text, style=None):
+        p = doc.add_paragraph(style=style)
+        for t, bold, italic, code in inline_runs(apa_text(text, B, nums)):
+            r = p.add_run(t)
+            r.bold, r.italic = bold, italic
+            if code:
+                r.font.name = 'Consolas'
+        return p
+
     for b in md_blocks(qmd):
         b = b.strip()
         if b.startswith('::: {#refs}') or b == ':::':
             continue
         if b.startswith('#'):
             level = len(b) - len(b.lstrip('#'))
-            doc.add_heading(re.sub(r'\s*\{[^}]*\}$', '', b.lstrip('#').strip()), min(level, 3))
-            if 'References' in b:
-                for k, e in sorted(bib.items(), key=lambda kv: author_year(kv[1])):
-                    who, yr = author_year(e)
-                    doc.add_paragraph(f"{re.sub(r'[{}]', '', e.get('author', who))} ({yr}). {re.sub(r'[{}]', '', e.get('title', ''))}. "
-                                      f"{re.sub(r'[{}]', '', e.get('journal', e.get('booktitle', e.get('institution', ''))))}"
-                                      + (f". https://doi.org/{e['doi']}" if e.get('doi') else ''))
+            heading = re.sub(r'\s*\{[^}]*\}$', '', b.lstrip('#').strip())
+            doc.add_heading(heading, min(max(level - 1, 1), 3))
+            if heading == 'References':
+                for k in B.ordered(cited):
+                    p = doc.add_paragraph()
+                    p.paragraph_format.left_indent = Inches(0.5)
+                    p.paragraph_format.first_line_indent = Inches(-0.5)
+                    for t, italic in B.reference(k):
+                        p.add_run(t).italic = italic
             continue
-        m = re.match(r'!\[(.*?)\]\((.*?)\)', b)
+        m = re.match(r'!\[(.*?)\]\((.*?)\)(\{#([\w-]+)\})?', b)
         if m:
             img = (out_dir / m.group(2)).resolve()
             if img.exists():
                 doc.add_picture(str(img), width=Inches(6))
-            doc.add_paragraph(m.group(1)).italic = True
+            n = nums.get(m.group(4) or '', None)
+            p = para(m.group(1))
+            if n:
+                p.runs[0].text = f"Figure {n}. " + p.runs[0].text if p.runs else f"Figure {n}."
             continue
         if b.startswith('|'):
             lines = [l for l in b.splitlines() if l.startswith('|') and not re.match(r'^\|[\s:|-]+\|$', l)]
-            cells = [[c.strip() for c in l.strip('|').split('|')] for l in lines]
-            t = doc.add_table(rows=len(cells), cols=len(cells[0]))
-            t.style = 'Light Grid Accent 1'
-            for i, row in enumerate(cells):
-                for j, c in enumerate(row):
-                    t.cell(i, j).text = c
             cap = [l for l in b.splitlines() if l.startswith(': ')]
             if cap:
-                doc.add_paragraph(cap[0][2:])
+                para(cap[0][2:])
+            cells = [[c.strip() for c in l.strip('|').split('|')] for l in lines]
+            t = doc.add_table(rows=len(cells), cols=max(len(r) for r in cells))
+            t.style = 'Table Grid'
+            for i, row in enumerate(cells):
+                for j, c in enumerate(row):
+                    t.cell(i, j).text = apa_text(re.sub(r'[*`]', '', c), B, nums)
             continue
         if b.startswith(': '):
-            doc.add_paragraph(b[2:])
             continue
-        if b.startswith('- '):
-            for item in b.splitlines():
-                doc.add_paragraph(cite_text(item[2:], bib), style='List Bullet')
+        if re.match(r'^(- |\* )', b):
+            for item in re.split(r'\n(?=- |\* )', b):
+                para(re.sub(r'^(- |\* )', '', item).replace('\n', ' '), style='List Bullet')
             continue
-        doc.add_paragraph(cite_text(re.sub(r'[*`]', '', b), bib))
+        if re.match(r'^\d+\. ', b):
+            for item in re.split(r'\n(?=\d+\. )', b):
+                para(re.sub(r'^\d+\. ', '', item).replace('\n', ' '), style='List Number')
+            continue
+        para(b.replace('\n', ' '))
     path = out_dir / 'manuscript.docx'
     doc.save(path)
     return path
 
 
 def tex_escape(s):
-    s = re.sub(r'([&%$#_])', r'\\\1', s)
-    return s.replace('°', r'$^\circ$').replace('²', r'$^2$').replace('–', '--').replace('≥', r'$\geq$')
+    """Escape LaTeX outside $…$ math."""
+    parts = re.split(r'(\$\$[^$]+\$\$|\$[^$\n]+\$)', s)
+    out = []
+    for p in parts:
+        if p.startswith('$'):
+            out.append(p)
+            continue
+        p = re.sub(r'([&%#_{}])', r'\\\1', p)
+        p = p.replace('°', r'$^\circ$').replace('²', r'$^2$').replace('³', r'$^3$').replace('⁻¹', r'$^{-1}$').replace('≥', r'$\geq$').replace('≤', r'$\leq$').replace('±', r'$\pm$')
+        out.append(p)
+    return ''.join(out)
 
 
-def render_tex(qmd, title, authors, out_dir):
-    L = [r'\documentclass[11pt]{article}', r'\usepackage[margin=1in]{geometry}', r'\usepackage{graphicx}', r'\usepackage{booktabs}',
-         r'\usepackage[round]{natbib}', r'\usepackage[hidelinks]{hyperref}', f"\\title{{{tex_escape(title)}}}",
-         f"\\author{{{' \\and '.join(tex_escape(a) for a in (authors or ['Author Name']))}}}", r'\begin{document}', r'\maketitle']
+def tex_inline(text):
+    out = []
+    for t, bold, italic, code in inline_runs(text):
+        t = tex_escape(t)
+        out.append(f"\\textbf{{{t}}}" if bold else f"\\textit{{{t}}}" if italic else f"\\texttt{{{t}}}" if code else t)
+    return ''.join(out)
+
+
+def tex_reference(B, k):
+    """One APA reference in LaTeX: italics as \\textit, the DOI or URL unescaped in \\url."""
+    out = []
+    for t, it in B.reference(k):
+        m = re.search(r'(https?://\S+)$', t)
+        url = m.group(1) if m else ''
+        body = t[:m.start()] if m else t
+        if it:
+            out.append(f"\\textit{{{tex_escape(body.strip())}}}" + (' ' if body.endswith(' ') else ''))
+        else:
+            out.append(tex_escape(body))
+        if url:
+            out.append(f"\\url{{{url}}}")
+    return ''.join(out)
+
+
+def render_tex(qmd, B, title, authors, out_dir):
+    nums = crossref_numbers(qmd)
+    cited = cited_in(qmd)
+    L = [r'\documentclass[12pt]{article}', r'\usepackage[margin=1in]{geometry}', r'\usepackage{graphicx}', r'\usepackage{booktabs}',
+         r'\usepackage{amsmath}', r'\usepackage[T1]{fontenc}', r'\usepackage[utf8]{inputenc}', r'\usepackage[hidelinks]{hyperref}',
+         f"\\title{{{tex_escape(title)}}}", f"\\author{{{' \\and '.join(tex_escape(a) for a in (authors or ['Author Name']))}}}",
+         r'\begin{document}', r'\maketitle']
     for b in md_blocks(qmd):
         b = b.strip()
         if b.startswith('::: {#refs}') or b == ':::':
@@ -705,35 +1128,57 @@ def render_tex(qmd, title, authors, out_dir):
         if b.startswith('#'):
             level = len(b) - len(b.lstrip('#'))
             h = re.sub(r'\s*\{[^}]*\}$', '', b.lstrip('#').strip())
+            star = '*' if 'unnumbered' in b or h in ('Abstract', 'References') else ''
+            L.append(f"\\{'sub' * max(level - 2, 0)}section{star}{{{tex_escape(h)}}}")
             if h == 'References':
-                continue
-            star = '*' if 'unnumbered' in b or h == 'Abstract' else ''
-            L.append(f"\\{'sub' * (level - 2)}section{star}{{{tex_escape(h)}}}")
+                for k in B.ordered(cited):
+                    L.append(r'\noindent\hangindent=0.5in\hangafter=1 ' + tex_reference(B, k) + r'\par')
             continue
-        m = re.match(r'!\[(.*?)\]\((.*?)\)', b)
+        m = re.match(r'!\[(.*?)\]\((.*?)\)(\{#([\w-]+)\})?', b)
         if m:
             L += [r'\begin{figure}[ht]\centering', f"\\includegraphics[width=\\linewidth]{{{m.group(2)}}}",
-                  f"\\caption{{{tex_escape(m.group(1))}}}", r'\end{figure}']
+                  f"\\caption{{{tex_inline(apa_text(m.group(1), B, nums))}}}", r'\end{figure}']
             continue
         if b.startswith('|'):
             lines = [l for l in b.splitlines() if l.startswith('|') and not re.match(r'^\|[\s:|-]+\|$', l)]
-            cells = [[tex_escape(c.strip()) for c in l.strip('|').split('|')] for l in lines]
+            cells = [[tex_inline(apa_text(c.strip(), B, nums)) for c in l.strip('|').split('|')] for l in lines]
             cap = next((l[2:] for l in b.splitlines() if l.startswith(': ')), '')
-            L += [r'\begin{table}[ht]\centering', f"\\caption{{{tex_escape(cap)}}}", f"\\begin{{tabular}}{{{'r' * len(cells[0])}}}", r'\toprule',
+            L += [r'\begin{table}[ht]\centering', f"\\caption{{{tex_inline(apa_text(cap, B, nums))}}}", f"\\begin{{tabular}}{{{'l' + 'r' * (len(cells[0]) - 1)}}}", r'\toprule',
                   ' & '.join(cells[0]) + r' \\', r'\midrule'] + [' & '.join(r) + r' \\' for r in cells[1:]] + [r'\bottomrule', r'\end{tabular}', r'\end{table}']
             continue
         if b.startswith(': '):
             continue
-        text = re.sub(r'`([^`]*)`', r'\\texttt{\1}', tex_escape(b.replace('*', '')))
-        text = re.sub(r'\[((?:@[A-Za-z0-9\\_]+;?\s*)+)\]', lambda mm: '\\citep{' + ','.join(k.replace('\\_', '_') for k in re.findall(r'@([A-Za-z0-9\\_]+)', mm.group(1))) + '}', text)
-        text = re.sub(r'@([A-Za-z0-9\\_]+)', lambda mm: '\\citet{' + mm.group(1).replace('\\_', '_') + '}', text)
-        if text.startswith('- '):
-            text = '\\begin{itemize}\n' + '\n'.join('\\item ' + l[2:] for l in text.splitlines()) + '\n\\end{itemize}'
-        L.append(text)
-    L += [r'\bibliographystyle{plainnat}', r'\bibliography{references}', r'\end{document}']
+        if re.match(r'^(- |\* )', b):
+            items = re.split(r'\n(?=- |\* )', b)
+            L.append('\\begin{itemize}\n' + '\n'.join('\\item ' + tex_inline(apa_text(re.sub(r'^(- |\* )', '', i).replace('\n', ' '), B, nums)) for i in items) + '\n\\end{itemize}')
+            continue
+        if re.match(r'^\d+\. ', b):
+            items = re.split(r'\n(?=\d+\. )', b)
+            L.append('\\begin{enumerate}\n' + '\n'.join('\\item ' + tex_inline(apa_text(re.sub(r'^\d+\. ', '', i).replace('\n', ' '), B, nums)) for i in items) + '\n\\end{enumerate}')
+            continue
+        L.append(tex_inline(apa_text(b.replace('\n', ' '), B, nums)))
+    L += [r'\end{document}']
     path = out_dir / 'manuscript.tex'
     path.write_text('\n\n'.join(L) + '\n', encoding='utf-8')
     return path
+
+
+def word_counts(qmd):
+    """Words per slot (written text only) for the length check."""
+    out = {}
+    for name, body in existing_slots_text(qmd).items():
+        if body.startswith('*['):
+            out[name] = 0
+            continue
+        text = re.sub(r'!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?', ' ', body)          # figures
+        text = '\n'.join(l for l in text.splitlines() if not l.startswith(('|', ': ')))  # tables and captions
+        text = re.sub(r'\[[^\]]*@[^\]]*\]', ' ', text)
+        out[name] = len(re.findall(r"[A-Za-z0-9][\w'’.-]*", text))
+    return out
+
+
+def existing_slots_text(text):
+    return {m.group(1): m.group(2).strip() for m in re.finditer(r'<!-- SLOT:(\w+) -->\n(.*?)\n<!-- /SLOT:\1 -->', text, re.S)}
 
 
 def main():
@@ -749,13 +1194,17 @@ def main():
         authors = [a.strip() for a in os.environ.get('SKILL_PARAM_AUTHORS', '').split(',') if a.strip()]
     journal = os.environ.get('SKILL_PARAM_JOURNAL', 'generic')
     render = os.environ.get('SKILL_PARAM_RENDER', 'true').lower() not in ('0', 'false', 'no')
+    try:
+        target_words = int(float(os.environ.get('SKILL_PARAM_TARGET_WORDS', '10000') or 10000))
+    except ValueError:
+        target_words = 10000
 
-    qmd, cited, figures, results, (facts_md, facts_json) = build(project, out_dir, title, authors, journal)
+    qmd, cited, figures, results, (facts_md, facts_json), B = build(project, out_dir, title, authors, journal, target_words)
     (out_dir / 'facts.md').write_text(facts_md, encoding='utf-8')
     (out_dir / 'facts.json').write_text(json.dumps(facts_json, indent=1, default=str), encoding='utf-8')
-    slot_text = '\n'.join(v for v in existing_slots(out_dir / 'manuscript.qmd').values() if not v.startswith('*['))
-    used, missing = write_bib(cited, out_dir, slot_text)
+    used, missing = write_bib(B, cited, out_dir, qmd)
     (out_dir / 'manuscript.qmd').write_text(qmd, encoding='utf-8')
+    shutil.copyfile(HERE / 'apa.csl', out_dir / 'apa.csl')
     fmt_note = {'agu': '# AGU: quarto add quarto-journals/agu, then use format: agu-pdf',
                 'copernicus': '# Copernicus (HESS/NHESS): quarto add quarto-journals/copernicus, then use format: copernicus-pdf'}.get(journal, '')
     (out_dir / '_quarto.yml').write_text(f"project:\n  type: default\n{fmt_note}\n", encoding='utf-8')
@@ -769,20 +1218,24 @@ def main():
                 p = subprocess.run([quarto, 'render', 'manuscript.qmd', '--to', f], cwd=out_dir, capture_output=True, text=True)
                 (rendered if p.returncode == 0 else notes).append(f"manuscript.{f}" if p.returncode == 0 else f"quarto {f}: {p.stderr.strip()[-300:]}")
         else:
-            notes.append('Quarto not installed: rendered .docx and .tex directly')
+            notes.append('Quarto not installed: rendered .docx and .tex directly (APA 7 citations and references)')
             try:
-                rendered.append(str(render_docx(qmd, used, title, authors, out_dir, project).relative_to(project)))
+                rendered.append(str(render_docx(qmd, B, title, authors, out_dir, project).relative_to(project)))
             except ImportError:
                 notes.append('python-docx missing; .docx not written')
-            rendered.append(str(render_tex(qmd, title, authors, out_dir).relative_to(project)))
+            rendered.append(str(render_tex(qmd, B, title, authors, out_dir).relative_to(project)))
 
     slots = existing_slots(out_dir / 'manuscript.qmd')
     todo = [k for k, v in slots.items() if v.startswith('*[')]
     for_agent = [k for k in todo if k in AGENT_SLOTS]
+    words = word_counts(qmd)
+    no_citation = sorted({d['label'] or d['source'] for d in facts_json['datasets'] if not d['references']})
     emit(type='complete', output_file=str((out_dir / 'manuscript.qmd').relative_to(project)),
          outputs=[str((out_dir / f).relative_to(project)) for f in ('manuscript.qmd', 'facts.md', 'facts.json', 'references.bib')] + rendered,
          result_sections=[h for _, h, _, _ in results], figures=[f for _, f, _ in figures], references=sorted(used),
-         unresolved_citations=missing, slots_to_write=todo, agent_sections_to_draft=for_agent, author_sections_open=[k for k in todo if k not in AGENT_SLOTS], notes=notes,
+         unresolved_citations=missing, datasets_without_citation=no_citation, slots_to_write=todo, agent_sections_to_draft=for_agent,
+         author_sections_open=[k for k in todo if k not in AGENT_SLOTS], notes=notes,
+         words={'total': sum(words.values()), 'target': target_words, 'by_section': words, 'targets': facts_json['length']},
          claim_result={'all_citations_resolved': not missing, 'has_results': bool(results), 'narrative_complete': not todo})
 
 

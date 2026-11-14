@@ -21,21 +21,7 @@ Practical habits and fixes, drawn from how HydroClaw and its agent instructions 
 
 ## Token budget
 
-Each study has a token budget, shown in the bar under the Study header. Weighted tokens count cache reads at one tenth.
-
-| Stage | Default budget |
-|---|---|
-| Whole study | 400,000 |
-| Scope | 20,000 |
-| Data | 30,000 |
-| Induction | 120,000 |
-| Analysis | 80,000 |
-| Manuscript | 120,000 |
-| Not tied to a stage | 60,000 |
-
-When a stage or the study runs out, the tools tell the agent to stop and ask you. To raise it, say so: the agent calls `hydro set_budget` only at your request, and the new budget is stored in `.hydroclaw/budget.json`. A default for every study can be set under `tokenBudget` in `~/.hydroclaw/config.json`.
-
-To keep usage down, let the agent search with `find_tools` instead of listing everything, and keep one conversation per task.
+Each study has a token budget, shown in the bar under the Study header, with a share for each stage. When a stage or the study runs out, the tools tell the agent to stop and ask you; the agent raises a budget only at your request. [Token use](tokens.md) gives the defaults, how HydroClaw keeps usage low, and where usage is recorded.
 
 ## Recipes
 

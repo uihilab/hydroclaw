@@ -5,6 +5,7 @@ import OpenFreeMapLayer from '../maps/OpenFreeMapLayer';
 import { api, authenticatedFetch } from '../../utils/api';
 import type { Project } from '../../types/app';
 import { PlusIcon, StudyIcon } from '../icons/HydroIcons';
+import { StudyNameInput } from './StudyName';
 
 // Home: every study on a map (each dot is a study's site, from its confirmed
 // scope), a table of studies with their stage and next step, and the two ways
@@ -62,6 +63,7 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
   const [view, setView] = useState<'studies' | 'workflows'>('studies');
   const [hover, setHover] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Worked examples shipped with HydroClaw; opening one copies it into the workspace as a study.
   const [examples, setExamples] = useState<{ name: string; title: string; description: string; instances: string[] }[]>([]);
@@ -230,7 +232,11 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
                 return (
                   <tr key={p.name} onClick={() => onOpenStudy(p)} onMouseEnter={() => setHover(p.name)} onMouseLeave={() => setHover(null)}
                     className={`group cursor-pointer border-b border-border/70 ${hover === p.name ? 'bg-accent/60' : ''}`}>
-                    <td className="py-2 pr-4 font-medium text-foreground">{p.displayName}</td>
+                    <td className="py-2 pr-4 font-medium text-foreground">
+                      {renaming === p.name
+                        ? <StudyNameInput project={p} className="w-full max-w-[18rem] text-sm font-medium" onDone={(err) => { setRenaming(null); if (err) setNotice(err); }} />
+                        : p.displayName}
+                    </td>
                     <td className="hidden py-2 pr-4 text-muted-foreground sm:table-cell">
                       <div className="max-w-[10rem] truncate lg:max-w-[18rem]" title={s.area?.name ? titleCase(s.area.name) : undefined}>
                         {s.area?.name ? titleCase(s.area.name) : <span className="opacity-60">not set</span>}
@@ -242,7 +248,9 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
                       <StageBar stages={s.stages} />
                       {s.next?.text && <div className="mt-1 max-w-[11rem] truncate text-[12px] text-muted-foreground sm:max-w-[16rem]">Next: {s.next.text}</div>}
                     </td>
-                    <td className="py-2 text-right">
+                    <td className="whitespace-nowrap py-2 text-right">
+                      <button onClick={(e) => { e.stopPropagation(); setNotice(null); setRenaming(p.name); }}
+                        className="hc-caps hc-link mr-4 text-[12px] lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100" aria-label={`Rename ${p.displayName}`}>Rename</button>
                       <button onClick={(e) => { e.stopPropagation(); setNotice(null); setConfirming(p.name); }}
                         className="hc-caps hc-link text-[12px] lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100" aria-label={`Delete ${p.displayName}`}>Delete</button>
                     </td>

@@ -15,10 +15,11 @@ import { authenticatedFetch } from '../../utils/api';
 type Section = {
   id: string; title: string; editable: boolean; open: boolean; text: string; placeholder: string | null;
   owner: 'agent' | 'author' | 'records'; approved: boolean; unchecked: string[] | null;
+  words?: number; targetWords?: number | null;
 };
 type Figure = { id: string; caption: string; path: string; modified: number };
 type Note = { id: string; target: string; text: string; status: 'open' | 'addressed' | 'dismissed'; reply: string | null; at: string };
-type Paper = { exists: boolean; modified?: number; sections?: Section[]; figures?: Figure[]; notes?: Note[]; facts?: boolean };
+type Paper = { exists: boolean; modified?: number; sections?: Section[]; figures?: Figure[]; notes?: Note[]; facts?: boolean; targetWords?: number | null };
 
 const POLL_MS = 4000;
 
@@ -123,8 +124,9 @@ export default function ManuscriptWorkspace({ projectPath, askAgent, fileUrl }: 
     // The agent's sections read only their part of the facts (hydro get_facts), not all of facts.md.
     ['data', 'methods', 'results'].includes(s.id)
       ? `Draft only the ${s.title} section from the facts hydro get_facts {section: "${s.id}"} returns (not the whole facts.md) and save it with hydro write_section (section ${s.id}).`
-      : `Draft only the ${s.title} section from Reporting/paper/facts.md and save it with hydro write_section (section ${s.id}).`,
-    'Write it as a journal paper does: what was done and why, with each package and data source cited by its key, and no mention of HydroClaw, scripts, run records or file paths (those are in the availability sections).',
+      : `Draft only the ${s.title} section from the facts hydro get_facts {section: "all"} returns and save it with hydro write_section (section ${s.id}).`,
+    `Follow the hydro-paper-writing skill: its guide for this section and its writing rules. Aim for about ${s.targetWords ? s.targetWords.toLocaleString() : 'the target number of'} words.`,
+    'Cite with the keys the facts give (the paper is formatted in APA 7), and do not mention HydroClaw, scripts, run records or file paths (the availability sections cover them).',
     'Use only numbers in those facts, in the study\'s units; embed figures with the snippets it gives and write each caption. Do not change any other section.',
     'Then stop and tell me in two or three lines what you wrote and what you are unsure about, so I can review and approve it.',
   ].join('\n');
@@ -145,11 +147,15 @@ export default function ManuscriptWorkspace({ projectPath, askAgent, fileUrl }: 
   return (
     <div className="grid min-h-[30rem] grid-cols-1 border-t border-border cq-lg:grid-cols-[13rem_minmax(0,1fr)_18rem]">
       <nav className="max-h-56 space-y-0.5 overflow-y-auto border-b border-border py-3 pr-3 cq-lg:max-h-none cq-lg:overflow-visible cq-lg:border-b-0 cq-lg:border-r">
-        <div className="hc-caps mb-1 text-[11px] text-muted-foreground/80">Sections</div>
+        <div className="hc-caps mb-1 flex items-baseline justify-between text-[11px] text-muted-foreground/80">
+          <span>Sections</span>
+          {paper.targetWords ? <span className="normal-case" title="Words written in the sections, against the target length">{(paper.sections || []).reduce((n, x) => n + (x.words || 0), 0).toLocaleString()} / {paper.targetWords.toLocaleString()} words</span> : null}
+        </div>
         {paper.sections!.map((s) => (
           <button key={s.id} onClick={() => { setSelected(s.id); setEditing(null); }}
             className={`flex w-full items-center gap-2 border-l-2 py-1 pl-2 text-left text-[13px] ${selected === s.id ? 'border-primary font-semibold text-foreground' : 'border-transparent text-foreground/85 hover:border-border'}`}>
             <span className="min-w-0 flex-1 truncate">{s.title}</span>
+            {s.targetWords && !s.open ? <span className="text-[10.5px] tabular-nums text-muted-foreground" title="Words written, against the section's target">{(s.words || 0).toLocaleString()}/{s.targetWords.toLocaleString()}</span> : null}
             {s.open && <span className="rounded-sm bg-amber-100 px-1 text-[10px] text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">{s.owner === 'agent' ? 'to draft' : 'yours'}</span>}
             {!s.open && s.owner !== 'records' && (s.approved
               ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-label="Approved" />

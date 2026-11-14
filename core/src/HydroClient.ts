@@ -445,12 +445,18 @@ export async function setScope(projectPath: string, patch: Record<string, unknow
   return r.ok ? { ok: true, ...r.data, nextAction: await nextActionOf(projectPath) } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
 }
 
-/** Write one manuscript section (data, methods, results, or the author's sections when asked); it then waits for the user's approval. */
+/** Write one manuscript section (data, methods, results, or the author's sections when asked); it then waits
+ * for the user's approval. Returns numbers no run record explains and the section's length against its target. */
 export async function writeSection(projectPath: string, id: string, text: string) {
   const r = await api('PUT', '/manuscript/section', { projectPath, id, text });
   if (!r.ok) return { ok: false, error: r.data.error || `HTTP ${r.status}` };
-  const s = (r.data.sections || []).find((x: { id: string }) => x.id === id);
-  return { ok: true, section: id, approved: !!s?.approved, numbersNotInRecords: s?.unchecked || [] };
+  const sections = r.data.sections || [];
+  const s = sections.find((x: { id: string }) => x.id === id);
+  const total = sections.reduce((n: number, x: { words?: number }) => n + (x.words || 0), 0);
+  return {
+    ok: true, section: id, approved: !!s?.approved, numbersNotInRecords: s?.unchecked || [],
+    words: s?.words ?? null, targetWords: s?.targetWords ?? null, paperWords: total, paperTarget: r.data.targetWords ?? null,
+  };
 }
 
 export async function recordDecision(projectPath: string, what: string, why?: string, step?: string, question?: string) {
@@ -516,26 +522,28 @@ function failedStep(projectPath: string, t: any, plan: any) {
   };
 }
 
-// The parts of facts.md a manuscript section draws on (## headings), optionally one question's results.
+// The parts of facts.md a manuscript section draws on (## headings), optionally one question's
+// results. Every section gets the Study part (title, units, period, length targets); the author's
+// sections (abstract, introduction, discussion, conclusions) get the whole sheet.
 const FACT_PARTS: Record<string, string[]> = {
-  data: ['Questions', 'Places', 'Datasets'],
-  methods: ['Questions', 'Datasets', 'Methods'],
-  results: ['Questions', 'Results'],
+  data: ['Study', 'Questions', 'Places', 'Datasets', 'Data citations', 'References available'],
+  methods: ['Study', 'Questions', 'Datasets', 'Methods', 'Analysis decisions', 'Software', 'References available'],
+  results: ['Study', 'Questions', 'Results'],
 };
 export function getFacts(projectPath: string, section: string, question?: string) {
   const file = path.join(projectPath, 'Reporting', 'paper', 'facts.md');
-  if (!fs.existsSync(file)) return { ok: false, error: 'Reporting/paper/facts.md does not exist yet: assemble the manuscript first (hydro assemble_manuscript)' };
+  if (!fs.existsSync(file)) return { ok: false, error: 'Reporting/paper/facts.md does not exist yet: assemble the manuscript first (hydro run_hydro_skill {skill_id: "hydro-assemble-manuscript"})' };
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const parts = text.split(/\n(?=## )/);
   const want = FACT_PARTS[section];
-  let kept = want ? parts.filter((p) => want.some((w) => p.startsWith(`## ${w}`))) : parts;
+  let kept = want ? parts.filter((p) => want.some((w) => p.startsWith(`## ${w}\n`) || p === `## ${w}`)) : parts;
   if (question && section === 'results') {
     const q = question.toLowerCase();
     kept = kept.map((p) => (p.startsWith('## Results')
       ? p.split(/\n(?=### )/).filter((b, i) => i === 0 || b.toLowerCase().startsWith(`### ${q}:`)).join('\n')
       : p));
   }
-  return { ok: true, section, ...(question ? { question } : {}), facts: kept.join('\n'), note: 'Numbers come only from these facts; each names its run record.' };
+  return { ok: true, section, ...(question ? { question } : {}), facts: kept.join('\n'), note: 'Numbers come only from these facts. Cite with the keys given (APA 7 in the paper).' };
 }
 
 export async function getStudy(projectPath: string, question?: string) {

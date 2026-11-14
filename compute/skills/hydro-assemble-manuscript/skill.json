@@ -1,8 +1,8 @@
 {
   "id": "hydro-assemble-manuscript",
   "name": "Assemble Manuscript",
-  "description": "Builds Reporting/paper/manuscript.qmd from the project's recorded scope, plan, runs, decisions and figures: Study Area and Data, Methods (with citations), Results (tables, key numbers, figures), Data and Software Availability, and a cited-subset references.bib. Introduction, Discussion, Conclusions and Abstract are marked slots for the author/agent and survive re-assembly. Renders .docx and .pdf with Quarto if installed, otherwise writes .docx and .tex directly.",
-  "version": "1.0.0",
+  "description": "Writes the facts sheet (Reporting/paper/facts.md and facts.json: places, datasets with their citations, methods with origin and references, decisions, software, results, figures, APA 7 citation forms, and per-section word targets for a main text of target_words, default 10,000) and lays out manuscript.qmd: slots for the sections the agent drafts (data, methods, results) and the author's (abstract, introduction, discussion, conclusions), which survive re-assembly, and Data and Software availability statements written from the records with dataset and software citations. references.bib holds every cited work; citations and references are APA 7 (bundled apa.csl with Quarto; written directly into .docx and .tex otherwise).",
+  "version": "2.0.0",
   "runtime": "python",
   "entrypoint": "run.py",
   "requiredRuntimePackages": ["docx"],
@@ -11,11 +11,11 @@
   "timeoutMs": 300000,
   "params": {
     "required": [],
-    "optional": ["title", "authors", "journal", "output_dir", "render"],
-    "defaults": { "journal": "generic", "output_dir": "Reporting/paper", "render": true }
+    "optional": ["title", "authors", "journal", "target_words", "output_dir", "render"],
+    "defaults": { "journal": "generic", "target_words": 10000, "output_dir": "Reporting/paper", "render": true }
   },
   "capabilities": ["report.manuscript"],
-  "method": "Deterministic assembly from run records; Quarto or python-docx/LaTeX rendering",
+  "method": "Deterministic assembly from run records; APA 7 (CSL with Quarto, or python-docx/LaTeX rendering)",
   "estimatedSeconds": 10,
   "tags": ["manuscript", "paper", "quarto", "reporting"],
   "domain": "hydrology",

@@ -3,6 +3,7 @@ import type { AppTab, Project, ProjectSession } from '../../types/app';
 import { useTheme } from '../../contexts/ThemeContext';
 import { getAllSessions, getSessionName } from '../sidebar/utils/utils';
 import { useTranslation } from 'react-i18next';
+import { StudyNameInput } from './StudyName';
 import {
   AgentIcon, BenchmarkIcon, BranchIcon, BrandMark, CloseIcon, CollapseRightIcon, ComputeIcon, DocsIcon, FilesIcon, GaugeIcon, LiteratureIcon,
   MenuIcon, MethodsIcon, PlusIcon, SettingsIcon, ShellIcon, StudiesIcon, StudyIcon, ThemeIcon,
@@ -130,6 +131,8 @@ export function StudyHeader({ project, activeTab, onTab, onStudies }: {
   project: Project; activeTab: AppTab; onTab: (tab: AppTab) => void; onStudies: () => void;
 }) {
   const shown = activeTab === 'chat' ? 'researchlab' : activeTab;
+  const [renaming, setRenaming] = useState(false);
+  useEffect(() => setRenaming(false), [project.name]);
   const link = ({ tab, label, Icon }: Section) => (
     <button key={tab} onClick={() => onTab(tab)} aria-current={shown === tab ? 'page' : undefined} className="hc-link flex items-center gap-1.5">
       <Icon size={15} />{label}
@@ -140,7 +143,15 @@ export function StudyHeader({ project, activeTab, onTab, onStudies }: {
       <div className="flex min-w-0 items-baseline gap-2">
         <button onClick={onStudies} className="hc-link shrink-0 text-[12px] text-muted-foreground" title="All studies">Studies</button>
         <span className="text-muted-foreground/60" aria-hidden>/</span>
-        <span className="truncate text-[15px] font-semibold tracking-[.02em] text-foreground md:text-[17px]">{project.displayName}</span>
+        {renaming
+          ? <StudyNameInput project={project} className="w-full max-w-[28rem] text-[15px] font-semibold normal-case tracking-normal md:text-[17px]" onDone={(err) => { setRenaming(false); if (err) window.alert(err); }} />
+          : (
+            <button type="button" onClick={() => setRenaming(true)} title="Rename the study"
+              className="group flex min-w-0 items-baseline gap-1.5 text-left">
+              <span className="truncate text-[15px] font-semibold tracking-[.02em] text-foreground md:text-[17px]">{project.displayName}</span>
+              <span className="text-[11px] text-muted-foreground opacity-60 group-hover:text-foreground group-hover:opacity-100">Rename</span>
+            </button>
+          )}
       </div>
       {/* On a phone the study's sections scroll sideways. */}
       <nav className="scrollbar-hide -mx-4 flex items-center gap-5 overflow-x-auto whitespace-nowrap px-4 md:mx-0 md:px-0" aria-label="Study">

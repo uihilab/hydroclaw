@@ -25,11 +25,11 @@ The header has these sections:
 | Section | What it holds |
 |---|---|
 | Studies | A map of your studies, a table with each study's stage and next step, and **New study** |
-| Methods | The method graph, a form to add a capability, runnable skills, and agent procedures |
+| Methods | The method graph, a form to add a capability, runnable methods, and agent procedures |
 | Literature | Recent papers from EarthArXiv, HESS, WRR, and USGS Publications |
 | Benchmark | The benchmark: its settings, data, task checks, run queue, and results; each run is a HydroClaw study |
 | Docs | This guide |
-| Settings | Agent providers, the studies folder, theme and language, the machine's environment, compute nodes, messaging, and the identity used for study versions |
+| Settings | Agent providers, the studies folder and theme, the machine's environment, compute nodes, messaging, and the identity used for study versions |
 
 Inside a study, a second bar has **Study**, **Data sources**, and, under **Workbench**, **Files**, **Shell**, **Versions**, and **Compute** (the nodes registered in Settings → Compute).
 
@@ -46,6 +46,7 @@ Inside a study, a second bar has **Study**, **Data sources**, and, under **Workb
 | [Messaging](messaging.md) | Working with a study's agent from Discord, Telegram, Slack or WhatsApp: setup, commands, approvals |
 | [Compute nodes](compute.md) | Registering an SSH machine or a Slurm cluster, placing plan steps on it, what it cannot do |
 | [Security](security.md) | What HydroClaw protects and what it does not: network, sessions, agents, compute nodes, residual risks |
+| [Token use](tokens.md) | How HydroClaw keeps agent tokens low, budgets per study and stage, and where usage is shown |
 | [Tips](tips.md) | Phrasing goals, re-running, budgets, recipes, provenance, file locations, common errors |
 
 ## A typical first session
@@ -63,4 +64,5 @@ Inside a study, a second bar has **Study**, **Data sources**, and, under **Workb
 - **Numbers come from run records.** The agent quotes numbers only from tool results and names the run record.
 - **Methods are established and checked.** Each method names its references and where its reference values come from. A method HydroClaw cannot run yet is shown as missing, not improvised.
 - **Credentials stay with you.** HydroClaw checks whether data credentials exist on the machine; it never asks for, reads, or stores them.
+- **Tokens are spent on thinking, not on computing.** Plans run as one pipeline, tool replies are compact, instructions load on demand, and every study has a token budget; see [Token use](tokens.md).
 - **Isolated package environments, not sandboxes.** Python packages install into `compute/.venv` and R packages into `compute/.Rlib`, never into your global environments. Analysis code runs with your account's permissions; see [Security](security.md).

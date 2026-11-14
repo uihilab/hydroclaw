@@ -76,13 +76,22 @@ The project instructions tell the agent to fix the cause and re-plan, not to ret
 
 **Progress** tracks three steps: **Assembled from the run records**, **Narrative sections written**, and **Reviewed against the evidence**.
 
-1. Select **Assemble** (enabled once a run has succeeded). HydroClaw writes `Reporting/paper/manuscript.qmd`. With Quarto installed it renders `.docx` and `.pdf`; without it, it writes `.docx` and `.tex` directly.
-2. Select **Ask the agent to write them** for the open slots (abstract, introduction, discussion, conclusions). Slot text survives re-assembly.
-3. Ask the agent to run the paper reviewer; it writes `Reporting/paper/review_result.json`. Address its findings and review again.
+1. **Assemble.** The button is enabled once a run has succeeded. HydroClaw writes the facts sheet (`Reporting/paper/facts.md`), which holds the places, datasets with their citations, methods with their references, decisions, software, results, figures, and a word target for each section. It also lays out `Reporting/paper/manuscript.qmd`. The default length is about 10,000 words of main text; the agent can assemble with another `target_words`, such as a journal's limit.
+2. **Draft Study area and data, Methods, and Results.** Select a section and **Ask the agent** to draft it. The agent reads only that section's facts, writes it under the paper-writing rules, saves it, and stops. The section list shows each section's words against its target and flags numbers that no run record explains. Read the section, edit it in place or leave notes, then **Approve** it.
+3. **Write your sections.** The abstract, introduction, discussion, and conclusions are yours. The agent drafts them only when you ask.
+4. **Review.** Ask the agent to run the paper reviewer. It writes `Reporting/paper/review_result.json`, with each issue rated critical, major, or minor. Address the issues and review again.
 
-**Re-assemble** after any new run. The **Files** panel links every file in `Reporting/paper/`.
+**Re-assemble** after any new run. Slot text survives re-assembly. The **Files** panel links every file in `Reporting/paper/`.
 
-With several questions, the manuscript lists them at the end of the Introduction, describes each place in a Study Area table (with the questions that use it), and describes each method once in Methods, noting which questions used it. Results has one subsection per question ("Q1: …"), from that question's latest finished run, and figures are numbered across questions. There is one Discussion for the whole paper.
+### Citations and references
+
+Citations and references follow APA Style (7th edition). Sections cite works by key (`[@Key]`), and the key becomes "(Author, Year)" in the paper. The reference list holds only the works the paper cites. Datasets are cited as data sets, with their provider and the date they were retrieved. Software is cited with its version: the runtimes, every package the analysis used, and HydroClaw. The Data availability and Software and code availability statements are written from the records with those citations. With Quarto installed, the paper is rendered through the bundled APA 7 style (`apa.csl`) to `.docx` and `.pdf`. Without Quarto, HydroClaw writes the APA 7 citations and reference list into `.docx` and `.tex` itself.
+
+Works cited in a section must be verified first: the DOI resolves, the record matches, and the work supports the sentence. A method developed in the study needs no citation and is described in full in Methods.
+
+### Several questions
+
+With several questions, the Study area table lists the questions that use each place. Methods describes each method once and notes which questions used it. Results has one subsection per question, drawn from that question's latest finished run, and figures are numbered across questions. There is one Discussion for the whole paper.
 
 ## The task pill
 

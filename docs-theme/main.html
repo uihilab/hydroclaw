@@ -4,8 +4,8 @@
     built by `npm run docs:css` into assets/hydroclaw.css. -#}
 {%- from "partials/icons.html" import icon, brand_mark -%}
 {%- set sections = [
-  [('studies', 'Studies', 'guide/studies/'), ('methods', 'Methods', 'guide/method-graph/'), ('literature', 'Literature', '#sections-of-the-app')],
-  [('benchmark', 'Benchmark', '#sections-of-the-app'), ('docs', 'Docs', '')],
+  [('studies', 'Studies', 'sections/studies/'), ('methods', 'Methods', 'sections/methods/'), ('literature', 'Literature', 'sections/literature/')],
+  [('benchmark', 'Benchmark', 'sections/benchmark/')],
 ] -%}
 {%- macro section_href(target) -%}
 {%- if target.startswith('#') -%}{{ '' | url }}{{ target }}{%- else -%}{{ target | url }}{%- endif -%}
@@ -55,14 +55,14 @@
       <div class="flex items-center gap-5 lg:gap-6">
         {%- if not loop.first %}<span class="h-4 border-l border-border"></span>{% endif %}
         {%- for key, label, target in group %}
-        <a href="{{ section_href(target) }}" {% if key == 'docs' %}aria-current="page"{% endif %} title="{{ label }}" class="hc-link flex items-center gap-1.5">
+        <a href="{{ section_href(target) }}" {% if page and page.url == target %}aria-current="page"{% endif %} title="{{ label }}" class="hc-link flex items-center gap-1.5">
           {{ icon(key) }}<span class="hidden lg:inline">{{ label }}</span>
         </a>
         {%- endfor %}
       </div>
       {%- endfor %}
       <span class="h-4 border-l border-border"></span>
-      <a href="{{ 'configuration/' | url }}" class="hc-link flex items-center gap-1.5" title="Settings">{{ icon('settings') }}<span class="hidden lg:inline">Settings</span></a>
+      <a href="{{ 'sections/settings/' | url }}" {% if page and page.url == 'sections/settings/' %}aria-current="page"{% endif %} class="hc-link flex items-center gap-1.5" title="Settings">{{ icon('settings') }}<span class="hidden lg:inline">Settings</span></a>
       <button type="button" data-hc-theme class="hc-link" aria-label="Light or dark">{{ icon('theme') }}</button>
     </nav>
     <div class="flex items-center gap-4 md:hidden">
@@ -74,9 +74,9 @@
     <button type="button" id="hc-menu-backdrop" class="fixed inset-0 z-[1090] hidden cursor-default md:hidden" aria-label="Close menu"></button>
     <nav id="hc-menu" class="absolute inset-x-0 top-full z-[1100] hidden flex-col border-b border-border bg-background px-4 py-1 shadow-lg md:hidden">
       {%- for group in sections %}{% for key, label, target in group %}
-      <a href="{{ section_href(target) }}" {% if key == 'docs' %}aria-current="page"{% endif %} class="hc-link flex items-center gap-2.5 py-2.5">{{ icon(key) }}{{ label }}</a>
+      <a href="{{ section_href(target) }}" {% if page and page.url == target %}aria-current="page"{% endif %} class="hc-link flex items-center gap-2.5 py-2.5">{{ icon(key) }}{{ label }}</a>
       {%- endfor %}{% endfor %}
-      <a href="{{ 'configuration/' | url }}" class="hc-link flex items-center gap-2.5 border-t border-border py-2.5">{{ icon('settings') }}Settings</a>
+      <a href="{{ 'sections/settings/' | url }}" {% if page and page.url == 'sections/settings/' %}aria-current="page"{% endif %} class="hc-link flex items-center gap-2.5 border-t border-border py-2.5">{{ icon('settings') }}Settings</a>
     </nav>
   </header>
 
