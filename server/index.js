@@ -797,7 +797,7 @@ app.delete('/api/projects/:projectName', authenticateToken, async (req, res) => 
     try {
         const { projectName } = req.params;
         const force = req.query.force === 'true';
-        const result = await deleteProject(projectName, force);
+        const result = await deleteProject(projectName, force, { removeData: req.query.removeData === 'true' });
         res.json({ success: true, ...result });
     } catch (error) {
         res.status(500).json({ error: error.message });

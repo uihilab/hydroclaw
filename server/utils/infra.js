@@ -96,9 +96,15 @@ async function probe() {
   const pandoc = await firstWorking(['pandoc', ...winCandidates('Pandoc\\pandoc.exe', 'Quarto\\bin\\tools\\pandoc.exe')]);
   const tex = await firstWorking(['xelatex', 'pdflatex', ...winCandidates('TinyTeX\\bin\\windows\\xelatex.exe', 'TinyTeX\\bin\\win32\\xelatex.exe')]);
   const docker = await firstWorking(['docker']);
-  // The client alone runs nothing: the engine must answer too.
+  // The client alone runs nothing: the engine must answer too. Podman when Docker's engine does not
+  // answer; Apptainer or Singularity (no daemon) otherwise, as run_container() chooses.
   const engine = docker ? await version('docker', ['version', '--format', '{{.Server.Version}}']) : null;
-  const images = engine ? (await lines('docker', ['image', 'ls', '--digests', '--format', '{{.Repository}}:{{.Tag}} {{.Digest}}'])) || [] : [];
+  const podman = engine ? null : await firstWorking(['podman'], ['version', '--format', '{{.Version}}']);
+  const hpc = engine || podman ? null : await firstWorking(['apptainer', 'singularity']);
+  const engineName = engine ? 'docker' : podman ? 'podman' : hpc ? hpc.bin : null;
+  const listing = engineName === 'docker' || engineName === 'podman'
+    ? (await lines(engineName, ['image', 'ls', '--digests', '--format', '{{.Repository}}:{{.Tag}} {{.Digest}}'])) || [] : [];
+  const images = listing.filter((l) => l && !l.startsWith('<none>'));
 
   return {
     checkedAt: new Date().toISOString(),
@@ -111,10 +117,11 @@ async function probe() {
       },
       node: { available: true, version: `node ${process.version}`, env: 'HydroClaw server' },
       container: {
-        available: !!engine,
-        version: engine ? `Docker engine ${engine}` : null,
-        env: engine ? 'published model images, run with only the step folder mounted' : null,
-        install: engine ? null : docker ? 'start Docker Desktop (the engine is not running)' : 'https://docs.docker.com/get-docker/',
+        available: !!engineName,
+        engine: engineName,
+        version: engine ? `Docker engine ${engine}` : podman ? `Podman ${podman.version}` : hpc ? hpc.version : null,
+        env: engineName ? 'published model images, run with only the step folder mounted' : null,
+        install: engineName ? null : docker ? 'start Docker Desktop (the engine is not running)' : 'https://docs.docker.com/get-docker/',
         // "repository:tag digest" for every image on this machine
         images: images.map((l) => { const [ref, digest] = l.split(' '); return { ref, digest: digest && digest !== '<none>' ? digest : null }; }),
       },

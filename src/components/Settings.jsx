@@ -248,7 +248,8 @@ function AgentSection({ projects }) {
     window.dispatchEvent(new CustomEvent('hydroclaw:agent-preferences'));
   };
   const defaultId = prefs?.provider;
-  const ownChoice = Object.entries(prefs?.projects || {});
+  // Only studies that still exist; a deleted study's choice is not a setting anyone can act on.
+  const ownChoice = Object.entries(prefs?.projects || {}).filter(([name]) => !projects || projects.some((p) => p.name === name));
   const studyName = (name) => projects?.find((p) => p.name === name)?.displayName || name;
 
   const check = useCallback(async (id) => {
@@ -421,6 +422,158 @@ const CREDENTIALS = {
   noaa_cdo: ['NOAA Climate Data Online', 'NOAA_CDO_TOKEN in .env'],
 };
 
+const ENGINE_LABEL = { auto: 'Automatic', docker: 'Docker', podman: 'Podman', apptainer: 'Apptainer', singularity: 'Singularity' };
+const ENGINE_INSTALL = [
+  ['Docker Desktop', 'Windows and macOS', 'https://docs.docker.com/desktop/'],
+  ['Docker Engine', 'Linux', 'https://docs.docker.com/engine/install/'],
+  ['Podman', 'Linux, no root daemon', 'https://podman.io/docs/installation'],
+  ['Apptainer', 'HPC clusters; often already a module (module load apptainer)', 'https://apptainer.org/docs/admin/main/installation.html'],
+];
+
+// Opens a page of the user guide (docs/guide/<page>.md) in the Docs view.
+function openGuide(page) {
+  window.__hcGuidePage = page;
+  window.dispatchEvent(new CustomEvent('hydroclaw:open-guide', { detail: { page } }));
+}
+
+const elapsed = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
+
+function ContainersSection({ refreshKey }) {
+  const [data, setData] = useState(null);
+  const [jobs, setJobs] = useState({});
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    try {
+      const r = await authenticatedFetch('/api/hydro-plan/containers');
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Could not read the container engines');
+      setData(d); setJobs(d.jobs || {}); setError('');
+    } catch (e) { setError(e.message); }
+  }, []);
+  useEffect(() => { load(); }, [load, refreshKey]);
+
+  // While a fetch runs, poll its progress; reload the list when the last one ends.
+  const running = Object.values(jobs).some((j) => j.state === 'running');
+  useEffect(() => {
+    if (!running) return undefined;
+    const t = setInterval(async () => {
+      try {
+        const d = await (await authenticatedFetch('/api/hydro-plan/containers/jobs')).json();
+        setJobs(d);
+        if (!Object.values(d).some((j) => j.state === 'running')) load();
+      } catch {}
+    }, 2000);
+    return () => clearInterval(t);
+  }, [running, load]);
+
+  const call = async (url, body, method = 'POST') => {
+    const r = await authenticatedFetch(url, { method, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { setError(d.error || `Request failed (${r.status})`); return null; }
+    setError('');
+    return d;
+  };
+  const saveSettings = async (patch) => { if (await call('/api/hydro-plan/containers/settings', { ...data.settings, ...patch }, 'PUT')) load(); };
+  const fetchNow = async (img) => {
+    const d = await call('/api/hydro-plan/containers/stage', { image: img.image });
+    if (d?.job) setJobs((j) => ({ ...j, [img.image]: { ...d.job, now: Date.now() } }));
+  };
+  const remove = async (img) => {
+    const size = img.localSize || (img.sizeGB != null ? `about ${img.sizeGB} GB` : 'size unknown');
+    if (!confirm(`Remove ${img.name} (${size}) from this machine? A step that needs it fetches it again.`)) return;
+    if (await call('/api/hydro-plan/containers/remove', { image: img.image })) load();
+  };
+
+  const note = 'A few models are published as images. They run with only the step folder mounted, fetched on first use or ahead of time here.';
+  if (!data) return <section><Heading note={note}>Containers</Heading><p className="text-muted-foreground">{error || 'Checking container engines…'}</p></section>;
+  const { settings, engines, engine, images } = data;
+  const chosen = engines.find((e) => e.name === settings.engine);
+  return (
+    <section>
+      <Heading note={note}>Containers</Heading>
+      <table className="w-full"><tbody>
+        <tr className="border-b border-border/60">
+          <td className="py-1.5 pr-4 font-medium text-foreground">Engine</td>
+          <td className={`py-1.5 pr-4 ${engine ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+            {engine ? `${ENGINE_LABEL[engine.name]} ${engine.version}` : chosen ? `${ENGINE_LABEL[chosen.name]}: ${chosen.note}` : 'none usable'}
+          </td>
+          <td className="py-1.5 text-right">
+            <select value={settings.engine} onChange={(e) => saveSettings({ engine: e.target.value })} aria-label="Container engine"
+              className="rounded-sm border border-border bg-background px-2 py-1 text-[12.5px] text-foreground">
+              <option value="auto">Automatic</option>
+              {engines.map((e) => <option key={e.name} value={e.name}>{ENGINE_LABEL[e.name]} ({e.available ? e.version : e.note})</option>)}
+            </select>
+          </td>
+        </tr>
+        <tr className="border-b border-border/60">
+          <td className="py-1.5 pr-4 font-medium text-foreground">GPUs</td>
+          <td className="py-1.5 text-muted-foreground" colSpan={2}>
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <input type="checkbox" className="accent-primary" checked={!!settings.gpu} onChange={(e) => saveSettings({ gpu: e.target.checked })} />
+              Pass GPUs to containers
+            </label>
+          </td>
+        </tr>
+      </tbody></table>
+
+      {!engine && (
+        <div className="mt-4">
+          <p className="text-muted-foreground">
+            {settings.engine === 'auto' ? 'No container engine works on this machine.' : `${ENGINE_LABEL[settings.engine]} is chosen but does not work here; choose Automatic or install it.`}
+            {' '}Install one, start it, then check again:
+          </p>
+          <ul className="mt-2 space-y-1">
+            {ENGINE_INSTALL.map(([name, where, url]) => (
+              <li key={name}><a className="font-medium text-foreground underline" href={url} target="_blank" rel="noreferrer">{name}</a> <span className="text-muted-foreground">· {where}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <table className="mt-4 w-full">
+        <thead>
+          <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
+            <th className="py-1.5 pr-3 font-normal">Model image</th>
+            <th className="py-1.5 pr-3 font-normal">Size</th>
+            <th className="py-1.5 pr-3 font-normal">Used by</th>
+            <th className="py-1.5 pr-3 font-normal">On this machine</th>
+            <th className="py-1.5 font-normal" />
+          </tr>
+        </thead>
+        <tbody>
+          {images.map((img) => {
+            const job = jobs[img.image];
+            const busy = job?.state === 'running';
+            const status = busy ? `${job.message} · ${elapsed((job.now || Date.now()) - job.startedAt)}`
+              : img.present ? 'yes' : job?.state === 'failed' ? `fetch failed: ${job.error}` : 'no, fetched on first use';
+            return (
+              <tr key={img.image} className="border-b border-border/60 align-top">
+                <td className="py-1.5 pr-3">
+                  <div className="break-all font-medium text-foreground">{img.name}</div>
+                  {img.publisher && <div className="text-[12px] text-muted-foreground">{img.publisher}</div>}
+                </td>
+                <td className="whitespace-nowrap py-1.5 pr-3 text-muted-foreground">{img.localSize || (img.sizeGB != null ? `about ${img.sizeGB} GB` : '')}</td>
+                <td className="py-1.5 pr-3 text-muted-foreground">{img.methods.map((m) => m.label).join(', ')}</td>
+                <td className={`py-1.5 pr-3 ${img.present ? 'text-emerald-600 dark:text-emerald-400' : job?.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{status}</td>
+                <td className="whitespace-nowrap py-1.5 text-right">
+                  {img.present
+                    ? <Btn onClick={() => remove(img)} disabled={!engine || busy}>Remove</Btn>
+                    : <Btn onClick={() => fetchNow(img)} disabled={!engine || busy}>{busy ? 'Fetching…' : 'Fetch now'}</Btn>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {error && <p className="mt-2 text-destructive">{error}</p>}
+      <p className="mt-3 text-[12.5px] text-muted-foreground">
+        {engine && !['docker', 'podman'].includes(engine.name) && <>Images are kept as .sif files in {data.imageDir}. </>}
+        How HydroClaw runs these images: <button type="button" className="underline hover:text-foreground" onClick={() => openGuide('docker')}>Containers guide</button>
+      </p>
+    </section>
+  );
+}
+
 function EnvironmentSection() {
   const [infra, setInfra] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -451,9 +604,9 @@ function EnvironmentSection() {
           {row('Python', runtimes.python, runtimes.python?.env || 'set up with: node scripts/setup-python-env.js')}
           {row('R', runtimes.r, runtimes.r?.env || <>install R from <a className="underline" href={runtimes.r?.install} target="_blank" rel="noreferrer">CRAN</a>, then node scripts/setup-r-env.js</>)}
           {row('Node', runtimes.node, runtimes.node?.env)}
-          {row('Docker', tools.docker, 'containers for model environments')}
         </tbody></table>
       </section>
+      <ContainersSection refreshKey={infra.checkedAt} />
       <section>
         <Heading note="Used to render the manuscript to .docx and LaTeX. Without them HydroClaw writes .docx and .tex directly.">Documents</Heading>
         <table className="w-full"><tbody>

@@ -2,11 +2,21 @@
 
 This page takes you from a fresh clone to a first conversation with the agent in a study.
 
+## Ways to run HydroClaw
+
+| Way | When to choose it | Start |
+|---|---|---|
+| **Installed** with Node.js and Python | Your own computer, with agents installed on it; the rest of this page | `npm install`, then `npm run dev` |
+| **In Docker** with Docker Compose | No Node.js or Python to install, or a server you share; studies stay in a folder on your machine | `docker compose up -d --build`, then <http://localhost:3100> ([Containers](docker.md#running-hydroclaw-in-a-container)) |
+| **With a cluster** for the heavy steps | HydroClaw runs here; steps run on an SSH machine or a Slurm cluster, including model images through Apptainer | Settings → **Compute** ([Compute nodes](compute.md)) |
+
+Methods that their developers publish as container images (SNOW-17 in NextGen, OGGM, PyGEM) run through Docker or Podman on your computer, or Apptainer or Singularity on a cluster, in any of the three ways. Settings → **Environment** → **Containers** shows the engine found and the images present.
+
 ## Requirements
 
 - Node.js 20, 22, or 24 (`package.json` engines). Node 22 LTS is the safest choice; Node 25 fails to build `better-sqlite3`.
 - Python 3.10 or later, on `PATH` as `python` (Windows) or `python3` (macOS, Linux).
-- Optional: R (for R methods), Quarto and TeX (to render the manuscript), Docker.
+- Optional: R (for R methods), Quarto and TeX (to render the manuscript), and Docker or another container engine (for models published as images; see [Containers](docker.md)).
 - At least one agent provider: Claude Code, Codex, or Antigravity CLI (`agy`, for Gemini models), a local model server, or an API key (see [Agents](agents.md)).
 
 ## Install

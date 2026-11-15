@@ -248,12 +248,20 @@ export default function ProviderSelectionEmptyState({
 
     setProvider(next);
     localStorage.setItem('selected-provider', next);
-    // Kept as this study's provider; Settings → Agent sets the default for the others.
-    if (projectName) {
-      authenticatedFetch('/api/agent/preferences', { method: 'PUT', body: JSON.stringify({ project: projectName, provider: next }) }).catch(() => {});
-    }
     setTimeout(() => textareaRef.current?.focus(), 100);
   };
+
+  // This study's own agent (if one was chosen) and the default, for the "always use" choice.
+  const [studyPin, setStudyPin] = useState<{ own: string | null; preferred: string | null }>({ own: null, preferred: null });
+  useEffect(() => {
+    if (!projectName) return undefined;
+    let cancelled = false;
+    authenticatedFetch(`/api/agent/preferences?project=${encodeURIComponent(projectName)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled && d) setStudyPin({ own: d.projects?.[projectName] || null, preferred: d.preferred || null }); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [projectName]);
 
   const handleModelChange = (value: string) => {
     if (provider === 'claude') { setClaudeModel(value); localStorage.setItem('claude-model', value); }
@@ -379,6 +387,26 @@ export default function ProviderSelectionEmptyState({
                   );
                 })}
               </div>
+              {projectName && (
+                studyPin.preferred === provider && studyPin.own !== provider ? (
+                  <p className="mb-3 text-center text-xs text-muted-foreground">This agent is your default (Settings → Agent).</p>
+                ) : (
+                  <label className="mb-3 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={studyPin.own === provider}
+                      onChange={(e) => {
+                        // A study's own agent is kept only when chosen here, never by picking an agent above.
+                        const pin = e.target.checked && provider !== studyPin.preferred ? provider : null;
+                        authenticatedFetch('/api/agent/preferences', { method: 'PUT', body: JSON.stringify({ project: projectName, provider: pin }) })
+                          .then(() => { setStudyPin((sp) => ({ ...sp, own: pin })); window.dispatchEvent(new CustomEvent('hydroclaw:agent-preferences')); })
+                          .catch(() => {});
+                      }}
+                    />
+                    Always use this agent for this study
+                  </label>
+                )
+              )}
               <p className="mb-3 text-center text-[11px] text-muted-foreground">
                 This study keeps the provider you pick here. Settings → Agent sets the default for the others.
               </p>

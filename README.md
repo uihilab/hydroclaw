@@ -108,6 +108,8 @@ npm run dev
 
 The app is served at `http://localhost:5200` (or the port set in `.env`). R methods require `node scripts/setup-r-env.js` once R is installed. Packages install into `compute/.venv` and `compute/.Rlib`, never into the user's global environments.
 
+HydroClaw runs three ways: installed as above; in Docker; or here with its heavy steps on an SSH machine or a Slurm cluster (Settings → Compute, see [Compute nodes](docs/guide/compute.md)). With Docker, `docker compose up -d --build` builds and starts HydroClaw at `http://localhost:3100`, with studies in `./HydroClaw-studies` and settings, sign-ins, and installed packages in volumes. Models that their developers publish as container images (SNOW-17 in NextGen, OGGM, PyGEM) run through Docker, Podman, Apptainer, or Singularity, on this computer or on a Slurm cluster, with only the step folder mounted and the image digest recorded. [Containers](docs/guide/docker.md) covers both.
+
 ## Documentation
 
 The documentation is published at <https://uihilab.github.io/hydroclaw/> from `docs/` (built with MkDocs by `.github/workflows/docs.yml`). The user guide is also available on the Docs page of the app: getting started, studies, the method graph, adding a capability, data, agents, token use, and tips. Agent CLIs (Claude Code, Codex, Antigravity, and Cursor) are checked for updates and retirements in Settings → Agents. Google retired Gemini CLI for individual accounts in June 2026; HydroClaw runs Antigravity CLI (`agy`) for the Gemini provider when it is installed.

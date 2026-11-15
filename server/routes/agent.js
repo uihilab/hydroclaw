@@ -13,6 +13,7 @@ import { spawnGemini } from '../gemini-cli.js';
 import { Octokit } from '@octokit/rest';
 import { CLAUDE_MODELS, CURSOR_MODELS, CODEX_MODELS, GEMINI_MODELS } from '../../shared/modelConstants.js';
 import { IS_PLATFORM } from '../constants/config.js';
+import { buildAuthenticatedCloneArgs } from '../utils/studyVersions.js';
 
 const router = express.Router();
 
@@ -366,19 +367,14 @@ async function cloneGitHubRepo(githubUrl, githubToken = null, projectPath) {
       // Ensure parent directory exists
       await fs.mkdir(path.dirname(cloneDir), { recursive: true });
 
-      // Prepare the git clone URL with authentication if token is provided
-      let cloneUrl = githubUrl;
-      if (githubToken) {
-        // Convert HTTPS URL to authenticated URL
-        // Example: https://github.com/user/repo -> https://token@github.com/user/repo
-        cloneUrl = githubUrl.replace('https://github.com', `https://${githubToken}@github.com`);
-      }
+      // A token authenticates this one command through an HTTP header; it is never
+      // put in the URL, so it does not reach .git/config or the logs.
 
       console.log('🔄 Cloning repository:', githubUrl);
       console.log('📁 Destination:', cloneDir);
 
       // Execute git clone
-      const gitProcess = spawn('git', ['clone', '--depth', '1', cloneUrl, cloneDir], {
+      const gitProcess = spawn('git', buildAuthenticatedCloneArgs(githubUrl, githubToken, cloneDir), {
         stdio: ['pipe', 'pipe', 'pipe']
       });
 

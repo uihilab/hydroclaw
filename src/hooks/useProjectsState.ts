@@ -528,11 +528,31 @@ export function useProjectsState({
     }
   }, [navigate, projects, selectedProject?.name, selectedSession?.id, selectedSession?.__provider]);
 
+  // Open the session the URL names, once per session id. React Router 7 applies a navigation in a
+  // transition, so after leaving a study (Studies, the wordmark) the old /session/:id is still in
+  // the URL for a render while the selection is already cleared; re-running for that id would
+  // reopen the study. A session not yet in the project list is tried again when the list updates.
+  const openedSessionRef = useRef<string | null>(null);
+  const triedSessionRef = useRef<{ id: string; projects: Project[] } | null>(null);
   useEffect(() => {
-    if (!sessionId || projects.length === 0) {
+    if (!sessionId) {
+      openedSessionRef.current = null;
+      triedSessionRef.current = null;
       return;
     }
-
+    if (projects.length === 0 || openedSessionRef.current === sessionId) {
+      return;
+    }
+    // An unknown session is tried once per project list, not again on every re-render.
+    if (triedSessionRef.current?.id === sessionId && triedSessionRef.current.projects === projects) {
+      return;
+    }
+    triedSessionRef.current = { id: sessionId, projects };
+    const known = projects.some((project) => [project.sessions, project.cursorSessions, project.codexSessions, project.geminiSessions, project.agentSessions]
+      .some((list) => list?.some((session) => session.id === sessionId)));
+    if (known) {
+      openedSessionRef.current = sessionId;
+    }
     handleNavigateToSession(sessionId);
   }, [sessionId, projects, handleNavigateToSession]);
 

@@ -19,6 +19,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs, fingerprintFile } from '../utils/skillRunner.js';
 import { snapshotDataset, recordDatasetVersion } from '../utils/layout.js';
+import { filesRemoved, removeAfterRun } from '../utils/downloads.js';
 import { runOnNode, ensureLocal, isAgentCode } from '../utils/remoteRun.js';
 import { loadNodeConfig } from '../compute-node.js';
 import { guardPayload } from '../utils/scriptGuard.js';
@@ -179,7 +180,9 @@ async function runSkillTask(task, projectPath, params, run = null) {
   // A fetch into a dataset folder (Data/<dataset>) keeps that dataset's versions.
   const datasetDir = String(task.capability || '').startsWith('fetch.') && /^Data\//.test(norm(params?.output_dir || '')) ? params.output_dir : null;
   const key = projectPath && !task.noCache ? await cacheKey(manifest, params || {}, projectPath).catch(() => null) : null;
-  if (key) {
+  // A dataset whose files were removed (its dataset.json has files_removed_at) is fetched again, not taken from the cache.
+  const refetch = datasetDir ? await filesRemoved(projectPath, datasetDir).catch(() => false) : false;
+  if (key && !refetch) {
     let hit = await readCache(projectPath, key);
     if (hit?.result) {
       if (params?.output_dir) hit = await placeCached(projectPath, key, hit, params.output_dir);
@@ -350,6 +353,8 @@ export async function predictRuns(projectPath, tasks, lastResults = {}) {
     const [t] = todo.splice(Math.max(0, i), 1);
     if ((t.dependsOn || []).some((d) => next[d] === 'run' || next[d] === 'maybe')) { next[t.id] = 'maybe'; continue; }
     try {
+      const out = norm(t.params?.output_dir || '');
+      if (String(t.capability || '').startsWith('fetch.') && /^Data\//.test(out) && await filesRemoved(projectPath, out)) { next[t.id] = 'run'; continue; }
       const manifest = await loadSkillManifest(t.skill, projectPath);
       const bound = bindStepRefs(t.params || {}, lastResults);
       if (!manifest || bound.unresolved.length) { next[t.id] = 'run'; continue; }
@@ -559,6 +564,20 @@ async function executeSwarm(swarmId) {
   swarm.completedAt = new Date().toISOString();
 
   await saveSession(swarm);
+
+  // A study that removes its downloads after each run: the files of the datasets this run fetched
+  // or reused go, their dataset.json (the request, versions, checksums) stays.
+  if (projectPath && swarm.status === 'complete') {
+    const used = [...swarm.tasks.values()]
+      .filter((t) => String(t.capability || '').startsWith('fetch.'))
+      .map((t) => norm((t.resolvedParams || t.params)?.output_dir || '').replace(/\/+$/, ''))
+      .filter((f) => /^Data\//.test(f));
+    if (used.length) {
+      await removeAfterRun(projectPath, used)
+        .then((r) => { if (r?.removed?.length) broadcast(swarm, { type: 'downloads_removed', removed: r.removed, freedBytes: r.freedBytes }); })
+        .catch((e) => console.error('[hydro-swarm] removing downloads after the run failed:', e.message));
+    }
+  }
 
   broadcast(swarm, {
     type: 'swarm_complete', swarmId, status: swarm.status,

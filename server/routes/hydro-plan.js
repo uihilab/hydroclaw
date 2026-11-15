@@ -7,6 +7,11 @@
  * that the user confirms before anything runs.
  *
  * GET  /api/hydro-plan/infra?refresh=1         Runtimes, document tools, credentials present
+ * GET  /api/hydro-plan/containers              Container engines, saved choice, the graph's model images
+ * GET  /api/hydro-plan/containers/jobs         Progress of background image fetches
+ * PUT  /api/hydro-plan/containers/settings     { engine: auto|docker|podman|apptainer|singularity, gpu }
+ * POST /api/hydro-plan/containers/stage        { image } fetch a graph image in the background
+ * POST /api/hydro-plan/containers/remove       { image } remove a graph image from this machine
  * GET  /api/hydro-plan/capabilities?query=...  Ranked tool options per capability
  * GET  /api/hydro-plan/graph?capability=|dataset=   One capability or dataset of the method graph, with citations
  * GET  /api/hydro-plan/recipes                 Known analysis recipes
@@ -20,6 +25,9 @@
  * POST /api/hydro-plan/decision                Record an analysis decision { projectPath, what, why, step? }
  * GET  /api/hydro-plan/study?projectPath=&question=   Everything about the study (questions, scope, runs, manuscript) with one question's plan and results
  * GET  /api/hydro-plan/usage?projectPath=...   Token use per study stage vs budget;  PUT /budget to change it
+ * GET  /api/hydro-plan/downloads?projectPath=  Downloaded datasets (Data/<request>): size, files present, study total, the downloads choice
+ * PUT  /api/hydro-plan/downloads              The study's choice { projectPath, downloads: 'keep' | 'remove_after_run' }
+ * POST /api/hydro-plan/downloads/remove       Remove data files, keep each dataset.json { projectPath, folders: [...] | 'all' }
  * GET|POST /api/hydro-plan/datasets            Registered datasets (data the user already has)
  * GET|POST /api/hydro-plan/sources             Code sources for skill induction; GET /sources/:id to inspect the index
  * GET  /api/hydro-plan/retrieve?capability=|method=   Ranked candidate implementations (curation.js)
@@ -32,6 +40,7 @@ import express from 'express';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { getInfra } from '../utils/infra.js';
+import { containersOverview, containerJobs, writeContainerSettings, graphImageOf, stageImage, removeImage } from '../utils/containers.js';
 import { retrieveMethods } from '../utils/curation.js';
 import { searchApps, getApp, getInputContract } from '../utils/hydroapps.js';
 import { capabilityIndex, findTools } from '../utils/capabilities.js';
@@ -49,6 +58,7 @@ import { readBrief, updateScope } from '../utils/scope.js';
 import { readStudy, readTasks, recordDecision } from '../utils/study.js';
 import { setStage, usageSummary, setBudget, checkBudget } from '../utils/usage.js';
 import { registerDataset, listDatasets, describeDatasets } from '../utils/datasets.js';
+import { listDownloads, removeDownloads, setDownloadsSetting } from '../utils/downloads.js';
 import { registerSource, listSources, inspectSource, registerSkills, validateSkill, promoteSkill, setReferences, getReferences } from '../utils/induction.js';
 import { saveRecipe } from '../utils/planner.js';
 import { proposeCapability } from '../utils/proposals.js';
@@ -66,6 +76,31 @@ async function checkProjectPath(projectPath) {
 
 router.get('/infra', async (req, res) => {
   res.json(await getInfra({ refresh: req.query.refresh === '1' }));
+});
+
+// Settings → Environment → Containers. Fetch and remove accept only images the method graph lists.
+router.get('/containers', async (req, res) => {
+  try { res.json(await containersOverview()); } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+router.get('/containers/jobs', (req, res) => {
+  res.json(containerJobs());
+});
+
+router.put('/containers/settings', (req, res) => {
+  try { res.json(writeContainerSettings(req.body || {})); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+router.post('/containers/stage', (req, res) => {
+  const image = graphImageOf(req.body?.image);
+  if (!image) return res.status(400).json({ error: 'Only images the method graph uses can be fetched' });
+  res.json({ job: stageImage(image) });
+});
+
+router.post('/containers/remove', async (req, res) => {
+  const image = graphImageOf(req.body?.image);
+  if (!image) return res.status(400).json({ error: 'Only images the method graph uses can be removed' });
+  try { res.json(await removeImage(image)); } catch (e) { res.status(409).json({ error: e.message }); }
 });
 
 router.get('/capabilities', async (req, res) => {
@@ -427,6 +462,37 @@ router.get('/tasks', async (req, res) => {
   if (bad) return res.status(400).json({ error: bad });
   await readStudy(req.query.projectPath);
   res.json({ tasks: await readTasks(req.query.projectPath) });
+});
+
+// ── Downloaded data ──────────────────────────────────────────────────────────
+router.get('/downloads', async (req, res) => {
+  const bad = await checkProjectPath(req.query.projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  res.json(await listDownloads(req.query.projectPath));
+});
+
+router.put('/downloads', async (req, res) => {
+  const { projectPath, downloads } = req.body || {};
+  const bad = await checkProjectPath(projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  try {
+    res.json(await setDownloadsSetting(projectPath, downloads));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/downloads/remove', async (req, res) => {
+  const { projectPath, folders } = req.body || {};
+  const bad = await checkProjectPath(projectPath);
+  if (bad) return res.status(400).json({ error: bad });
+  if (folders !== 'all' && !Array.isArray(folders)) return res.status(400).json({ error: "folders must be a list of Data/<request> folders, or 'all'" });
+  try {
+    const out = await removeDownloads(projectPath, folders);
+    res.json({ ...(await listDownloads(projectPath)), ...out });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 // ── Token budget ─────────────────────────────────────────────────────────────

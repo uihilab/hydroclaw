@@ -22,8 +22,17 @@ const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const HOST = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$|^\[?[0-9A-Fa-f:]{2,39}\]?$/;
 const USER = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$/;
 const WORKDIR = /^~?[A-Za-z0-9._\/ -]{0,255}$/;
+// Environment modules a node loads before each step (module load ...), e.g. apptainer/1.3.4.
+const MODULE = /^[A-Za-z0-9][A-Za-z0-9._+\/-]{0,79}$/;
+export const CONTAINER_ENGINES = ['docker', 'podman', 'apptainer', 'singularity'];
 
-export async function validateNodeFields({ host, user, port, workDir, type, slurm }) {
+export async function validateNodeFields({ host, user, port, workDir, type, slurm, modules, containerEngine }) {
+  if (modules !== undefined) {
+    if (!Array.isArray(modules) || modules.length > 20 || !modules.every((m) => MODULE.test(String(m)))) {
+      throw new Error('Modules are names such as apptainer or apptainer/1.3.4 (letters, digits and . _ + - /), at most 20');
+    }
+  }
+  if (containerEngine && !CONTAINER_ENGINES.includes(containerEngine)) throw new Error(`The container engine must be one of ${CONTAINER_ENGINES.join(', ')}`);
   if (host !== undefined && !HOST.test(host)) throw new Error(`'${String(host).slice(0, 60)}' is not a host name or IP address`);
   if (user !== undefined && !USER.test(user)) throw new Error(`'${String(user).slice(0, 40)}' is not a plain user name`);
   if (port !== undefined && !(Number.isInteger(Number(port)) && port >= 1 && port <= 65535)) throw new Error('Port must be between 1 and 65535');
@@ -185,8 +194,8 @@ async function resolveNode(nodeId) {
 
 export const ComputeNode = {
   // Configure / save a node
-  async configure({ id, name, host, user, authType = 'agent', keyPath, workDir = '~', type = 'direct', slurm, port, allowAgents = false, allowAgentCode = false }) {
-    await validateNodeFields({ host, user, port: port || 22, workDir, type, slurm: type === 'slurm' ? slurm : undefined });
+  async configure({ id, name, host, user, authType = 'agent', keyPath, workDir = '~', type = 'direct', slurm, port, allowAgents = false, allowAgentCode = false, modules = [], containerEngine = '' }) {
+    await validateNodeFields({ host, user, port: port || 22, workDir, type, slurm: type === 'slurm' ? slurm : undefined, modules, containerEngine });
     const nodeId = id || generateId(host);
     const node = {
       id: nodeId,
@@ -204,6 +213,9 @@ export const ComputeNode = {
     if (type === 'slurm' && slurm) {
       node.slurm = slurm;
     }
+    // Container steps on this node: modules to load first, and the engine to use (else the first found).
+    if (modules.length) node.modules = modules.map(String);
+    if (containerEngine) node.containerEngine = containerEngine;
 
     await saveNode(node);
     return `Configuration saved for ${node.user}@${node.host} (${nodeId})`;

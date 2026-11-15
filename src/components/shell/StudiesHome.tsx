@@ -5,6 +5,7 @@ import OpenFreeMapLayer from '../maps/OpenFreeMapLayer';
 import { api, authenticatedFetch } from '../../utils/api';
 import type { Project } from '../../types/app';
 import { PlusIcon, StudyIcon } from '../icons/HydroIcons';
+import { formatBytes } from '../../utils/bytes';
 import { StudyNameInput } from './StudyName';
 
 // Home: every study on a map (each dot is a study's site, from its confirmed
@@ -63,6 +64,23 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
   const [view, setView] = useState<'studies' | 'workflows'>('studies');
   const [hover, setHover] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  // The delete confirmation offers to delete the study's downloaded data too (unchecked), naming its size.
+  const [dataBytes, setDataBytes] = useState<number | null>(null);
+  const [deleteData, setDeleteData] = useState(false);
+  useEffect(() => {
+    setDataBytes(null);
+    setDeleteData(false);
+    const p = projects.find((x) => x.name === confirming);
+    const where = p?.fullPath || p?.path;
+    if (!where) return undefined;
+    let live = true;
+    authenticatedFetch(`/api/hydro-plan/downloads?projectPath=${encodeURIComponent(where)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (live) setDataBytes(typeof d?.totalBytes === 'number' ? d.totalBytes : null); })
+      .catch(() => {});
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirming]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Worked examples shipped with HydroClaw; opening one copies it into the workspace as a study.
@@ -126,7 +144,7 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
   const remove = async (p: Project) => {
     setConfirming(null);
     try {
-      const r = await api.deleteProject(p.name, true);
+      const r = await api.deleteProject(p.name, true, deleteData && !!dataBytes);
       const body = await r.json().catch(() => ({}));
       if (!r.ok) { setNotice(body.error || `Could not delete ${p.displayName}.`); return; }
       setNotice(body.movedTo ? `Deleted ${p.displayName}. Its folder was moved to ${body.movedTo}; move it back to restore the study.` : `Removed ${p.displayName} from HydroClaw. Its folder was kept: ${body.path || p.fullPath}`);
@@ -221,6 +239,12 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
                       <td colSpan={5} className="border-l-2 border-l-destructive px-3 py-2.5 text-[13px]">
                         <div className="text-foreground">Delete <span className="font-semibold">{p.displayName}</span>? Its agent conversations are removed and its folder is moved to the .deleted folder of the HydroClaw workspace, where you can restore it or remove it for good.</div>
                         <div className="mt-0.5 font-mono text-[11.5px] text-muted-foreground">{p.fullPath}</div>
+                        {!!dataBytes && (
+                          <label className="mt-2 flex items-center gap-1.5 text-[12.5px] text-foreground">
+                            <input type="checkbox" checked={deleteData} onChange={(e) => setDeleteData(e.target.checked)} className="h-3 w-3 accent-[hsl(var(--destructive))]" />
+                            Also delete its downloaded data ({formatBytes(dataBytes)})
+                          </label>
+                        )}
                         <div className="hc-caps mt-2 flex gap-4 text-[12px]">
                           <button onClick={() => remove(p)} className="border border-destructive px-2.5 py-1 text-destructive hover:bg-destructive hover:text-destructive-foreground">Delete study</button>
                           <button onClick={() => setConfirming(null)} className="hc-link">Cancel</button>

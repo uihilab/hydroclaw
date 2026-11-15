@@ -45,6 +45,7 @@ Inside a study, a second bar has **Study**, **Data sources**, and, under **Workb
 | [Agents](agents.md) | Providers, the agent tools, agent procedures versus runnable skills, inducing a missing method |
 | [Messaging](messaging.md) | Working with a study's agent from Discord, Telegram, Slack or WhatsApp: setup, commands, approvals |
 | [Compute nodes](compute.md) | Registering an SSH machine or a Slurm cluster, placing plan steps on it, what it cannot do |
+| [Containers](docker.md) | Models that run in published images (Docker, Podman, Apptainer), on this computer or a cluster, and running HydroClaw itself with Docker Compose |
 | [Security](security.md) | What HydroClaw protects and what it does not: network, sessions, agents, compute nodes, residual risks |
 | [Token use](tokens.md) | How HydroClaw keeps agent tokens low, budgets per study and stage, and where usage is shown |
 | [Tips](tips.md) | Phrasing goals, re-running, budgets, recipes, provenance, file locations, common errors |

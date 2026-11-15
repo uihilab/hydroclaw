@@ -82,6 +82,8 @@ const NodeFormDialog = ({ node, onSave, onClose }) => {
     port: node?.port || 22,
     user: node?.user || '',
     workDir: node?.workDir || '~',
+    modules: (node?.modules || []).join(' '),
+    containerEngine: node?.containerEngine || '',
     authType: node?.auth || (node?.keyPath ? 'keyfile' : 'agent'),
     keyPath: node?.keyPath || '',
     allowAgents: !!node?.allowAgents,
@@ -112,6 +114,8 @@ const NodeFormDialog = ({ node, onSave, onClose }) => {
         port: portNum,
         user: form.user.trim(),
         workDir: form.workDir.trim() || '~',
+        modules: form.modules.trim(),
+        containerEngine: form.containerEngine,
         authType: form.authType,
         keyPath: form.authType === 'keyfile' ? form.keyPath.trim() : undefined,
         allowAgents: form.allowAgents,
@@ -178,6 +182,21 @@ const NodeFormDialog = ({ node, onSave, onClose }) => {
             <div><Label>Username</Label><Input placeholder="root" value={form.user} onChange={e => setForm({...form, user: e.target.value})} required /></div>
           </div>
           <div><Label>Work Directory</Label><Input placeholder="/ocean/projects/..." value={form.workDir} onChange={e => setForm({...form, workDir: e.target.value})} /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label>Modules to load</Label>
+              <Input placeholder="apptainer/1.3.4" value={form.modules} onChange={e => setForm({...form, modules: e.target.value})} />
+              <p className="mt-0.5 text-[11px] text-gray-500">Loaded with module load before each step; leave empty if none.</p>
+            </div>
+            <div>
+              <Label>Container engine</Label>
+              <select className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800" value={form.containerEngine} onChange={e => setForm({...form, containerEngine: e.target.value})}>
+                <option value="">First one found</option>
+                {['docker', 'podman', 'apptainer', 'singularity'].map((e) => <option key={e} value={e}>{e}</option>)}
+              </select>
+              <p className="mt-0.5 text-[11px] text-gray-500">For methods that run as published model images.</p>
+            </div>
+          </div>
           <div>
             <Label>Authentication</Label>
             <div className="flex bg-gray-100 dark:bg-gray-700 p-0.5 rounded-md mb-2">

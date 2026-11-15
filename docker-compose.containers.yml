@@ -1,0 +1,19 @@
+# Lets HydroClaw in its container run methods published as images (SNOW-17 in NextGen, OGGM,
+# PyGEM) through this machine's Docker engine:
+#   docker compose -f docker-compose.yml -f docker-compose.containers.yml up -d --build
+#
+# Set HYDROCLAW_STUDIES to the absolute path of your studies folder (in .env or the shell).
+# Model containers are started by this machine's engine, which mounts host paths, so
+# HYDROCLAW_MOUNT_MAP tells HydroClaw where the container's studies folder is on this machine.
+#
+# Access to the Docker socket is access to this machine's Docker engine, which can start any
+# container with any mount. Use this file only on a machine you control (SECURITY.md).
+services:
+  hydroclaw:
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      HYDROCLAW_MOUNT_MAP: /home/node/HydroClaw=${HYDROCLAW_STUDIES:?set HYDROCLAW_STUDIES to the absolute path of your studies folder}
+    # The socket's group on Linux hosts (stat -c %g /var/run/docker.sock); Docker Desktop needs none.
+    group_add:
+      - "${DOCKER_GID:-0}"

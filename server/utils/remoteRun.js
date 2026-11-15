@@ -431,6 +431,20 @@ function unstage(value, stageRel, dir) {
  * Run one step on a node. Returns { result, stdout, node, pushed, pulled, remoteOnly, wroteOutside }.
  * options: Slurm settings for the step (partition, time, gpus, cpus, mem, account) and pullLimitMb.
  */
+/** Shell lines that prepare a node for a step: its environment modules and container engine.
+ *  Both are validated when the node is saved (compute-node.js), and quoted here again. */
+function nodePrelude(node) {
+  const lines = [];
+  if (node.modules?.length) {
+    // ssh ... bash -s is not a login shell, so `module` is often undefined: source the module
+    // system's init (Environment Modules or Lmod) first.
+    lines.push('type module >/dev/null 2>&1 || for f in /etc/profile.d/modules.sh /etc/profile.d/lmod.sh /usr/share/lmod/lmod/init/bash /usr/share/Modules/init/bash; do [ -r "$f" ] && . "$f" && break; done');
+    lines.push(`module load ${node.modules.map(shq).join(' ')} || { echo ${shq(`module load ${node.modules.join(' ')} failed on ${node.host}`)} >&2; exit 4; }`);
+  }
+  if (node.containerEngine) lines.push(`export HYDROCLAW_CONTAINER_ENGINE=${shq(node.containerEngine)}`);
+  return lines;
+}
+
 export async function runOnNode({ nodeId, manifest, payload, projectPath, stepId, options = {}, onLine, extraEnv = {} }) {
   const node = await loadRunnableNode(nodeId);
   const home = await remoteHome(node);
@@ -470,12 +484,29 @@ export async function runOnNode({ nodeId, manifest, payload, projectPath, stepId
   if (origOut && safeRel(posix(origOut)) && (declared.includes('output_dir') || params.output_dir)) {
     params.output_dir = `${stageRel}/${posix(origOut)}`;
   }
-  const env = { ...extraEnv, HYDROCLAW_SHARED: `${path.posix.dirname(path.posix.dirname(entry))}/_shared`, SKILL_PROJECT: dir, SKILL_PROJECT_PATH: dir, SKILL_PAYLOAD: JSON.stringify(params) };
+  const shared = `${path.posix.dirname(path.posix.dirname(entry))}/_shared`;
+  const env = { ...extraEnv, HYDROCLAW_SHARED: shared, SKILL_PROJECT: dir, SKILL_PROJECT_PATH: dir, SKILL_PAYLOAD: JSON.stringify(params) };
+  // A step that runs a published model image (library key <method>@container:<repo>): images live
+  // in the node's work folder (not a small home quota), and a job that asks for GPUs passes them on.
+  const image = /@container:/.test(String(params.method_id || ''))
+    ? (await import('./methodLibrary.js').then((m) => m.libraryEntries())).find((e) => e.id === params.method_id)?.image || null : null;
+  if (image) {
+    env.HYDROCLAW_IMAGE_DIR = `${home}/.hydroclaw/images`;
+    if (/gpu/i.test(JSON.stringify({ ...(node.slurm || {}), ...options }))) env.HYDROCLAW_CONTAINER_GPU = '1';
+  }
+  if (image && node.type === 'slurm') {
+    // Compute nodes often have no internet: fetch and convert the image on the login node first.
+    onLine?.(JSON.stringify({ type: 'progress', message: `Staging ${image.split('@')[0]} on ${node.name || node.host}` }));
+    const staged = await bash(node, [...nodePrelude(node), `export HYDROCLAW_IMAGE_DIR=${shq(env.HYDROCLAW_IMAGE_DIR)}`,
+      `${shq(bin)} ${shq(`${shared}/hydroclaw.py`)} stage-image ${shq(image)}`].join('\n'), { onLine, timeoutMs: 2 * 3600000 });
+    if (!/"type":\s*"complete"/.test(staged)) throw new Error(`Could not stage ${image} on ${node.host}: ${staged.slice(-800)}`);
+  }
   for (const [k, v] of Object.entries(params)) env[`SKILL_PARAM_${k.toUpperCase()}`] = typeof v === 'object' ? JSON.stringify(v) : String(v);
   const argv = manifest.runtime === 'python' && manifest.payloadMode !== 'stdin' && manifest.payloadMode !== 'env' ? [entry, JSON.stringify(params)] : [entry];
   const body = [
     `cd ${shq(dir)} || exit 90`,
     lockShared(dir),
+    ...nodePrelude(node),
     `mkdir -p ${shq(stageRel)}`,
     `find .hydroclaw/staging -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf -- {} + 2>/dev/null`,
     `touch ${shq(`${stageRel}/.start`)}`,

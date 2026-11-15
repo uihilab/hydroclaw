@@ -22,6 +22,7 @@ import os from 'os';
 import { fileURLToPath } from 'url';
 import { getPythonBin } from './pythonEnv.js';
 import { guardPayload } from './scriptGuard.js';
+import { containerEnv } from './containers.js';
 import { venvPythonPath } from '../../scripts/setup-python-env.js';
 import { findRscript, ensureRPackages, rEnv } from '../../scripts/setup-r-env.js';
 
@@ -438,6 +439,8 @@ export async function prepareSkill(baseManifest, payload, ctx = {}) {
 export function buildSkillEnv(payload, projectPath, runtime, skillId = null) {
   const env = runtime === 'r' ? rEnv() : { ...process.env };
   env.HYDROCLAW_SHARED = SHARED_DIR;
+  // Settings → Containers: HYDROCLAW_CONTAINER_ENGINE / HYDROCLAW_CONTAINER_GPU for run_container().
+  Object.assign(env, containerEnv());
   // Saved figures record which step made them (compute/skills/_shared/figure_data.py).
   if (skillId) env.HYDROCLAW_SKILL_ID = skillId;
   // Machine-wide PROJ/GDAL data paths (often a PostGIS install's) break the pyproj/rasterio/terra

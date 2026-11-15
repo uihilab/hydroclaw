@@ -168,6 +168,8 @@ export async function recordDatasetVersion(projectPath, folder, { result, proven
     }];
     doc.current = version;
   }
+  // Files present again (fetched after a removal): the dataset is no longer marked removed.
+  if (Object.keys(files).length) delete doc.files_removed_at;
   if (snapshot) await fs.rm(snapshot, { recursive: true, force: true }).catch(() => {});
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(file, `${JSON.stringify(doc, null, 2)}\n`);

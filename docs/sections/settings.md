@@ -32,7 +32,7 @@ Each provider shows its status (signed in, not installed, not signed in, not set
 
 A read-only check of the machine:
 
-- **Runtimes**: Python, R, Node, and Docker, with their versions or how to install them.
+- **Runtimes**: Python, R, and Node, with their versions or how to install them, and **Containers**: the container engine found (Docker, Podman, Apptainer, or Singularity) and how many model images it holds. See [Containers](../guide/docker.md).
 - **Documents**: Quarto, Pandoc, and TeX, used to render manuscripts.
 - **Data access**: whether the credentials for Copernicus CDS (ERA5), NASA Earthdata, and NOAA Climate Data Online exist. HydroClaw only checks that they exist; it never reads, asks for, or stores them. See [Data](../guide/data.md).
 

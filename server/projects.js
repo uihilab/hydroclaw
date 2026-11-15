@@ -69,6 +69,7 @@ import os from 'os';
 import { listAgentSessions, getAgentSessionMessages } from './agent/sessions.js';
 import { HANDOFF_RE, linkedThreads, linkedThreadIds, allThreadLinks } from './utils/freshTurns.js';
 import { API_PROVIDERS } from './agent/endpoints.js';
+import { removeDownloads } from './utils/downloads.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.join(__dirname, '..', 'skills');
@@ -1336,7 +1337,7 @@ async function isProjectEmpty(projectName) {
 }
 
 // Delete a project (force=true to delete even with sessions)
-async function deleteProject(projectName, force = false) {
+async function deleteProject(projectName, force = false, { removeData = false } = {}) {
   const { projectDb } = await import('./database/db.js');
   const projectDir = path.join(os.homedir(), '.claude', 'projects', projectName);
 
@@ -1368,6 +1369,8 @@ async function deleteProject(projectName, force = false) {
     let movedTo = null;
     if (removable) {
       try {
+        // When asked: the downloaded data files go for good; each dataset.json (the request) moves with the study.
+        if (removeData) await removeDownloads(projectPath, 'all').catch((err) => console.warn(`Failed to remove the downloaded data of ${projectPath}:`, err.message));
         const root = roots.find((r) => normalized.startsWith(r + path.sep)) || path.dirname(projectPath);
         const trash = path.join(root, '.deleted');
         await fs.mkdir(trash, { recursive: true });
@@ -1409,6 +1412,8 @@ async function deleteProject(projectName, force = false) {
     await saveProjectConfig(config);
     projectDb.deleteProject(projectName);
     projectDirectoryCache.delete(projectName);
+    // The study's own agent choice goes with it (Settings -> Agent lists only studies that exist).
+    await import('./utils/agent-prefs.js').then((m) => m.savePrefs({ project: projectName, provider: null })).catch(() => {});
 
     return { movedTo, path: projectPath || null };
   } catch (error) {

@@ -1,0 +1,23 @@
+# What the HydroClaw image is built from: the repository without installed packages, build
+# output, private environments, local settings, or studies.
+.git
+node_modules
+**/node_modules
+dist
+site
+compute/.venv
+compute/.Rlib
+validation/.venv
+.env
+.env.*
+!.env.example
+.claude
+.cursor
+.agents
+.gemini
+**/__pycache__
+**/*.pyc
+*.log
+cache
+manuscript
+experiments/runs

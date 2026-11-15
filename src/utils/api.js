@@ -112,8 +112,8 @@ export const api = {
     authenticatedFetch(`/api/codex/sessions/${sessionId}`, {
       method: 'DELETE',
     }),
-  deleteProject: (projectName, force = false) =>
-    authenticatedFetch(`/api/projects/${projectName}${force ? '?force=true' : ''}`, {
+  deleteProject: (projectName, force = false, removeData = false) =>
+    authenticatedFetch(`/api/projects/${projectName}?${[force && 'force=true', removeData && 'removeData=true'].filter(Boolean).join('&')}`, {
       method: 'DELETE',
     }),
   createProject: (path) =>

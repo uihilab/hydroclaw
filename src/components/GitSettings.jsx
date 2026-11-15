@@ -4,6 +4,7 @@ import { Input } from './ui/input';
 import { GitBranch, Check } from 'lucide-react';
 import { authenticatedFetch } from '../utils/api';
 import { useTranslation } from 'react-i18next';
+import { GitHubConnect } from './VersionsExtras.jsx';
 
 function GitSettings() {
   const { t } = useTranslation('settings');
@@ -124,6 +125,7 @@ function GitSettings() {
           </div>
         </div>
       </div>
+      <GitHubConnect />
     </div>
   );
 }

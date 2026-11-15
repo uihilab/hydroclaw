@@ -24,6 +24,13 @@ export default function AppContent() {
     window.addEventListener('hydroclaw:open-study', on);
     return () => window.removeEventListener('hydroclaw:open-study', on);
   }, []);
+  // Guide links in Settings (e.g. the Containers guide) open the Docs view.
+  const openGuideRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const on = () => openGuideRef.current();
+    window.addEventListener('hydroclaw:open-guide', on);
+    return () => window.removeEventListener('hydroclaw:open-guide', on);
+  }, []);
 
   const {
     activeSessions,
@@ -141,6 +148,7 @@ export default function AppContent() {
     if (tab === 'dashboard') handleOpenDashboard();
     else { handleOpenDashboard(); setActiveTab(tab); }
   };
+  openGuideRef.current = () => { setShowSettings(false); openSection('docs'); };
   const openStudy = (project: (typeof projects)[number]) => {
     handleProjectSelect(project);
     setActiveTab('researchlab');

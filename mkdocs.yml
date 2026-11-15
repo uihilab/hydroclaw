@@ -49,6 +49,7 @@ nav:
       - Agents: guide/agents.md
       - Messaging: guide/messaging.md
       - Compute nodes: guide/compute.md
+      - Containers: guide/docker.md
       - Security constraints and risks: guide/security.md
       - Token use: guide/tokens.md
       - Tips: guide/tips.md

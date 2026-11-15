@@ -10,7 +10,13 @@ type Page = { name: string; title: string };
 
 export default function DocsView() {
   const [pages, setPages] = useState<Page[]>([]);
-  const [current, setCurrent] = useState('index');
+  const [current, setCurrent] = useState(() => (window as Window & { __hcGuidePage?: string }).__hcGuidePage || 'index');
+  useEffect(() => {
+    delete (window as Window & { __hcGuidePage?: string }).__hcGuidePage;
+    const on = (e: Event) => { const page = (e as CustomEvent<{ page?: string }>).detail?.page; if (page) setCurrent(page); };
+    window.addEventListener('hydroclaw:open-guide', on);
+    return () => window.removeEventListener('hydroclaw:open-guide', on);
+  }, []);
   const [markdown, setMarkdown] = useState('');
   const [error, setError] = useState('');
 

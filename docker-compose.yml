@@ -1,0 +1,35 @@
+# HydroClaw in a container. Start:  docker compose up -d --build   then open http://localhost:3100
+# Methods published as images (containers) also need docker-compose.containers.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.containers.yml up -d --build
+# See docs/guide/docker.md.
+services:
+  hydroclaw:
+    build:
+      context: .
+      args:
+        WITH_R: ${HYDROCLAW_WITH_R:-false}
+    image: hydroclaw:local
+    restart: unless-stopped
+    # Published on this machine only, as HydroClaw itself binds 127.0.0.1 outside a container.
+    # Read SECURITY.md before publishing it on other addresses.
+    ports:
+      - "127.0.0.1:${HYDROCLAW_PORT:-3100}:3100"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3100"
+    volumes:
+      # Studies: a folder on this machine, so you can open their files directly.
+      - ${HYDROCLAW_STUDIES:-./HydroClaw-studies}:/home/node/HydroClaw
+      # HydroClaw's settings, agent sign-ins (~/.claude, ~/.codex) and the user library (~/.hydroclaw).
+      - hydroclaw-home:/home/node
+      # Python and R packages that methods install, kept across rebuilds.
+      - hydroclaw-venv:/app/compute/.venv
+      - hydroclaw-rlib:/app/compute/.Rlib
+
+volumes:
+  hydroclaw-home:
+  hydroclaw-venv:
+  hydroclaw-rlib:

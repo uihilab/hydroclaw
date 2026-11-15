@@ -3,6 +3,8 @@ import { GitBranch, GitCommit, Plus, Minus, RefreshCw, Check, X, ChevronDown, Ch
 import { MicButton } from './MicButton.jsx';
 import { authenticatedFetch } from '../utils/api';
 import DiffViewer from './DiffViewer.jsx';
+import { StartHistoryCard, LargeFilesNotice, PublishCard } from './VersionsExtras.jsx';
+import { groupChanges } from '../utils/versionGroups.js';
 
 function GitPanel({ selectedProject, isMobile, onFileOpen }) {
   const [gitStatus, setGitStatus] = useState(null);
@@ -33,6 +35,7 @@ function GitPanel({ selectedProject, isMobile, onFileOpen }) {
   const [isCommitAreaCollapsed, setIsCommitAreaCollapsed] = useState(isMobile); // Collapsed by default on mobile
   const [confirmAction, setConfirmAction] = useState(null); // { type: 'discard|commit|pull|push', file?: string, message?: string }
   const [isCreatingInitialCommit, setIsCreatingInitialCommit] = useState(false);
+  const [largeFilesNotice, setLargeFilesNotice] = useState([]);
   const textareaRef = useRef(null);
   const dropdownRef = useRef(null);
 
@@ -568,6 +571,14 @@ function GitPanel({ selectedProject, isMobile, onFileOpen }) {
     });
   };
 
+  const toggleGroup = (paths, allSelected) => {
+    setSelectedFiles(prev => {
+      const next = new Set(prev);
+      paths.forEach(p => (allSelected ? next.delete(p) : next.add(p)));
+      return next;
+    });
+  };
+
   const handleCommit = async () => {
     if (!commitMessage.trim() || selectedFiles.size === 0) return;
 
@@ -632,6 +643,7 @@ function GitPanel({ selectedProject, isMobile, onFileOpen }) {
       case 'M': return 'Modified';
       case 'A': return 'Added';
       case 'D': return 'Deleted';
+      case 'U': return 'Untracked';
       default: return status;
     }
   };
@@ -955,7 +967,12 @@ function GitPanel({ selectedProject, isMobile, onFileOpen }) {
       </div>
 
       {/* Git Repository Not Found Message */}
-      {gitStatus?.error ? (
+      {gitStatus?.notRepository ? (
+        <StartHistoryCard
+          project={selectedProject.name}
+          onStarted={(large) => { setLargeFilesNotice(large); fetchGitStatus(); fetchRemoteStatus(); }}
+        />
+      ) : gitStatus?.error ? (
         <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground px-6 py-12">
           <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-6">
             <GitBranch className="w-8 h-8 opacity-40" />
@@ -964,11 +981,6 @@ function GitPanel({ selectedProject, isMobile, onFileOpen }) {
           {gitStatus.details && (
             <p className="text-sm text-center leading-relaxed mb-6 max-w-md">{gitStatus.details}</p>
           )}
-          <div className="p-4 bg-primary/5 rounded-xl border border-primary/10 max-w-md">
-            <p className="text-sm text-primary text-center">
-              <strong>Tip:</strong> Run <code className="bg-primary/10 px-2 py-1 rounded-md font-mono text-xs">git init</code> in your project directory to initialize git source control.
-            </p>
-          </div>
         </div>
       ) : (
         <>
@@ -1219,16 +1231,55 @@ function GitPanel({ selectedProject, isMobile, onFileOpen }) {
                 )}
               </button>
             </div>
-          ) : !gitStatus || (!gitStatus.modified?.length && !gitStatus.added?.length && !gitStatus.deleted?.length) ? (
-            <div className="flex flex-col items-center justify-center h-32 text-muted-foreground">
-              <GitCommit className="w-10 h-10 mb-2 opacity-40" />
-              <p className="text-sm">No changes detected</p>
+          ) : !gitStatus || (!gitStatus.modified?.length && !gitStatus.added?.length && !gitStatus.deleted?.length && !gitStatus.untracked?.length) ? (
+            <div>
+              <LargeFilesNotice files={largeFilesNotice} onDismiss={() => setLargeFilesNotice([])} />
+              {remoteStatus && !remoteStatus.hasRemote && (
+                <PublishCard
+                  project={selectedProject.name}
+                  studyName={selectedProject.displayName || selectedProject.name}
+                  onDone={() => { fetchGitStatus(); fetchRemoteStatus(); }}
+                />
+              )}
+              <div className="flex flex-col items-center justify-center h-32 text-muted-foreground">
+                <GitCommit className="w-10 h-10 mb-2 opacity-40" />
+                <p className="text-sm">No changes detected</p>
+              </div>
             </div>
           ) : (
             <div className={isMobile ? 'pb-4' : ''}>
-              {gitStatus.modified?.map(file => renderFileItem(file, 'M'))}
-              {gitStatus.added?.map(file => renderFileItem(file, 'A'))}
-              {gitStatus.deleted?.map(file => renderFileItem(file, 'D'))}
+              <LargeFilesNotice files={largeFilesNotice} onDismiss={() => setLargeFilesNotice([])} />
+              {remoteStatus && !remoteStatus.hasRemote && (
+                <PublishCard
+                  project={selectedProject.name}
+                  studyName={selectedProject.displayName || selectedProject.name}
+                  onDone={() => { fetchGitStatus(); fetchRemoteStatus(); }}
+                />
+              )}
+              {groupChanges([
+                ...(gitStatus.modified || []).map(path => ({ path, status: 'M' })),
+                ...(gitStatus.added || []).map(path => ({ path, status: 'A' })),
+                ...(gitStatus.deleted || []).map(path => ({ path, status: 'D' })),
+                ...(gitStatus.untracked || []).map(path => ({ path, status: 'U' }))
+              ]).map(group => {
+                const paths = group.entries.map(e => e.path);
+                const allSelected = paths.every(p => selectedFiles.has(p));
+                return (
+                  <div key={group.id}>
+                    <label className="flex items-center gap-2 px-3 py-1.5 bg-muted/40 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wide cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={() => toggleGroup(paths, allSelected)}
+                        className="rounded border-border text-primary focus:ring-primary/40 bg-background checked:bg-primary"
+                      />
+                      <span>{group.label}</span>
+                      <span className="font-normal normal-case">({paths.length})</span>
+                    </label>
+                    {group.entries.map(e => renderFileItem(e.path, e.status))}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

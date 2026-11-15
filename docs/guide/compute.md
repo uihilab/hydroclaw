@@ -19,7 +19,7 @@ Read [Security](security.md) before registering a node: it states what HydroClaw
    - **Steps may run code an agent wrote or registered.** Runner scripts (the short package scripts an agent writes for a step) and induced skills. Most recipe steps that call an established package run through a runner script, so this switch is needed for them.
 7. Before the first plan, connect once from a terminal of your own (`ssh user@host`) and compare the host key fingerprint with the one your computing center publishes. HydroClaw pins the key on its first connection and stops if it ever changes.
 
-**Test connection** reports the system, GPUs, and Slurm version of the node.
+**Test connection** reports the system, GPUs, Slurm version, and container engines (Docker, Podman, Apptainer, or Singularity) of the node.
 
 ## Running steps on a node
 
@@ -31,6 +31,18 @@ For each step placed on a node, HydroClaw:
 2. copies the skill's code once to `<work directory>/.hydroclaw/skills/<id>@<content hash>` and installs its Python packages into `<work directory>/.hydroclaw/runtime/venv` (R steps need `Rscript` and their packages on the node);
 3. runs the step, as a Slurm job on a Slurm node, writing into a staging folder;
 4. moves the outputs into the study's folder on the node when the step succeeds, and copies back the outputs smaller than the pull limit (50 MB by default). Larger outputs stay on the node with their checksums; a later step on this computer that needs one copies it first.
+
+### Models in containers
+
+A step whose method runs in a published model image runs on a node like any Python step, through the node's container engine. On a Slurm cluster that is usually Apptainer or Singularity.
+
+- **Images.** The image is converted to a `.sif` file the first time and kept in `.hydroclaw/images` inside the node's work folder, so choose project or scratch space as the work folder: images take several gigabytes.
+- **Before the job.** On Slurm, HydroClaw fetches and converts the image on the login node before submitting the job, since compute nodes often cannot reach the internet.
+- **Modules to load.** Environment modules to load before each step, such as `apptainer/1.3.4`. HydroClaw starts the module system first, since commands over SSH do not run in a login shell.
+- **Container engine.** One engine to use on the node; empty means the first one found.
+- **GPUs.** When the Slurm request asks for GPUs, they are passed to the container.
+
+Only the step's folder is mounted. Unprivileged Apptainer cannot always turn the network off; the run record says whether it did. [Containers](docker.md) describes how container steps run.
 
 The run record of each step names the node and the Slurm job, the inputs copied there, the number of outputs copied back, and the outputs that stayed on the node with their checksums.
 

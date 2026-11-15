@@ -20,7 +20,7 @@ router.get('/nodes', async (req, res) => {
 // POST /api/compute/nodes - Add a new node
 router.post('/nodes', async (req, res) => {
   try {
-    const { name, host, user, authType, keyPath, workDir, type, slurm, port, allowAgents, allowAgentCode } = req.body;
+    const { name, host, user, authType, keyPath, workDir, type, slurm, port, allowAgents, allowAgentCode, modules, containerEngine } = req.body;
     if (!host?.trim()) return res.status(400).json({ error: 'Host is required' });
     if (!user?.trim()) return res.status(400).json({ error: 'Username is required' });
     const parsedPort = parseInt(port) || 22;
@@ -38,6 +38,9 @@ router.post('/nodes', async (req, res) => {
       port: parsedPort,
       allowAgents: allowAgents === true,
       allowAgentCode: allowAgentCode === true,
+      // "apptainer/1.3 cuda" or ["apptainer/1.3", "cuda"]: environment modules loaded before each step
+      modules: Array.isArray(modules) ? modules : String(modules || '').split(/[\s,]+/).filter(Boolean),
+      containerEngine: containerEngine || '',
     });
 
     res.json({ success: true, message: result });
@@ -52,7 +55,7 @@ router.put('/nodes/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const existing = await loadNodeConfig(id);
-    const { name, host, user, authType, keyPath, workDir, type, slurm, port, allowAgents, allowAgentCode } = req.body;
+    const { name, host, user, authType, keyPath, workDir, type, slurm, port, allowAgents, allowAgentCode, modules, containerEngine } = req.body;
     if (port !== undefined) {
       const parsedPort = parseInt(port);
       if (!parsedPort || parsedPort < 1 || parsedPort > 65535) return res.status(400).json({ error: 'Port must be between 1 and 65535' });
@@ -69,12 +72,18 @@ router.put('/nodes/:id', async (req, res) => {
       type: type || existing.type || 'direct',
       allowAgents: allowAgents === undefined ? !!existing.allowAgents : allowAgents === true,
       allowAgentCode: allowAgentCode === undefined ? !!existing.allowAgentCode : allowAgentCode === true,
+      modules: modules === undefined ? (existing.modules || [])
+        : Array.isArray(modules) ? modules : String(modules || '').split(/[\s,]+/).filter(Boolean),
+      containerEngine: containerEngine === undefined ? (existing.containerEngine || '') : (containerEngine || ''),
       ...(authType
         ? await authFields({ authType, keyPath: keyPath || (authType === 'keyfile' ? oldKeyPath : undefined) })
         : { ...(oldAuth ? { auth: oldAuth } : {}), ...(oldKeyPath ? { keyPath: oldKeyPath } : {}) }),
     };
 
-    await validateNodeFields({ host: updated.host, user: updated.user, port: updated.port, workDir: updated.workDir, type: updated.type, slurm: type === 'slurm' ? slurm : undefined });
+    await validateNodeFields({ host: updated.host, user: updated.user, port: updated.port, workDir: updated.workDir, type: updated.type, slurm: type === 'slurm' ? slurm : undefined,
+      modules: updated.modules, containerEngine: updated.containerEngine });
+    if (!updated.modules.length) delete updated.modules;
+    if (!updated.containerEngine) delete updated.containerEngine;
 
     // Slurm config
     if (type === 'slurm' && slurm) {
@@ -119,7 +128,9 @@ router.post('/nodes/:id/test', async (req, res) => {
   try {
     const output = await ComputeNode.run({
       nodeId: req.params.id,
-      command: 'echo "=== Connection OK ===" && uname -a && echo "=== GPU Info ===" && (nvidia-smi 2>/dev/null || echo "No GPU detected") && echo "=== Slurm ===" && (sinfo --version 2>/dev/null || echo "No Slurm")',
+      command: 'echo "=== Connection OK ===" && uname -a && echo "=== GPU Info ===" && (nvidia-smi 2>/dev/null || echo "No GPU detected") && echo "=== Slurm ===" && (sinfo --version 2>/dev/null || echo "No Slurm")'
+        // Container engines a container step can use on this node (compute/skills/_shared/hydroclaw.py run_container).
+        + ' && echo "=== Containers ===" && found=0; for e in docker podman apptainer singularity; do if command -v $e >/dev/null 2>&1; then found=1; v=$($e --version 2>/dev/null | head -1); if [ "$e" = docker ] || [ "$e" = podman ]; then $e info >/dev/null 2>&1 && echo "$v (engine running)" || echo "$v (installed; engine not reachable for this user)"; else echo "$v"; fi; fi; done; [ $found = 1 ] || echo "No container engine: container steps cannot run here"',
       skipSync: true,
     });
     res.json({ success: true, output });

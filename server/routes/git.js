@@ -6,6 +6,9 @@ import { promises as fs } from 'fs';
 import { extractProjectDirectory } from '../projects.js';
 import { queryClaudeSDK } from '../claude-sdk.js';
 import { spawnCursor } from '../cursor-cli.js';
+import { userDb } from '../database/db.js';
+import { getSystemGitConfig } from '../utils/gitConfig.js';
+import { writeStudyGitignore, isValidRemoteUrl, isValidRepoPart, githubStatus, connectGithub, createGithubRepo, NO_PROMPT_ENV } from '../utils/studyVersions.js';
 
 const router = express.Router();
 const execAsync = promisify(exec);
@@ -107,7 +110,9 @@ async function validateGitRepository(projectPath) {
     // Ensure git can resolve the repository root for this directory.
     await execAsync('git rev-parse --show-toplevel', { cwd: projectPath });
   } catch {
-    throw new Error('Not a git repository. This directory does not contain a .git folder. Initialize a git repository with "git init" to use source control features.');
+    const notRepo = new Error('This study has no version history yet.');
+    notRepo.notRepository = true;
+    throw notRepo;
   }
 }
 
@@ -142,7 +147,7 @@ router.get('/status', async (req, res) => {
     }
 
     // Get git status
-    const { stdout: statusOutput } = await execAsync('git status --porcelain', { cwd: projectPath });
+    const { stdout: statusOutput } = await execAsync('git -c core.quotePath=false status --porcelain -uall', { cwd: projectPath });
 
     const modified = [];
     const added = [];
@@ -153,7 +158,7 @@ router.get('/status', async (req, res) => {
       if (!line.trim()) return;
 
       const status = line.substring(0, 2);
-      const file = line.substring(3);
+      const file = line.substring(3).replace(/^"(.*)"$/, '$1');
 
       if (status === 'M ' || status === ' M' || status === 'MM') {
         modified.push(file);
@@ -175,7 +180,10 @@ router.get('/status', async (req, res) => {
       untracked
     });
   } catch (error) {
-    console.error('Git status error:', error);
+    if (!error.notRepository) console.error('Git status error:', error);
+    if (error.notRepository) {
+      return res.json({ error: error.message, notRepository: true });
+    }
     res.json({
       error: error.message.includes('not a git repository') || error.message.includes('Project directory is not a git repository')
         ? error.message
@@ -371,12 +379,12 @@ router.post('/commit', async (req, res) => {
     await validateGitRepository(projectPath);
     
     // Stage selected files
-    for (const file of files) {
-      await execAsync(`git add "${file}"`, { cwd: projectPath });
+    for (let i = 0; i < files.length; i += 100) {
+      await spawnAsync('git', ['add', '--', ...files.slice(i, i + 100)], { cwd: projectPath });
     }
     
     // Commit with message
-    const { stdout } = await execAsync(`git commit -m "${message.replace(/"/g, '\\"')}"`, { cwd: projectPath });
+    const { stdout } = await spawnAsync('git', [...identityArgs(await getCommitIdentity(req)), 'commit', '-m', message], { cwd: projectPath });
     
     res.json({ success: true, output: stdout });
   } catch (error) {
@@ -1162,6 +1170,165 @@ router.post('/delete-untracked', async (req, res) => {
   } catch (error) {
     console.error('Git delete untracked error:', error);
     res.status(500).json({ error: error.message });
+  }
+});
+
+// ---- Study version history and GitHub (gh) ---------------------------------------
+
+async function getCommitIdentity(req) {
+  let name = null;
+  let email = null;
+  try {
+    const cfg = req.user?.id != null ? userDb.getGitConfig(req.user.id) : null;
+    name = cfg?.git_name || null;
+    email = cfg?.git_email || null;
+  } catch { /* no database row */ }
+  if (!name || !email) {
+    try {
+      const sys = await getSystemGitConfig();
+      name = name || sys.git_name || null;
+      email = email || sys.git_email || null;
+    } catch { /* no system identity */ }
+  }
+  return name && email ? { name, email } : null;
+}
+
+function identityArgs(identity) {
+  return identity ? ['-c', `user.name=${identity.name}`, '-c', `user.email=${identity.email}`] : [];
+}
+
+async function isRepository(projectPath) {
+  try {
+    const { stdout } = await spawnAsync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: projectPath });
+    return stdout.trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
+// Start version history: git init, the study .gitignore, and a first commit.
+router.post('/start-history', async (req, res) => {
+  const { project } = req.body;
+  if (!project) return res.status(400).json({ error: 'Project name is required' });
+  try {
+    const projectPath = await getActualProjectPath(project);
+    await fs.access(projectPath);
+    if (await isRepository(projectPath)) {
+      return res.status(400).json({ error: 'This study already has version history.' });
+    }
+    const identity = await getCommitIdentity(req);
+    if (!identity) {
+      return res.status(400).json({
+        error: 'No name and email for commits.',
+        code: 'NO_IDENTITY',
+        details: 'Set them in Settings -> Versions, then start version history.'
+      });
+    }
+    try {
+      await spawnAsync('git', ['init', '-b', 'main'], { cwd: projectPath });
+    } catch {
+      await spawnAsync('git', ['init'], { cwd: projectPath });
+      await spawnAsync('git', ['symbolic-ref', 'HEAD', 'refs/heads/main'], { cwd: projectPath });
+    }
+    const largeFiles = await writeStudyGitignore(projectPath);
+    await spawnAsync('git', ['add', '-A'], { cwd: projectPath });
+    const { stdout } = await spawnAsync('git', [...identityArgs(identity), 'commit', '-m', 'Start of version history'], { cwd: projectPath });
+    res.json({ success: true, output: stdout, largeFiles });
+  } catch (error) {
+    console.error('Start version history error:', error);
+    res.status(500).json({ error: 'Could not start version history', details: error.stderr || error.message });
+  }
+});
+
+// Connect an existing repository as origin, then push the current branch to it.
+router.post('/connect-remote', async (req, res) => {
+  const { project, url } = req.body;
+  if (!project || !url) return res.status(400).json({ error: 'Project name and repository URL are required' });
+  if (!isValidRemoteUrl(url)) {
+    return res.status(400).json({ error: 'Not a repository URL', details: 'Use https://..., git@host:owner/name.git, or a local path.' });
+  }
+  try {
+    const projectPath = await getActualProjectPath(project);
+    await validateGitRepository(projectPath);
+    const { stdout: remotes } = await spawnAsync('git', ['remote'], { cwd: projectPath });
+    if (remotes.split('\n').map((r) => r.trim()).includes('origin')) {
+      return res.status(400).json({ error: 'This study already has a remote named origin.' });
+    }
+    await spawnAsync('git', ['remote', 'add', 'origin', url], { cwd: projectPath });
+    const { stdout: head } = await spawnAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: projectPath });
+    try {
+      await spawnAsync('git', ['push', '--set-upstream', 'origin', head.trim()], { cwd: projectPath, env: NO_PROMPT_ENV });
+    } catch (pushError) {
+      return res.status(500).json({
+        error: 'Remote added, but the push failed',
+        details: (pushError.stderr || pushError.message).trim()
+      });
+    }
+    res.json({ success: true, remote: url, branch: head.trim() });
+  } catch (error) {
+    console.error('Connect remote error:', error);
+    res.status(500).json({ error: 'Could not connect the repository', details: error.stderr || error.message });
+  }
+});
+
+// GitHub sign-in goes through git's credential helper; the token never leaves the server
+// process memory and is never logged or returned.
+router.get('/github/status', async (req, res) => {
+  try {
+    res.json(await githubStatus());
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post('/github/connect', async (req, res) => {
+  try {
+    const { account, owners } = await connectGithub();
+    res.json({ success: true, account, owners });
+  } catch (error) {
+    console.error('GitHub connect error:', error.message);
+    res.status(error.noCredential ? 400 : 500).json({ error: error.message, details: error.details || '' });
+  }
+});
+
+// Create a GitHub repository for the study (GitHub REST API), add it as origin, push.
+router.post('/github/create-repo', async (req, res) => {
+  const { project, owner, name, visibility, description } = req.body;
+  if (!project) return res.status(400).json({ error: 'Project name is required' });
+  if (!isValidRepoPart(owner) || !isValidRepoPart(name)) {
+    return res.status(400).json({ error: 'Owner and repository name may use only letters, digits, ".", "_" and "-".' });
+  }
+  try {
+    const projectPath = await getActualProjectPath(project);
+    await validateGitRepository(projectPath);
+    const { stdout: remotes } = await spawnAsync('git', ['remote'], { cwd: projectPath });
+    if (remotes.split('\n').map((r) => r.trim()).includes('origin')) {
+      return res.status(400).json({ error: 'This study already has a remote named origin.' });
+    }
+    let repo;
+    try {
+      repo = await createGithubRepo({ owner, name, visibility, description });
+    } catch (error) {
+      console.error('GitHub create repository error:', error.message);
+      return res.status(error.noCredential ? 400 : 500).json({
+        error: error.noCredential ? error.message : 'Could not create the GitHub repository',
+        details: error.noCredential ? error.details : [error.message, error.details].filter(Boolean).join(': ')
+      });
+    }
+    await spawnAsync('git', ['remote', 'add', 'origin', repo.cloneUrl], { cwd: projectPath });
+    const { stdout: head } = await spawnAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: projectPath });
+    try {
+      await spawnAsync('git', ['push', '--set-upstream', 'origin', head.trim()], { cwd: projectPath, env: NO_PROMPT_ENV });
+    } catch (pushError) {
+      return res.status(500).json({
+        error: `Created ${repo.fullName}, but the push failed`,
+        details: (pushError.stderr || pushError.message).trim()
+      });
+    }
+    res.json({ success: true, repository: repo.fullName, url: repo.htmlUrl });
+  } catch (error) {
+    console.error('GitHub publish error:', error.message);
+    res.status(500).json({ error: 'Could not publish to GitHub', details: error.stderr || error.message });
   }
 });
 
