@@ -127,15 +127,21 @@ export function githubRemoteUrl(owner, name) {
 
 // ---- Git credential helper -------------------------------------------------------
 
+// Git Credential Manager, when installed, signs in to GitHub in the browser. Git for Windows ships
+// it; a user's config may still list an older helper (wincred) after it, so it is called by name.
+async function gcmInstalled() {
+  try { await run('git', ['credential-manager', '--version'], { env: NO_PROMPT_ENV, timeout: 20000 }); return true; } catch { return false; }
+}
+
 export async function credentialHelper() {
+  const gcm = await gcmInstalled();
+  let helpers = [];
   try {
     const { stdout } = await run('git', ['config', '--get-all', 'credential.helper']);
-    const helpers = stdout.split('\n').map((s) => s.trim()).filter(Boolean);
-    const helper = helpers[helpers.length - 1] || null;
-    return { helper, browserSignIn: helpers.some((h) => /manager/i.test(h)) };
-  } catch {
-    return { helper: null, browserSignIn: false };
-  }
+    helpers = stdout.split('\n').map((s) => s.trim()).filter(Boolean);
+  } catch { /* no helper configured */ }
+  const helper = gcm ? 'Git Credential Manager' : (helpers[helpers.length - 1] || null);
+  return { helper, browserSignIn: gcm || helpers.some((h) => /manager/i.test(h)), gcm };
 }
 
 const GITHUB_CRED_QUERY = 'protocol=https\nhost=github.com\n\n';
@@ -158,7 +164,9 @@ export function credentialInput(cred) {
 export async function fillGithubCredential() {
   let stdout;
   try {
-    ({ stdout } = await run('git', ['credential', 'fill'], { input: GITHUB_CRED_QUERY, env: NO_PROMPT_ENV, timeout: 5 * 60 * 1000 }));
+    // With Credential Manager installed, ask it alone (-c credential.helper= clears the others).
+    const viaGcm = (await gcmInstalled()) ? ['-c', 'credential.helper=', '-c', 'credential.helper=manager'] : [];
+    ({ stdout } = await run('git', [...viaGcm, 'credential', 'fill'], { input: GITHUB_CRED_QUERY, env: NO_PROMPT_ENV, timeout: 5 * 60 * 1000 }));
   } catch {
     const { browserSignIn } = await credentialHelper();
     const error = new Error(browserSignIn
@@ -174,11 +182,11 @@ export async function fillGithubCredential() {
 }
 
 export async function approveGithubCredential(cred) {
-  try { await run('git', ['credential', 'approve'], { input: credentialInput(cred), env: NO_PROMPT_ENV }); } catch { /* helper may not store */ }
+  try { await run('git', [...((await gcmInstalled()) ? ['-c', 'credential.helper=', '-c', 'credential.helper=manager'] : []), 'credential', 'approve'], { input: credentialInput(cred), env: NO_PROMPT_ENV }); } catch { /* helper may not store */ }
 }
 
 export async function rejectGithubCredential(cred) {
-  try { await run('git', ['credential', 'reject'], { input: credentialInput(cred), env: NO_PROMPT_ENV }); } catch { /* ignore */ }
+  try { await run('git', [...((await gcmInstalled()) ? ['-c', 'credential.helper=', '-c', 'credential.helper=manager'] : []), 'credential', 'reject'], { input: credentialInput(cred), env: NO_PROMPT_ENV }); } catch { /* ignore */ }
 }
 
 // ---- GitHub REST API (token only in memory) --------------------------------------
