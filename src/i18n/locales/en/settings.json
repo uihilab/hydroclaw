@@ -198,15 +198,15 @@
     "cancel": "Cancel"
   },
   "git": {
-    "title": "Git Configuration",
-    "description": "Configure your git identity for commits. These settings will be applied globally via git config --global",
+    "title": "Name and email on your commits",
+    "description": "Every commit in a study's version history is signed with this name and email (git config --global). They identify you in the history; they do not sign you in to GitHub, which is below.",
     "name": {
-      "label": "Git Name",
-      "help": "Your name for git commits"
+      "label": "Name",
+      "help": "Shown as the author of each commit"
     },
     "email": {
-      "label": "Git Email",
-      "help": "Your email for git commits"
+      "label": "Email",
+      "help": "Shown with the name; GitHub links commits to your account by this address"
     },
     "actions": {
       "save": "Save Configuration",

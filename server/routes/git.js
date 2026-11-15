@@ -8,7 +8,7 @@ import { queryClaudeSDK } from '../claude-sdk.js';
 import { spawnCursor } from '../cursor-cli.js';
 import { userDb } from '../database/db.js';
 import { getSystemGitConfig } from '../utils/gitConfig.js';
-import { writeStudyGitignore, isValidRemoteUrl, isValidRepoPart, githubStatus, connectGithub, createGithubRepo, NO_PROMPT_ENV } from '../utils/studyVersions.js';
+import { writeStudyGitignore, isValidRemoteUrl, isValidRepoPart, githubStatus, connectGithub, listGithubRepos, githubWebUrl, createGithubRepo, NO_PROMPT_ENV } from '../utils/studyVersions.js';
 
 const router = express.Router();
 const execAsync = promisify(exec);
@@ -1292,11 +1292,29 @@ router.get('/github/status', async (req, res) => {
 
 router.post('/github/connect', async (req, res) => {
   try {
-    const { account, owners } = await connectGithub();
-    res.json({ success: true, account, owners });
+    res.json({ success: true, ...(await connectGithub()) });
   } catch (error) {
     console.error('GitHub connect error:', error.message);
     res.status(error.noCredential ? 400 : 500).json({ error: error.message, details: error.details || '' });
+  }
+});
+
+router.get('/github/repos', async (req, res) => {
+  try {
+    res.json({ repos: await listGithubRepos() });
+  } catch (error) {
+    res.status(error.noCredential ? 400 : 500).json({ error: error.message, details: error.details || '' });
+  }
+});
+
+// The study's GitHub remote as a web page address, for "Open on GitHub".
+router.get('/github/remote', async (req, res) => {
+  try {
+    const projectPath = await getActualProjectPath(req.query.project);
+    const { stdout } = await spawnAsync('git', ['remote', 'get-url', 'origin'], { cwd: projectPath });
+    res.json({ url: stdout.trim(), webUrl: githubWebUrl(stdout.trim()) });
+  } catch {
+    res.json({ url: null, webUrl: null });
   }
 });
 

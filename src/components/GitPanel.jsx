@@ -3,7 +3,7 @@ import { GitBranch, GitCommit, Plus, Minus, RefreshCw, Check, X, ChevronDown, Ch
 import { MicButton } from './MicButton.jsx';
 import { authenticatedFetch } from '../utils/api';
 import DiffViewer from './DiffViewer.jsx';
-import { StartHistoryCard, LargeFilesNotice, PublishCard } from './VersionsExtras.jsx';
+import { StartHistoryCard, LargeFilesNotice, PublishCard, GitHubLinks } from './VersionsExtras.jsx';
 import { groupChanges } from '../utils/versionGroups.js';
 
 function GitPanel({ selectedProject, isMobile, onFileOpen }) {
@@ -104,7 +104,8 @@ function GitPanel({ selectedProject, isMobile, onFileOpen }) {
       
       if (data.error) {
         console.error('Git status error:', data.error);
-        setGitStatus({ error: data.error, details: data.details });
+        // notRepository: the study has no history yet; the tab offers to start it.
+        setGitStatus({ error: data.error, details: data.details, notRepository: !!data.notRepository });
         setCurrentBranch('');
         setSelectedFiles(new Set());
       } else {
@@ -965,6 +966,8 @@ function GitPanel({ selectedProject, isMobile, onFileOpen }) {
           </button>
         </div>
       </div>
+
+      {!gitStatus?.notRepository && remoteStatus?.hasRemote && <GitHubLinks project={selectedProject.name} />}
 
       {/* Git Repository Not Found Message */}
       {gitStatus?.notRepository ? (

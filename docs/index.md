@@ -29,7 +29,7 @@ The header has these sections:
 | [Literature](sections/literature.md) | Recent papers from EarthArXiv, HESS, WRR, and USGS Publications |
 | [Benchmark](sections/benchmark.md) | The benchmark: its settings, data, task checks, run queue, and results; each run is a HydroClaw study |
 | Docs | This guide |
-| [Settings](sections/settings.md) | Agent providers, the studies folder and theme, the machine's environment, compute nodes, messaging, and the identity used for study versions |
+| [Settings](sections/settings.md) | Agent providers, the studies folder and theme, the machine's environment, compute nodes, messaging, and the commit identity and GitHub connection for study version history |
 
 Inside a study, a second bar has **Study**, **Data sources**, and, under **Workbench**, **Files**, **Shell**, **Versions**, and **Compute** (the nodes registered in Settings → Compute).
 

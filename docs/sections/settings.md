@@ -32,7 +32,8 @@ Each provider shows its status (signed in, not installed, not signed in, not set
 
 A read-only check of the machine:
 
-- **Runtimes**: Python, R, and Node, with their versions or how to install them, and **Containers**: the container engine found (Docker, Podman, Apptainer, or Singularity) and how many model images it holds. See [Containers](../guide/docker.md).
+- **Runtimes**: Python, R, and Node, with their versions or how to install them.
+- **Containers**: the container engine in use and its version; **Engine** chooses one (Automatic, Docker, Podman, Apptainer, Singularity) and **Pass GPUs to containers** gives model containers the GPUs. Each model image the methods use is listed with its publisher, size, the methods that need it, and whether it is on this machine, with **Fetch now** and **Remove**. When no engine works, the section shows how to install Docker Desktop, Docker Engine or Podman, or Apptainer. See [Containers](../guide/docker.md).
 - **Documents**: Quarto, Pandoc, and TeX, used to render manuscripts.
 - **Data access**: whether the credentials for Copernicus CDS (ERA5), NASA Earthdata, and NOAA Climate Data Online exist. HydroClaw only checks that they exist; it never reads, asks for, or stores them. See [Data](../guide/data.md).
 
@@ -40,15 +41,18 @@ Select **Check again** after you install something.
 
 ### Compute: SSH machines and Slurm clusters
 
-The machines on which plan steps can run, shared by every study. **Add Node** takes a name, a type (**Direct GPU** or **Slurm HPC**), the host, port, user name, work directory, and authentication (**SSH agent**, **Key file**, or **Terminal only**), plus two permissions: whether agents may place plan steps on the node, and whether steps may run code an agent wrote or registered. Slurm nodes also take defaults for partition, account, time limit, and GPUs. Select a node and **Test connection** to check it. Inside a study, **Workbench** → **Compute** uses the nodes. See [Compute nodes](../guide/compute.md).
+The machines on which plan steps can run, shared by every study. **Add Node** takes a name, a type (**Direct GPU** or **Slurm HPC**), the host, port, user name, work directory, and authentication (**SSH agent**, **Key file**, or **Terminal only**), plus two permissions: whether agents may place plan steps on the node, and whether steps may run code an agent wrote or registered. Slurm nodes also take defaults for partition, account, time limit, and GPUs. For steps that run model images, **Modules to load** lists environment modules loaded before each step (such as `apptainer/1.3.4`) and **Container engine** picks the engine on that node. Select a node and **Test connection** to check it. Inside a study, **Workbench** → **Compute** uses the nodes. See [Compute nodes](../guide/compute.md).
 
 ### Messaging: Discord, Telegram, Slack, WhatsApp
 
 Work with a study's agent from a chat app. Each app has an on/off switch, its status, setup steps, its tokens, and the user ids (or phone numbers) allowed to use it. Shared settings choose the study for new chats and whether to show what the agent is doing and its thinking. **Save and connect** connects, and **Send a test message** checks it. See [Messaging](../guide/messaging.md).
 
-### Versions: identity for study history
+### Versions: commits and GitHub
 
-The name and email recorded with each version of a study (its Git history). Both are required; **Save Configuration** saves them.
+- **Name and email on your commits**: the name and email each commit of a study's history is signed with (your global Git configuration). They identify you in the history; they do not sign you in to GitHub.
+- **GitHub**: **Connect GitHub** signs in through Git Credential Manager in your browser; HydroClaw does not store the sign-in. Once connected, the section shows the account and a link to its profile, and one button signs your commits with your GitHub name and GitHub's private no-reply address.
+
+Studies are published from their own **Versions** tab. See [Version history and GitHub](../guide/versions.md).
 
 ## Where settings are stored
 
@@ -60,6 +64,8 @@ The name and email recorded with each version of a study (its Git history). Both
 | Studies folder | `~/.hydroclaw/project-config.json` |
 | Compute nodes | `~/.hydroclaw/compute-node.json` |
 | Messaging | `~/.hydroclaw/bridge.json` |
-| Version identity | HydroClaw's settings database, and your global Git configuration |
+| Commit name and email | HydroClaw's settings database, and your global Git configuration |
+| GitHub sign-in | Git Credential Manager (HydroClaw does not store it) |
+| Container engine and GPU choice | `~/.hydroclaw/containers.json` |
 
 [Configuration reference](../configuration.md) lists the environment variables.

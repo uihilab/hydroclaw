@@ -9,6 +9,26 @@ const input = 'w-full px-2 py-1.5 text-sm border border-border rounded-lg bg-bac
 const GCM_URL = 'https://github.com/git-ecosystem/git-credential-manager';
 
 const openVersionsSettings = () => window.openSettings?.('versions');
+const openTab = (url) => { if (url) window.open(url, '_blank', 'noopener'); };
+
+// "Open on GitHub" and "Commits" for a study whose remote is a GitHub repository.
+export function GitHubLinks({ project }) {
+  const [web, setWeb] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    getJson(`/api/git/github/remote?project=${encodeURIComponent(project)}`).then((d) => { if (alive) setWeb(d.webUrl || null); }).catch(() => {});
+    return () => { alive = false; };
+  }, [project]);
+  if (!web) return null;
+  return (
+    <div className="flex items-center gap-3 px-3 py-2 border-b border-border/60 text-sm">
+      <Cloud className="w-4 h-4 text-muted-foreground" />
+      <span className="truncate text-muted-foreground">{web.replace('https://github.com/', '')}</span>
+      <a href={web} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-primary hover:underline">Open on GitHub <ExternalLink className="w-3 h-3" /></a>
+      <a href={`${web}/commits`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">Commits <ExternalLink className="w-3 h-3" /></a>
+    </div>
+  );
+}
 
 function slugify(name) {
   const slug = String(name || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/-{2,}/g, '-')
@@ -132,6 +152,16 @@ export function PublishCard({ project, studyName, onDone }) {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
+  const [repos, setRepos] = useState(null);
+  const [filter, setFilter] = useState('');
+
+  // The account's repositories, once signed in, to connect one instead of typing its address.
+  useEffect(() => {
+    if (!gh?.connected) return undefined;
+    let alive = true;
+    getJson('/api/git/github/repos').then((d) => { if (alive) setRepos(d.repos || []); }).catch(() => { if (alive) setRepos([]); });
+    return () => { alive = false; };
+  }, [gh?.connected]);
 
   useEffect(() => {
     let alive = true;
@@ -148,7 +178,7 @@ export function PublishCard({ project, studyName, onDone }) {
     setError(null);
     try {
       const data = await postJson('/api/git/github/connect');
-      if (data.success) { setGh((g) => ({ ...g, connected: true, account: data.account, owners: data.owners })); setOwner(data.owners?.[0] || ''); }
+      if (data.success) { setGh((g) => ({ ...g, ...data, connected: true })); setOwner(data.owners?.[0] || ''); }
       else setError(data);
     } catch (e) {
       setError({ error: 'Sign-in failed', details: String(e) });
@@ -162,8 +192,11 @@ export function PublishCard({ project, studyName, onDone }) {
     setError(null);
     try {
       const data = await postJson(endpoint, body);
-      if (data.success) onDone?.();
-      else setError(data);
+      if (data.success) {
+        // Show the repository on GitHub: the new one, or the one just connected.
+        openTab(data.htmlUrl || data.repo?.htmlUrl || (body.url ? body.url.replace(/\.git$/, '') : null));
+        onDone?.();
+      } else setError(data);
     } catch (e) {
       setError({ error: 'Request failed', details: String(e) });
     } finally {
@@ -180,6 +213,11 @@ export function PublishCard({ project, studyName, onDone }) {
         <p className="text-muted-foreground flex items-center gap-2"><RefreshCw className="w-3 h-3 animate-spin" /> Checking GitHub sign-in...</p>
       ) : gh.connected ? (
         <div className="space-y-2">
+          <p className="text-muted-foreground flex items-center gap-2">
+            {gh.avatarUrl && <img src={gh.avatarUrl} alt="" className="w-5 h-5 rounded-full" />}
+            Signed in to GitHub as <a href={gh.htmlUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">@{gh.account}</a>
+          </p>
+          <p className="text-foreground">Create a new repository for this study:</p>
           <div className="flex gap-2">
             <select value={owner} onChange={(e) => setOwner(e.target.value)} className={`${input} w-auto`} aria-label="Owner">
               {(gh.owners || []).map((o) => <option key={o} value={o}>{o}</option>)}
@@ -216,7 +254,26 @@ export function PublishCard({ project, studyName, onDone }) {
       )}
 
       <div className="pt-3 border-t border-border space-y-2">
-        <div className="flex items-center gap-2 font-medium text-foreground"><Link2 className="w-4 h-4" /> Connect existing repository</div>
+        <div className="flex items-center gap-2 font-medium text-foreground"><Link2 className="w-4 h-4" /> Or connect a repository you already have</div>
+        {gh?.connected && (
+          repos === null ? (
+            <p className="text-muted-foreground flex items-center gap-2"><RefreshCw className="w-3 h-3 animate-spin" /> Loading your repositories...</p>
+          ) : repos.length ? (
+            <div className="space-y-1">
+              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search your repositories" className={input} aria-label="Search repositories" />
+              <div className="max-h-48 overflow-auto rounded-lg border border-border divide-y divide-border">
+                {repos.filter((r) => r.fullName.toLowerCase().includes(filter.toLowerCase())).slice(0, 50).map((r) => (
+                  <button key={r.fullName} onClick={() => setUrl(r.cloneUrl)}
+                    className={`w-full text-left px-2 py-1.5 hover:bg-accent ${url === r.cloneUrl ? 'bg-accent' : ''}`}>
+                    <span className="font-medium text-foreground">{r.fullName}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">{r.private ? 'private' : 'public'}</span>
+                    {r.description && <span className="block text-xs text-muted-foreground truncate">{r.description}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : <p className="text-muted-foreground">No repositories found for @{gh.account}.</p>
+        )}
         <div className="flex gap-2">
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/owner/name.git" className={input} aria-label="Repository URL" />
           <button
@@ -255,7 +312,7 @@ export function GitHubConnect() {
     setError(null);
     try {
       const data = await postJson('/api/git/github/connect');
-      if (data.success) setStatus((s) => ({ ...s, connected: true, account: data.account, owners: data.owners }));
+      if (data.success) setStatus((s) => ({ ...s, ...data, connected: true }));
       else setError(data);
     } catch (e) {
       setError({ error: 'Sign-in failed', details: String(e) });
@@ -284,9 +341,27 @@ export function GitHubConnect() {
             </p>
             {!status.browserSignIn && <NoBrowserSignIn />}
             {status.connected ? (
-              <p className="flex items-center gap-2 text-green-700 dark:text-green-400">
-                <Check className="w-4 h-4" /> Connected as <strong>{status.account}</strong>
-              </p>
+              <div className="space-y-2">
+                <p className="flex items-center gap-2 text-green-700 dark:text-green-400">
+                  {status.avatarUrl ? <img src={status.avatarUrl} alt="" className="w-6 h-6 rounded-full" /> : <Check className="w-4 h-4" />}
+                  Connected to GitHub as <strong>@{status.account}</strong>
+                  <a href={status.htmlUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline inline-flex items-center gap-1 text-xs">Open profile <ExternalLink className="w-3 h-3" /></a>
+                </p>
+                <p className="text-muted-foreground">
+                  Studies publish from their Versions tab. To sign your commits as this account, with GitHub's private address
+                  instead of a personal email:
+                </p>
+                <button className={secondary} disabled={busy} onClick={async () => {
+                  setBusy(true); setError(null);
+                  try {
+                    const r = await authenticatedFetch('/api/user/git-config', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ gitName: status.name || status.account, gitEmail: status.noreplyEmail }) });
+                    if (!r.ok) setError(await r.json()); else window.dispatchEvent(new Event('hydroclaw:git-identity'));
+                  } catch (e) { setError({ error: 'Could not save', details: String(e) }); } finally { setBusy(false); }
+                }}>
+                  Use {status.name || status.account} &lt;{status.noreplyEmail}&gt; for commits
+                </button>
+              </div>
             ) : (
               <button onClick={connect} disabled={busy} className={primary}>
                 {busy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}

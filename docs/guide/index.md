@@ -29,7 +29,7 @@ The header has these sections:
 | Literature | Recent papers from EarthArXiv, HESS, WRR, and USGS Publications |
 | Benchmark | The benchmark: its settings, data, task checks, run queue, and results; each run is a HydroClaw study |
 | Docs | This guide |
-| Settings | Agent providers, the studies folder and theme, the machine's environment, compute nodes, messaging, and the identity used for study versions |
+| Settings | Agent providers, the studies folder and theme, the machine's environment, compute nodes, messaging, and the commit identity and GitHub connection for study version history |
 
 Inside a study, a second bar has **Study**, **Data sources**, and, under **Workbench**, **Files**, **Shell**, **Versions**, and **Compute** (the nodes registered in Settings → Compute).
 
@@ -46,6 +46,7 @@ Inside a study, a second bar has **Study**, **Data sources**, and, under **Workb
 | [Messaging](messaging.md) | Working with a study's agent from Discord, Telegram, Slack or WhatsApp: setup, commands, approvals |
 | [Compute nodes](compute.md) | Registering an SSH machine or a Slurm cluster, placing plan steps on it, what it cannot do |
 | [Containers](docker.md) | Models that run in published images (Docker, Podman, Apptainer), on this computer or a cluster, and running HydroClaw itself with Docker Compose |
+| [Version history and GitHub](versions.md) | A study's history of scope, plans, results and manuscript; committing; connecting GitHub with Git alone; publishing a study and opening it on GitHub |
 | [Security](security.md) | What HydroClaw protects and what it does not: network, sessions, agents, compute nodes, residual risks |
 | [Token use](tokens.md) | How HydroClaw keeps agent tokens low, budgets per study and stage, and where usage is shown |
 | [Tips](tips.md) | Phrasing goals, re-running, budgets, recipes, provenance, file locations, common errors |

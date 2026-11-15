@@ -63,6 +63,15 @@ HydroClaw lists the files, records their count, total size, first and last file,
 
 A dataset registered with `produces` is a plan source on its own. Without it, the agent names it in the scope: `set_scope` with `datasets: [{"id": "prism", "role": "reference", "registered": "prism_daily"}]`. Roles are `reference`, `evaluated`, `observation`, or `input`.
 
+## Keeping or removing downloaded data
+
+Downloads can take many gigabytes. Each study's **Data** stage shows how much its downloaded data take on this computer, per dataset and in total, and the first time a study holds more than 1 GB it asks what to do with them:
+
+- **Keep downloaded data** (the default): the files stay in the study.
+- **Remove the files after each run**: when a run finishes, the files of the datasets it used are deleted.
+
+**Remove downloaded files now** deletes them at once, after confirming the size. In every case each dataset's `dataset.json` stays, with its request and the checksums of what was retrieved, so a plan that needs the data fetches them again. Deleting a study offers to delete its downloaded data too.
+
 ## Credentials
 
 HydroClaw never asks for, reads, or stores data credentials. It only checks whether they exist, and Settings → **Environment** → **Data access** shows the result:

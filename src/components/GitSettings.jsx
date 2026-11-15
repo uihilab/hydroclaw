@@ -16,6 +16,9 @@ function GitSettings() {
 
   useEffect(() => {
     loadGitConfig();
+    const reload = () => loadGitConfig();
+    window.addEventListener('hydroclaw:git-identity', reload);
+    return () => window.removeEventListener('hydroclaw:git-identity', reload);
   }, []);
 
   const loadGitConfig = async () => {

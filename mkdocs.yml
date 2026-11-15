@@ -50,6 +50,7 @@ nav:
       - Messaging: guide/messaging.md
       - Compute nodes: guide/compute.md
       - Containers: guide/docker.md
+      - Version history and GitHub: guide/versions.md
       - Security constraints and risks: guide/security.md
       - Token use: guide/tokens.md
       - Tips: guide/tips.md

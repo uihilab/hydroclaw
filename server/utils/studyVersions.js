@@ -161,8 +161,19 @@ export function credentialInput(cred) {
 
 // Ask git's credential helper for github.com. Git Credential Manager opens the browser
 // sign-in the first time; afterwards it answers from its store.
-export async function fillGithubCredential() {
+export async function fillGithubCredential({ interactive = true } = {}) {
   let stdout;
+  if (!interactive) {
+    // Only what Credential Manager already holds: no browser, no prompt.
+    try {
+      const viaGcm = (await gcmInstalled()) ? ['-c', 'credential.helper=', '-c', 'credential.helper=manager'] : [];
+      ({ stdout } = await run('git', [...viaGcm, 'credential', 'fill'], { input: GITHUB_CRED_QUERY, env: { ...NO_PROMPT_ENV, GCM_INTERACTIVE: 'never' }, timeout: 20000 }));
+      const cred = parseCredential(stdout);
+      return cred.password ? { username: cred.username || '', password: cred.password } : null;
+    } catch {
+      return null;
+    }
+  }
   try {
     // With Credential Manager installed, ask it alone (-c credential.helper= clears the others).
     const viaGcm = (await gcmInstalled()) ? ['-c', 'credential.helper=', '-c', 'credential.helper=manager'] : [];
@@ -229,27 +240,67 @@ async function githubFetch({ url, init }) {
   return data;
 }
 
-// Account name and owners known after Connect (never the token).
-let connected = null; // { account, owners }
+// The GitHub account behind Credential Manager's sign-in (never the token). Worked out again,
+// silently, after a server restart, so Settings shows the real state.
+let connected = null; // { account, name, avatarUrl, htmlUrl, noreplyEmail, owners }
+let lastSilentCheck = 0;
+
+async function accountFor(cred) {
+  const user = await githubFetch(buildGithubRequest('/user', cred.password));
+  let orgs = [];
+  try { orgs = await githubFetch(buildGithubRequest('/user/orgs', cred.password)); } catch { /* no org scope */ }
+  return {
+    account: user.login,
+    name: user.name || user.login,
+    avatarUrl: user.avatar_url || null,
+    htmlUrl: user.html_url || `https://github.com/${user.login}`,
+    // GitHub's private address for commits, so a public history does not show a personal email
+    noreplyEmail: `${user.id}+${user.login}@users.noreply.github.com`,
+    owners: [user.login, ...orgs.map((o) => o.login).filter(Boolean)],
+  };
+}
+
+async function silentlyConnected() {
+  if (connected) return connected;
+  if (Date.now() - lastSilentCheck < 60000) return null;
+  lastSilentCheck = Date.now();
+  const cred = await fillGithubCredential({ interactive: false });
+  if (!cred) return null;
+  try { connected = await accountFor(cred); } catch { return null; }
+  return connected;
+}
 
 export async function githubStatus() {
-  return { ...(await credentialHelper()), gcmUrl: GCM_URL, connected: !!connected, account: connected?.account || null, owners: connected?.owners || [] };
+  const who = await silentlyConnected().catch(() => null);
+  return { ...(await credentialHelper()), gcmUrl: GCM_URL, connected: !!who, ...(who || { account: null, owners: [] }) };
 }
 
 export async function connectGithub() {
   const cred = await fillGithubCredential();
-  let user;
   try {
-    user = await githubFetch(buildGithubRequest('/user', cred.password));
+    connected = await accountFor(cred);
   } catch (error) {
     if (error.status === 401) await rejectGithubCredential(cred);
     throw error;
   }
-  let orgs = [];
-  try { orgs = await githubFetch(buildGithubRequest('/user/orgs', cred.password)); } catch { /* no org scope */ }
   await approveGithubCredential(cred);
-  connected = { account: user.login, owners: [user.login, ...orgs.map((o) => o.login).filter(Boolean)] };
   return connected;
+}
+
+// The repositories the signed-in account can push to, most recently updated first.
+export async function listGithubRepos() {
+  const cred = (await fillGithubCredential({ interactive: false })) || (await fillGithubCredential());
+  const repos = await githubFetch(buildGithubRequest('/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member', cred.password));
+  return repos.filter((r) => r.permissions?.push !== false).map((r) => ({
+    fullName: r.full_name, htmlUrl: r.html_url, cloneUrl: r.clone_url, private: !!r.private,
+    description: r.description || '', updatedAt: r.updated_at,
+  }));
+}
+
+// https://github.com/<owner>/<repo> for a GitHub remote URL (https or ssh); null otherwise.
+export function githubWebUrl(remoteUrl) {
+  const m = String(remoteUrl || '').trim().match(/github\.com[/:]([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/);
+  return m ? `https://github.com/${m[1]}/${m[2]}` : null;
 }
 
 export async function createGithubRepo({ owner, name, visibility, description }) {
