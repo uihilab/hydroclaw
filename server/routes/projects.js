@@ -4,6 +4,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import os from 'os';
+import crypto from 'crypto';
 import { addProjectManually, getWorkspaceRootFromConfig, setWorkspaceRootInConfig } from '../projects.js';
 import { IS_PLATFORM } from '../constants/config.js';
 import { fileURLToPath } from 'url';
@@ -405,23 +406,105 @@ router.post('/create-workspace', async (req, res) => {
  */
 // ── Worked examples shipped with HydroClaw (examples/) ──────────────────────
 // Each is a study folder (or a folder of study instances). Opening one copies it into the
-// workspace folder and adds it like an existing workspace, so the shipped copy never changes.
+// workspace folder (Example-<name>[-<instance>]) and adds it like an existing workspace, so the
+// shipped copy never changes. The copy records the version it was made from
+// (.hydroclaw/example-source.json). Opening never replaces an existing copy: the user may have run,
+// changed or versioned it. When examples/ changes, the copy is marked older and the user can ask to
+// update it ({ update: true }), which moves the old copy to <workspace>/.deleted. Hidden examples
+// and copies kept as the user's own studies are listed in ~/.hydroclaw/examples.json.
 const EXAMPLES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'examples');
+const EXAMPLE_PREFS = path.join(os.homedir(), '.hydroclaw', 'examples.json');
 const isStudyDir = (dir) => fs.access(path.join(dir, '.hydroclaw')).then(() => true, () => false);
+const exampleId = (name, instance) => `${name}${instance ? `/${instance}` : ''}`;
+const exampleFolder = (name, instance) => `Example-${name}${instance ? `-${instance}` : ''}`;
+
+async function readExamplePrefs() {
+  try {
+    const p = JSON.parse(await fs.readFile(EXAMPLE_PREFS, 'utf8'));
+    return { hidden: Array.isArray(p.hidden) ? p.hidden : [], kept: Array.isArray(p.kept) ? p.kept : [] };
+  } catch {
+    return { hidden: [], kept: [] };
+  }
+}
+async function writeExamplePrefs(prefs) {
+  await fs.mkdir(path.dirname(EXAMPLE_PREFS), { recursive: true });
+  await fs.writeFile(EXAMPLE_PREFS, JSON.stringify(prefs, null, 2));
+}
+
+// The version of a shipped example: its question, plan and run files by name and size, so a new
+// run, plan or question changes it.
+async function exampleFingerprint(dir) {
+  const parts = [];
+  for (const sub of ['.hydroclaw/runs', '.hydroclaw/pipelines', '.hydroclaw/questions']) {
+    const entries = await fs.readdir(path.join(dir, sub), { recursive: true, withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      if (!e.isFile()) continue;
+      const full = path.join(e.parentPath || e.path || path.join(dir, sub), e.name);
+      const st = await fs.stat(full).catch(() => null);
+      parts.push(`${path.relative(dir, full).replace(/\\/g, '/')}:${st?.size ?? 0}`);
+    }
+  }
+  const q = await fs.stat(path.join(dir, '.hydroclaw', 'questions.json')).catch(() => null);
+  parts.push(`questions.json:${q?.size ?? 0}`);
+  return crypto.createHash('sha1').update(parts.sort().join('\n')).digest('hex').slice(0, 16);
+}
+
+// Where an example sits on the map: its study area's site, else the sites its study map plotted.
+async function examplePoints(dir) {
+  try {
+    const brief = JSON.parse(await fs.readFile(path.join(dir, 'workflow_brief.json'), 'utf8'));
+    const a = brief.scope?.studyArea || {};
+    if (Number.isFinite(a.lat) && Number.isFinite(a.lon)) return [[a.lat, a.lon]];
+    const b = a.bbox;
+    if (b && [b.west, b.south, b.east, b.north].every(Number.isFinite)) return [[(b.south + b.north) / 2, (b.west + b.east) / 2]];
+  } catch { /* no brief */ }
+  const runs = (await fs.readdir(path.join(dir, '.hydroclaw', 'runs')).catch(() => [])).filter((f) => /map-study-area\.json$/.test(f)).sort();
+  if (!runs.length) return [];
+  const text = await fs.readFile(path.join(dir, '.hydroclaw', 'runs', runs[runs.length - 1]), 'utf8').catch(() => '');
+  const pts = [];
+  for (const m of text.matchAll(/"lat":\s*(-?\d+(?:\.\d+)?)\s*,\s*"lon":\s*(-?\d+(?:\.\d+)?)/g)) {
+    const p = [Number(m[1]), Number(m[2])];
+    if (!pts.some((q) => Math.abs(q[0] - p[0]) < 0.05 && Math.abs(q[1] - p[1]) < 0.05)) pts.push(p);
+    if (pts.length >= 8) break;
+  }
+  return pts;
+}
+
 async function listExamples() {
+  const root = await getWorkspacesRoot();
+  const prefs = await readExamplePrefs();
   const out = [];
   for (const e of await fs.readdir(EXAMPLES_DIR, { withFileTypes: true }).catch(() => [])) {
     if (!e.isDirectory()) continue;
     const dir = path.join(EXAMPLES_DIR, e.name);
     const readme = await fs.readFile(path.join(dir, 'README.md'), 'utf8').catch(() => '');
     const title = (readme.match(/^#\s+(?:Example:\s*)?(.+)$/m) || [])[1]?.trim() || e.name;
-    const description = readme.split(/\r?\n\r?\n/).map((s) => s.trim()).find((s) => s && !/^[#|]/.test(s)) || '';
-    let instances = [];
-    if (await isStudyDir(dir)) instances = [''];
+    // The first prose paragraph of the README (not a heading, table, list or quote), without markdown.
+    let description = (readme.split(/\r?\n\r?\n/).map((s) => s.trim()).find((s) => s && !/^([#|>*+-]|\d+[.)]\s|Pipeline\s)/.test(s)) || '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
+    const names = [];
+    if (await isStudyDir(dir)) names.push('');
     else {
       for (const d of await fs.readdir(dir, { withFileTypes: true })) {
-        if (d.isDirectory() && await isStudyDir(path.join(dir, d.name))) instances.push(d.name);
+        if (d.isDirectory() && await isStudyDir(path.join(dir, d.name))) names.push(d.name);
       }
+    }
+    const instances = [];
+    for (const inst of names) {
+      const src = path.join(dir, inst);
+      const id = exampleId(e.name, inst);
+      const copyPath = path.join(root, exampleFolder(e.name, inst));
+      let copy = null;
+      if (await isStudyDir(copyPath)) {
+        const mark = await fs.readFile(path.join(copyPath, '.hydroclaw', 'example-source.json'), 'utf8').then(JSON.parse, () => null);
+        copy = { path: copyPath, stale: mark?.fingerprint !== await exampleFingerprint(src), kept: prefs.kept.includes(id) };
+      }
+      instances.push({ id, instance: inst, points: await examplePoints(src), hidden: prefs.hidden.includes(id), copy });
+    }
+    // What the example shows: its study's first research question, else the README's summary.
+    if (names.length) {
+      const qs = await fs.readFile(path.join(dir, names[0], '.hydroclaw', 'questions.json'), 'utf8').then(JSON.parse, () => null);
+      description = qs?.questions?.[0]?.text || description;
     }
     if (instances.length) out.push({ name: e.name, title: title.charAt(0).toUpperCase() + title.slice(1), description: description.replace(/\s+/g, ' ').slice(0, 280), instances });
   }
@@ -438,16 +521,47 @@ router.get('/examples', async (req, res) => {
 
 router.post('/examples/open', async (req, res) => {
   try {
-    const { name, instance = '' } = req.body || {};
+    const { name, instance = '', update = false } = req.body || {};
     const example = (await listExamples()).find((x) => x.name === name);
-    if (!example || !example.instances.includes(instance)) {
-      return res.status(404).json({ error: `No example '${name}${instance ? `/${instance}` : ''}'` });
+    const inst = example?.instances.find((i) => i.instance === instance);
+    if (!inst) return res.status(404).json({ error: `No example '${exampleId(name, instance)}'` });
+    const src = path.join(EXAMPLES_DIR, name, instance);
+    const root = await getWorkspacesRoot();
+    const dest = path.join(root, exampleFolder(name, instance));
+    let replaced = null;
+    // Only on request, and never for a copy the user kept as their own study.
+    if (update && inst.copy && inst.copy.stale && !inst.copy.kept) {
+      const trash = path.join(root, '.deleted');
+      await fs.mkdir(trash, { recursive: true });
+      replaced = path.join(trash, `${path.basename(dest)}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+      await fs.rename(dest, replaced);
     }
-    const dest = path.join(await getWorkspacesRoot(), `Example-${name}${instance ? `-${instance}` : ''}`);
-    const exists = await fs.access(dest).then(() => true, () => false);
-    if (!exists) await fs.cp(path.join(EXAMPLES_DIR, name, instance), dest, { recursive: true });
+    if (!inst.copy || replaced) {
+      await fs.cp(src, dest, { recursive: true });
+      await fs.writeFile(path.join(dest, '.hydroclaw', 'example-source.json'), JSON.stringify({
+        example: inst.id, fingerprint: await exampleFingerprint(src), copiedAt: new Date().toISOString(),
+      }, null, 2));
+    }
     const project = await addProjectManually(dest, `${example.title}${instance ? ` (${instance})` : ''}`, req.user?.id);
-    res.json({ success: true, project, path: dest, reused: exists });
+    res.json({ success: true, project, path: dest, reused: !!inst.copy && !replaced, replaced });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Hide an example from the Examples tab, or show it again: { name, instance, hidden }.
+// Keep an opened copy as one of the user's studies (listed with them, never replaced): { name, instance, kept }.
+router.post('/examples/prefs', async (req, res) => {
+  try {
+    const { name, instance = '', hidden, kept } = req.body || {};
+    if (!name) return res.status(400).json({ error: 'name is required' });
+    const id = exampleId(name, instance);
+    const prefs = await readExamplePrefs();
+    const toggle = (list, on) => (on ? [...new Set([...list, id])] : list.filter((x) => x !== id));
+    if (typeof hidden === 'boolean') prefs.hidden = toggle(prefs.hidden, hidden);
+    if (typeof kept === 'boolean') prefs.kept = toggle(prefs.kept, kept);
+    await writeExamplePrefs(prefs);
+    res.json({ success: true, ...prefs });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

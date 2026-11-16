@@ -23,6 +23,15 @@ type StudySummary = {
 
 const STAGES = ['scope', 'data', 'analysis', 'results', 'manuscript'];
 const MAP_HEIGHT_KEY = 'hydroclaw.homeMapHeight';
+const TAB_KEY = 'hydroclaw.homeTab';
+
+type ExampleInstance = {
+  id: string; instance: string; points: [number, number][]; hidden: boolean;
+  copy: { path: string; stale: boolean; kept: boolean } | null;
+};
+type Example = { name: string; title: string; description: string; instances: ExampleInstance[] };
+const folderOf = (p: Project) => (p.fullPath || p.path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
+const exampleFolder = (name: string, instance: string) => `Example-${name}${instance ? `-${instance}` : ''}`;
 
 function savedMapHeight(): number | null {
   try {
@@ -83,23 +92,33 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
   }, [confirming]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // Worked examples shipped with HydroClaw; opening one copies it into the workspace as a study.
-  const [examples, setExamples] = useState<{ name: string; title: string; description: string; instances: string[] }[]>([]);
+  // Two tabs: the user's own studies, and the worked examples shipped with HydroClaw (examples/).
+  const [tab, setTabState] = useState<'studies' | 'examples'>(() => {
+    try { return localStorage.getItem(TAB_KEY) === 'examples' ? 'examples' : 'studies'; } catch { return 'studies'; }
+  });
+  const setTab = (t: 'studies' | 'examples') => {
+    setTabState(t);
+    try { localStorage.setItem(TAB_KEY, t); } catch { /* not kept */ }
+  };
+  // Opening an example copies it into the workspace; the copy is listed under Examples (and replaced
+  // when the shipped example changes) until the user keeps it as one of their studies.
+  const [examples, setExamples] = useState<Example[]>([]);
   const [opening, setOpening] = useState<string | null>(null);
-  useEffect(() => {
-    authenticatedFetch('/api/projects/examples').then((r) => (r.ok ? r.json() : { examples: [] }))
-      .then((d) => setExamples(d.examples || [])).catch(() => setExamples([]));
-  }, []);
-  const openExample = async (name: string, instance: string) => {
-    const key = `${name}/${instance}`;
-    setOpening(key);
+  const [showHidden, setShowHidden] = useState(false);
+  const loadExamples = () => authenticatedFetch('/api/projects/examples').then((r) => (r.ok ? r.json() : { examples: [] }))
+    .then((d) => setExamples(d.examples || [])).catch(() => setExamples([]));
+  useEffect(() => { loadExamples(); }, []);
+  const openExample = async (ex: Example, inst: ExampleInstance, update = false) => {
+    setOpening(inst.id);
     try {
       const r = await authenticatedFetch('/api/projects/examples/open', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, instance }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: ex.name, instance: inst.instance, update }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'Could not open the example');
+      if (d.replaced) setNotice(`Opened the current version of ${ex.title}. Your previous copy was moved to ${d.replaced}.`);
       await (window as any).refreshProjects?.();
+      loadExamples();
       if (d.project) onOpenStudy(d.project);
     } catch (e: any) {
       setNotice(e.message || String(e));
@@ -107,6 +126,25 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
       setOpening(null);
     }
   };
+  const setExamplePref = async (ex: Example, inst: ExampleInstance, pref: { hidden?: boolean; kept?: boolean }) => {
+    try {
+      const r = await authenticatedFetch('/api/projects/examples/prefs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: ex.name, instance: inst.instance, ...pref }),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Could not save the choice');
+      if (pref.kept) setNotice(`${ex.title} is now one of your studies; it stays as it is when the example changes.`);
+      await loadExamples();
+    } catch (e: any) {
+      setNotice(e.message || String(e));
+    }
+  };
+  // Copies of examples not kept by the user are listed under Examples, not with the user's studies.
+  const exampleCopies = useMemo(() => new Set(examples.flatMap((ex) => ex.instances
+    .filter((i) => i.copy && !i.copy.kept).map((i) => exampleFolder(ex.name, i.instance)))), [examples]);
+  const ownProjects = useMemo(() => projects.filter((p) => !exampleCopies.has(folderOf(p))), [projects, exampleCopies]);
+  const exampleRows = useMemo(() => examples.flatMap((ex) => ex.instances.map((inst) => ({ ex, inst }))), [examples]);
+  const visibleExamples = exampleRows.filter(({ inst }) => !inst.hidden);
+  const hiddenExamples = exampleRows.filter(({ inst }) => inst.hidden);
   // The map's height when the user dragged its edge; null keeps the default layout.
   const [mapHeight, setMapHeight] = useState<number | null>(savedMapHeight);
   const mapBox = useRef<HTMLDivElement>(null);
@@ -168,10 +206,15 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
     return () => { alive = false; };
   }, [projects]);
 
-  const located = useMemo(() => projects
+  const located = useMemo(() => ownProjects
     .map((p) => ({ p, a: summaries[p.name]?.area }))
-    .filter((x): x is { p: Project; a: NonNullable<StudySummary['area']> } => x.a?.lat != null && x.a?.lon != null), [projects, summaries]);
-  const points = useMemo(() => located.map(({ a }) => [a.lat!, a.lon!] as [number, number]), [located]);
+    .filter((x): x is { p: Project; a: NonNullable<StudySummary['area']> } => x.a?.lat != null && x.a?.lon != null), [ownProjects, summaries]);
+  const examplePoints = useMemo(() => visibleExamples.flatMap(({ ex, inst }) => inst.points.map((pt, k) => ({ ex, inst, pt, k }))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [examples]);
+  const points = useMemo(() => (tab === 'examples'
+    ? examplePoints.map(({ pt }) => pt)
+    : located.map(({ a }) => [a.lat!, a.lon!] as [number, number])), [tab, located, examplePoints]);
 
   if (view === 'workflows') {
     return (
@@ -188,24 +231,50 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
   return (
     <div className="grid h-full min-h-0 grid-cols-1 content-start gap-5 overflow-y-auto px-4 pb-5 pt-4 md:px-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:content-stretch lg:gap-x-10 lg:gap-y-0 lg:overflow-hidden">
       <main className="flex flex-col lg:min-h-0">
+        <div role="tablist" aria-label="Studies and examples" className="hc-caps mb-3 flex items-baseline gap-6 border-b border-border text-[13px]">
+          {([['studies', `Your studies (${ownProjects.length})`], ['examples', `Examples (${visibleExamples.length})`]] as const).map(([t, label]) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+              className={`-mb-px border-b-2 pb-2 ${tab === t ? 'border-primary font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
         <div ref={mapBox} style={mapHeight ? { height: mapHeight } : undefined}
           className={`relative isolate flex-none border border-border ${mapHeight ? '' : 'h-60 sm:h-72 lg:h-auto lg:min-h-[18rem] lg:flex-[3]'}`}>
           <MapContainer center={[37, -95]} zoom={4} className="h-full w-full" scrollWheelZoom zoomControl={false}>
             <OpenFreeMapLayer />
             <FollowSize />
             <FitStudies points={points} />
-            {located.map(({ p, a }) => (
+            {tab === 'studies' && located.map(({ p, a }) => (
               <CircleMarker key={p.name} center={[a.lat!, a.lon!]} radius={hover === p.name ? 9 : 7}
                 pathOptions={{ color: '#ffffff', weight: 2, fillColor: 'hsl(203, 68%, 32%)', fillOpacity: 0.95 }}
                 eventHandlers={{ click: () => onOpenStudy(p), mouseover: () => setHover(p.name), mouseout: () => setHover(null) }}>
                 <Tooltip direction="right" offset={[8, 0]} permanent className="hc-map-label">{p.displayName}</Tooltip>
               </CircleMarker>
             ))}
+            {tab === 'examples' && examplePoints.map(({ ex, inst, pt, k }) => (
+              // Eleven names at their sites overlap, so an example's label shows only while it is hovered,
+              // on the map or in the table below.
+              <CircleMarker key={`${inst.id}:${k}:${hover === inst.id}`} center={pt} radius={hover === inst.id ? 9 : 7}
+                pathOptions={{ color: 'hsl(203, 68%, 32%)', weight: 2.5, fillColor: hover === inst.id ? 'hsl(203, 68%, 32%)' : '#ffffff', fillOpacity: 0.95 }}
+                eventHandlers={{ click: () => opening === null && openExample(ex, inst), mouseover: () => setHover(inst.id), mouseout: () => setHover(null) }}>
+                {hover === inst.id && k === 0 && <Tooltip direction="right" offset={[8, 0]} permanent className="hc-map-label">{ex.title}{inst.instance ? ` · ${inst.instance}` : ''}</Tooltip>}
+              </CircleMarker>
+            ))}
           </MapContainer>
           <div className="pointer-events-none absolute left-2 top-2 z-[400] max-w-[15rem] bg-background/90 px-2.5 py-1.5 text-[12px] text-muted-foreground sm:left-3 sm:top-3 sm:max-w-[22rem]">
-            <div className="hc-caps font-semibold text-foreground">Where your studies are</div>
-            Each dot is one study, placed at the site set in its Scope stage
-            {projects.length > located.length && <> ({projects.length - located.length} without a site yet)</>}.
+            {tab === 'studies' ? (
+              <>
+                <div className="hc-caps font-semibold text-foreground">Where your studies are</div>
+                Each dot is one study, placed at the site set in its Scope stage
+                {ownProjects.length > located.length && <> ({ownProjects.length - located.length} without a site yet)</>}.
+              </>
+            ) : (
+              <>
+                <div className="hc-caps font-semibold text-foreground">Worked examples</div>
+                Finished studies shipped with HydroClaw, at their sites. Opening one copies it into your workspace; your copy is never replaced unless you choose Update copy.
+              </>
+            )}
           </div>
           <div role="separator" aria-orientation="horizontal" aria-label="Resize the map" title="Drag to resize the map; double-click to reset"
             onPointerDown={startResize} onDoubleClick={resetHeight}
@@ -220,7 +289,7 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
               <span>{notice}</span><button onClick={() => setNotice(null)} className="hc-link" aria-label="Dismiss">✕</button>
             </div>
           )}
-          <table className="w-full border-collapse text-sm">
+          {tab === 'studies' && <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="hc-caps border-b border-border text-left text-[12px] text-muted-foreground">
                 <th className="py-1.5 pr-4 font-normal">Study</th>
@@ -231,7 +300,7 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
               </tr>
             </thead>
             <tbody>
-              {projects.map((p) => {
+              {ownProjects.map((p) => {
                 const s = summaries[p.name] || {};
                 if (confirming === p.name) {
                   return (
@@ -281,29 +350,70 @@ export default function StudiesHome({ projects, onOpenStudy, onNewStudy, onDelet
                   </tr>
                 );
               })}
-              {examples.flatMap((ex) => ex.instances.map((inst) => ({ ex, inst, folder: `Example-${ex.name}${inst ? `-${inst}` : ''}` })))
-                .filter(({ folder }) => !projects.some((p) => (p.fullPath || p.path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() === folder))
-                .map(({ ex, inst }) => {
-                  const key = `${ex.name}/${inst}`;
-                  return (
-                    <tr key={`example:${key}`} onClick={() => opening === null && openExample(ex.name, inst)} title={ex.description}
-                      className="group cursor-pointer border-b border-border/70 hover:bg-accent/60">
-                      <td className="py-2 pr-4 font-medium text-foreground">
-                        <span className="hc-caps mr-2 border border-border px-1.5 py-0.5 text-[10.5px] text-muted-foreground">Example</span>
-                        {ex.title}{inst ? <span className="font-normal text-muted-foreground"> · {inst}</span> : null}
-                      </td>
-                      <td className="hidden py-2 pr-4 text-muted-foreground sm:table-cell"><div className="max-w-[10rem] truncate lg:max-w-[18rem]">{ex.description}</div></td>
-                      <td className="hidden py-2 pr-4 text-muted-foreground md:table-cell">finished</td>
-                      <td className="py-2 pr-4 text-[12px] text-muted-foreground">Opens a copy in your studies</td>
-                      <td className="py-2 text-right"><span className="hc-caps hc-link text-[12px]">{opening === key ? 'Opening…' : 'Open'}</span></td>
-                    </tr>
-                  );
-                })}
-              {!projects.length && !examples.length && (
-                <tr><td colSpan={5} className="py-6 text-muted-foreground">No studies yet. Start one with New study.</td></tr>
+              {!ownProjects.length && (
+                <tr><td colSpan={5} className="py-6 text-muted-foreground">No studies yet. Start one with New study or From a workflow, or open one of the Examples.</td></tr>
               )}
             </tbody>
-          </table>
+          </table>}
+
+          {tab === 'examples' && (
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="hc-caps border-b border-border text-left text-[12px] text-muted-foreground">
+                  <th className="py-1.5 pr-4 font-normal">Example</th>
+                  <th className="hidden py-1.5 pr-4 font-normal md:table-cell">What it shows</th>
+                  <th className="py-1.5 pr-4 font-normal">Your copy</th>
+                  <th className="py-1.5 font-normal" />
+                </tr>
+              </thead>
+              <tbody>
+                {(showHidden ? [...visibleExamples, ...hiddenExamples] : visibleExamples).map(({ ex, inst }) => (
+                  <tr key={inst.id} onMouseEnter={() => setHover(inst.id)} onMouseLeave={() => setHover(null)}
+                    className={`group border-b border-border/70 ${hover === inst.id ? 'bg-accent/60' : ''} ${inst.hidden ? 'opacity-60' : ''}`}>
+                    <td className="py-2 pr-4 font-medium text-foreground">
+                      <button className="text-left hover:underline" onClick={() => opening === null && openExample(ex, inst)}>
+                        {ex.title}{inst.instance ? <span className="font-normal text-muted-foreground"> · {inst.instance}</span> : null}
+                      </button>
+                    </td>
+                    <td className="hidden py-2 pr-4 text-muted-foreground md:table-cell">
+                      <div className="max-w-[28rem] truncate xl:max-w-[40rem]" title={ex.description}>{ex.description}</div>
+                    </td>
+                    <td className="py-2 pr-4 text-[12.5px] text-muted-foreground">
+                      {!inst.copy ? 'Not opened yet'
+                        : inst.copy.kept ? 'Kept in your studies'
+                          : inst.copy.stale ? 'From an older version of the example'
+                            : 'Up to date'}
+                    </td>
+                    <td className="whitespace-nowrap py-2 text-right">
+                      <button onClick={() => opening === null && openExample(ex, inst)} className="hc-caps hc-link mr-4 text-[12px]">
+                        {opening === inst.id ? 'Opening…' : 'Open'}
+                      </button>
+                      {inst.copy && inst.copy.stale && !inst.copy.kept && (
+                        <button onClick={() => opening === null && openExample(ex, inst, true)}
+                          title="Replace your copy with the current version; your copy moves to the .deleted folder of the workspace"
+                          className="hc-caps hc-link mr-4 text-[12px]">Update copy</button>
+                      )}
+                      {inst.copy && !inst.copy.kept && (
+                        <button onClick={() => setExamplePref(ex, inst, { kept: true })} title="List the copy with your studies; it stays as it is when the example changes"
+                          className="hc-caps hc-link mr-4 text-[12px]">Keep in my studies</button>
+                      )}
+                      <button onClick={() => setExamplePref(ex, inst, { hidden: !inst.hidden })} className="hc-caps hc-link text-[12px]">
+                        {inst.hidden ? 'Show' : 'Hide'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {!visibleExamples.length && !showHidden && (
+                  <tr><td colSpan={4} className="py-6 text-muted-foreground">No examples shown.</td></tr>
+                )}
+              </tbody>
+            </table>
+          )}
+          {tab === 'examples' && hiddenExamples.length > 0 && (
+            <button onClick={() => setShowHidden((v) => !v)} className="hc-caps hc-link mt-3 text-[12px]">
+              {showHidden ? 'Leave out hidden examples' : `Show hidden examples (${hiddenExamples.length})`}
+            </button>
+          )}
         </div>
       </main>
 

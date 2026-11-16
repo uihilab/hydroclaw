@@ -139,6 +139,13 @@
     margin: 0;
     padding: 0;
   }
+
+  /* Large screens: the interface is sized in rem (see postcss.config.js), so stepping the root font
+     size up scales text, spacing and panels together. The user's own browser zoom still applies on top. */
+  @media (min-width: 1800px) { html { font-size: 106.25%; } }
+  @media (min-width: 2200px) { html { font-size: 118.75%; } }
+  @media (min-width: 2800px) { html { font-size: 137.5%; } }
+  @media (min-width: 3400px) { html { font-size: 162.5%; } }
   
   /* Root element with safe area padding for PWA */
   #root {

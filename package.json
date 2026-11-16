@@ -136,6 +136,7 @@
         "concurrently": "^8.2.2",
         "node-gyp": "^12.4.0",
         "postcss": "^8.5.33",
+        "postcss-pxtorem": "^6.1.0",
         "release-it": "^20.2.1",
         "sharp": "^0.35.5",
         "tailwindcss": "^3.4.0",

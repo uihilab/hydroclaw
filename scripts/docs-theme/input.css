@@ -5,6 +5,11 @@
 
 @layer base {
   html { font-family: Inter, system-ui, sans-serif; }
+  /* Large screens: the same root-size steps as the app (src/index.css). */
+  @media (min-width: 1800px) { html { font-size: 106.25%; } }
+  @media (min-width: 2200px) { html { font-size: 118.75%; } }
+  @media (min-width: 2800px) { html { font-size: 137.5%; } }
+  @media (min-width: 3400px) { html { font-size: 162.5%; } }
   :root {
     --background: 0 0% 100%;
     --foreground: 0 0% 6%;
