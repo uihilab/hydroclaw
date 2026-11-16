@@ -19,6 +19,51 @@ Methods that their developers publish as container images (SNOW-17 in NextGen, O
 - Optional: R (for R methods), Quarto and TeX (to render the manuscript), and Docker or another container engine (for models published as images; see [Containers](docker.md)).
 - At least one agent provider: Claude Code, Codex, or Antigravity CLI (`agy`, for Gemini models), a local model server, or an API key (see [Agents](agents.md)).
 
+### On a computer with nothing installed
+
+HydroClaw needs Git, Node.js 22 LTS, and Python 3.10 or later; R, Quarto, and a container engine can be added later.
+
+**Windows** (PowerShell):
+
+```powershell
+winget install --id OpenJS.NodeJS.LTS -e
+winget install --id Git.Git -e
+winget install --id Python.Python.3.12 -e
+```
+
+Close and reopen PowerShell, then check that `node -v`, `git --version`, and `python --version` print versions. If `python` opens the Microsoft Store instead, turn off the `python.exe` and `python3.exe` entries under Settings → Apps → Advanced app settings → App execution aliases.
+
+**macOS** (Terminal): the Xcode Command Line Tools provide Git and a compiler, Homebrew provides Python (the `python3` of the Command Line Tools is 3.9, too old), and nvm provides Node.js 22:
+
+```bash
+xcode-select --install
+brew install python
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+```
+
+Open a new terminal, then:
+
+```bash
+nvm install 22
+```
+
+**Linux** (Debian or Ubuntu):
+
+```bash
+sudo apt update && sudo apt install -y git python3 python3-venv build-essential curl
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+```
+
+Open a new terminal, then:
+
+```bash
+nvm install 22
+```
+
+Then follow the install steps below, and install and sign in to one agent provider ([Agents](agents.md)). With only Docker installed, HydroClaw also runs in a container ([Containers](docker.md#running-hydroclaw-in-a-container)).
+
+Newer npm releases (11.16 and later) skip dependency install scripts that a project does not approve, and npm 12 refuses dependencies fetched from a URL. HydroClaw's `package.json` approves the install scripts it needs and its `.npmrc` allows its one URL dependency, so `npm install` needs no extra flags.
+
 ## Install
 
 ```bash
