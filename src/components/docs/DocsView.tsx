@@ -57,7 +57,7 @@ export default function DocsView() {
         </p>
       </nav>
       <main id="hc-docs-main" className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 md:px-10 md:py-6">
-        <article className="prose prose-sm max-w-3xl dark:prose-invert prose-headings:font-semibold prose-a:text-primary prose-code:before:content-none prose-code:after:content-none prose-pre:rounded-sm prose-table:block prose-table:overflow-x-auto">
+        <article className="prose prose-sm mx-auto max-w-3xl dark:prose-invert prose-headings:font-semibold prose-a:text-primary prose-code:before:content-none prose-code:after:content-none prose-pre:rounded-sm prose-table:block prose-table:overflow-x-auto">
           <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
             a: ({ href = '', children }) => {
               const page = href.match(/^([a-z0-9-]+)\.md(#.*)?$/)?.[1];

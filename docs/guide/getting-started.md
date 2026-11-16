@@ -28,7 +28,11 @@ npm install
 cp .env.example .env
 ```
 
-`npm install` also runs a post-install step that rebuilds `node-pty` for the Shell tab.
+`npm install` also runs a post-install step that makes `node-pty`'s helper executable on macOS, for the Shell tab.
+
+### If npm install fails
+
+`npm install` must finish without errors; `npm run dev` checks that the dependencies are present and that the SQLite module loads before it starts anything. Three dependencies are compiled modules (`better-sqlite3`, `sqlite3`, and `node-pty`). npm downloads prebuilt binaries for them and compiles them only when no binary can be downloaded, for example behind a proxy or firewall that blocks GitHub release downloads, or on a Node version without binaries (Node 25). Compiling needs a C++ toolchain: Visual Studio Build Tools with "Desktop development with C++" on Windows, the Xcode Command Line Tools on macOS, or `build-essential` and `python3` on Linux. After switching Node versions, `npm rebuild better-sqlite3 sqlite3 node-pty` rebuilds the three modules; deleting `node_modules` and running `npm install` again also works.
 
 ## Set up the compute environments
 

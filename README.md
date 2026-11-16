@@ -106,7 +106,7 @@ node scripts/setup-python-env.js
 npm run dev
 ```
 
-The app is served at `http://localhost:5200` (or the port set in `.env`). R methods require `node scripts/setup-r-env.js` once R is installed. Packages install into `compute/.venv` and `compute/.Rlib`, never into the user's global environments.
+If `npm run dev` reports that dependencies are missing, `npm install` did not finish: run it again and read its first error ([Getting started](docs/guide/getting-started.md#if-npm-install-fails) lists the causes). The app is served at `http://localhost:5200` (or the port set in `.env`). R methods require `node scripts/setup-r-env.js` once R is installed. Packages install into `compute/.venv` and `compute/.Rlib`, never into the user's global environments.
 
 HydroClaw runs three ways: installed as above; inside a Docker container; or deploying compute across an SSH machine or a Slurm cluster (Settings → Compute, see [Compute nodes](docs/guide/compute.md)). With Docker, `docker compose up -d --build` builds and starts HydroClaw at `http://localhost:3100`, with studies in `./HydroClaw-studies` and settings, sign-ins, and installed packages in volumes. Models that their developers publish as container images (SNOW-17 in NextGen, OGGM, PyGEM) run through Docker, Podman, Apptainer, or Singularity, on the user's computer or on a Slurm cluster, with only the step folder mounted and the image digest recorded. [Containers](docs/guide/docker.md) covers both.
 
