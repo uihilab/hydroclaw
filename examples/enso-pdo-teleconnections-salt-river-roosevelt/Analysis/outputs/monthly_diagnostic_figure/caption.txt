@@ -1,1 +1,0 @@
-Monthly records and calendar-month distributions of USGS daily-mean discharge aggregated to monthly means and ERA5-based Open-Meteo precipitation at the gage location aggregated to monthly totals. Boxplots show medians, interquartile ranges, 1.5-IQR whiskers and all outliers. Precipitation represents the reanalysis cell at the gage location. Missing months break the time series.
