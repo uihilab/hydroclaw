@@ -15,7 +15,7 @@ WORKDIR /app
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ \
  && rm -rf /var/lib/apt/lists/*
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY scripts/fix-node-pty.js scripts/fix-node-pty.js
 # Native modules (sqlite3, better-sqlite3, bcrypt, node-pty) are compiled here rather than taken
 # as prebuilt binaries: prebuilt ones can need a newer glibc than Debian bookworm's 2.36

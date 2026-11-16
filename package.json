@@ -51,6 +51,13 @@
     "engines": {
         "node": "20.x || 22.x || 24.x"
     },
+    "allowScripts": {
+        "better-sqlite3": true,
+        "sqlite3": true,
+        "bcrypt": true,
+        "node-pty": true,
+        "esbuild": true
+    },
     "dependencies": {
         "@anthropic-ai/claude-agent-sdk": "^0.1.71",
         "@codemirror/lang-css": "^6.3.1",
@@ -115,7 +122,8 @@
         "sqlite": "^5.1.1",
         "sqlite3": "^6.0.1",
         "tailwind-merge": "^3.3.1",
-        "ws": "^8.23.0"
+        "ws": "^8.23.0",
+        "zarrita": "^0.7.6"
     },
     "devDependencies": {
         "@playwright/test": "^1.58.2",

@@ -21,12 +21,24 @@ function checkDependencies() {
         console.error('[DEV] If npm install fails, its first error names the package; see "If npm install fails" in the README.\n');
         process.exit(1);
     }
-    try {
-        const Database = require('better-sqlite3');
-        new Database(':memory:').close();
-    } catch (err) {
-        console.error(`\n[DEV] The SQLite module does not load under Node ${process.version}: ${String(err.message).split('\n')[0]}`);
-        console.error('[DEV] It was built for another Node version or not built at all. Run "npm rebuild better-sqlite3", or delete node_modules and run "npm install" again.\n');
+    // Compiled modules: each needs its install script to have fetched or built a binary for this Node.
+    // npm 11.16+ blocks install scripts that package.json's allowScripts does not approve, and an
+    // install made under another Node version leaves binaries this one cannot load.
+    const compiled = {
+        'better-sqlite3': () => { const D = require('better-sqlite3'); new D(':memory:').close(); },
+        sqlite3: () => require('sqlite3'),
+        bcrypt: () => require('bcrypt'),
+        'node-pty': () => require('node-pty'),
+    };
+    const broken = [];
+    for (const [name, load] of Object.entries(compiled)) {
+        try { load(); } catch (err) { broken.push(`${name} (${String(err.message).split('\n')[0]})`); }
+    }
+    if (broken.length) {
+        console.error(`\n[DEV] These compiled modules do not load under Node ${process.version}:`);
+        for (const b of broken) console.error(`[DEV]   ${b}`);
+        console.error('[DEV] Their binaries were not built: npm blocked their install scripts (newer npm, see "install scripts blocked" in its output)');
+        console.error('[DEV] or they were built for another Node version. Run "npm rebuild better-sqlite3 sqlite3 bcrypt node-pty esbuild", then "npm run dev".\n');
         process.exit(1);
     }
 }
