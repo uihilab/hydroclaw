@@ -5,7 +5,7 @@
   "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
   "runtime": "python",
   "runtimeVersion": "Python 3.13.7",
-  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "interpreter": "compute\\.venv\\Scripts\\python.exe",
   "capabilities": [],
   "method": "Method script against an established package (see method_id and packages in the run record)",
   "references": [],
@@ -61,6 +61,6 @@
   "outputs": {},
   "result": {
     "type": "error",
-    "message": "KeyError: 'orange'\nTraceback (most recent call last):\n  File \"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\skills\\hydro-run-python\\run.py\", line 77, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261113T173604Z_anim_inundation.py\", line 191, in <module>\n    draw_map_panel(ax_map, time_h[0], 0, add_cbar=True)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261113T173604Z_anim_inundation.py\", line 157, in draw_map_panel\n    ax.contour(lon_sub, lat_sub, (h_high_sub >= mask_below).astype(float), levels=[0.5], colors=[PALETTE[\"orange\"]], linewidths=0.9, linestyles=\"--\")\n                                                                                                 ~~~~~~~^^^^^^^^^^\n  File \"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\skills\\_shared\\hydro_style.py\", line 42, in __getitem__\n    return super().__getitem__(key)\n           ~~~~~~~~~~~~~~~~~~~^^^^^\nKeyError: 'orange'\n"
+    "message": "KeyError: 'orange'\nTraceback (most recent call last):\n  File \"compute\\skills\\hydro-run-python\\run.py\", line 77, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261113T173604Z_anim_inundation.py\", line 191, in <module>\n    draw_map_panel(ax_map, time_h[0], 0, add_cbar=True)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261113T173604Z_anim_inundation.py\", line 157, in draw_map_panel\n    ax.contour(lon_sub, lat_sub, (h_high_sub >= mask_below).astype(float), levels=[0.5], colors=[PALETTE[\"orange\"]], linewidths=0.9, linestyles=\"--\")\n                                                                                                 ~~~~~~~^^^^^^^^^^\n  File \"compute\\skills\\_shared\\hydro_style.py\", line 42, in __getitem__\n    return super().__getitem__(key)\n           ~~~~~~~~~~~~~~~~~~~^^^^^\nKeyError: 'orange'\n"
   }
 }

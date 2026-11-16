@@ -102,6 +102,10 @@ const WORDS = [
 // Resampling of data the step read is how uncertainty is estimated; random draws are
 // allowed in analysis steps only when the method or the code (not a comment or a string)
 // says that is their use.
+// Calibration and sensitivity methods draw parameter values (DDS, SCE-UA, Morris, Sobol), not data:
+// random draws are allowed there, decided by the step's capability or method id, never by words in the code.
+const PARAMETER_SEARCH_CAPS = new Set(['model.calibrate', 'sensitivity.parameters']);
+const PARAMETER_SEARCH_METHOD = /^(calib|sens)\./;
 const RESAMPLING = /bootstrap|\bboot\w*|resampl|permutation|monte[\s_-]?carlo|confidence|credible|uncertaint|ci_low|ci_high|p[\s_-]?value|null distribution|surrogate test/i;
 
 const looksLikeFile = (v) => typeof v === 'string' && /[\\/]|\.(csv|nc|nc4|json|geojson|tif|tiff|parquet|gpkg|shp|zarr|txt)$/i.test(v);
@@ -138,7 +142,8 @@ export function checkScript(source, { runtime = 'python', capability = '', metho
   const random = RANDOM[runtime] || RANDOM.python;
   if (random.test(body)) {
     if (fetch) hit('random_in_fetch', random, body, 'a fetch step draws random numbers; data must come from the source');
-    else if (!RESAMPLING.test(`${methodId} ${codeOnly(body)}`)) hit('random_without_resampling', random, body, 'random draws in an analysis step are allowed only to resample the data it read (bootstrap, permutation, Monte Carlo uncertainty); say so in the method or in the code');
+    else if (PARAMETER_SEARCH_CAPS.has(capability) || PARAMETER_SEARCH_METHOD.test(methodId)) { /* parameter sampling */ }
+    else if (!RESAMPLING.test(`${methodId} ${codeOnly(body)}`)) hit('random_without_resampling', random, body, 'random draws in an analysis step are allowed only to resample the data it read (bootstrap, permutation, Monte Carlo uncertainty) or, in calibration and sensitivity methods, to draw parameter values; say so in the method or in the code');
   }
   const shapes = SHAPES[runtime] || SHAPES.python;
   if (fetch) {

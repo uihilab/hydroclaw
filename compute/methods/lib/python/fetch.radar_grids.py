@@ -19,6 +19,7 @@ from rasterio.warp import transform_bounds
 from urllib.request import urlopen
 from urllib.error import HTTPError
 from urllib.parse import quote
+from range_read import guard, meter
 p = inputs()
 mode = str(p.get('source') or __MODE__ or 'mrms')
 bbox = p.get('bbox')
@@ -38,7 +39,9 @@ t0, t1 = utc(p['start']), utc(p['end'])
 if t1 < t0: fail('end is before start')
 MAXFILES = 1500
 def get(url):
-    return urlopen(url, timeout=180).read()
+    b = urlopen(url, timeout=180).read()
+    meter.add(len(b))
+    return b
 
 def crop_geographic(data_bytes, product):
     # MRMS lat/lon grid: crop the window that covers the box; cell centres from the window transform
@@ -70,14 +73,15 @@ if mode == 'mrms':
     product = str(p.get('product') or 'MultiSensor_QPE_01H_Pass2_00.00')
     if t0 < pd.Timestamp('2020-10-14', tz='UTC'): fail('The AWS MRMS archive starts on 2020-10-14; earlier MRMS v11 files are in the IEM archive (https://mtarchive.geol.iastate.edu/), which this script does not read')
     var, unit = variable_of(product)
-    keys = []
+    keys, sizes = [], {}
     for day in pd.date_range(t0.floor('D'), t1.floor('D'), freq='D'):
         token = None
         while True:   # S3 ListObjectsV2 returns at most 1000 keys per page
             q = f'https://noaa-mrms-pds.s3.amazonaws.com/?list-type=2&prefix=CONUS/{product}/{day:%Y%m%d}/'
             if token: q += '&continuation-token=' + quote(token, safe='')
             xml = get(q).decode()
-            keys += re.findall(r'<Key>([^<]+\.grib2\.gz)</Key>', xml)
+            found = re.findall(r'<Key>([^<]+\.grib2\.gz)</Key>.*?<Size>(\d+)</Size>', xml, re.S)
+            keys += [k for k, _ in found]; sizes.update(found)
             m = re.search(r'<NextContinuationToken>([^<]+)</NextContinuationToken>', xml)
             if not m: break
             token = m.group(1)
@@ -90,6 +94,10 @@ if mode == 'mrms':
     elif '_01H' in product and 'QPE' in product.upper() and 'FLASH' not in product.upper(): files = files[files.time.dt.minute == 0]
     if files.empty: fail(f'No {product} files between {t0} and {t1}')
     if len(files) > MAXFILES: fail(f'{len(files)} files requested; narrow the period or set step_minutes (limit {MAXFILES})')
+    # MRMS files are gzipped whole-CONUS GRIB2 (no .idx, no byte ranges inside gzip): the size guard uses the
+    # listed object sizes, so a long period stops before any download
+    est = sum(int(sizes.get(k, 0)) for k in files.key)
+    guard(est, p, f'MRMS {product} ({len(files)} files)', 'a shorter period, or step_minutes')
     # files are fetched and decoded in parallel (each is a full CONUS grid); results keep file order
     from concurrent.futures import ThreadPoolExecutor
     def one(k):
@@ -164,4 +172,4 @@ vals = ds[var].values
 complete({'output_file': str(path), 'variable': var, 'units': unit, 'source': source, 'grid': grid, 'frames': int(ds.sizes['time']),
           'shape': {k: int(v) for k, v in ds.sizes.items()}, 'start': str(pd.Timestamp(ds.time.values[0])) + 'Z', 'end': str(pd.Timestamp(ds.time.values[-1])) + 'Z',
           'missing_fraction': float(np.isnan(vals).mean()), 'maximum': float(np.nanmax(vals)) if np.isfinite(vals).any() else None,
-          'time_zone': 'UTC'})
+          'time_zone': 'UTC', **meter.record(globals().get('est'))})

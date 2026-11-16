@@ -1,0 +1,66 @@
+{
+ "$comment": "Model setup, calibration and sensitivity methods for the NextGen and SNOW-17 recipes (nextgen-basin-simulation, snow17-calibration). Hydrofabric rows are read by HTTP range from the indexed CONUS GeoPackage; calibration and sensitivity run many SNOW-17 parameter sets per NextGen container start.",
+ "hydrofabric.ngiab_subset@python:ngiab_data_preprocess": {
+  "file": "python/hydrofabric.ngiab_subset.py",
+  "capability": "fetch.hydrofabric",
+  "needs": [
+   "site"
+  ],
+  "packages": [
+   "apsw",
+   "geopandas",
+   "pyogrio",
+   "shapely",
+   "pandas",
+   "ngiab_data_preprocess"
+  ],
+  "tested": "2026-11-16, runner: USGS 01589330 Dead Run MD, outlet wb-115079 (hl_uri): 3 divides, 3 flowpaths, 2 nexus, 20.58 km2, 9 layers; 4.85 MB read in 74 HTTP range requests of the 4.9 GB CIROH conus_nextgen.gpkg (apsw range VFS over its indexes); the package import (data_processing) is checked, the subset is the range read"
+ },
+ "realization.ngiab_cfe_noahowp@python:ngiab_data_preprocess": {
+  "file": "python/realization.ngiab_cfe_noahowp.py",
+  "capability": "ngen.realization",
+  "needs": [
+   "hydrofabric",
+   "forcing"
+  ],
+  "packages": [
+   "geopandas",
+   "pyogrio",
+   "netCDF4",
+   "xarray",
+   "shapely",
+   "ngiab_data_preprocess"
+  ],
+  "tested": "2026-11-16, runner: that subset + AORC 2020-06-01..02 (48 h, 8 variables, 30 of 108 cells, 12.4 MB read): 3 catchments, SLOTH + NOAH-OWP-Modular + CFE (snowfall fraction 0), realization.json, troute.yaml, CFE and NOAH-OWP-M configs, forcings.nc written; ngen not run (shared-library names and NOAH parameter_dir not yet checked in the image)"
+ },
+ "calib.dds@python:spotpy": {
+  "file": "python/calib.dds.py",
+  "capability": "model.calibrate",
+  "needs": [
+   "file",
+   "parameters"
+  ],
+  "packages": [
+   "spotpy",
+   "numpy",
+   "pandas",
+   "netCDF4"
+  ],
+  "tested": "2026-11-16, runner: SNOTEL 663:CO:SNTL Niwot WY2023-2024, 9 parameters, 9 evaluations in batches of 4 (4 container starts incl. the final default+best run), calibration WY[2023] KGE 0.987 (default 0.974), validation WY[2024] KGE 0.859"
+ },
+ "sens.morris@python:SALib": {
+  "file": "python/sens.morris.py",
+  "capability": "sensitivity.parameters",
+  "needs": [
+   "file"
+  ],
+  "packages": [
+   "SALib",
+   "spotpy",
+   "numpy",
+   "pandas",
+   "netCDF4"
+  ],
+  "tested": "2026-11-16, runner: Niwot WY2023 (calibration year), base = DDS parameters, 3 trajectories x 10 = 30 runs in 1 container start; mu*/sigma for kge, peak_swe, peak_swe_date, melt_out_date (skipped: none); top for kge ['scf', 'mfmax', 'pxtemp']"
+ }
+}

@@ -1,6 +1,8 @@
 import re
 import numpy as np, pandas as pd, xarray as xr
 from pyesgf.search import SearchConnection
+from range_read import guard
+est_total=0
 p=inputs()
 def lst(v):
     if v is None or v=='' or v==[]: return []
@@ -46,6 +48,9 @@ for model in models:
                 if not len(xi): xi=np.array([np.abs(((lon-((lw+le)/2))+180)%360-180).argmin()])
                 if not len(yi): yi=np.array([np.abs(lat-(s+n)/2).argmin()])
                 sub=ds[[v]].isel(lon=xi,lat=yi).sel(time=slice(str(start.date()),str(end.date())))
+                # OPeNDAP subsets on the server: the transfer is the selection; stop before it passes max_gb
+                est_total+=sub[v].size*sub[v].dtype.itemsize
+                guard(est_total,p,f'CMIP6 ESGF {model} {exp} {v}','a shorter period, a smaller bbox or fewer models')
                 if sub.sizes['time']: parts.append(sub.load())
             if not parts: skipped.append(f'{model} {exp} {v}: no time steps in period'); continue
             sub=xr.concat(parts,'time').sortby('time'); sub=sub.assign_coords(lon=((sub.lon+180)%360)-180).sortby('lon')
@@ -58,4 +63,4 @@ for model in models:
             t=sub.indexes['time']
             outputs.append({'file':str(path),'source_id':model,'experiment_id':exp,'variable_id':v,'units':sub[v].attrs.get('units'),'time_steps':int(sub.sizes['time']),'start':str(t[0])[:10],'end':str(t[-1])[:10],'shape':{k:int(x) for k,x in sub.sizes.items()},'calendar':getattr(t,'calendar',None),'files':len(byname)})
 if not outputs: fail('No CMIP6 data from ESGF: '+'; '.join(skipped+errors[:3]))
-complete({'output_file':outputs[0]['file'],'outputs':outputs,'rows':sum(o['time_steps'] for o in outputs),'skipped':skipped,'start':min(o['start'] for o in outputs),'end':max(o['end'] for o in outputs),'requested_start':str(start.date()),'requested_end':str(end.date()),'bbox':bbox,'source':'ESGF CMIP6 search ('+', '.join(nodes)+') and THREDDS OPeNDAP','note':'one file per model, experiment and variable on the published model grid'})
+complete({'output_file':outputs[0]['file'],'outputs':outputs,'rows':sum(o['time_steps'] for o in outputs),'skipped':skipped,'start':min(o['start'] for o in outputs),'end':max(o['end'] for o in outputs),'requested_start':str(start.date()),'requested_end':str(end.date()),'bbox':bbox,'source':'ESGF CMIP6 search ('+', '.join(nodes)+') and THREDDS OPeNDAP','note':'one file per model, experiment and variable on the published model grid','bytes_estimated':int(est_total)})

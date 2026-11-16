@@ -40,6 +40,22 @@
       "paperSection": "data"
     },
     {
+      "id": "glaciers",
+      "capability": "glacier.basin_inventory",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "Glaciers of the basin found automatically: RGI 6.2 outlines intersected with the basin polygon (at least half of each glacier inside), their RGI ids, areas and glacierized fraction; ids in the scope (rgi_ids) are used instead when given",
+      "params": {
+        "basin": "{steps.basin.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "version": "62",
+        "min_overlap": 0.5,
+        "min_area_km2": 0.01
+      },
+      "paperSection": "data"
+    },
+    {
       "id": "climate",
       "capability": "fetch.climate.daily",
       "purpose": "Daily precipitation, mean temperature and reference ET at the gage (ERA5 via Open-Meteo)",
@@ -363,12 +379,12 @@
       "id": "glacier_mb",
       "capability": "glacier.mass_balance",
       "dependsOn": [
-        "basin"
+        "glaciers"
       ],
       "optional": true,
-      "purpose": "Annual glacier-wide mass balance and ELA 1980-2019, calibrated to the Hugonnet et al. (2021) geodetic rate, with WGMS series where they exist; OGGM in its published container (network on: OGGM downloads its pre-processed glacier directories); optional because it needs the basin's RGI 6.0 glacier ids in the scope (rgi_ids), and is skipped without them",
+      "purpose": "Annual glacier-wide mass balance and ELA 1980-2019, calibrated to the Hugonnet et al. (2021) geodetic rate, with WGMS series where they exist; OGGM in its published container (network on: OGGM downloads its pre-processed glacier directories); for the glaciers the basin_inventory step found (or the scope rgi_ids); optional so the rest of the study runs where no container runtime is available",
       "params": {
-        "outlines": "{steps.basin.output_file}",
+        "outlines": "{steps.glaciers.output_file}",
         "rgi_ids": "{scope.rgi_ids?}",
         "years": [
           1980,
@@ -399,12 +415,12 @@
       "id": "glacier_runoff",
       "capability": "glacier.runoff",
       "dependsOn": [
-        "basin"
+        "glaciers"
       ],
       "optional": true,
-      "purpose": "Glacier volume, area and annual runoff 2000-2020 (W5E5) and, with a scenario in the scope, to 2100 (ISIMIP3b); peak-water year; OGGM in its published container (network on: OGGM downloads its pre-processed glacier directories); optional because it needs the basin's RGI 6.0 glacier ids in the scope (rgi_ids), and is skipped without them",
+      "purpose": "Glacier volume, area and annual runoff 2000-2020 (W5E5) and, with a scenario in the scope, to 2100 (ISIMIP3b); peak-water year; OGGM in its published container (network on: OGGM downloads its pre-processed glacier directories); for the glaciers the basin_inventory step found (or the scope rgi_ids); optional so the rest of the study runs where no container runtime is available",
       "params": {
-        "outlines": "{steps.basin.output_file}",
+        "outlines": "{steps.glaciers.output_file}",
         "rgi_ids": "{scope.rgi_ids?}",
         "start_year": 2000,
         "end_year": 2100,

@@ -1,0 +1,496 @@
+{
+  "id": "nextgen-basin-simulation",
+  "title": "NextGen basin simulation with CFE and NOAH-OWP-Modular",
+  "question": "How well does NextGen with CFE and NOAH-OWP-Modular (SNOW-17 where snow matters), forced by AORC and routed with t-route on the hydrofabric, reproduce the gauge's discharge, and how does it compare with the NWM v3.0 retrospective?",
+  "workflows": [
+    "nextgen-basin-simulation"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 3
+  },
+  "steps": [
+    {
+      "id": "hf",
+      "capability": "fetch.hydrofabric",
+      "purpose": "Hydrofabric v2.2 subset upstream of the gauge (catchments, flowpaths, nexus, network, attributes)",
+      "params": {
+        "site": "{scope.site}",
+        "version": "2.2"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "basin",
+      "capability": "geo.basin.delineate",
+      "purpose": "NLDI basin of the gauge and its drainage area, to check the hydrofabric subset area",
+      "params": {
+        "site": "{scope.site}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "aorc",
+      "capability": "fetch.forcing.aorc",
+      "dependsOn": [
+        "hf"
+      ],
+      "purpose": "AORC hourly precipitation, temperature, humidity, radiation, wind and pressure over the subset (gridded)",
+      "params": {
+        "variables": [
+          "precipitation",
+          "air_temperature",
+          "specific_humidity",
+          "shortwave_radiation",
+          "longwave_radiation",
+          "eastward_wind",
+          "northward_wind",
+          "air_pressure"
+        ],
+        "geometry": "{steps.hf.output_file}",
+        "aggregate": "none",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "aorc_basin",
+      "capability": "fetch.forcing.aorc",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "AORC basin-mean hourly forcing, for the water balance and the snowfall fraction",
+      "params": {
+        "variables": [
+          "precipitation",
+          "air_temperature"
+        ],
+        "geometry": "{steps.basin.output_file}",
+        "aggregate": "basin",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "realization",
+      "capability": "ngen.realization",
+      "dependsOn": [
+        "hf",
+        "aorc"
+      ],
+      "purpose": "Realization with NOAH-OWP-Modular and CFE per catchment, parameters from the hydrofabric divide-attributes, AORC averaged over each divide, SNOW-17 added when snowfall exceeds 15 % of precipitation, and the t-route configuration",
+      "params": {
+        "hydrofabric": "{steps.hf.output_file}",
+        "forcing": "{steps.aorc.output_file}",
+        "formulations": [
+          "noah_owp_modular",
+          "cfe"
+        ],
+        "snow": "auto",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "time_step_s": 3600,
+        "routing": true
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "ngen_run",
+      "capability": "model.nextgen",
+      "dependsOn": [
+        "hf",
+        "realization"
+      ],
+      "purpose": "ngen run of every catchment in NextGen In A Box (container image, 4.7 GB); the first year is spin-up",
+      "params": {
+        "hydrofabric": "{steps.hf.output_file}",
+        "realization": "{steps.realization.output_file}",
+        "forcing": "{steps.realization.outputs.forcing}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "partitions": 1,
+        "warmup_days": 365,
+        "config_dir": "{steps.realization.outputs.config_dir}"
+      },
+      "method": "ngen.cfe_noahowp@container:awiciroh/ciroh-ngen-image",
+      "paperSection": "methods"
+    },
+    {
+      "id": "route",
+      "capability": "routing.channel",
+      "dependsOn": [
+        "ngen_run",
+        "hf",
+        "realization"
+      ],
+      "purpose": "t-route Muskingum-Cunge routing of the nexus flows on the hydrofabric flowpaths (same image); hourly discharge at the gauge flowpath",
+      "params": {
+        "file": "{steps.ngen_run.output_file}",
+        "hydrofabric": "{steps.hf.output_file}",
+        "routing": "{steps.realization.outputs.routing}",
+        "site": "{scope.site}"
+      },
+      "method": "route.troute@container:awiciroh/ciroh-ngen-image",
+      "paperSection": "methods"
+    },
+    {
+      "id": "sim_daily",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "route"
+      ],
+      "purpose": "Daily mean routed NextGen discharge at the gauge",
+      "params": {
+        "file": "{steps.route.output_file}",
+        "value_cols": "discharge",
+        "target_freq": "daily",
+        "agg": "mean",
+        "min_coverage": 0.9
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "obs",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge at the gauge (USGS NWIS)",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "obs_iv",
+      "capability": "fetch.streamflow.instantaneous",
+      "purpose": "Instantaneous discharge for hourly peak comparisons",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "parameter_code": "00060"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "nwm",
+      "capability": "fetch.nwm.retrospective",
+      "purpose": "NWM v3.0 retrospective hourly discharge at the gauge reach (ends 2023-01-31), the operational benchmark",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "nwm_daily",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "nwm"
+      ],
+      "purpose": "Daily mean NWM discharge",
+      "params": {
+        "file": "{steps.nwm.output_file}",
+        "value_cols": "discharge",
+        "target_freq": "daily",
+        "agg": "mean",
+        "min_coverage": 0.9
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "skill_ngen",
+      "capability": "stats.model_skill",
+      "dependsOn": [
+        "sim_daily",
+        "obs"
+      ],
+      "purpose": "NextGen KGE (r, alpha, beta), NSE and percent bias after the spin-up year",
+      "params": {
+        "simulated": "{steps.sim_daily.output_file}",
+        "file": "{steps.obs.output_file}",
+        "metrics": [
+          "kge",
+          "nse",
+          "pbias"
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "skill_nwm",
+      "capability": "stats.model_skill",
+      "dependsOn": [
+        "nwm_daily",
+        "obs"
+      ],
+      "purpose": "NWM v3.0 KGE, NSE and percent bias over the same days",
+      "params": {
+        "simulated": "{steps.nwm_daily.output_file}",
+        "file": "{steps.obs.output_file}",
+        "metrics": [
+          "kge",
+          "nse",
+          "pbias"
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "seasonal_ngen",
+      "capability": "eval.skill.seasonal",
+      "dependsOn": [
+        "sim_daily",
+        "obs"
+      ],
+      "purpose": "NextGen seasonal skill with water-year bootstrap intervals",
+      "params": {
+        "simulated": "{steps.sim_daily.output_file}",
+        "file": "{steps.obs.output_file}",
+        "seasons": {
+          "DJF": [
+            12,
+            1,
+            2
+          ],
+          "MAM": [
+            3,
+            4,
+            5
+          ],
+          "JJA": [
+            6,
+            7,
+            8
+          ],
+          "SON": [
+            9,
+            10,
+            11
+          ]
+        },
+        "n_boot": 1000,
+        "alpha": 0.1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "seasonal_nwm",
+      "capability": "eval.skill.seasonal",
+      "dependsOn": [
+        "nwm_daily",
+        "obs"
+      ],
+      "purpose": "NWM seasonal skill with the same resampling, so the two intervals compare",
+      "params": {
+        "simulated": "{steps.nwm_daily.output_file}",
+        "file": "{steps.obs.output_file}",
+        "seasons": {
+          "DJF": [
+            12,
+            1,
+            2
+          ],
+          "MAM": [
+            3,
+            4,
+            5
+          ],
+          "JJA": [
+            6,
+            7,
+            8
+          ],
+          "SON": [
+            9,
+            10,
+            11
+          ]
+        },
+        "n_boot": 1000,
+        "alpha": 0.1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "peaks_ngen",
+      "capability": "eval.peaks.matched",
+      "dependsOn": [
+        "route",
+        "obs_iv"
+      ],
+      "purpose": "NextGen hourly peak magnitude and timing errors (observed peaks above the 99th percentile)",
+      "params": {
+        "simulated": "{steps.route.output_file}",
+        "file": "{steps.obs_iv.output_file}",
+        "threshold": "quantile:0.99",
+        "match_window_hours": 48
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "peaks_nwm",
+      "capability": "eval.peaks.matched",
+      "dependsOn": [
+        "nwm",
+        "obs_iv"
+      ],
+      "purpose": "NWM hourly peak magnitude and timing errors for the same observed peaks",
+      "params": {
+        "simulated": "{steps.nwm.output_file}",
+        "file": "{steps.obs_iv.output_file}",
+        "threshold": "quantile:0.99",
+        "match_window_hours": 48
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fdc_obs",
+      "capability": "streamflow.fdc",
+      "dependsOn": [
+        "obs"
+      ],
+      "purpose": "Observed flow-duration curve",
+      "params": {
+        "file": "{steps.obs.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fdc_ngen",
+      "capability": "streamflow.fdc",
+      "dependsOn": [
+        "sim_daily"
+      ],
+      "purpose": "NextGen flow-duration curve",
+      "params": {
+        "file": "{steps.sim_daily.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fdc_nwm",
+      "capability": "streamflow.fdc",
+      "dependsOn": [
+        "nwm_daily"
+      ],
+      "purpose": "NWM flow-duration curve",
+      "params": {
+        "file": "{steps.nwm_daily.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_hydro",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "obs",
+        "sim_daily",
+        "nwm_daily"
+      ],
+      "purpose": "Observed, NextGen and NWM daily discharge",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.obs.output_file}",
+            "col": "discharge",
+            "label": "Observed (USGS)"
+          },
+          {
+            "file": "{steps.sim_daily.output_file}",
+            "col": "discharge",
+            "label": "NextGen CFE + NOAH-OWP"
+          },
+          {
+            "file": "{steps.nwm_daily.output_file}",
+            "col": "discharge",
+            "label": "NWM v3.0 retrospective"
+          }
+        ],
+        "title": "Observed and simulated discharge",
+        "ylabel": "Discharge",
+        "output_name": "hydrographs"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_fdc",
+      "capability": "figure.duration_curve",
+      "dependsOn": [
+        "obs",
+        "sim_daily",
+        "nwm_daily"
+      ],
+      "purpose": "Observed, NextGen and NWM flow-duration curves",
+      "params": {
+        "file": "{steps.obs.output_file}",
+        "files": [
+          {
+            "file": "{steps.obs.output_file}",
+            "col": "discharge",
+            "label": "Observed"
+          },
+          {
+            "file": "{steps.sim_daily.output_file}",
+            "col": "discharge",
+            "label": "NextGen"
+          },
+          {
+            "file": "{steps.nwm_daily.output_file}",
+            "col": "discharge",
+            "label": "NWM v3.0"
+          }
+        ],
+        "output_name": "flow_duration_curves"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_skill",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "seasonal_ngen",
+        "seasonal_nwm"
+      ],
+      "purpose": "Seasonal KGE and its components for NextGen and NWM with bootstrap intervals",
+      "params": {
+        "file": "{steps.seasonal_ngen.output_file}",
+        "other": "{steps.seasonal_nwm.output_file}",
+        "kind": "interval_bars",
+        "panels": [
+          "kge",
+          "r",
+          "alpha",
+          "beta"
+        ],
+        "output_name": "seasonal_skill_ngen_nwm"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_map",
+      "capability": "figure.map",
+      "dependsOn": [
+        "hf",
+        "basin"
+      ],
+      "purpose": "Hydrofabric catchments and flowpaths with the gauge and the NLDI basin outline",
+      "params": {
+        "file": "{steps.hf.output_file}",
+        "overlay": "{steps.basin.output_file}",
+        "output_name": "hydrofabric_subset"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

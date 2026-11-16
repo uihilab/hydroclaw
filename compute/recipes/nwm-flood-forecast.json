@@ -1,0 +1,350 @@
+{
+  "id": "nwm-flood-forecast",
+  "title": "National Water Model flood forecasts against NWS flood categories",
+  "question": "Do current NWM short- and medium-range forecasts at this gauge reach the NWS flood categories, when, and how does that compare with the observed rise; and, over an archive of past forecasts, how does skill fall with lead time?",
+  "workflows": [
+    "nwm-flood-forecast"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site"
+    ]
+  },
+  "steps": [
+    {
+      "id": "thresholds",
+      "capability": "fetch.flood.thresholds",
+      "purpose": "NWS action, minor, moderate and major stage and flow at the forecast point mapped to the gauge (NWPS)",
+      "params": {
+        "site": "{scope.site}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "fc_short",
+      "capability": "fetch.nwm.forecast",
+      "purpose": "Latest NWM short-range forecast (hourly, 18 h; HRRR/RAP forcing) on the gauge reach",
+      "params": {
+        "site": "{scope.site}",
+        "range": "short_range",
+        "cycle": "{scope.issue_time?}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "fc_medium",
+      "capability": "fetch.nwm.forecast",
+      "purpose": "Latest NWM medium-range forecast, all members (GFS forcing, up to 10 days)",
+      "params": {
+        "site": "{scope.site}",
+        "range": "medium_range",
+        "cycle": "{scope.issue_time?}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "obs",
+      "capability": "fetch.streamflow.instantaneous",
+      "purpose": "Observed instantaneous discharge (UTC) over the last 10 days and the forecast window",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start?}",
+        "end": "{scope.period.end?}",
+        "period": "P10D",
+        "parameter_code": "00060"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "stage",
+      "capability": "fetch.streamflow.instantaneous",
+      "purpose": "Observed gage height for the stage-based categories",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start?}",
+        "end": "{scope.period.end?}",
+        "period": "P10D",
+        "parameter_code": "00065"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "obs_exceed",
+      "capability": "flashflood.stage_exceedance",
+      "dependsOn": [
+        "stage",
+        "thresholds"
+      ],
+      "purpose": "Observed exceedance of each category stage: onset, duration above and peak",
+      "params": {
+        "file": "{steps.stage.output_file}",
+        "thresholds": "{steps.thresholds.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "exceed_short",
+      "capability": "forecast.exceedance",
+      "dependsOn": [
+        "fc_short",
+        "thresholds",
+        "obs"
+      ],
+      "purpose": "Short-range forecast onset, peak and duration above each category flow, against the observed rise",
+      "params": {
+        "file": "{steps.fc_short.output_file}",
+        "thresholds": "{steps.thresholds.output_file}",
+        "observed": "{steps.obs.output_file}",
+        "flow_from": "nws_flow"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "exceed_medium",
+      "capability": "forecast.exceedance",
+      "dependsOn": [
+        "fc_medium",
+        "thresholds",
+        "obs"
+      ],
+      "purpose": "Medium-range exceedance of each category: onset, peak and duration against the observed rise",
+      "params": {
+        "file": "{steps.fc_medium.output_file}",
+        "thresholds": "{steps.thresholds.output_file}",
+        "observed": "{steps.obs.output_file}",
+        "flow_from": "nws_flow"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "event_obs",
+      "capability": "flashflood.event_metrics",
+      "dependsOn": [
+        "obs"
+      ],
+      "purpose": "Observed rise time, rate of rise and peak of the current event, the reference for forecast timing",
+      "params": {
+        "file": "{steps.obs.output_file}",
+        "min_peak": "{steps.thresholds.minor_flow?}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "archive",
+      "capability": "fetch.nwm.forecast",
+      "purpose": "Archive of past short-range forecasts over the study period (operational archive from 2018-09); runs only when the scope gives a period; needs fetch.nwm.forecast to take a range of past cycles (the operational archive on Google Cloud and AWS, from 2018-09): its parameters give one cycle",
+      "params": {
+        "site": "{scope.site}",
+        "range": "short_range",
+        "cycles": {
+          "start": "{scope.period.start}",
+          "end": "{scope.period.end}",
+          "every_hours": 1
+        }
+      },
+      "optional": true,
+      "paperSection": "data"
+    },
+    {
+      "id": "archive_medium",
+      "capability": "fetch.nwm.forecast",
+      "purpose": "Archive of past medium-range forecasts (member 1) over the study period; needs fetch.nwm.forecast to take a range of past cycles (the operational archive on Google Cloud and AWS, from 2018-09): its parameters give one cycle",
+      "params": {
+        "site": "{scope.site}",
+        "range": "medium_range",
+        "cycles": {
+          "start": "{scope.period.start}",
+          "end": "{scope.period.end}",
+          "every_hours": 6
+        }
+      },
+      "optional": true,
+      "paperSection": "data"
+    },
+    {
+      "id": "archive_obs",
+      "capability": "fetch.streamflow.instantaneous",
+      "purpose": "Observed discharge over the archive period",
+      "params": {
+        "site": "{scope.site}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "parameter_code": "00060"
+      },
+      "optional": true,
+      "paperSection": "data"
+    },
+    {
+      "id": "lead_skill",
+      "capability": "forecast.skill.lead_time",
+      "dependsOn": [
+        "archive",
+        "archive_obs",
+        "thresholds"
+      ],
+      "purpose": "Short-range KGE, NSE, bias, MAE, peak and timing error, and POD, FAR and CSI for minor flood, by lead hour against persistence",
+      "params": {
+        "file": "{steps.archive.output_file}",
+        "observed": "{steps.archive_obs.output_file}",
+        "thresholds": "{steps.thresholds.output_file}",
+        "benchmark": "persistence"
+      },
+      "optional": true,
+      "paperSection": "results"
+    },
+    {
+      "id": "lead_skill_medium",
+      "capability": "forecast.skill.lead_time",
+      "dependsOn": [
+        "archive_medium",
+        "archive_obs",
+        "thresholds"
+      ],
+      "purpose": "Medium-range skill in 6-hour lead bins to 240 h against persistence",
+      "params": {
+        "file": "{steps.archive_medium.output_file}",
+        "observed": "{steps.archive_obs.output_file}",
+        "thresholds": "{steps.thresholds.output_file}",
+        "lead_hours": [
+          6,
+          12,
+          18,
+          24,
+          30,
+          36,
+          42,
+          48,
+          54,
+          60,
+          66,
+          72,
+          78,
+          84,
+          90,
+          96,
+          102,
+          108,
+          114,
+          120,
+          126,
+          132,
+          138,
+          144,
+          150,
+          156,
+          162,
+          168,
+          174,
+          180,
+          186,
+          192,
+          198,
+          204,
+          210,
+          216,
+          222,
+          228,
+          234,
+          240
+        ],
+        "benchmark": "persistence"
+      },
+      "optional": true,
+      "paperSection": "results"
+    },
+    {
+      "id": "lead_exceed",
+      "capability": "forecast.exceedance",
+      "dependsOn": [
+        "archive",
+        "thresholds",
+        "archive_obs"
+      ],
+      "purpose": "Category hits, misses and false alarms and onset timing error for every archived short-range issuance",
+      "params": {
+        "file": "{steps.archive.output_file}",
+        "thresholds": "{steps.thresholds.output_file}",
+        "observed": "{steps.archive_obs.output_file}"
+      },
+      "optional": true,
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_forecast",
+      "capability": "figure.hydrograph",
+      "dependsOn": [
+        "obs",
+        "fc_short",
+        "fc_medium",
+        "thresholds"
+      ],
+      "purpose": "Observed discharge with the short- and medium-range forecasts and the NWS category flows as horizontal lines",
+      "params": {
+        "file": "{steps.obs.output_file}",
+        "files": [
+          {
+            "file": "{steps.obs.output_file}",
+            "col": "discharge",
+            "label": "Observed (USGS)"
+          },
+          {
+            "file": "{steps.fc_short.output_file}",
+            "col": "discharge",
+            "label": "NWM short range"
+          },
+          {
+            "file": "{steps.fc_medium.output_file}",
+            "col": "discharge",
+            "label": "NWM medium range"
+          }
+        ],
+        "thresholds": "{steps.thresholds.output_file}",
+        "output_name": "forecast_hydrograph"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_exceed",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "fc_medium",
+        "exceed_medium"
+      ],
+      "purpose": "Medium-range forecast hydrograph at the gauge, read with the exceedance events by NWS category",
+      "params": {
+        "files": "{steps.fc_medium.output_file}",
+        "col": "discharge",
+        "title": "Medium-range NWM forecast at the gauge",
+        "ylabel": "Discharge",
+        "output_name": "medium_range_forecast_hydrograph"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_lead",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "lead_skill",
+        "lead_skill_medium"
+      ],
+      "purpose": "Skill against lead time (KGE, peak timing error, CSI) for short and medium range with persistence",
+      "params": {
+        "file": "{steps.lead_skill.output_file}",
+        "other": "{steps.lead_skill_medium.output_file}",
+        "kind": "lines",
+        "x": "lead_hours",
+        "panels": [
+          "kge",
+          "peak_timing",
+          "csi"
+        ],
+        "output_name": "skill_by_lead_time"
+      },
+      "optional": true,
+      "paperSection": "figures"
+    }
+  ]
+}

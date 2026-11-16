@@ -5,7 +5,7 @@
   "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
   "runtime": "python",
   "runtimeVersion": "Python 3.13.7",
-  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "interpreter": "compute\\.venv\\Scripts\\python.exe",
   "capabilities": [
     "figure.timeseries"
   ],

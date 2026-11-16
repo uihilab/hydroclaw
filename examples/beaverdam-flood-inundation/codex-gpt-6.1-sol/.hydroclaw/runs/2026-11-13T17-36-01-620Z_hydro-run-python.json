@@ -5,7 +5,7 @@
   "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
   "runtime": "python",
   "runtimeVersion": "Python 3.13.7",
-  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "interpreter": "compute\\.venv\\Scripts\\python.exe",
   "capabilities": [],
   "method": "Method script against an established package (see method_id and packages in the run record)",
   "references": [],
@@ -58,6 +58,6 @@
   "outputs": {},
   "result": {
     "type": "error",
-    "message": "KeyError: 'black'\nTraceback (most recent call last):\n  File \"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\skills\\hydro-run-python\\run.py\", line 77, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261113T173604Z_flood_velocity_profiling.py\", line 207, in <module>\n    ax_a.plot(dist_mi, bed_ft, color=PALETTE[\"grey_dark\" if \"grey_dark\" in PALETTE else \"black\"], lw=1.6, label=\"Channel bed (3DEP)\")\n                                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\skills\\_shared\\hydro_style.py\", line 42, in __getitem__\n    return super().__getitem__(key)\n           ~~~~~~~~~~~~~~~~~~~^^^^^\nKeyError: 'black'\n"
+    "message": "KeyError: 'black'\nTraceback (most recent call last):\n  File \"compute\\skills\\hydro-run-python\\run.py\", line 77, in <module>\n    exec(compile(script, str(saved), 'exec'), env)\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \".hydroclaw\\scripts\\20261113T173604Z_flood_velocity_profiling.py\", line 207, in <module>\n    ax_a.plot(dist_mi, bed_ft, color=PALETTE[\"grey_dark\" if \"grey_dark\" in PALETTE else \"black\"], lw=1.6, label=\"Channel bed (3DEP)\")\n                                     ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"compute\\skills\\_shared\\hydro_style.py\", line 42, in __getitem__\n    return super().__getitem__(key)\n           ~~~~~~~~~~~~~~~~~~~^^^^^\nKeyError: 'black'\n"
   }
 }

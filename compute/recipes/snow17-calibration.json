@@ -1,0 +1,539 @@
+{
+  "id": "snow17-calibration",
+  "title": "SNOW-17 calibration and evaluation at SNOTEL stations",
+  "question": "With parameters calibrated on part of the record, how well does SNOW-17 forced by station precipitation and temperature reproduce SWE, peak SWE and its date, and melt-out on held-out years, which parameters matter, and how much does calibration gain over the default parameters?",
+  "workflows": [
+    "snow17-calibration"
+  ],
+  "scope": {
+    "studyArea": [
+      "point"
+    ],
+    "needs": [
+      "stations",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 6
+  },
+  "steps": [
+    {
+      "id": "snotel",
+      "capability": "fetch.snow.station",
+      "purpose": "Daily SNOTEL SWE (WTEQ), daily precipitation increment (PRCP) and accumulated precipitation (PREC), air temperature (TAVG, TMAX, TMIN) and snow depth, with station latitude and elevation",
+      "params": {
+        "station": "{scope.stations}",
+        "stations": "{scope.stations}",
+        "elements": [
+          "WTEQ",
+          "PRCP",
+          "PREC",
+          "TAVG",
+          "TMAX",
+          "TMIN",
+          "SNWD"
+        ],
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "calibrate",
+      "capability": "model.calibrate",
+      "dependsOn": [
+        "snotel"
+      ],
+      "purpose": "DDS calibration of SCF, MFMAX, MFMIN, UADJ, PXTEMP, NMF, TIPM, PLWHC and DAYGM per station against daily SWE (KGE) on the first two thirds of water years, 1000 SNOW-17 runs in the NextGen image (about 10 s each); point areal depletion curve (ADC 1.0); the default-parameter run is kept as the benchmark; same-day PRCP and TAVG with next-day WTEQ (NRCS start-of-day SWE)",
+      "params": {
+        "file": "{steps.snotel.output_file}",
+        "observed": "{steps.snotel.output_file}",
+        "model": "snow.snow17@container:awiciroh/ciroh-ngen-image",
+        "parameters": {
+          "scf": [
+            0.7,
+            1.6
+          ],
+          "mfmax": [
+            0.5,
+            2.0
+          ],
+          "mfmin": [
+            0.05,
+            0.6
+          ],
+          "uadj": [
+            0.001,
+            0.2
+          ],
+          "pxtemp": [
+            -2.0,
+            3.0
+          ],
+          "nmf": [
+            0.05,
+            0.5
+          ],
+          "tipm": [
+            0.01,
+            1.0
+          ],
+          "plwhc": [
+            0.01,
+            0.3
+          ],
+          "daygm": [
+            0.0,
+            0.3
+          ]
+        },
+        "fixed": {
+          "mbase": 0.0,
+          "si": 0.0,
+          "adc": [
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "objective": "kge",
+        "max_evaluations": 1000,
+        "calibration_years": "{scope.calibration_years?}",
+        "validation_years": "{scope.validation_years?}",
+        "seed": 17,
+        "latitude": "{steps.snotel.lat}",
+        "elevation": "{steps.snotel.elevation_m}"
+      },
+      "method": "calib.dds@python:spotpy",
+      "paperSection": "methods"
+    },
+    {
+      "id": "calibrate_sceua",
+      "capability": "model.calibrate",
+      "dependsOn": [
+        "snotel"
+      ],
+      "purpose": "SCE-UA calibration with the same bounds and years (5000 runs), to check that DDS found the same optimum",
+      "params": {
+        "file": "{steps.snotel.output_file}",
+        "observed": "{steps.snotel.output_file}",
+        "model": "snow.snow17@container:awiciroh/ciroh-ngen-image",
+        "parameters": {
+          "scf": [
+            0.7,
+            1.6
+          ],
+          "mfmax": [
+            0.5,
+            2.0
+          ],
+          "mfmin": [
+            0.05,
+            0.6
+          ],
+          "uadj": [
+            0.001,
+            0.2
+          ],
+          "pxtemp": [
+            -2.0,
+            3.0
+          ],
+          "nmf": [
+            0.05,
+            0.5
+          ],
+          "tipm": [
+            0.01,
+            1.0
+          ],
+          "plwhc": [
+            0.01,
+            0.3
+          ],
+          "daygm": [
+            0.0,
+            0.3
+          ]
+        },
+        "fixed": {
+          "mbase": 0.0,
+          "si": 0.0,
+          "adc": [
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "objective": "kge",
+        "max_evaluations": 5000,
+        "calibration_years": "{scope.calibration_years?}",
+        "validation_years": "{scope.validation_years?}",
+        "seed": 17
+      },
+      "method": "calib.sce_ua@python:spotpy",
+      "optional": true,
+      "paperSection": "methods"
+    },
+    {
+      "id": "sens",
+      "capability": "sensitivity.parameters",
+      "dependsOn": [
+        "snotel",
+        "calibrate"
+      ],
+      "purpose": "Morris screening of the nine parameters (20 trajectories, 200 runs per station) for calibration-year KGE, peak SWE, peak SWE date and melt-out date",
+      "params": {
+        "file": "{steps.snotel.output_file}",
+        "observed": "{steps.snotel.output_file}",
+        "parameters": "{steps.calibrate.outputs.parameters}",
+        "model": "snow.snow17@container:awiciroh/ciroh-ngen-image",
+        "ranges": {
+          "scf": [
+            0.7,
+            1.6
+          ],
+          "mfmax": [
+            0.5,
+            2.0
+          ],
+          "mfmin": [
+            0.05,
+            0.6
+          ],
+          "uadj": [
+            0.001,
+            0.2
+          ],
+          "pxtemp": [
+            -2.0,
+            3.0
+          ],
+          "nmf": [
+            0.05,
+            0.5
+          ],
+          "tipm": [
+            0.01,
+            1.0
+          ],
+          "plwhc": [
+            0.01,
+            0.3
+          ],
+          "daygm": [
+            0.0,
+            0.3
+          ]
+        },
+        "outputs": [
+          "kge",
+          "peak_swe",
+          "peak_swe_date",
+          "melt_out_date"
+        ],
+        "n_trajectories": 20,
+        "seed": 17,
+        "latitude": "{steps.snotel.lat}",
+        "elevation": "{steps.snotel.elevation_m}"
+      },
+      "method": "sens.morris@python:SALib",
+      "paperSection": "results"
+    },
+    {
+      "id": "sens_sobol",
+      "capability": "sensitivity.parameters",
+      "dependsOn": [
+        "snotel"
+      ],
+      "purpose": "Sobol first-order and total indices (N 256, 5120 runs per station) for KGE and peak SWE, when the run budget allows",
+      "params": {
+        "file": "{steps.snotel.output_file}",
+        "observed": "{steps.snotel.output_file}",
+        "model": "snow.snow17@container:awiciroh/ciroh-ngen-image",
+        "ranges": {
+          "scf": [
+            0.7,
+            1.6
+          ],
+          "mfmax": [
+            0.5,
+            2.0
+          ],
+          "mfmin": [
+            0.05,
+            0.6
+          ],
+          "uadj": [
+            0.001,
+            0.2
+          ],
+          "pxtemp": [
+            -2.0,
+            3.0
+          ],
+          "nmf": [
+            0.05,
+            0.5
+          ],
+          "tipm": [
+            0.01,
+            1.0
+          ],
+          "plwhc": [
+            0.01,
+            0.3
+          ],
+          "daygm": [
+            0.0,
+            0.3
+          ]
+        },
+        "outputs": [
+          "kge",
+          "peak_swe"
+        ],
+        "n_base": 256,
+        "seed": 17
+      },
+      "method": "sens.sobol_saltelli@python:SALib",
+      "optional": true,
+      "paperSection": "results"
+    },
+    {
+      "id": "skill_cal",
+      "capability": "stats.model_skill",
+      "dependsOn": [
+        "calibrate",
+        "snotel"
+      ],
+      "purpose": "KGE, NSE, RMSE and bias of calibrated SWE on the calibration years",
+      "params": {
+        "simulated": "{steps.calibrate.output_file}",
+        "file": "{steps.snotel.output_file}",
+        "metrics": [
+          "kge",
+          "nse",
+          "rmse",
+          "pbias"
+        ],
+        "period": "{steps.calibrate.calibration_years}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "skill_val",
+      "capability": "stats.model_skill",
+      "dependsOn": [
+        "calibrate",
+        "snotel"
+      ],
+      "purpose": "The same scores on the held-out years: the evaluation reported",
+      "params": {
+        "simulated": "{steps.calibrate.output_file}",
+        "file": "{steps.snotel.output_file}",
+        "metrics": [
+          "kge",
+          "nse",
+          "rmse",
+          "pbias"
+        ],
+        "period": "{steps.calibrate.validation_years}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "skill_default",
+      "capability": "stats.model_skill",
+      "dependsOn": [
+        "calibrate",
+        "snotel"
+      ],
+      "purpose": "Default-parameter SWE scored on the held-out years, the benchmark calibration must beat",
+      "params": {
+        "simulated": "{steps.calibrate.outputs.benchmark}",
+        "file": "{steps.snotel.output_file}",
+        "metrics": [
+          "kge",
+          "nse",
+          "rmse",
+          "pbias"
+        ],
+        "period": "{steps.calibrate.validation_years}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "metrics_obs",
+      "capability": "snow.metrics",
+      "dependsOn": [
+        "snotel"
+      ],
+      "purpose": "Observed peak SWE, its date, melt-out date (first day after the peak with SWE at most 1 mm) and snow-season length per water year",
+      "params": {
+        "file": "{steps.snotel.output_file}",
+        "snow_free_threshold_mm": 1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "metrics_sim",
+      "capability": "snow.metrics",
+      "dependsOn": [
+        "calibrate"
+      ],
+      "purpose": "The same metrics from calibrated SWE",
+      "params": {
+        "file": "{steps.calibrate.output_file}",
+        "snow_free_threshold_mm": 1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "metrics_default",
+      "capability": "snow.metrics",
+      "dependsOn": [
+        "calibrate"
+      ],
+      "purpose": "The same metrics from default-parameter SWE",
+      "params": {
+        "file": "{steps.calibrate.outputs.benchmark}",
+        "snow_free_threshold_mm": 1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "metrics_pairs",
+      "capability": "transform.align",
+      "dependsOn": [
+        "metrics_obs",
+        "metrics_sim"
+      ],
+      "purpose": "Observed and simulated peak SWE, peak date and melt-out date per water year; errors are simulated minus observed (mm, days), split by calibration and held-out years",
+      "params": {
+        "file": "{steps.metrics_obs.output_file}",
+        "other": "{steps.metrics_sim.output_file}",
+        "how": "inner"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "metrics_ci",
+      "capability": "uncertainty.bootstrap",
+      "dependsOn": [
+        "metrics_pairs"
+      ],
+      "purpose": "Bootstrap 90 % interval of the mean melt-out date error on held-out years",
+      "params": {
+        "file": "{steps.metrics_pairs.output_file}",
+        "statistic": "mean",
+        "value_col": "melt_out_error_days",
+        "scheme": "iid",
+        "n_boot": 2000,
+        "alpha": 0.1,
+        "seed": 17
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_swe",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "snotel",
+        "calibrate"
+      ],
+      "purpose": "Observed, calibrated and default SWE with held-out years shaded",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.snotel.output_file}",
+            "col": "snow_water_equivalent",
+            "label": "Observed (SNOTEL)"
+          },
+          {
+            "file": "{steps.calibrate.output_file}",
+            "col": "snow_water_equivalent",
+            "label": "SNOW-17 calibrated"
+          },
+          {
+            "file": "{steps.calibrate.outputs.benchmark}",
+            "col": "snow_water_equivalent",
+            "label": "SNOW-17 default"
+          }
+        ],
+        "title": "Snow water equivalent",
+        "ylabel": "SWE (mm)",
+        "output_name": "swe_series"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_peaks",
+      "capability": "figure.scatter_fit",
+      "dependsOn": [
+        "metrics_pairs"
+      ],
+      "purpose": "Simulated against observed peak SWE and melt-out date per water year, held-out years marked",
+      "params": {
+        "file": "{steps.metrics_pairs.output_file}",
+        "x": "peak_swe_obs",
+        "y": "peak_swe_sim",
+        "one_to_one": true,
+        "output_name": "peak_swe_meltout"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_sens",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "sens"
+      ],
+      "purpose": "Morris mu* against sigma per parameter for each output",
+      "params": {
+        "file": "{steps.sens.output_file}",
+        "kind": "scatter",
+        "x": "mu_star",
+        "y": "sigma",
+        "panels": [
+          "kge",
+          "peak_swe",
+          "peak_swe_date",
+          "melt_out_date"
+        ],
+        "output_name": "parameter_sensitivity"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_trace",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "calibrate"
+      ],
+      "purpose": "DDS objective by evaluation and the parameter values of the best 5 % of sets (equifinality)",
+      "params": {
+        "file": "{steps.calibrate.outputs.trace}",
+        "kind": "trace",
+        "output_name": "calibration_trace"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

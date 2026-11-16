@@ -596,6 +596,8 @@ function option(o) {
     validated: o.validated, established: !!o.established, validation: o.validation, references: o.references,
     status: o.status || null, scope: o.scope || null, source: o.source || null,
     estimatedSeconds: o.estimatedSeconds, reasons: o.reasons,
+    // a published model image: what runs, from whom, and how large the first download is
+    ...(o.runtime === 'container' ? { image: o.image || null, sizeGB: o.sizeGB ?? null, publisher: o.publisher || null } : {}),
   };
 }
 
@@ -886,6 +888,19 @@ ${describeViolations(chk.violations)}`);
   for (const s of planSteps.filter((x) => x.status === 'no_tool' && !x.optional)) {
     if (holes.some((h) => h.capability === s.capability)) continue;
     holes.push({ capability: s.capability, step: s.baseId, purpose: s.purpose, notInGraph: s.notInGraph, candidates: await sourceCandidates(s.capability, s.purpose) });
+  }
+  // Steps that run a published model image: say so before the run, with the first download's size.
+  const images = new Map();
+  for (const s of active.filter((x) => x.chosen?.runtime === 'container' && x.chosen.image)) {
+    const repo = s.chosen.image.split('@')[0];
+    const seen = images.get(repo) || { steps: [], c: s.chosen };
+    seen.steps.push(s.id);
+    images.set(repo, seen);
+  }
+  for (const [repo, { steps: ids, c }] of images) {
+    const where = c.availability === 'ready' ? 'the image is already on this machine'
+      : `the first run downloads it${c.sizeGB ? ` (about ${c.sizeGB} GB)` : ''}; Settings → Environment → Containers can fetch it ahead of time`;
+    warnings.push(`${ids.join(', ')} run${ids.length === 1 ? 's' : ''} in the published image ${repo}${c.publisher ? ` from ${c.publisher}` : ''}, which needs Docker, Podman or Apptainer: ${where}.`);
   }
   const blocked = active.filter((s) => !['ready'].includes(s.status));
   const status = missingScope.size ? 'needs_scope' : blocked.length ? 'blocked' : 'ready';

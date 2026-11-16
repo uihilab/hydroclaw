@@ -1,0 +1,382 @@
+{
+  "id": "nwm-streamflow-evaluation",
+  "title": "National Water Model v3.0 retrospective streamflow evaluation",
+  "question": "How well does the NWM v3.0 retrospective reproduce observed streamflow at these gauges: seasonal KGE, NSE and bias with their sampling uncertainty, the flow-duration curve, flood peaks and their timing, and the 7-day low flows?",
+  "workflows": [
+    "nwm-streamflow-evaluation"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "sites",
+      "period.start",
+      "period.end"
+    ],
+    "minYears": 10
+  },
+  "steps": [
+    {
+      "id": "obs",
+      "capability": "fetch.streamflow.daily",
+      "purpose": "Daily mean discharge at each gauge (USGS NWIS), long format with a site column",
+      "params": {
+        "sites": "{scope.sites}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "obs_iv",
+      "capability": "fetch.streamflow.instantaneous",
+      "purpose": "Instantaneous discharge (UTC) at each gauge for peak magnitude and timing; online from about October 2007",
+      "params": {
+        "sites": "{scope.sites}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}",
+        "parameter_code": "00060"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "nwm",
+      "capability": "fetch.nwm.retrospective",
+      "purpose": "Hourly NWM v3.0 retrospective discharge (1979-02-01 to 2023-01-31) on the reach each gauge is assigned to in the NWM gauge crosswalk; one request per gauge",
+      "params": {
+        "site": "{scope.sites}",
+        "start": "{scope.period.start}",
+        "end": "{scope.period.end}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "nwm_daily",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "nwm"
+      ],
+      "purpose": "Daily mean NWM discharge; NWM is in UTC, so days are UTC days while NWIS daily values are local-time days (a sub-day offset, stated in the methods)",
+      "params": {
+        "file": "{steps.nwm.output_file}",
+        "value_cols": "discharge",
+        "target_freq": "daily",
+        "agg": "mean",
+        "min_coverage": 0.9
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "pairs",
+      "capability": "transform.align",
+      "dependsOn": [
+        "obs",
+        "nwm_daily"
+      ],
+      "purpose": "Observed and simulated daily discharge on common days at each gauge",
+      "params": {
+        "file": "{steps.obs.output_file}",
+        "other": "{steps.nwm_daily.output_file}",
+        "how": "inner"
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "skill",
+      "capability": "stats.model_skill",
+      "dependsOn": [
+        "obs",
+        "nwm_daily"
+      ],
+      "purpose": "Whole-record KGE with r, alpha and beta, NSE and percent bias per gauge, with the mean-flow benchmark",
+      "params": {
+        "simulated": "{steps.nwm_daily.output_file}",
+        "file": "{steps.obs.output_file}",
+        "metrics": [
+          "kge",
+          "nse",
+          "pbias"
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "skill_seasonal",
+      "capability": "eval.skill.seasonal",
+      "dependsOn": [
+        "obs",
+        "nwm_daily"
+      ],
+      "purpose": "Seasonal (DJF, MAM, JJA, SON) and whole-record KGE, its components, NSE, log NSE and bias per gauge with 90 % intervals from 1000 water-year bootstrap resamples and a jackknife of single years",
+      "params": {
+        "simulated": "{steps.nwm_daily.output_file}",
+        "file": "{steps.obs.output_file}",
+        "seasons": {
+          "DJF": [
+            12,
+            1,
+            2
+          ],
+          "MAM": [
+            3,
+            4,
+            5
+          ],
+          "JJA": [
+            6,
+            7,
+            8
+          ],
+          "SON": [
+            9,
+            10,
+            11
+          ]
+        },
+        "include_all": true,
+        "scheme": "water_year_blocks",
+        "n_boot": 1000,
+        "alpha": 0.1
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fdc_obs",
+      "capability": "streamflow.fdc",
+      "dependsOn": [
+        "obs"
+      ],
+      "purpose": "Observed flow-duration curve per gauge",
+      "params": {
+        "file": "{steps.obs.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fdc_nwm",
+      "capability": "streamflow.fdc",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "NWM flow-duration curve per gauge over the same days",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "value_col": "discharge_sim"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lowflow_obs",
+      "capability": "lowflow.statistics",
+      "dependsOn": [
+        "obs"
+      ],
+      "purpose": "Observed 7-day low flows: annual minima (climatic years from April) and 7Q2 and 7Q10 by log-Pearson III",
+      "params": {
+        "file": "{steps.obs.output_file}",
+        "n_day": 7,
+        "return_periods": [
+          2,
+          10
+        ],
+        "year_start_month": 4,
+        "distribution": "lp3"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lowflow_nwm",
+      "capability": "lowflow.statistics",
+      "dependsOn": [
+        "nwm_daily"
+      ],
+      "purpose": "NWM 7-day low flows and 7Q10 over the same climatic years",
+      "params": {
+        "file": "{steps.nwm_daily.output_file}",
+        "n_day": 7,
+        "return_periods": [
+          2,
+          10
+        ],
+        "year_start_month": 4,
+        "distribution": "lp3"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "lowflow_ratio",
+      "capability": "transform.align",
+      "dependsOn": [
+        "lowflow_obs",
+        "lowflow_nwm"
+      ],
+      "purpose": "Observed and NWM annual 7-day minima side by side; the 7Q10 ratio NWM/observed is reported per gauge",
+      "params": {
+        "file": "{steps.lowflow_obs.outputs.series}",
+        "other": "{steps.lowflow_nwm.outputs.series}",
+        "how": "inner"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "peaks",
+      "capability": "eval.peaks.matched",
+      "dependsOn": [
+        "nwm",
+        "obs_iv"
+      ],
+      "purpose": "Peak magnitude and timing errors: observed hourly-mean peaks above the 99th percentile, declustered by 72 h, matched to the largest NWM value within 48 h",
+      "params": {
+        "simulated": "{steps.nwm.output_file}",
+        "file": "{steps.obs_iv.output_file}",
+        "threshold": "quantile:0.99",
+        "min_separation_hours": 72,
+        "match_window_hours": 48,
+        "resample": "hourly"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "annual_peaks",
+      "capability": "eval.peaks.matched",
+      "dependsOn": [
+        "obs",
+        "nwm_daily"
+      ],
+      "purpose": "Annual-maximum errors (water years) from daily means, the flood-frequency view of the same comparison",
+      "params": {
+        "simulated": "{steps.nwm_daily.output_file}",
+        "file": "{steps.obs.output_file}",
+        "threshold": "annual",
+        "match_window_hours": 72,
+        "resample": "daily"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "timing_obs",
+      "capability": "streamflow.timing",
+      "dependsOn": [
+        "obs"
+      ],
+      "purpose": "Observed centre of timing (25, 50, 75 % of water-year volume)",
+      "params": {
+        "file": "{steps.obs.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "timing_nwm",
+      "capability": "streamflow.timing",
+      "dependsOn": [
+        "nwm_daily"
+      ],
+      "purpose": "NWM centre of timing over the same water years; the difference shows seasonal timing bias (e.g. snowmelt)",
+      "params": {
+        "file": "{steps.nwm_daily.output_file}"
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_hydro",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "obs",
+        "nwm_daily"
+      ],
+      "purpose": "Observed and NWM daily discharge per gauge",
+      "params": {
+        "files": [
+          {
+            "file": "{steps.obs.output_file}",
+            "col": "discharge",
+            "label": "Observed (USGS)"
+          },
+          {
+            "file": "{steps.nwm_daily.output_file}",
+            "col": "discharge",
+            "label": "NWM v3.0 retrospective"
+          }
+        ],
+        "title": "Observed and simulated discharge",
+        "ylabel": "Discharge",
+        "output_name": "hydrographs"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_fdc",
+      "capability": "figure.duration_curve",
+      "dependsOn": [
+        "pairs"
+      ],
+      "purpose": "Observed and NWM flow-duration curves on a probability axis, per gauge",
+      "params": {
+        "file": "{steps.pairs.output_file}",
+        "columns": [
+          "discharge",
+          "discharge_sim"
+        ],
+        "labels": [
+          "Observed",
+          "NWM v3.0"
+        ],
+        "output_name": "flow_duration_curves"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_skill",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "skill_seasonal"
+      ],
+      "purpose": "Seasonal KGE, r, alpha, beta and NSE per gauge with 90 % bootstrap intervals",
+      "params": {
+        "file": "{steps.skill_seasonal.output_file}",
+        "kind": "interval_bars",
+        "panels": [
+          "kge",
+          "r",
+          "alpha",
+          "beta",
+          "nse"
+        ],
+        "output_name": "seasonal_skill"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_peaks",
+      "capability": "figure.scatter_fit",
+      "dependsOn": [
+        "peaks"
+      ],
+      "purpose": "Simulated against observed peak discharge with the 1:1 line, and timing error by event",
+      "params": {
+        "file": "{steps.peaks.output_file}",
+        "x": "peak_obs",
+        "y": "peak_sim",
+        "one_to_one": true,
+        "output_name": "peak_errors"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_lowflow",
+      "capability": "figure.comparison",
+      "dependsOn": [
+        "lowflow_obs",
+        "lowflow_nwm"
+      ],
+      "purpose": "Observed and NWM annual 7-day minimum flows by climatic year with each 7Q10",
+      "params": {
+        "file": "{steps.lowflow_obs.outputs.series}",
+        "other": "{steps.lowflow_nwm.outputs.series}",
+        "output_name": "low_flows_7day"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

@@ -15,6 +15,24 @@ A few methods in the method graph have a container implementation: a model its d
 
 The Methods page lists them under each capability, and **Runnable methods** shows which have a tested adapter. Every image is pinned to its digest, so a study always runs the same model build.
 
+### Running a model workflow, step by step
+
+1. **Check the engine.** Settings → **Environment** → **Containers** shows the engine HydroClaw found (Docker Desktop, Podman, or Apptainer) and the model images already on the machine. With none, the section shows how to install one. **Fetch now** downloads an image ahead of the first run.
+2. **Pick a workflow.** On the Studies page, **From a workflow** → **Models**:
+
+    | Workflow | What it does | Image |
+    |---|---|---|
+    | NWM streamflow evaluation | National Water Model v3.0 retrospective against USGS gauges: seasonal skill with confidence intervals, flow-duration curves, peaks, low flows | none (data only) |
+    | NWM flood forecast | Operational NWM forecasts at gauges against NWS flood categories and observed flow | none (data only) |
+    | NextGen basin simulation | NextGen In A Box for a gauge's basin: hydrofabric, AORC forcing, CFE and NOAH-OWP-Modular (SNOW-17 where snow matters), t-route, evaluation against USGS and NWM | NextGen (CIROH), 4.7 GB |
+    | SNOW-17 calibration | SNOW-17 at SNOTEL stations: calibration (DDS or SCE-UA), held-out years, parameter sensitivity | NextGen (CIROH), 4.7 GB |
+    | Glacier projections (OGGM) | The basin's glaciers (found from RGI automatically) under CMIP6 scenarios to 2100: volume, area, runoff, peak water | OGGM, 0.8 GB download |
+    | Glacier projections (PyGEM) | PyGEM with Bayesian calibration for the same questions | PyGEM, about 16 GB |
+
+3. **Set the scope** on the map: the gauge or stations and the period. A glacier workflow finds the basin's glaciers itself; giving `rgi_ids` in the scope uses those instead.
+4. **Read the plan.** Steps that run in an image are tagged **Container**, and the plan says which image, whether it is on this machine, and how large the first download is. Steps the graph has no tested script for yet show **needs a script**: the agent writes and checks one before the run.
+5. **Run.** The first run of a model step downloads its image; later runs use the local copy. Each run records the image digest, so the study can be rerun with the same model build. To run the heavy steps on a cluster, place them on a node (Settings → **Compute**) with Apptainer; see the next sections.
+
 ### How a container step runs
 
 - **Only when chosen.** A container option always ranks below an installable package for the same method. Its image is pulled the first time a step that uses it runs, never before. The plan shows whether the image is already on the machine and how large the download is.

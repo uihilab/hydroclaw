@@ -96,7 +96,7 @@ function listDirLower(dir) {
 }
 
 const BASE_R = new Set(['base', 'stats', 'utils', 'graphics', 'grDevices', 'methods', 'splines', 'parallel', 'tools']);
-const PY_IMPORT = { 'scikit-learn': 'sklearn', pyyaml: 'yaml', 'python-dateutil': 'dateutil', 'pillow': 'PIL', 'xarray-regrid': 'xarray_regrid' };
+const PY_IMPORT = { 'scikit-learn': 'sklearn', pyyaml: 'yaml', 'python-dateutil': 'dateutil', 'pillow': 'PIL', 'xarray-regrid': 'xarray_regrid', salib: 'SALib', ngiab_data_preprocess: 'data_processing' };
 
 /** Packages a skill still needs installed in HydroClaw's private environment. */
 function missingPackages(skill) {

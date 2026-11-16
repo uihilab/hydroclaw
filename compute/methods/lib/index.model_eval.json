@@ -1,0 +1,92 @@
+{
+  "$comment": "Library entries for model evaluation, forecast exceedance and glacier projection summaries used by the nwm-streamflow-evaluation, nwm-flood-forecast, glacier-projections and pygem-glacier-projections recipes. Scripts in python/ and r/. tested records the real data each entry ran on through scripts/run-library-method.mjs.",
+  "skill.seasonal_bootstrap@r:gumboot": {
+    "file": "r/skill.seasonal_bootstrap.gumboot.R",
+    "capability": "eval.skill.seasonal",
+    "needs": [
+      "file",
+      "simulated"
+    ],
+    "packages": [
+      "gumboot"
+    ],
+    "tested": "2026-11-16, runner: USGS 08165500 daily values (local days) against daily means of its 15-min IV (UTC days), WY2019-2024, 2188 days, n_boot 1000, alpha 0.1, min_years 5; whole-record KGE 0.899 (90 % 0.857-0.914; alpha 1.097, beta 0.9996), DJF KGE 0.994; gumboot p05 equals the reported lower bound for KGE and NSE"
+  },
+  "peaks.pot_matched@python:scipy": {
+    "file": "python/peaks.pot_matched.scipy.py",
+    "capability": "eval.peaks.matched",
+    "needs": [
+      "file",
+      "simulated"
+    ],
+    "packages": [
+      "scipy",
+      "pandas"
+    ],
+    "tested": "2026-11-16, runner: USGS 08165500 15-min IV against NWM v3.0 retrospective feature 3586192, 2018-09-01..10-31, hourly means, 99th percentile 308.4 m3/s, 72 h separation, 48 h window; 2 peaks matched: 2018-10-16T11Z 790.0 vs 822.6 m3/s (+4.1 %, 0 h), 2018-10-09 -26.8 %, +1 h"
+  },
+  "exceedance.category_events@python:pandas": {
+    "file": "python/exceedance.category_events.pandas.py",
+    "capability": "forecast.exceedance",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "2026-11-16, runner: USGS 08165500 5-min discharge 2025-07-03..06 with NWPS HNTT2 flows (minor 41.06, moderate 134.5 m3/s; action and major have no flow), issue time 2025-07-04T00Z; minor first exceeded 08:00Z (8.0 h), 26.9 h above; moderate 8.25 h; peak 6626 m3/s at 10:10Z (the USGS maximum)"
+  },
+  "fetch.glacier_mb.files@python:pandas": [
+    {
+      "file": "python/fetch.glacier_mb.files.pandas.py",
+      "capability": "fetch.glacier.mass_balance",
+      "needs": [
+        "outlines"
+      ],
+      "packages": [
+        "pandas",
+        "requests",
+        "pyarrow"
+      ],
+      "tested": "2026-11-16, runner: RGI60-11.00897 Hintereisferner -1100 +/- 172, RGI60-11.01450 Aletsch -1211 +/- 132, RGI60-01.10689 Columbia -3250 +/- 254 mm w.e./yr for 2000-2019; parquet 4.1 MB downloaded once and cached"
+    },
+    {
+      "file": "python/fetch.glacier_mb.files.pandas.py",
+      "capability": "fetch.glacier.mass_balance",
+      "needs": [
+        "rgi_ids"
+      ],
+      "packages": [
+        "pandas",
+        "requests",
+        "pyarrow"
+      ],
+      "tested": "2026-11-16, runner: RGI60-11.00897 Hintereisferner -1100 +/- 172, RGI60-11.01450 Aletsch -1211 +/- 132, RGI60-01.10689 Columbia -3250 +/- 254 mm w.e./yr for 2000-2019; parquet 4.1 MB downloaded once and cached"
+    }
+  ],
+  "peakwater.ensemble@python:pandas": {
+    "file": "python/peakwater.ensemble.pandas.py",
+    "capability": "glacier.projection_summary",
+    "needs": [
+      "files"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "tested": "2026-11-16, runner, no projection output locally: water-year runoff volume of USGS 08165500 from daily values WY2000-2024 (WY2021 has 363 of 365 days) as one member; 11-year running-mean maximum 2005 (6.12e7 m3, 1.20 x the 2000-2019 mean, flagged as at the series edge), below the reference mean from 2007"
+  },
+  "leadskill.deterministic@python:hydroeval": {
+    "file": "python/leadskill.deterministic.hydroeval.py",
+    "capability": "forecast.skill.lead_time",
+    "needs": [
+      "file",
+      "observed"
+    ],
+    "packages": [
+      "hydroeval",
+      "pandas",
+      "numpy"
+    ],
+    "tested": "2026-11-16, runner: three NWM short-range cycles (2026-11-15 00, 06, 12Z, 590 bytes each) at USGS 08165500 (reach 3586192) against USGS 15-min discharge; 54 pairs in 6, 12, 18 h bins; at baseflow (1.8 m3/s) NWM was 2 to 48 % low, KGE -1.99 at 6 h against persistence 0.37"
+  }
+}

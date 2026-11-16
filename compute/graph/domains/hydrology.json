@@ -36,6 +36,523 @@
     }
   },
   "capabilities": {
+    "fetch.hydrofabric": {
+      "label": "NextGen hydrofabric subset upstream of a gauge or catchment (NOAA OWP / CIROH hydrofabric v2.2)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "geometry<static,basin>[]",
+        "attributes": "table<static,stations>[]:attributes"
+      },
+      "params": {
+        "site": {
+          "type": "string",
+          "description": "USGS gauge; the subset starts at the network feature with hl_uri gages-<site>"
+        },
+        "id": {
+          "type": "string",
+          "description": "Hydrofabric id to start from instead (cat-, wb-, nex-, or a VPU)"
+        },
+        "version": {
+          "type": "string",
+          "enum": [
+            "2.2"
+          ],
+          "default": "2.2"
+        },
+        "domain": {
+          "type": "string",
+          "enum": [
+            "conus",
+            "alaska",
+            "hawaii",
+            "prvi",
+            "great_lakes"
+          ],
+          "default": "conus"
+        },
+        "layers": {
+          "type": "string[]",
+          "default": [
+            "divides",
+            "flowpaths",
+            "nexus",
+            "network",
+            "divide-attributes",
+            "flowpath-attributes",
+            "lakes"
+          ]
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Compare the subset area (sum of divides) with the gauge drainage area from NLDI or NWIS; a mismatch above about 10 % points to the wrong outlet or a gauge snapped to a tributary."
+        ],
+        "report": [
+          "Hydrofabric version and domain, the outlet id and how the gauge was matched, the number of catchments and flowpaths, and the total area."
+        ],
+        "pitfalls": [
+          "Catchment and flowpath ids change between hydrofabric versions (v2.0, v2.1, v2.2); realizations and parameter files are tied to one version.",
+          "The subset is a GeoPackage with several layers, not a single GeoJSON polygon; steps that need the basin outline take the dissolved divides layer.",
+          "NWM v3.0 retrospective reaches (NHDPlus v2 COMIDs) are not hydrofabric flowpaths; compare at the gauge, not by id."
+        ]
+      }
+    },
+    "ngen.realization": {
+      "label": "NextGen realization: model formulations, per-catchment parameters and catchment forcing for a hydrofabric subset",
+      "family": "models",
+      "in": {
+        "hydrofabric": "geometry<static,basin>[]",
+        "forcing": "grid<hourly,grid>[precipitation,air_temperature]"
+      },
+      "out": {
+        "file": "model<static,basin>[discharge]:parameters",
+        "forcing": "series<hourly,stations>[precipitation,air_temperature]",
+        "routing": "model<static,basin>[discharge]:parameters"
+      },
+      "params": {
+        "formulations": {
+          "type": "string[]",
+          "default": [
+            "noah_owp_modular",
+            "cfe"
+          ],
+          "description": "Module chain per catchment"
+        },
+        "snow": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "snow17",
+            "none"
+          ],
+          "default": "auto",
+          "description": "auto adds SNOW-17 when snowfall is more than 15 % of basin precipitation in the forcing (Rain-snow split at 0 degC)"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "time_step_s": {
+          "type": "integer",
+          "default": 3600
+        },
+        "routing": {
+          "type": "boolean",
+          "default": true,
+          "description": "Write the t-route configuration for the subset"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Open the realization and confirm each catchment has a config file for every module and that forcing covers the period plus the warm-up."
+        ],
+        "report": [
+          "Module chain and versions, where each parameter comes from (hydrofabric divide-attributes, defaults or calibration), forcing product and its catchment averaging, time step and warm-up."
+        ],
+        "pitfalls": [
+          "Snow modelled twice: with SNOW-17 in the chain, NOAH-OWP-Modular must not also pass its own snowmelt to CFE; the SNOW-17 chain uses the PET module for potential ET instead.",
+          "Uncalibrated CFE parameters from the hydrofabric attributes are regional estimates; skill from them is a benchmark of the defaults, not of the model structure."
+        ]
+      }
+    },
+    "model.nextgen": {
+      "label": "NextGen framework simulation of a hydrofabric basin (catchment runoff to every nexus)",
+      "family": "models",
+      "in": {
+        "hydrofabric": "geometry<static,basin>[]",
+        "realization": "model<static,basin>[discharge]:parameters",
+        "forcing": "series<hourly,stations>[precipitation,air_temperature]"
+      },
+      "out": {
+        "file": "series<hourly,stations>[discharge]:simulated",
+        "catchments": "series<hourly,stations>[runoff]:simulated"
+      },
+      "params": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "partitions": {
+          "type": "integer",
+          "default": 1,
+          "description": "MPI ranks; more than 1 needs a partition file"
+        },
+        "warmup_days": {
+          "type": "integer",
+          "default": 365
+        }
+      },
+      "guidance": {
+        "report": [
+          "ngen and module versions (image digest), realization, period, warm-up, and the nexus at the gauge."
+        ],
+        "pitfalls": [
+          "Nexus outflow is the sum of upstream catchment runoff without channel travel time; route it (t-route) before comparing with a gauge.",
+          "The first year is spin-up from default initial states; leave it out of every skill score."
+        ]
+      }
+    },
+    "model.calibrate": {
+      "label": "Model parameter calibration by global optimization against observations, with held-out evaluation years",
+      "family": "models",
+      "in": {
+        "file": "series<*,$s>[$v]",
+        "observed": "series<*,$s>[$w]"
+      },
+      "out": {
+        "file": "series<*,$s>[$w]:simulated",
+        "parameters": "model<static,$s>[$w]:parameters",
+        "trace": "table<static,$s>[$w]:ensemble",
+        "metrics": "table<static,$s>[$w]:metrics",
+        "benchmark": "series<*,$s>[$w]:simulated"
+      },
+      "params": {
+        "model": {
+          "type": "string",
+          "description": "Method id run for each parameter set, e.g. snow.snow17"
+        },
+        "parameters": {
+          "type": "object",
+          "description": "name: [lower, upper] for each free parameter"
+        },
+        "fixed": {
+          "type": "object",
+          "description": "Parameters held at a value"
+        },
+        "objective": {
+          "type": "string",
+          "enum": [
+            "kge",
+            "nse",
+            "rmse",
+            "kge_peak_meltout"
+          ],
+          "default": "kge"
+        },
+        "max_evaluations": {
+          "type": "integer",
+          "default": 1000
+        },
+        "calibration_years": {
+          "type": "string[]",
+          "description": "Water years used for calibration; default the first two thirds"
+        },
+        "validation_years": {
+          "type": "string[]",
+          "description": "Held-out water years; default the rest"
+        },
+        "seed": {
+          "type": "integer"
+        }
+      },
+      "assumptions": [
+        "complete"
+      ],
+      "guidance": {
+        "checks": [
+          "Plot the objective against evaluation number: a still-improving trace at the budget means the search stopped early.",
+          "Compare with the default-parameter run (benchmark output) on the held-out years."
+        ],
+        "report": [
+          "Algorithm, budget, seed, parameter bounds, objective, calibration and validation years, best parameters and the spread of the best 5 % of sets."
+        ],
+        "pitfalls": [
+          "Skill on calibration years is not evidence; report held-out years.",
+          "A container model costs seconds per run (SNOW-17 in the NextGen image about 10 s), so 1000 evaluations take about 3 hours; DDS suits small budgets, SCE-UA needs several thousand.",
+          "Parameters at a bound mean the bounds or the forcing are wrong (e.g. SCF at its maximum to make up undercaught snowfall)."
+        ]
+      }
+    },
+    "sensitivity.parameters": {
+      "label": "Global sensitivity of a model's output and skill to its parameters (Morris elementary effects, Sobol indices)",
+      "family": "models",
+      "in": {
+        "file": "series<*,$s>[$v]",
+        "observed": {
+          "type": "series<*,$s>[$w]",
+          "optional": true
+        },
+        "parameters": {
+          "type": "model<static,$s>[$w]:parameters",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[$w]:index",
+        "samples": "table<static,$s>[$w]:ensemble"
+      },
+      "params": {
+        "model": {
+          "type": "string"
+        },
+        "ranges": {
+          "type": "object",
+          "description": "name: [lower, upper]; default the calibration bounds"
+        },
+        "outputs": {
+          "type": "string[]",
+          "default": [
+            "kge"
+          ],
+          "description": "Scalar outputs analysed, e.g. kge, peak_swe, peak_swe_date, melt_out_date"
+        },
+        "n_trajectories": {
+          "type": "integer",
+          "default": 20
+        },
+        "n_base": {
+          "type": "integer",
+          "default": 256
+        },
+        "seed": {
+          "type": "integer"
+        }
+      },
+      "guidance": {
+        "report": [
+          "Method, sample size and number of model runs, ranges, outputs; Morris mu* and sigma, or Sobol S1 and ST with bootstrap intervals."
+        ],
+        "pitfalls": [
+          "Morris ranks parameters; it does not apportion variance. Sobol indices need N(2k+2) runs, which is large for container models."
+        ]
+      }
+    },
+    "eval.skill.seasonal": {
+      "label": "Seasonal skill of simulated against observed series (KGE and its components, NSE, percent bias) with bootstrap confidence intervals",
+      "family": "models",
+      "in": {
+        "simulated": "series<$t,$s>[$v]:simulated",
+        "file": "series<$t,$s>[$v]"
+      },
+      "out": {
+        "file": "table<seasonal,$s>[$v]:metrics",
+        "replicates": "table<static,$s>[$v]:ensemble"
+      },
+      "params": {
+        "seasons": {
+          "type": "object",
+          "default": {
+            "DJF": [
+              12,
+              1,
+              2
+            ],
+            "MAM": [
+              3,
+              4,
+              5
+            ],
+            "JJA": [
+              6,
+              7,
+              8
+            ],
+            "SON": [
+              9,
+              10,
+              11
+            ]
+          }
+        },
+        "include_all": {
+          "type": "boolean",
+          "default": true,
+          "description": "Also score the whole record"
+        },
+        "metrics": {
+          "type": "string[]",
+          "default": [
+            "kge",
+            "r",
+            "alpha",
+            "beta",
+            "nse",
+            "pbias",
+            "log_nse"
+          ]
+        },
+        "scheme": {
+          "type": "string",
+          "enum": [
+            "water_year_blocks",
+            "stationary"
+          ],
+          "default": "water_year_blocks"
+        },
+        "n_boot": {
+          "type": "integer",
+          "default": 1000
+        },
+        "alpha": {
+          "type": "number",
+          "default": 0.1
+        },
+        "period": {
+          "type": "string[]"
+        },
+        "seed": {
+          "type": "integer"
+        }
+      },
+      "assumptions": [
+        "complete"
+      ],
+      "guidance": {
+        "report": [
+          "Score and interval per season and gauge, the resampling scheme and number of replicates, and the paired record length."
+        ],
+        "pitfalls": [
+          "Daily flows are autocorrelated: resample whole water years, not days, or the intervals are too narrow.",
+          "KGE and NSE are dominated by a few high flows (Clark et al. 2021); report the jackknife influence of single years with the interval."
+        ]
+      }
+    },
+    "eval.peaks.matched": {
+      "label": "Peak magnitude and timing errors of simulated against observed flood peaks",
+      "family": "floods",
+      "in": {
+        "simulated": "series<$t,$s>[discharge]:simulated",
+        "file": "series<$t,$s>[discharge]"
+      },
+      "out": {
+        "file": "events<event,$s>[discharge]",
+        "summary": "table<static,$s>[discharge]:metrics"
+      },
+      "params": {
+        "threshold": {
+          "type": "string",
+          "default": "quantile:0.99",
+          "description": "Observed-peak threshold: quantile:<p>, a discharge, or annual for annual maxima"
+        },
+        "min_separation_hours": {
+          "type": "number",
+          "default": 72
+        },
+        "match_window_hours": {
+          "type": "number",
+          "default": 48
+        },
+        "resample": {
+          "type": "string",
+          "default": "hourly"
+        }
+      },
+      "guidance": {
+        "report": [
+          "Threshold, declustering, matching window; median and interquartile range of peak error (percent) and timing error (hours, simulated minus observed); share of observed peaks with no simulated peak in the window."
+        ],
+        "pitfalls": [
+          "Instantaneous observed peaks are higher than hourly or daily means; compare at a common time step.",
+          "Peaks lost at the gauge (record gaps) bias the observed set; drop events with gaps on the rising limb."
+        ]
+      }
+    },
+    "forecast.exceedance": {
+      "label": "Forecast exceedance of NWS flood categories: predicted and observed onset, peak and duration by issue time and lead time",
+      "family": "floods",
+      "in": {
+        "file": "series<hourly,$s>[discharge]:prediction",
+        "thresholds": "table<static,$s>[stage,discharge]:attributes",
+        "observed": {
+          "type": "series<instant,$s>[discharge]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "events<event,$s>[discharge]",
+        "contingency": "table<static,$s>[discharge]:counts"
+      },
+      "params": {
+        "categories": {
+          "type": "string[]",
+          "default": [
+            "action",
+            "minor",
+            "moderate",
+            "major"
+          ]
+        },
+        "flow_from": {
+          "type": "string",
+          "enum": [
+            "nws_flow",
+            "usgs_rating"
+          ],
+          "default": "nws_flow",
+          "description": "Category flows from NWPS, or the stages converted with the current USGS rating"
+        },
+        "members": {
+          "type": "string",
+          "default": "all",
+          "description": "Ensemble members; with several, exceedance is a probability"
+        }
+      },
+      "guidance": {
+        "report": [
+          "Per issue time and category: forecast onset and peak time and value, observed onset and peak, timing error (hours) and lead time of the first correct warning; hits, misses and false alarms."
+        ],
+        "pitfalls": [
+          "NWM forecasts are raw model output, not NWS official forecasts; say so.",
+          "Category flows are rating translations of stages and are often missing; with flow_from usgs_rating, record the rating version."
+        ]
+      }
+    },
+    "forecast.skill.lead_time": {
+      "label": "Deterministic and categorical forecast skill by lead time from an archive of issued forecasts",
+      "family": "floods",
+      "in": {
+        "file": "series<hourly,$s>[discharge]:prediction",
+        "observed": "series<*,$s>[discharge]",
+        "thresholds": {
+          "type": "table<static,$s>[stage,discharge]:attributes",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[discharge]:metrics"
+      },
+      "params": {
+        "lead_hours": {
+          "type": "number[]",
+          "description": "Lead-time bins; default every hour of the configuration"
+        },
+        "metrics": {
+          "type": "string[]",
+          "default": [
+            "kge",
+            "nse",
+            "pbias",
+            "mae",
+            "peak_error",
+            "peak_timing",
+            "pod",
+            "far",
+            "csi"
+          ]
+        },
+        "benchmark": {
+          "type": "string",
+          "enum": [
+            "persistence",
+            "none"
+          ],
+          "default": "persistence"
+        }
+      },
+      "guidance": {
+        "report": [
+          "Archive period and number of issuances, metrics per lead-time bin with the persistence benchmark, and the category used for POD, FAR and CSI."
+        ],
+        "pitfalls": [
+          "NWM configurations and versions changed during the archive (v2.0 2019, v2.1 2021, v3.0 2023); split the scores by version."
+        ]
+      }
+    },
     "fetch.streamflow.daily": {
       "label": "Daily values at a gage (discharge by default; stage with parameter_code 00065)",
       "family": "data",
@@ -1736,6 +2253,301 @@
     }
   },
   "methods": {
+    "hydrofabric.ngiab_subset": {
+      "capability": "fetch.hydrofabric",
+      "label": "Hydrofabric subset with the NGIAB data preprocessor",
+      "procedure": "Find the network feature whose hl_uri is gages-<site>, collect every upstream catchment, flowpath and nexus through the network table, and write those rows of each layer of the CONUS v2.2 hydrofabric GeoPackage to a subset GeoPackage.",
+      "references": [
+        "NGIABpreprocess",
+        "Hydrofabric"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "ngiab_data_preprocess",
+          "function": "ngiab-prep --input gage-<site> --subset (ngiab_data_cli)"
+        },
+        {
+          "runtime": "r",
+          "package": "hfsubsetR",
+          "function": "hfsubsetR::get_subset",
+          "call": "get_subset(hl_uri = 'gages-<site>', type = 'nextgen', hf_version = '2.2', outfile = path)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "Same catchment ids and total area from ngiab-prep and hfsubsetR::get_subset for one gauge"
+        }
+      ]
+    },
+    "realization.ngiab_cfe_noahowp": {
+      "capability": "ngen.realization",
+      "label": "CFE and NOAH-OWP-Modular realization with AORC catchment forcing (NGIAB data preprocessor)",
+      "procedure": "Average the AORC hourly grids over each hydrofabric divide (exact area weights), write per-catchment forcing, write NOAH-OWP-Modular and CFE configuration files from the divide-attributes (soil, slope, Nash cascade and groundwater parameters), chain them in realization.json (NOAH-OWP-Modular gives surface water input and actual ET to CFE), and write the t-route configuration for the subset. With snow set to snow17, SNOW-17 gives rain plus melt to CFE and the PET module gives potential ET.",
+      "references": [
+        "NGIABpreprocess",
+        "CFE",
+        "Niu2011",
+        "Anderson2006"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "ngiab_data_preprocess",
+          "function": "ngiab-prep --input gage-<site> --forcings --realization (ngiab_data_cli)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NGIAB data preprocessor example output (realization, cat_config and forcing layout)",
+          "url": "https://github.com/CIROH-UA/NGIAB_data_preprocess"
+        }
+      ]
+    },
+    "ngen.cfe_noahowp": {
+      "capability": "model.nextgen",
+      "label": "NextGen run of NOAH-OWP-Modular and CFE (optionally SNOW-17) in NextGen In A Box",
+      "procedure": "Run ngen over every catchment of the subset at the realization time step: NOAH-OWP-Modular (or SNOW-17 with the PET module) gives the surface water input and evapotranspiration, CFE partitions it into direct runoff (Schaake or Xinanjiang), soil storage, lateral flow and groundwater through a Nash cascade, and each catchment outflow goes to its downstream nexus; nexus outflows are written per time step.",
+      "references": [
+        "NGEN",
+        "CFE",
+        "Niu2011",
+        "Anderson2006",
+        "NGIAB"
+      ],
+      "implementations": [
+        {
+          "runtime": "container",
+          "package": "awiciroh/ciroh-ngen-image",
+          "image": "awiciroh/ciroh-ngen-image:latest@sha256:b5533a50fe3079662145480ff40dbbe9196f29e33e38fcf2157f1c723ba929df",
+          "size_gb": 4.7,
+          "publisher": "CIROH / Alabama Water Institute",
+          "function": "ngen (ngen-parallel) with libcfebmi, libsurfacebmi (NOAH-OWP-Modular), libsnow17bmi and libpetbmi"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "ngen repository example realization with NOAH-OWP-Modular and CFE on its bundled gauge 01073000 hydrofabric (data/gauge_01073000)",
+          "url": "https://github.com/NOAA-OWP/ngen"
+        }
+      ]
+    },
+    "route.troute": {
+      "capability": "routing.channel",
+      "label": "t-route Muskingum-Cunge routing on the hydrofabric flowpaths",
+      "procedure": "Route the nexus inflows down the hydrofabric flowpath network with the Muskingum-Cunge scheme of t-route (channel geometry and roughness from flowpath-attributes) at a 5-minute internal step, and write hourly flow on every flowpath; the gauge flowpath is the one with hl_uri gages-<site>.",
+      "references": [
+        "TRoute",
+        "NGIAB"
+      ],
+      "implementations": [
+        {
+          "runtime": "container",
+          "package": "awiciroh/ciroh-ngen-image",
+          "image": "awiciroh/ciroh-ngen-image:latest@sha256:b5533a50fe3079662145480ff40dbbe9196f29e33e38fcf2157f1c723ba929df",
+          "size_gb": 4.7,
+          "publisher": "CIROH / Alabama Water Institute",
+          "function": "t-route (python -m nwm_routing -V4) in the NGIAB image"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "t-route repository test case (test/LowerColorado_TX)",
+          "url": "https://github.com/NOAA-OWP/t-route"
+        }
+      ]
+    },
+    "calib.dds": {
+      "capability": "model.calibrate",
+      "label": "Dynamically dimensioned search (DDS)",
+      "procedure": "Start from the default parameters; at each step perturb a random subset of parameters whose expected size shrinks from all to one as the budget is spent (probability 1 - ln(i)/ln(m)), with normal perturbations of 0.2 times each range reflected at the bounds; keep the candidate when the objective improves. Score each candidate on the calibration years only, then run the best set over the whole record.",
+      "references": [
+        "Tolson2007",
+        "Houska2015"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "spotpy",
+          "function": "spotpy.algorithms.dds"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "spotpy algorithm tests (Rosenbrock and Griewank benchmarks)",
+          "url": "https://github.com/thouska/spotpy"
+        }
+      ]
+    },
+    "calib.sce_ua": {
+      "capability": "model.calibrate",
+      "label": "Shuffled complex evolution (SCE-UA)",
+      "procedure": "Sample the parameter space, sort points into complexes, evolve each complex by competitive complex evolution (simplex reflection and contraction of sub-complexes), shuffle the complexes and repeat until the budget is spent or the objective stops improving over several loops. Score on the calibration years only, then run the best set over the whole record.",
+      "references": [
+        "Duan1992",
+        "Houska2015"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "spotpy",
+          "function": "spotpy.algorithms.sceua"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "spotpy algorithm tests (Rosenbrock benchmark)",
+          "url": "https://github.com/thouska/spotpy"
+        }
+      ]
+    },
+    "sens.morris": {
+      "capability": "sensitivity.parameters",
+      "label": "Morris elementary effects screening",
+      "procedure": "Draw r one-at-a-time trajectories over a p-level grid of the parameter ranges (r(k+1) model runs), compute each elementary effect, and report mu* (mean absolute effect) and sigma (interactions and nonlinearity) per parameter and output, with bootstrap intervals on mu*.",
+      "references": [
+        "Morris1991",
+        "Campolongo2007",
+        "Herman2017"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "SALib",
+          "function": "SALib.analyze.morris.analyze"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "SALib tests for Morris on the Sobol G function",
+          "url": "https://github.com/SALib/SALib"
+        }
+      ]
+    },
+    "sens.sobol_saltelli": {
+      "capability": "sensitivity.parameters",
+      "label": "Sobol first-order and total indices (Saltelli sampling)",
+      "procedure": "Draw N(2k+2) points with the Saltelli scheme on a Sobol sequence, run the model on each, and estimate first-order (S1) and total (ST) indices with the Saltelli et al. (2010) estimators and bootstrap intervals.",
+      "references": [
+        "Sobol2001",
+        "Saltelli2010",
+        "Herman2017"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "SALib",
+          "function": "SALib.analyze.sobol.analyze"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Ishigami function (a 7, b 0.1): S1 0.314, 0.442, 0.000; ST 0.558, 0.442, 0.244",
+          "url": "https://github.com/SALib/SALib"
+        }
+      ]
+    },
+    "skill.seasonal_bootstrap": {
+      "capability": "eval.skill.seasonal",
+      "label": "Seasonal KGE, NSE and bias with water-year bootstrap and jackknife",
+      "procedure": "Pair observed and simulated values on common non-missing steps; for each season (months pooled across years) and the whole record compute KGE with r, alpha and beta, NSE, log NSE and percent bias; resample whole water years with replacement n_boot times to give percentile intervals, and drop one year at a time (jackknife) to show the influence of single years.",
+      "references": [
+        "Clark2021",
+        "Gupta2009",
+        "Efron1979"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "gumboot",
+          "function": "gumboot::bootjack"
+        },
+        {
+          "runtime": "python",
+          "package": "hydroeval",
+          "function": "hydroeval.evaluator",
+          "call": "evaluator(kge, sim, obs) on each resample of water years"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "gumboot::bootjack against the python resampling for one gauge"
+        }
+      ]
+    },
+    "peaks.pot_matched": {
+      "capability": "eval.peaks.matched",
+      "label": "Observed peaks over threshold matched to the largest simulated value in a window",
+      "procedure": "Resample both series to the common step; select observed peaks above the threshold separated by at least min_separation_hours; for each, take the largest simulated value within plus or minus match_window_hours; peak error is (simulated - observed)/observed and timing error is simulated minus observed peak time in hours; peaks with no simulated rise in the window are counted as missed.",
+      "references": [
+        "Towler2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.signal.find_peaks"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Towler et al. (2023) event peak and timing errors for the NWM retrospective at benchmark gauges"
+        }
+      ]
+    },
+    "exceedance.category_events": {
+      "capability": "forecast.exceedance",
+      "label": "Category exceedance events of each forecast, matched to observed exceedance",
+      "procedure": "For each issued forecast (and member) find the first time and the duration above each category flow and the forecast peak; do the same on observed discharge over the forecast window; classify each issuance and category as hit, miss, false alarm or correct negative; timing error is forecast minus observed onset; with members, the exceedance probability is the fraction of members above.",
+      "references": [
+        "JolliffeStephenson2012"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.DataFrame.groupby"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Contingency-table definitions in Jolliffe and Stephenson (2012)"
+        }
+      ]
+    },
+    "leadskill.deterministic": {
+      "capability": "forecast.skill.lead_time",
+      "label": "Skill by lead time against observations and persistence",
+      "procedure": "Index each archived forecast value by issue time and lead time; pair it with the observed hourly mean at the valid time; per lead-time bin compute KGE, NSE, percent bias and MAE, the peak error and timing error of each issuance, and POD, FAR and CSI for the chosen category; score persistence (the observation at issue time) the same way.",
+      "references": [
+        "JolliffeStephenson2012",
+        "Gupta2009"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "hydroeval",
+          "function": "hydroeval.evaluator"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Verification definitions in Jolliffe and Stephenson (2012)"
+        }
+      ]
+    },
     "fetch.nwis_daily": {
       "capability": "fetch.streamflow.daily",
       "label": "USGS Water Data daily values",
@@ -3704,6 +4516,35 @@
     }
   },
   "datasets": {
+    "nextgen-hydrofabric-v22": {
+      "label": "NextGen hydrofabric v2.2 (catchments, flowpaths, nexus, network and attributes)",
+      "provider": "NOAA Office of Water Prediction and Lynker Spatial, distributed for NGIAB by CIROH",
+      "produces": {
+        "file": "geometry<static,basin>[]"
+      },
+      "scope": [
+        "site"
+      ],
+      "coverage": {
+        "space": "CONUS (v2.2); Alaska, Hawaii, Puerto Rico and the Great Lakes in separate domains",
+        "time": "static",
+        "resolution": "about 3-10 km2 catchments"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://github.com/CIROH-UA/NGIAB_data_preprocess",
+        "auth": "none"
+      },
+      "fetch": "fetch.hydrofabric",
+      "references": [
+        "Hydrofabric",
+        "NGIABpreprocess"
+      ],
+      "license": "See the provider (Lynker Spatial hydrofabric terms)",
+      "notes": [
+        "The NGIAB preprocessor downloads the CONUS v2.2 GeoPackage (several GB) on first use and caches it."
+      ]
+    },
     "usgs-nwis-daily-discharge": {
       "label": "USGS daily mean discharge",
       "provider": "U.S. Geological Survey",
@@ -4452,6 +5293,74 @@
     }
   },
   "references": {
+    "Duan1992": {
+      "doi": "10.1029/91WR02985",
+      "cite": "Duan, Q., Sorooshian, S., & Gupta, V. (1992). Effective and efficient global optimization for conceptual rainfall-runoff models. Water Resources Research, 28(4), 1015-1031."
+    },
+    "Tolson2007": {
+      "doi": "10.1029/2005WR004723",
+      "cite": "Tolson, B. A., & Shoemaker, C. A. (2007). Dynamically dimensioned search algorithm for computationally efficient watershed model calibration. Water Resources Research, 43(1), W01413."
+    },
+    "Houska2015": {
+      "doi": "10.1371/journal.pone.0145180",
+      "cite": "Houska, T., Kraft, P., Chamorro-Chavez, A., & Breuer, L. (2015). SPOTting model parameters using a ready-made Python package. PLoS ONE, 10(12), e0145180."
+    },
+    "Morris1991": {
+      "doi": "10.1080/00401706.1991.10484804",
+      "cite": "Morris, M. D. (1991). Factorial sampling plans for preliminary computational experiments. Technometrics, 33(2), 161-174."
+    },
+    "Campolongo2007": {
+      "doi": "10.1016/j.envsoft.2006.10.004",
+      "cite": "Campolongo, F., Cariboni, J., & Saltelli, A. (2007). An effective screening design for sensitivity analysis of large models. Environmental Modelling & Software, 22(10), 1509-1518."
+    },
+    "Herman2017": {
+      "doi": "10.21105/joss.00097",
+      "cite": "Herman, J., & Usher, W. (2017). SALib: An open-source Python library for sensitivity analysis. Journal of Open Source Software, 2(9), 97."
+    },
+    "Sobol2001": {
+      "doi": "10.1016/S0378-4754(00)00270-6",
+      "cite": "Sobol', I. M. (2001). Global sensitivity indices for nonlinear mathematical models and their Monte Carlo estimates. Mathematics and Computers in Simulation, 55(1-3), 271-280."
+    },
+    "Saltelli2010": {
+      "doi": "10.1016/j.cpc.2009.09.018",
+      "cite": "Saltelli, A., Annoni, P., Azzini, I., Campolongo, F., Ratto, M., & Tarantola, S. (2010). Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index. Computer Physics Communications, 181(2), 259-270."
+    },
+    "Clark2021": {
+      "doi": "10.1029/2020WR029001",
+      "cite": "Clark, M. P., Vogel, R. M., Lamontagne, J. R., Mizukami, N., Knoben, W. J. M., Tang, G., Gharari, S., Freer, J. E., Whitfield, P. H., Shook, K. R., & Papalexiou, S. M. (2021). The abuse of popular performance metrics in hydrologic modeling. Water Resources Research, 57(9), e2020WR029001."
+    },
+    "Towler2023": {
+      "doi": "10.5194/hess-27-1809-2023",
+      "cite": "Towler, E., Foks, S. S., Dugger, A. L., Dickinson, J. E., Essaid, H. I., Gochis, D., Viger, R. J., & Zhang, Y. (2023). Benchmarking high-resolution hydrologic model performance of long-term retrospective streamflow simulations in the contiguous United States. Hydrology and Earth System Sciences, 27(9), 1809-1825."
+    },
+    "Niu2011": {
+      "doi": "10.1029/2010JD015139",
+      "cite": "Niu, G.-Y., Yang, Z.-L., Mitchell, K. E., et al. (2011). The community Noah land surface model with multiparameterization options (Noah-MP): 1. Model description and evaluation with local-scale measurements. Journal of Geophysical Research: Atmospheres, 116, D12109."
+    },
+    "NGEN": {
+      "url": "https://github.com/NOAA-OWP/ngen",
+      "cite": "NOAA Office of Water Prediction. Next Generation Water Resources Modeling Framework (ngen). GitHub repository."
+    },
+    "CFE": {
+      "url": "https://github.com/NOAA-OWP/cfe",
+      "cite": "NOAA Office of Water Prediction. Conceptual Functional Equivalent (CFE) model. GitHub repository."
+    },
+    "TRoute": {
+      "url": "https://github.com/NOAA-OWP/t-route",
+      "cite": "NOAA Office of Water Prediction. t-route: tree-based hydrologic and hydraulic routing. GitHub repository."
+    },
+    "NGIAB": {
+      "url": "https://github.com/CIROH-UA/NGIAB-CloudInfra",
+      "cite": "CIROH / Alabama Water Institute. NextGen In A Box (NGIAB). GitHub repository."
+    },
+    "NGIABpreprocess": {
+      "url": "https://github.com/CIROH-UA/NGIAB_data_preprocess",
+      "cite": "CIROH / Alabama Water Institute. NGIAB data preprocess. GitHub repository."
+    },
+    "Hydrofabric": {
+      "url": "https://github.com/NOAA-OWP/hydrofabric",
+      "cite": "Johnson, J. M., et al. NOAA OWP hydrofabric: the national hydrologic geospatial fabric for NextGen. GitHub repository."
+    },
     "Cohn1997": {
       "doi": "10.1029/97WR01640",
       "cite": "Cohn, T. A., Lane, W. L., & Baier, W. G. (1997). An algorithm for computing moments-based flood quantile estimates when historical flood information is available. Water Resources Research, 33(9), 2089–2096."

@@ -1,5 +1,7 @@
 import numpy as np, pandas as pd, xarray as xr
 import intake
+from range_read import meter, filesystem, zarr_estimate, guard
+filesystem('gs'); est_total=0
 p=inputs()
 def lst(v):
     if v is None or v=='' or v==[]: return []
@@ -35,6 +37,9 @@ for (model,exp),(key,ds) in pick.items():
         if v not in ds.data_vars: skipped.append(f'{model} {exp}: no {v}'); continue
         sub=ds[[v]].isel(lon=xi,lat=yi).sel(time=slice(start,end))
         if sub.sizes['time']==0: skipped.append(f'{model} {exp} {v}: no time steps in {start}..{end}'); continue
+        # Pangeo stores chunk whole grids along time: the bytes read follow the period, not the bbox
+        est=zarr_estimate(ds,v,{'lon':xi,'lat':yi,'time':ds.indexes['time'].slice_indexer(start,end)}); est_total+=est
+        guard(est_total,p,f'CMIP6 {model} {exp} {v}','a shorter period, fewer models or experiments, or fetch.cmip6.subset')
         sub=sub.load(); sub=sub.assign_coords(lon=((sub.lon+180)%360)-180).sortby('lon')
         u=sub[v].attrs.get('units')
         if v in ('pr','prsn','evspsbl','mrro') and u=='kg m-2 s-1': sub[v]=(sub[v]*86400).assign_attrs(sub[v].attrs,units='mm d-1')
@@ -45,4 +50,4 @@ for (model,exp),(key,ds) in pick.items():
         t=sub.indexes['time']
         outputs.append({'file':str(path),'source_id':model,'experiment_id':exp,'variable_id':v,'units':sub[v].attrs.get('units'),'time_steps':int(sub.sizes['time']),'start':str(t[0])[:10],'end':str(t[-1])[:10],'shape':{k:int(x) for k,x in sub.sizes.items()},'calendar':getattr(t,'calendar',None),'grid_label':meta.get('grid_label')})
 if not outputs: fail('No CMIP6 data in the bbox and period: '+'; '.join(skipped))
-complete({'output_file':outputs[0]['file'],'outputs':outputs,'rows':sum(o['time_steps'] for o in outputs),'skipped':skipped,'query':query,'start':min(o['start'] for o in outputs),'end':max(o['end'] for o in outputs),'requested_start':start,'requested_end':end,'bbox':bbox,'source':'Pangeo CMIP6 catalogue https://storage.googleapis.com/cmip6/pangeo-cmip6.json','note':'one file per model, experiment and variable on the grid the model published (gn preferred); stack models along source_id only after regridding'})
+complete({'output_file':outputs[0]['file'],'outputs':outputs,'rows':sum(o['time_steps'] for o in outputs),'skipped':skipped,'query':query,'start':min(o['start'] for o in outputs),'end':max(o['end'] for o in outputs),'requested_start':start,'requested_end':end,'bbox':bbox,'source':'Pangeo CMIP6 catalogue https://storage.googleapis.com/cmip6/pangeo-cmip6.json','note':'one file per model, experiment and variable on the grid the model published (gn preferred); stack models along source_id only after regridding',**meter.record(est_total)})

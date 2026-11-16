@@ -5,13 +5,13 @@ HydroClaw combines conversational agents with reproducible hydrology workflows. 
 ## Plan and run a study
 
 1. Open or create a project and select **Study**.
-2. Set the study area and period. For a USGS gage, provide its site number (for example, `01646500`). A recipe may require a location, time period, and datasets; the planner reports missing scope fields before execution.
+2. Set the study area and period. A recipe may require a location, time period, and datasets; the planner reports missing scope fields before execution.
 3. Choose a recipe such as **Flood frequency at a stream gage**, then build the plan.
 4. Review each step, selected method, alternatives, data availability, and validation status. Resolve missing scope or unavailable tools before running.
 5. Select **Run plan**. HydroClaw executes the planned skills as a pipeline. Follow task status in Study and inspect output files, provenance, claims, and run records in the project.
 6. If a step fails, inspect its error and provenance, correct the input or runtime, then rebuild or rerun the affected work.
 
-A study can ask several questions; each question's plan is saved in `.hydroclaw/questions/<id>/plan.json` and the list in `.hydroclaw/questions.json`; study scope and workflow metadata are stored in `workflow_brief.json`. Run outputs remain in the project. The planner does not guarantee a method is scientifically appropriate: review the chosen method, assumptions, validation, and citations before relying on results.
+A study can ask several questions; each question's plan is saved in `.hydroclaw/questions/<id>/plan.json` and the list in `.hydroclaw/questions.json`; study scope and workflow metadata are stored in `workflow_brief.json`. Run outputs remain in the project. The planner does not guarantee a method is scientifically appropriate. Please **review** the chosen method, assumptions, validation, and citations before relying on results.
 
 To run the deterministic planning-and-execution smoke check, install the Playwright Chromium browser once with `npx playwright install chromium`, then run `npm run test:hydro-plan`. The check creates an isolated temporary project and a tiny local Node skill; it does not contact a model or external hydrology data service.
 

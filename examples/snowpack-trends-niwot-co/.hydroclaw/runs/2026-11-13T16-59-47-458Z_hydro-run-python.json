@@ -5,7 +5,7 @@
   "hydroclawCommit": "774e26a972db20f08fed35b25be84ca3643d16c8",
   "runtime": "python",
   "runtimeVersion": "Python 3.13.7",
-  "interpreter": "C:\\Users\\cerazoramirez\\Documents\\hydroclaw\\compute\\.venv\\Scripts\\python.exe",
+  "interpreter": "compute\\.venv\\Scripts\\python.exe",
   "capabilities": [],
   "method": "Method script against an established package (see method_id and packages in the run record)",
   "references": [],
@@ -21,10 +21,10 @@
     "script": "import pandas as pd\np=inputs()\nresults={k:pd.read_csv(v).to_dict(orient='records') for k,v in p.items()}\ncomplete({'verified_tables':results})",
     "name": "Verify bootstrap intervals and data-quality summaries",
     "inputs": {
-      "peak": "C:/Users/cerazoramirez/HydroClaw/Example-snowpack-trends-niwot-co/Analysis/q1/bootstrap_peak/slope_intervals.csv",
-      "timing": "C:/Users/cerazoramirez/HydroClaw/Example-snowpack-trends-niwot-co/Analysis/q1/bootstrap_timing/slope_intervals.csv",
-      "melt": "C:/Users/cerazoramirez/HydroClaw/Example-snowpack-trends-niwot-co/Analysis/q1/bootstrap_melt/slope_intervals.csv",
-      "quality": "C:/Users/cerazoramirez/HydroClaw/Example-snowpack-trends-niwot-co/Analysis/q1/quality/completeness.csv"
+      "peak": "Analysis/q1/bootstrap_peak/slope_intervals.csv",
+      "timing": "Analysis/q1/bootstrap_timing/slope_intervals.csv",
+      "melt": "Analysis/q1/bootstrap_melt/slope_intervals.csv",
+      "quality": "Analysis/q1/quality/completeness.csv"
     },
     "packages": [
       "pandas"

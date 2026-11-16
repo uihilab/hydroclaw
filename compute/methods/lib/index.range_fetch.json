@@ -1,0 +1,84 @@
+{
+ "$comment": "Range-first fetchers (compute/skills/_shared/range_read.py): each reads only the chunks, byte ranges or GRIB2 messages of the request, reports the byte estimate first and bytes_read after, and stops only when the selection is not narrowed in space (no bbox, point, feature ids or polygon). There is no size cap: long periods are read and written in chunk-aligned time blocks (block: day, week, month, year), so memory holds one block.",
+ "fetch.nwm.retrospective.zarr@python:xarray": {
+  "file": "python/fetch.nwm.retrospective.py",
+  "capability": "fetch.nwm.retrospective",
+  "needs": [
+   "start",
+   "end"
+  ],
+  "packages": [
+   "xarray",
+   "zarr",
+   "s3fs"
+  ],
+  "tested": "2026-11-15, runner: feature 4512772 (USGS 01646500 via NLDI), 2020-01-01 24 h, mean 397.8 m3/s; 1 chunk, 12.0 MB read (14.9 MB on first run incl. feature_id index, then cached)"
+ },
+ "fetch.nwm.forecast.channel_rt@python:h5py": {
+  "file": "python/fetch.nwm.forecast.py",
+  "capability": "fetch.nwm.forecast",
+  "needs": [],
+  "packages": [
+   "h5py",
+   "s3fs"
+  ],
+  "tested": "2026-11-15, runner: feature 4512772, short_range cycle 2026-11-16T03Z, leads 1-2; 4.2 MB read (1 MB HDF5 blocks)"
+ },
+ "fetch.forcing.aorc.zarr@python:xarray": {
+  "file": "python/fetch.forcing.aorc.py",
+  "capability": "fetch.forcing.aorc",
+  "needs": [
+   "start",
+   "end"
+  ],
+  "packages": [
+   "xarray",
+   "zarr",
+   "s3fs",
+   "shapely"
+  ],
+  "tested": "2026-11-15, runner: bbox -91.6,41.6,-91.4,41.75 (432 cells), 2020-06-01 24 h, precipitation + air_temperature, aggregate basin (mean 20.8 degC); 1.4 MB read | 2026-11-16, runner, block reading: point -105.5446,40.0365 precipitation 2019-10-01..2020-09-30 (8784 h, two yearly stores), 14 month blocks appended to CSV, estimate 7.2 MB, 9.1 MB read"
+ },
+ "fetch.cmip6.subset.pangeo@python:xarray": {
+  "file": "python/fetch.cmip6.subset.py",
+  "capability": "fetch.cmip6.subset",
+  "needs": [
+   "source_id",
+   "variable_id",
+   "start",
+   "end"
+  ],
+  "packages": [
+   "xarray",
+   "zarr",
+   "gcsfs"
+  ],
+  "tested": "2026-11-15, runner: GFDL-ESM4 historical Amon tas 2010, bbox -92,41,-91,42: size guard stopped at max_gb 0.05 (estimate 124 MB, chunks span the whole grid); no data read"
+ },
+ "fetch.grid.subset.range@python:xarray": {
+  "file": "python/fetch.grid.subset.py",
+  "capability": "fetch.grid.subset",
+  "needs": [
+   "url"
+  ],
+  "packages": [
+   "xarray",
+   "fsspec",
+   "h5netcdf",
+   "rasterio"
+  ],
+  "tested": "2026-11-15, runner: GFS 0.25 f000 TMP:2 m above ground via .idx, bbox -92,41,-91,42 (4x4), 0.9 MB read; Copernicus DEM COG window 432x540, about 16.8 MB (tile estimate)"
+ },
+ "fetch.grid.subset.range@node:sciwrid-toolkit": {
+  "file": "node/fetch.range.sciwrid.mjs",
+  "mode": "grid",
+  "capability": "fetch.grid.subset",
+  "needs": [
+   "url",
+   "bbox"
+  ],
+  "packages": [
+   "sciwrid-toolkit"
+  ]
+ }
+}

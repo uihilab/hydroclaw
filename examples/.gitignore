@@ -1,0 +1,16 @@
+# Examples keep what shows the analysis: README and write-ups, scope and questions, plans,
+# the scripts the plans ran, run records, results, figures, and the manuscript.
+# Downloaded data stay local: each Data/*/dataset.json keeps the request and checksums,
+# so opening an example and rerunning a plan fetches the same data again.
+**/Data/**
+!**/Data/**/
+!**/Data/*/dataset.json
+
+# Agent session state: result cache, token use, decision log, budget, stage, agent-file hashes.
+**/.hydroclaw/cache/
+**/.hydroclaw/usage.jsonl
+**/.hydroclaw/decisions.jsonl
+**/.hydroclaw/budget.json
+**/.hydroclaw/stage.json
+**/.hydroclaw/templates.json
+**/.hydroclaw/settings.json

@@ -1,0 +1,347 @@
+{
+  "id": "glacier-projections",
+  "title": "Glacier volume, area and runoff projections to 2100 under CMIP6 (OGGM)",
+  "question": "How much glacier volume and area will the basin's glaciers lose by 2050 and 2100 under low, middle and high emission scenarios, how will glacier runoff change, when is peak water, and how wide is the spread across climate models?",
+  "workflows": [
+    "glacier-projections"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site"
+    ]
+  },
+  "steps": [
+    {
+      "id": "basin",
+      "capability": "geo.basin.delineate",
+      "purpose": "Drainage basin upstream of the gauge (NLDI); write GeoJSON",
+      "params": {
+        "site": "{scope.site}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "glaciers",
+      "capability": "glacier.basin_inventory",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "Glaciers of the basin found automatically: RGI 6.2 outlines intersected with the basin polygon (at least half of each glacier inside), their RGI ids, areas and the glacierized fraction; ids in the scope (rgi_ids) are used instead when given",
+      "params": {
+        "basin": "{steps.basin.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "version": "62",
+        "min_overlap": 0.5,
+        "min_area_km2": 0.01
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "geodetic",
+      "capability": "fetch.glacier.mass_balance",
+      "dependsOn": [
+        "glaciers"
+      ],
+      "purpose": "Hugonnet et al. (2021) geodetic mass balance 2000-2019 for the same glaciers, the calibration target and a check",
+      "params": {
+        "outlines": "{steps.glaciers.output_file}",
+        "source": "hugonnet2021"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "glacier_mb",
+      "capability": "glacier.mass_balance",
+      "dependsOn": [
+        "glaciers"
+      ],
+      "purpose": "Historical glacier-wide mass balance and ELA 1980-2019, calibrated to the geodetic rate (OGGM container, 0.8 GB image; network on for its pre-processed glacier directories)",
+      "params": {
+        "outlines": "{steps.glaciers.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "years": [
+          1980,
+          2019
+        ]
+      },
+      "method": "glacier_mb.oggm@container:ghcr.io/oggm/oggm",
+      "paperSection": "results"
+    },
+    {
+      "id": "mb_trend",
+      "capability": "trend.monotonic",
+      "dependsOn": [
+        "glacier_mb"
+      ],
+      "purpose": "Trend in modelled annual mass balance (Mann-Kendall, Sen slope)",
+      "params": {
+        "file": "{steps.glacier_mb.output_file}",
+        "value_col": "glacier_mass_balance_mm"
+      },
+      "claims": [
+        "series_gt_20yr",
+        "annual_or_coarser"
+      ],
+      "paperSection": "results"
+    },
+    {
+      "id": "cmip6",
+      "capability": "fetch.cmip6.subset",
+      "dependsOn": [
+        "glaciers"
+      ],
+      "purpose": "Monthly CMIP6 near-surface air temperature and precipitation (historical 1980-2014 and the scenario 2015-2100) for the five ISIMIP3b models over the glaciers bounding box",
+      "params": {
+        "source_id": [
+          "GFDL-ESM4",
+          "IPSL-CM6A-LR",
+          "MPI-ESM1-2-HR",
+          "MRI-ESM2-0",
+          "UKESM1-0-LL"
+        ],
+        "experiment_id": [
+          "historical",
+          "{each.scenario.id}"
+        ],
+        "member_id": [
+          "r1i1p1f1",
+          "r1i1p1f2"
+        ],
+        "variable_id": [
+          "tas",
+          "pr"
+        ],
+        "table_id": "Amon",
+        "geometry": "{steps.glaciers.output_file}",
+        "start": "1980-01-01",
+        "end": "2100-12-31"
+      },
+      "forEach": {
+        "scenario": [
+          "ssp126",
+          "ssp370",
+          "ssp585"
+        ]
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "climate_mean",
+      "capability": "transform.domain_mean",
+      "dependsOn": [
+        "cmip6",
+        "glaciers"
+      ],
+      "purpose": "Area-weighted mean temperature and precipitation over the glacierized cells, per model",
+      "params": {
+        "file": "{steps.cmip6.output_file}",
+        "zones": "{steps.glaciers.output_file}"
+      },
+      "forEach": {
+        "scenario": [
+          "ssp126",
+          "ssp370",
+          "ssp585"
+        ]
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "climate_annual",
+      "capability": "transform.resample",
+      "dependsOn": [
+        "climate_mean"
+      ],
+      "purpose": "Annual mean temperature and total precipitation per model",
+      "params": {
+        "file": "{steps.climate_mean.output_file}",
+        "target_freq": "annual",
+        "agg": {
+          "air_temperature": "mean",
+          "precipitation": "sum"
+        }
+      },
+      "forEach": {
+        "scenario": [
+          "ssp126",
+          "ssp370",
+          "ssp585"
+        ]
+      },
+      "paperSection": "methods"
+    },
+    {
+      "id": "climate_delta",
+      "capability": "transform.anomaly",
+      "dependsOn": [
+        "climate_annual"
+      ],
+      "purpose": "Temperature change (degC) and precipitation change (%) relative to 1995-2014 per model and scenario: the CMIP6 climate signal over the glaciers",
+      "params": {
+        "file": "{steps.climate_annual.output_file}",
+        "reference_period": [
+          "1995-01-01",
+          "2014-12-31"
+        ],
+        "relative": {
+          "precipitation": true
+        }
+      },
+      "forEach": {
+        "scenario": [
+          "ssp126",
+          "ssp370",
+          "ssp585"
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "glacier_runoff",
+      "capability": "glacier.runoff",
+      "dependsOn": [
+        "glaciers"
+      ],
+      "purpose": "Glacier volume, area and annual runoff 2000-2100 for one CMIP6 model and scenario: OGGM with dynamic spin-up, historical W5E5 to 2020, then the ISIMIP3b bias-adjusted output of that CMIP6 model (OGGM container; 3 scenarios x 5 models = 15 runs)",
+      "params": {
+        "outlines": "{steps.glaciers.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "start_year": 2000,
+        "end_year": 2100,
+        "scenario": "{each.scenario.id}",
+        "gcm": "{each.gcm.id}"
+      },
+      "method": "glacier_runoff.oggm@container:ghcr.io/oggm/oggm",
+      "forEach": {
+        "scenario": [
+          "ssp126",
+          "ssp370",
+          "ssp585"
+        ],
+        "gcm": [
+          "gfdl-esm4_r1i1p1f1",
+          "ipsl-cm6a-lr_r1i1p1f1",
+          "mpi-esm1-2-hr_r1i1p1f1",
+          "mri-esm2-0_r1i1p1f1",
+          "ukesm1-0-ll_r1i1p1f2"
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "summary",
+      "capability": "glacier.projection_summary",
+      "dependsOn": [
+        "glacier_runoff"
+      ],
+      "purpose": "Per scenario: volume and area remaining in 2050 and 2100 relative to 2000-2019, runoff change, peak-water year (11-year running mean) per model, ensemble median and 5-95 % range",
+      "params": {
+        "files": "{steps.glacier_runoff[*].output_file}",
+        "geometry": "{steps.glacier_runoff[*].outputs.geometry}",
+        "smoothing_years": 11,
+        "quantiles": [
+          0.05,
+          0.5,
+          0.95
+        ],
+        "reference_period": [
+          2000,
+          2019
+        ],
+        "horizons": [
+          2050,
+          2100
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_map",
+      "capability": "figure.map",
+      "dependsOn": [
+        "glaciers",
+        "basin"
+      ],
+      "purpose": "Basin outline with the RGI glaciers found inside it",
+      "params": {
+        "file": "{steps.glaciers.output_file}",
+        "overlay": "{steps.basin.output_file}",
+        "output_name": "basin_glaciers"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_mb",
+      "capability": "figure.timeseries",
+      "dependsOn": [
+        "glacier_mb"
+      ],
+      "purpose": "Modelled annual mass balance 1980-2019 with the geodetic 2000-2019 mean",
+      "params": {
+        "files": "{steps.glacier_mb.output_file}",
+        "col": "glacier_mass_balance_mm",
+        "title": "Glacier-wide mass balance (OGGM)",
+        "ylabel": "mm w.e. per year",
+        "output_name": "mass_balance_history"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_volume",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "summary"
+      ],
+      "purpose": "Glacier volume, area and annual runoff to 2100 per scenario: ensemble median with the 5-95 % range",
+      "params": {
+        "file": "{steps.summary.outputs.ensemble}",
+        "kind": "bands",
+        "panels": [
+          "glacier_volume",
+          "glacier_area",
+          "glacier_runoff"
+        ],
+        "group": "scenario",
+        "output_name": "glacier_projections"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_peak",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "summary"
+      ],
+      "purpose": "Peak-water year per model and scenario",
+      "params": {
+        "file": "{steps.summary.output_file}",
+        "kind": "strip",
+        "x": "scenario",
+        "y": "peak_water_year",
+        "output_name": "peak_water"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_climate",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "climate_delta"
+      ],
+      "purpose": "CMIP6 temperature and precipitation change over the glaciers per scenario and model",
+      "params": {
+        "file": "{steps.climate_delta[*].output_file}",
+        "kind": "lines",
+        "panels": [
+          "air_temperature",
+          "precipitation"
+        ],
+        "output_name": "cmip6_climate_signal"
+      },
+      "paperSection": "figures"
+    }
+  ]
+}

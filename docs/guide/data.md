@@ -63,6 +63,19 @@ HydroClaw lists the files, records their count, total size, first and last file,
 
 A dataset registered with `produces` is a plan source on its own. Without it, the agent names it in the scope: `set_scope` with `datasets: [{"id": "prism", "role": "reference", "registered": "prism_daily"}]`. Roles are `reference`, `evaluated`, `observation`, or `input`.
 
+## Large datasets: reading only what a step needs
+
+Large gridded and model datasets are read by range, not downloaded whole: only the bytes for the study's area, period, and variables are fetched.
+
+- **Zarr** stores on cloud object storage (NWM v3.0 retrospective, AORC forcing, CMIP6 from the Pangeo catalog) are read chunk by chunk.
+- **NetCDF4/HDF5** files (NWM operational forecasts) are read by byte range.
+- **GRIB2** files (GFS, HRRR) use their `.idx` index so only the needed messages download.
+- **Cloud-optimized GeoTIFFs** are read by window.
+
+Before reading, HydroClaw estimates the size of the request and reports it. There is no size cap: a long record for a basin, point or river reach is legitimate. What a read must do is take exactly the data of the study's region or location, period, and variables. A step stops only when its selection is not narrowed in space (no bounding box, point, basin polygon, or feature ids), so the read would take the whole domain; the message says what to give. Long periods are read in time blocks aligned to the stored chunks (a month by default; a step's `block` sets day, week, month, or year), and each block is written to the output before the next is read, so memory use stays the same however long the period is. Progress is reported per block, and the run record notes the estimate and the bytes read. A step's `max_gb` is advisory only: a larger estimate is noted, and the read goes on.
+
+[SciWrid-Toolkit](https://github.com/uihilab/SciWrid-Toolkit), a WebAssembly reader for GRIB2, NetCDF, Zarr, and GeoTIFF, is a second implementation of the generic grid subset (`fetch.grid.subset`), which the planner uses when the Python packages are not available.
+
 ## Keeping or removing downloaded data
 
 Downloads can take many gigabytes. Each study's **Data** stage shows how much its downloaded data take on this computer, per dataset and in total, and the first time a study holds more than 1 GB it asks what to do with them:

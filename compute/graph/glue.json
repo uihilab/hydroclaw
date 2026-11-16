@@ -13,6 +13,279 @@
   "scope": "The study scope (sites, area) as typed geometry"
  },
  "capabilities": {
+  "fetch.nwm.retrospective": {
+   "label": "NWM v3.0 retrospective hourly streamflow (CHRTOUT) by reach, read by Zarr chunk",
+   "family": "data",
+   "in": {},
+   "out": {
+    "path": "series<hourly,point>[discharge]:simulated"
+   },
+   "params": {
+    "feature_id": {
+     "type": "integer[]",
+     "description": "NWM reach ids (NHDPlus V2 COMIDs)"
+    },
+    "site": {
+     "type": "string[]",
+     "description": "USGS site numbers, mapped to feature_id through the NLDI comid"
+    },
+    "start": {
+     "type": "string",
+     "description": "ISO 8601, UTC"
+    },
+    "end": {
+     "type": "string",
+     "description": "ISO 8601, UTC"
+    },
+    "max_gb": {
+     "type": "number",
+     "default": 2,
+     "description": "Stop before reading when the estimated bytes (chunk sizes x selection) exceed this many GB"
+    },
+    "confirm_large": {
+     "type": "boolean",
+     "default": false,
+     "description": "Read a selection estimated above max_gb"
+    }
+   },
+   "guidance": {
+    "checks": [
+     "Output: one CSV per reach (columns datetime, discharge in m3 s-1, UTC); output_file is the first, files lists all.",
+     "Coverage 1979-02-01 to 2023-01-31. A gauge maps to the reach of its NLDI comid; check the reach against the NWM RouteLink gage field for gauges on short reaches."
+    ]
+   }
+  },
+  "fetch.nwm.forecast": {
+   "label": "Operational NWM short- or medium-range channel_rt streamflow forecast by reach, read by HDF5 byte range",
+   "family": "data",
+   "in": {},
+   "out": {
+    "path": "series<hourly,point>[discharge]:simulated"
+   },
+   "params": {
+    "feature_id": {
+     "type": "integer[]",
+     "description": "NWM reach ids"
+    },
+    "site": {
+     "type": "string[]",
+     "description": "USGS site numbers (Python implementation maps them through NLDI)"
+    },
+    "range": {
+     "type": "string",
+     "enum": [
+      "short_range",
+      "medium_range"
+     ],
+     "default": "short_range"
+    },
+    "cycle": {
+     "type": "string",
+     "description": "Reference time YYYY-MM-DDTHH (UTC); default: latest complete cycle"
+    },
+    "max_lead_hours": {
+     "type": "integer",
+     "description": "Keep lead times up to this many hours"
+    },
+    "max_gb": {
+     "type": "number",
+     "default": 2,
+     "description": "Stop before reading when the estimated bytes (chunk sizes x selection) exceed this many GB"
+    },
+    "confirm_large": {
+     "type": "boolean",
+     "default": false,
+     "description": "Read a selection estimated above max_gb"
+    }
+   },
+   "guidance": {
+    "checks": [
+     "Output: one CSV per reach (datetime = valid time UTC, lead_hours, discharge m3 s-1); reference_time in the result.",
+     "noaa-nwm-pds keeps only recent days; give a past cycle only within that window. medium_range reads member 1."
+    ]
+   }
+  },
+  "fetch.forcing.aorc": {
+   "label": "AORC v1.1 1-km hourly forcing for a bbox or basin, read by Zarr chunk",
+   "family": "data",
+   "in": {},
+   "out": {
+    "path": "grid<hourly,grid>[$v]"
+   },
+   "params": {
+    "variables": {
+     "type": "string[]",
+     "default": [
+      "precipitation"
+     ],
+     "description": "precipitation (mm), air_temperature (degC), shortwave_radiation, longwave_radiation (W m-2), specific_humidity (kg kg-1), eastward_wind, northward_wind (m s-1), air_pressure (Pa)"
+    },
+    "bbox": {
+     "type": "number[]",
+     "description": "west, south, east, north (decimal degrees)"
+    },
+    "geometry": {
+     "type": "string",
+     "description": "GeoJSON basin (file path or text); cells whose centres fall inside are kept"
+    },
+    "aggregate": {
+     "type": "string",
+     "enum": [
+      "none",
+      "basin"
+     ],
+     "default": "none",
+     "description": "basin: one CSV of basin-mean hourly series (series<hourly,basin>[$v]) instead of the NetCDF grid"
+    },
+    "start": {
+     "type": "string",
+     "description": "ISO 8601, UTC"
+    },
+    "end": {
+     "type": "string",
+     "description": "ISO 8601, UTC"
+    },
+    "max_gb": {
+     "type": "number",
+     "default": 2,
+     "description": "Stop before reading when the estimated bytes (chunk sizes x selection) exceed this many GB"
+    },
+    "confirm_large": {
+     "type": "boolean",
+     "default": false,
+     "description": "Read a selection estimated above max_gb"
+    }
+   },
+   "guidance": {
+    "checks": [
+     "Precipitation is the hourly accumulation ending at the time stamp (UTC).",
+     "With aggregate: basin the output is a CSV (datetime plus one column per variable)."
+    ]
+   }
+  },
+  "fetch.cmip6.subset": {
+   "label": "CMIP6 daily or monthly variables from the Pangeo Zarr catalogue, cut to a bbox and period by chunk",
+   "family": "data",
+   "in": {},
+   "out": {
+    "path": "grid<$t,grid>[$v]:simulated"
+   },
+   "params": {
+    "source_id": {
+     "type": "string[]",
+     "description": "Models (required)"
+    },
+    "experiment_id": {
+     "type": "string[]",
+     "default": [
+      "historical",
+      "ssp245"
+     ]
+    },
+    "member_id": {
+     "type": "string[]",
+     "default": [
+      "r1i1p1f1"
+     ]
+    },
+    "table_id": {
+     "type": "string",
+     "enum": [
+      "day",
+      "Amon"
+     ],
+     "default": "day"
+    },
+    "variable_id": {
+     "type": "string[]"
+    },
+    "bbox": {
+     "type": "number[]"
+    },
+    "start": {
+     "type": "string"
+    },
+    "end": {
+     "type": "string"
+    },
+    "max_gb": {
+     "type": "number",
+     "default": 2,
+     "description": "Stop before reading when the estimated bytes (chunk sizes x selection) exceed this many GB"
+    },
+    "confirm_large": {
+     "type": "boolean",
+     "default": false,
+     "description": "Read a selection estimated above max_gb"
+    }
+   },
+   "guidance": {
+    "checks": [
+     "One NetCDF per model, experiment, member and variable on the native grid (gn first); pr in mm d-1, tas* in degC.",
+     "Pangeo stores chunk whole global grids along time, so the bytes read scale with the period and the number of stores, not the bbox; the size guard reports this before reading."
+    ]
+   }
+  },
+  "fetch.grid.subset": {
+   "label": "Range subset of any remote NetCDF4/HDF5, GRIB2, Zarr or COG URL: variables, bbox, time window",
+   "family": "data",
+   "in": {},
+   "out": {
+    "path": "grid<$t,grid>[$v]"
+   },
+   "params": {
+    "url": {
+     "type": "string",
+     "description": "s3://, gs:// or https:// URL of a Zarr store, NetCDF4/HDF5, GRIB2 (with .idx sidecar) or COG/GeoTIFF"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "zarr",
+      "netcdf",
+      "grib2",
+      "cog"
+     ],
+     "description": "Default: from the URL extension"
+    },
+    "variables": {
+     "type": "string[]",
+     "description": "Variable names (GRIB2: idx names such as TMP, APCP)"
+    },
+    "match": {
+     "type": "string",
+     "description": "GRIB2 only: regex over the idx field 'VAR:LEVEL:FORECAST:'"
+    },
+    "refs": {
+     "type": "string",
+     "description": "NetCDF only: kerchunk reference JSON (path or URL)"
+    },
+    "bbox": {
+     "type": "number[]"
+    },
+    "start": {
+     "type": "string"
+    },
+    "end": {
+     "type": "string"
+    },
+    "max_gb": {
+     "type": "number",
+     "default": 2,
+     "description": "Stop before reading when the estimated bytes (chunk sizes x selection) exceed this many GB"
+    },
+    "confirm_large": {
+     "type": "boolean",
+     "default": false,
+     "description": "Read a selection estimated above max_gb"
+    }
+   },
+   "guidance": {
+    "checks": [
+     "Python writes CF NetCDF; the SciWrid (node) implementation writes a Float32 WGS84 GeoTIFF of one variable and time step."
+    ]
+   }
+  },
   "scope.geometry": {
    "label": "Study sites and area from the confirmed scope (set_scope) as geometry",
    "family": "scope",
@@ -944,6 +1217,131 @@
   }
  },
  "methods": {
+  "fetch.nwm.retrospective.zarr": {
+   "capability": "fetch.nwm.retrospective",
+   "label": "NWM v3.0 retrospective CHRTOUT from the AWS Zarr store",
+   "procedure": "Open the consolidated Zarr store s3://noaa-nwm-retrospective-3-0-pds/CONUS/zarr/chrtout.zarr anonymously; map USGS sites to reaches by the NLDI comid; locate the reaches in feature_id; estimate the stored bytes of the time x feature_id chunks the request touches and stop above max_gb unless confirm_large; read those chunks only (streamflow int32, scale factor 0.01, m3 s-1) and write one hourly UTC series per reach with the bytes read.",
+   "references": [
+    "Cosgrove2024nwm"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.open_zarr",
+     "call": "xarray.open_zarr(fsspec mapper, consolidated=True)['streamflow'].isel(time=..., feature_id=...)"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "published",
+     "source": "NWM v3.0 retrospective data description (AWS Open Data registry): variables, units, scale factor, period",
+     "url": "https://registry.opendata.aws/nwm-archive/"
+    }
+   ],
+   "when": "Simulated hourly discharge for CONUS reaches, 1979-2023 (benchmarking, ungauged reaches, model comparison)."
+  },
+  "fetch.nwm.forecast.channel_rt": {
+   "capability": "fetch.nwm.forecast",
+   "label": "Operational NWM channel_rt forecast files on AWS, read by HDF5 byte range",
+   "procedure": "Find the cycle (given, or the latest complete one) in s3://noaa-nwm-pds; read feature_id once from the first lead file; for each lead file read only the HDF5 chunk(s) of streamflow that hold the requested reaches (byte ranges from the chunk index), apply the scale factor and fill value, and write one series per reach by valid time and lead hour. The bytes are estimated from the stored chunk sizes before reading and the read stops above max_gb unless confirm_large.",
+   "references": [
+    "Cosgrove2024nwm"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "h5py",
+     "function": "h5py.File",
+     "call": "h5py.File(fsspec file)['streamflow'][positions]"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "published",
+     "source": "NWM operational output description on AWS",
+     "url": "https://registry.opendata.aws/noaa-nwm-pds/"
+    }
+   ],
+   "when": "Short-range (18 h) or medium-range (10 d) streamflow forecasts at reaches for recent cycles."
+  },
+  "fetch.forcing.aorc.zarr": {
+   "capability": "fetch.forcing.aorc",
+   "label": "AORC v1.1 1-km forcing from the AWS Zarr stores",
+   "procedure": "Open the yearly Zarr stores s3://noaa-nws-aorc-v1-1-1km/{year}.zarr anonymously; index the latitude and longitude axes to the bbox (or the basin bounds), estimate the stored bytes of the time x lat x lon chunks touched and stop above max_gb unless confirm_large; read those chunks, decode the scale factor, convert temperature to degC, mask cells whose centres fall outside the basin polygon, and write the grid (CF NetCDF) or, with aggregate basin, basin-mean hourly series.",
+   "references": [
+    "Fall2023aorc"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.open_zarr",
+     "call": "xarray.open_zarr(s3 mapper)[vars].isel(time=..., latitude=..., longitude=...)"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "published",
+     "source": "AORC v1.1 dataset description: variables, units, 1-km grid, hourly",
+     "url": "https://registry.opendata.aws/noaa-nws-aorc/"
+    }
+   ],
+   "when": "Hourly forcing for CONUS basins from 1979 on (model forcing, storm totals). The SciWrid node runtime does not read remote Zarr stores, so this method has a Python implementation only."
+  },
+  "fetch.cmip6.subset.pangeo": {
+   "capability": "fetch.cmip6.subset",
+   "label": "CMIP6 from the Pangeo Google Cloud Zarr catalogue, chunk subset",
+   "procedure": "Read the Pangeo CMIP6 catalogue (CSV, cached once per machine); select stores by model, experiment, member, table and variable (native grid first, newest version); open each Zarr store anonymously and lazily; index lat, lon (0-360 aware) and time to the bbox and period; estimate the stored bytes of all touched chunks across stores and stop above max_gb unless confirm_large; read only those chunks, convert pr to mm d-1 and tas to degC, and write one NetCDF per store with the bytes read.",
+   "references": [
+    "Eyring2016",
+    "Abernathey2021cloud"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.open_zarr",
+     "call": "xarray.open_zarr(gcs mapper of zstore, consolidated=True).isel(...)"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "Same store and selection as fetch.cmip6_cloud (intake-esm); values agree cell by cell"
+    }
+   ],
+   "when": "Any CMIP6 subset for a region and period; replaces whole-file downloads. Bytes follow the period because the stores are chunked by time over the whole grid."
+  },
+  "fetch.grid.subset.range": {
+   "capability": "fetch.grid.subset",
+   "label": "Range subset of a remote NetCDF4, GRIB2, Zarr or COG file",
+   "procedure": "Detect the format from the URL. Zarr: open consolidated metadata and read the chunks under the bbox and time window. NetCDF4/HDF5: open by byte range through fsspec (or a kerchunk reference) and read the chunks under the selection. GRIB2: read the .idx sidecar, pick the messages whose VAR:LEVEL:FORECAST field matches, and download them by HTTP Range (as Herbie does), then decode and crop. COG: read the header and the tiles under the window. The bytes are estimated first and the read stops above max_gb unless confirm_large; bytes read are reported.",
+   "references": [
+    "Blaylock2022herbie",
+    "SciWridToolkit"
+   ],
+   "implementations": [
+    {
+     "runtime": "python",
+     "package": "xarray",
+     "function": "xarray.open_dataset",
+     "call": "xarray.open_zarr / open_dataset(engine=h5netcdf) .isel(...); rasterio for GRIB2 and COG"
+    },
+    {
+     "runtime": "node",
+     "package": "sciwrid-toolkit",
+     "function": "sciwrid-toolkit.extractGrid"
+    }
+   ],
+   "validation": [
+    {
+     "kind": "cross_implementation",
+     "source": "xarray/rasterio (Python) and SciWrid-Toolkit (Node) subsets of the same GRIB2 message and bbox"
+    }
+   ],
+   "when": "A gridded source the catalogue does not name, given by URL; small bbox, short window."
+  },
   "scope.geometry.geopandas": {
    "capability": "scope.geometry",
    "label": "Scope sites and bounding box to GeoJSON",
@@ -1836,6 +2234,30 @@
   }
  },
  "references": {
+  "Cosgrove2024nwm": {
+   "url": "https://doi.org/10.1111/1752-1688.13184",
+   "doi": "10.1111/1752-1688.13184",
+   "cite": "Cosgrove, B., et al. (2024). NOAA's National Water Model: Advancing operational hydrology through continental-scale modeling. Journal of the American Water Resources Association, 60(2), 247-272."
+  },
+  "Fall2023aorc": {
+   "url": "https://doi.org/10.1111/1752-1688.13143",
+   "doi": "10.1111/1752-1688.13143",
+   "cite": "Fall, G., et al. (2023). The Office of Water Prediction's Analysis of Record for Calibration, version 1.1: Dataset description and precipitation evaluation. Journal of the American Water Resources Association, 59(6), 1246-1272."
+  },
+  "Abernathey2021cloud": {
+   "url": "https://doi.org/10.1109/MCSE.2021.3059437",
+   "doi": "10.1109/MCSE.2021.3059437",
+   "cite": "Abernathey, R. P., et al. (2021). Cloud-native repositories for big scientific data. Computing in Science & Engineering, 23(2), 26-35."
+  },
+  "SciWridToolkit": {
+   "url": "https://github.com/uihilab/SciWrid-Toolkit",
+   "cite": "Le, K., et al. SciWrid-Toolkit: WebAssembly readers for GRIB2, NetCDF, Zarr and GeoTIFF. University of Iowa Hydroinformatics Lab. https://github.com/uihilab/SciWrid-Toolkit"
+  },
+  "Blaylock2022herbie": {
+   "url": "https://doi.org/10.5281/zenodo.4567540",
+   "doi": "10.5281/zenodo.4567540",
+   "cite": "Blaylock, B. K. (2022). Herbie: Retrieve numerical weather prediction model data (software). Zenodo."
+  },
   "Coles2001": {
    "url": "https://doi.org/10.1007/978-1-4471-3675-0",
    "doi": "10.1007/978-1-4471-3675-0",
@@ -1887,6 +2309,128 @@
   }
  },
  "datasets": {
+  "nwm-retrospective-v3-chrtout": {
+   "label": "NWM v3.0 retrospective channel output (CHRTOUT), hourly",
+   "provider": "NOAA Office of Water Prediction (NOAA Open Data Dissemination on AWS)",
+   "produces": {
+    "path": "series<hourly,point>[discharge]:simulated"
+   },
+   "scope": [
+    "station",
+    "start",
+    "end"
+   ],
+   "coverage": {
+    "space": "CONUS NHDPlus V2 reaches (2.7 million)",
+    "time": "1979-02-01 to 2023-01-31",
+    "resolution": "hourly, reach"
+   },
+   "access": {
+    "protocol": "s3-zarr",
+    "url": "s3://noaa-nwm-retrospective-3-0-pds/CONUS/zarr/chrtout.zarr",
+    "auth": "none"
+   },
+   "fetch": "fetch.nwm.retrospective",
+   "references": [
+    "Cosgrove2024nwm"
+   ],
+   "license": "Public domain (NOAA)",
+   "notes": [
+    "Zarr chunks are 672 h x 30000 reaches (zstd); one reach for one month reads one or two chunks."
+   ]
+  },
+  "nwm-operational-channel-rt": {
+   "label": "NWM operational channel_rt forecasts (short and medium range)",
+   "provider": "NOAA NWS / OWP (NOAA Open Data Dissemination on AWS)",
+   "produces": {
+    "path": "series<hourly,point>[discharge]:simulated"
+   },
+   "scope": [
+    "station"
+   ],
+   "coverage": {
+    "space": "CONUS reaches",
+    "time": "recent cycles only (rolling window of days)",
+    "resolution": "hourly (short range, 18 h), member 1 (medium range, 10 d)"
+   },
+   "access": {
+    "protocol": "s3",
+    "url": "s3://noaa-nwm-pds",
+    "auth": "none"
+   },
+   "fetch": "fetch.nwm.forecast",
+   "references": [
+    "Cosgrove2024nwm"
+   ],
+   "license": "Public domain (NOAA)",
+   "notes": [
+    "Each channel_rt file is about 12 MB; the range reader takes feature_id once per cycle and the streamflow chunk per lead."
+   ]
+  },
+  "aorc-v1-1-1km": {
+   "label": "AORC v1.1 1-km hourly forcing (Zarr)",
+   "provider": "NOAA NWS Office of Water Prediction (NOAA Open Data Dissemination on AWS)",
+   "produces": {
+    "path": "grid<hourly,grid>[precipitation,air_temperature,shortwave_radiation,longwave_radiation,specific_humidity,eastward_wind,northward_wind,air_pressure]"
+   },
+   "scope": [
+    "bbox",
+    "start",
+    "end"
+   ],
+   "coverage": {
+    "space": "CONUS (20-55 N, 130-60 W)",
+    "time": "1979-02-01 to present",
+    "resolution": "30 arc-second (about 1 km), hourly"
+   },
+   "access": {
+    "protocol": "s3-zarr",
+    "url": "s3://noaa-nws-aorc-v1-1-1km",
+    "auth": "none"
+   },
+   "fetch": "fetch.forcing.aorc",
+   "references": [
+    "Fall2023aorc"
+   ],
+   "license": "Public domain (NOAA)",
+   "notes": [
+    "One Zarr store per year; chunks 144 h x 128 x 256 cells (int16, scale 0.1)."
+   ]
+  },
+  "cmip6-pangeo-daily-chunked": {
+   "label": "CMIP6 daily model output on Pangeo cloud (Zarr)",
+   "provider": "WCRP CMIP6 via Pangeo / Google Cloud public datasets",
+   "produces": {
+    "path": "grid<daily,grid>[precipitation,air_temperature,air_temperature_max,air_temperature_min]:simulated"
+   },
+   "scope": [
+    "bbox",
+    "start",
+    "end"
+   ],
+   "coverage": {
+    "space": "Global",
+    "time": "1850-2100 (historical and ScenarioMIP)",
+    "resolution": "model native (about 0.7-2.8 degrees)"
+   },
+   "access": {
+    "protocol": "gcs-zarr",
+    "url": "https://storage.googleapis.com/cmip6/pangeo-cmip6.json",
+    "auth": "none"
+   },
+   "fetch": "fetch.cmip6.subset",
+   "fetchParams": {
+    "table_id": "day"
+   },
+   "references": [
+    "Eyring2016",
+    "Abernathey2021cloud"
+   ],
+   "license": "CC BY 4.0 (most models)",
+   "notes": [
+    "Stores are chunked along time over the whole grid: a basin-sized bbox reads as many bytes as the globe for the same period; the size guard reports the estimate."
+   ]
+  },
   "study-scope": {
    "label": "Study scope (sites and area)",
    "provider": "HydroClaw",

@@ -12,7 +12,6 @@ docs_dir: docs
 copyright: HydroClaw is free software under the GNU AGPL-3.0, with portions under the GPL-3.0.
 
 exclude_docs: |
-  hydroclaw-readiness-audit.md
   requirements.txt
 
 # The Guide's overview is index.md at the site root; guide/index.md is the same

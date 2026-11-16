@@ -1,7 +1,7 @@
 {
   "swarmId": "swarm-1794587767233-63aaa9",
   "objective": "Pre- and post-fire runoff response",
-  "projectPath": "C:/Users/cerazoramirez/HydroClaw/Example-post-fire-runoff-pecos-hermits-peak",
+  "projectPath": ".",
   "planFile": ".hydroclaw/questions/q1/plan.json",
   "questionId": "q1",
   "status": "complete",

@@ -133,6 +133,106 @@
     }
   },
   "capabilities": {
+    "glacier.basin_inventory": {
+      "label": "Glaciers in a basin: RGI outlines intersecting the basin polygon, with their ids, areas and the glacierized fraction",
+      "family": "glaciers",
+      "in": {
+        "basin": "geometry<static,basin>[]"
+      },
+      "out": {
+        "outlines": "geometry<static,region>[]",
+        "ids": "table<static,region>[]:attributes"
+      },
+      "params": {
+        "version": {
+          "type": "string",
+          "enum": [
+            "60",
+            "62",
+            "70G"
+          ],
+          "default": "62",
+          "description": "RGI version; OGGM and PyGEM use RGI 6.0/6.2 ids"
+        },
+        "min_overlap": {
+          "type": "number",
+          "default": 0.5,
+          "description": "Keep a glacier when at least this fraction of its area is inside the basin"
+        },
+        "min_area_km2": {
+          "type": "number",
+          "default": 0.01
+        },
+        "rgi_ids": {
+          "type": "string[]",
+          "description": "Use these ids as given (the scope fallback) instead of the intersection"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Compare the summed glacier area with the NLCD perennial ice and snow area of the basin."
+        ],
+        "report": [
+          "RGI version, overlap rule, number of glaciers, total and in-basin area, and the glacierized fraction."
+        ],
+        "pitfalls": [
+          "Glaciers on the divide drain partly elsewhere; the overlap rule decides whether they count, and their runoff is all assigned to one side.",
+          "RGI 6 outlines date mostly from about 2000-2010; the inventory is not the present ice extent."
+        ]
+      }
+    },
+    "glacier.projection_summary": {
+      "label": "Glacier projection ensemble summary: volume, area and runoff change, peak-water year per scenario and member, ensemble median and spread",
+      "family": "glaciers",
+      "in": {
+        "file": "series<annual,region>[glacier_runoff]:simulated",
+        "geometry": {
+          "type": "series<annual,region>[glacier_volume,glacier_area]:simulated",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,region>[glacier_runoff]:signatures",
+        "ensemble": "series<annual,region>[glacier_runoff,glacier_volume,glacier_area]:interval"
+      },
+      "params": {
+        "smoothing_years": {
+          "type": "integer",
+          "default": 11
+        },
+        "quantiles": {
+          "type": "number[]",
+          "default": [
+            0.05,
+            0.5,
+            0.95
+          ]
+        },
+        "reference_period": {
+          "type": "integer[]",
+          "default": [
+            2000,
+            2019
+          ]
+        },
+        "horizons": {
+          "type": "integer[]",
+          "default": [
+            2050,
+            2100
+          ]
+        }
+      },
+      "guidance": {
+        "report": [
+          "Per scenario: members, median and 5-95 % range of volume and area remaining at each horizon relative to the reference period, runoff change, and peak-water year."
+        ],
+        "pitfalls": [
+          "Peak water is reported only when the smoothed runoff maximum is not at either end of the series; otherwise it is before the start or after the end.",
+          "Spread across GCMs is not the full uncertainty: glacier-model and parameter uncertainty add to it (Marzeion et al. 2020)."
+        ]
+      }
+    },
     "fetch.snow.gridded": {
       "label": "Gridded snow products: SNODAS, University of Arizona 4-km SWE, ERA5-Land snow",
       "family": "data",
@@ -993,6 +1093,56 @@
     }
   },
   "methods": {
+    "rgi.basin_overlay": {
+      "capability": "glacier.basin_inventory",
+      "label": "RGI outlines intersected with the basin polygon",
+      "procedure": "Read the RGI region file(s) the basin bounding box touches, reproject both to an equal-area projection, intersect each glacier with the basin, keep glaciers whose in-basin share of area is at least min_overlap and whose area is at least min_area_km2, and write the kept outlines (RGIId, area, in-basin fraction) as GeoJSON in EPSG:4326 and the ids as a table; when rgi_ids are given, select those glaciers instead.",
+      "references": [
+        "Pfeffer2014",
+        "RGI7",
+        "Maussion2019"
+      ],
+      "implementations": [
+        {
+          "runtime": "container",
+          "image": "ghcr.io/oggm/oggm:20260811@sha256:3bb3d9da584e4fe5b0d26e419eb5b6b1dc4c0b35c76733a7b08b1fa41b9a89eb",
+          "size_gb": 0.8,
+          "publisher": "OGGM",
+          "package": "ghcr.io/oggm/oggm",
+          "function": "oggm.utils.get_rgi_region_file + geopandas overlay"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "RGI 6.0 per-glacier Area attribute reproduced for glaciers wholly inside the basin",
+          "url": "https://www.glims.org/RGI/"
+        }
+      ]
+    },
+    "peakwater.ensemble": {
+      "capability": "glacier.projection_summary",
+      "label": "Peak water from the smoothed annual runoff, with ensemble statistics",
+      "procedure": "For each member and scenario, smooth annual glacier runoff with a centred running mean (11 years) and take the year of its maximum as peak water (Huss and Hock 2018); express volume and area relative to the reference-period mean; per scenario and year give the ensemble quantiles across members.",
+      "references": [
+        "HussHock2018",
+        "Marzeion2020",
+        "Rounce2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.Series.rolling"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Huss and Hock (2018) peak-water definition (11-year running mean of annual runoff)"
+        }
+      ]
+    },
     "fetch.snow_gridded.subset": {
       "capability": "fetch.snow.gridded",
       "label": "Subset of a gridded snow product (SNODAS archive, NSIDC-0719 via earthaccess, ERA5-Land via the CDS API)",
@@ -2457,6 +2607,10 @@
     }
   },
   "references": {
+    "Marzeion2020": {
+      "doi": "10.1029/2019EF001470",
+      "cite": "Marzeion, B., Hock, R., Anderson, B., et al. (2020). Partitioning the uncertainty of ensemble projections of global glacier mass change. Earth's Future, 8(7), e2019EF001470."
+    },
     "Sturm2010": {
       "doi": "10.1175/2010JHM1202.1",
       "cite": "Sturm, M., Taras, B., Liston, G. E., Derksen, C., Jonas, T., & Lea, J. (2010). Estimating snow water equivalent using snow depth data and climate classes. Journal of Hydrometeorology, 11(6), 1380–1394."

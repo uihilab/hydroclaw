@@ -1,6 +1,6 @@
 # Example study: compound flooding at three Gulf estuaries
 
-The repository holds one complete study in [`examples/gulf-compound-flooding`](https://github.com/uihilab/hydroclaw/tree/main/examples/gulf-compound-flooding). It asks how large storm-surge extremes are at Galveston, Pensacola and Apalachicola bays, how strongly they depend on the discharge of the rivers that enter them, and which storms produce them, over 1990–2023.
+The repository holds  complete study in [`examples/gulf-compound-flooding`](https://github.com/uihilab/hydroclaw/tree/main/examples/gulf-compound-flooding). The main question focused on how large storm-surge extremes are at Galveston, Pensacola and Apalachicola bays, how strongly they depend on the discharge of the rivers confluence, and which storms produce these extremes over the period of 1990–2023.
 
 | Estuary | NOAA tide gauge | USGS streamgage |
 |---|---|---|
@@ -28,7 +28,7 @@ The instances agreed on the 100-year skew surge within 0.37 m at Pensacola and A
 ## What each instance holds
 
 - `Analysis/<question>/`: tables and figures of each step, with the question's scope.
-- `.hydroclaw/`: the plans, the scripts the agent wrote, the provenance record of every run, and the tokens of every request.
+- `.hydroclaw/`: the plans, scripts the agent wrote, provenance record of every run, and the tokens of every request.
 - `Data/<request>/dataset.json`: what was requested, the version retrieved with checksums, and the tool that retrieved it.
 - `Reporting/paper/`: the facts sheet built from the run records and the manuscript skeleton.
 

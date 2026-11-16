@@ -69,5 +69,158 @@
       ],
       "tested": "Same code path as the rgi_ids variant (the ids are read from the RGIId column of the outlines); not run on its own"
     }
-  ]
+  ],
+  "ngen.cfe_noahowp@container:awiciroh/ciroh-ngen-image": {
+    "file": "python/ngen.basin.container.py",
+    "capability": "model.nextgen",
+    "mode": "run",
+    "image": "awiciroh/ciroh-ngen-image:latest@sha256:b5533a50fe3079662145480ff40dbbe9196f29e33e38fcf2157f1c723ba929df",
+    "needs": [
+      "hydrofabric",
+      "realization",
+      "forcing"
+    ],
+    "packages": [
+      "pandas"
+    ],
+    "untested": true,
+    "tested": "untested: written 2026-11-15 from the NGIAB layout and the NGIAB data preprocessor output; not run through the runner. First run to check: entry-script arguments, realization paths, t-route command and output names"
+  },
+  "route.troute@container:awiciroh/ciroh-ngen-image": {
+    "file": "python/ngen.basin.container.py",
+    "capability": "routing.channel",
+    "mode": "route",
+    "image": "awiciroh/ciroh-ngen-image:latest@sha256:b5533a50fe3079662145480ff40dbbe9196f29e33e38fcf2157f1c723ba929df",
+    "needs": [
+      "file",
+      "hydrofabric",
+      "routing"
+    ],
+    "packages": [
+      "pandas",
+      "xarray",
+      "netCDF4"
+    ],
+    "untested": true,
+    "tested": "untested: written 2026-11-15 from the NGIAB layout and the NGIAB data preprocessor output; not run through the runner. First run to check: entry-script arguments, realization paths, t-route command and output names"
+  },
+  "glacier_mb.pygem@container:ghcr.io/pygem-community/pygem": [
+    {
+      "file": "python/glacier.pygem.container.py",
+      "capability": "glacier.mass_balance",
+      "mode": "calibrate",
+      "image": "ghcr.io/pygem-community/pygem:latest@sha256:6f5a6f18a034e23e968d0e7ce06cc1a772b4e9556578c864ea683f9c76638124",
+      "needs": [
+        "rgi_ids"
+      ],
+      "packages": [
+        "pandas"
+      ],
+      "untested": true,
+      "inputs": {
+        "rgi_ids or outlines": "RGI 6.0 ids (RGI60-RR.NNNNN) or GeoJSON outlines with an RGIId column (from glacier.basin_inventory)",
+        "option_calibration": "MCMC (default; Rounce et al. 2023), emulator, HH2015 or HH2015mod: run_calibration -option_calibration",
+        "gcm, scenario": "run_simulation -gcm_name (CMIP6 model, e.g. GFDL-ESM4) -scenario (ssp126, ssp245, ssp370, ssp585)",
+        "nsims": "run_simulation -nsims: parameter sets drawn from the MCMC posterior",
+        "calibration": "folder of the calibrate step; its PyGEM/Output/calibration is reused by run_simulation",
+        "climate": "optional folder of CMIP6 NetCDF copied into PyGEM climate_data/cmip6",
+        "network": "on: PyGEM initialize and OGGM glacier directories are downloaded unless the image ships them",
+        "source": "PyGEM documentation, pygem.readthedocs.io (command-line tools initialize, run_calibration, run_simulation)"
+      },
+      "tested": "untested: written 2026-11-15 from the PyGEM documentation; not run through the runner. Check flag names, data download and output paths on the first run"
+    },
+    {
+      "file": "python/glacier.pygem.container.py",
+      "capability": "glacier.mass_balance",
+      "mode": "calibrate",
+      "image": "ghcr.io/pygem-community/pygem:latest@sha256:6f5a6f18a034e23e968d0e7ce06cc1a772b4e9556578c864ea683f9c76638124",
+      "needs": [
+        "outlines"
+      ],
+      "packages": [
+        "pandas",
+        "geopandas"
+      ],
+      "untested": true,
+      "inputs": {
+        "rgi_ids or outlines": "RGI 6.0 ids (RGI60-RR.NNNNN) or GeoJSON outlines with an RGIId column (from glacier.basin_inventory)",
+        "option_calibration": "MCMC (default; Rounce et al. 2023), emulator, HH2015 or HH2015mod: run_calibration -option_calibration",
+        "gcm, scenario": "run_simulation -gcm_name (CMIP6 model, e.g. GFDL-ESM4) -scenario (ssp126, ssp245, ssp370, ssp585)",
+        "nsims": "run_simulation -nsims: parameter sets drawn from the MCMC posterior",
+        "calibration": "folder of the calibrate step; its PyGEM/Output/calibration is reused by run_simulation",
+        "climate": "optional folder of CMIP6 NetCDF copied into PyGEM climate_data/cmip6",
+        "network": "on: PyGEM initialize and OGGM glacier directories are downloaded unless the image ships them",
+        "source": "PyGEM documentation, pygem.readthedocs.io (command-line tools initialize, run_calibration, run_simulation)"
+      },
+      "tested": "untested: written 2026-11-15 from the PyGEM documentation; not run through the runner. Check flag names, data download and output paths on the first run"
+    }
+  ],
+  "glacier_runoff.pygem@container:ghcr.io/pygem-community/pygem": [
+    {
+      "file": "python/glacier.pygem.container.py",
+      "capability": "glacier.runoff",
+      "mode": "simulate",
+      "image": "ghcr.io/pygem-community/pygem:latest@sha256:6f5a6f18a034e23e968d0e7ce06cc1a772b4e9556578c864ea683f9c76638124",
+      "needs": [
+        "rgi_ids"
+      ],
+      "packages": [
+        "pandas",
+        "xarray",
+        "netCDF4"
+      ],
+      "untested": true,
+      "inputs": {
+        "rgi_ids or outlines": "RGI 6.0 ids (RGI60-RR.NNNNN) or GeoJSON outlines with an RGIId column (from glacier.basin_inventory)",
+        "option_calibration": "MCMC (default; Rounce et al. 2023), emulator, HH2015 or HH2015mod: run_calibration -option_calibration",
+        "gcm, scenario": "run_simulation -gcm_name (CMIP6 model, e.g. GFDL-ESM4) -scenario (ssp126, ssp245, ssp370, ssp585)",
+        "nsims": "run_simulation -nsims: parameter sets drawn from the MCMC posterior",
+        "calibration": "folder of the calibrate step; its PyGEM/Output/calibration is reused by run_simulation",
+        "climate": "optional folder of CMIP6 NetCDF copied into PyGEM climate_data/cmip6",
+        "network": "on: PyGEM initialize and OGGM glacier directories are downloaded unless the image ships them",
+        "source": "PyGEM documentation, pygem.readthedocs.io (command-line tools initialize, run_calibration, run_simulation)"
+      },
+      "tested": "untested: written 2026-11-15 from the PyGEM documentation; not run through the runner. Check flag names, data download, output paths and NetCDF variable names on the first run"
+    },
+    {
+      "file": "python/glacier.pygem.container.py",
+      "capability": "glacier.runoff",
+      "mode": "simulate",
+      "image": "ghcr.io/pygem-community/pygem:latest@sha256:6f5a6f18a034e23e968d0e7ce06cc1a772b4e9556578c864ea683f9c76638124",
+      "needs": [
+        "outlines"
+      ],
+      "packages": [
+        "pandas",
+        "xarray",
+        "netCDF4",
+        "geopandas"
+      ],
+      "untested": true,
+      "inputs": {
+        "rgi_ids or outlines": "RGI 6.0 ids (RGI60-RR.NNNNN) or GeoJSON outlines with an RGIId column (from glacier.basin_inventory)",
+        "option_calibration": "MCMC (default; Rounce et al. 2023), emulator, HH2015 or HH2015mod: run_calibration -option_calibration",
+        "gcm, scenario": "run_simulation -gcm_name (CMIP6 model, e.g. GFDL-ESM4) -scenario (ssp126, ssp245, ssp370, ssp585)",
+        "nsims": "run_simulation -nsims: parameter sets drawn from the MCMC posterior",
+        "calibration": "folder of the calibrate step; its PyGEM/Output/calibration is reused by run_simulation",
+        "climate": "optional folder of CMIP6 NetCDF copied into PyGEM climate_data/cmip6",
+        "network": "on: PyGEM initialize and OGGM glacier directories are downloaded unless the image ships them",
+        "source": "PyGEM documentation, pygem.readthedocs.io (command-line tools initialize, run_calibration, run_simulation)"
+      },
+      "tested": "untested: written 2026-11-15 from the PyGEM documentation; not run through the runner. Check flag names, data download, output paths and NetCDF variable names on the first run"
+    }
+  ],
+  "rgi.basin_overlay@container:ghcr.io/oggm/oggm": {
+    "file": "python/rgi.basin_overlay.container.py",
+    "capability": "glacier.basin_inventory",
+    "image": "ghcr.io/oggm/oggm:20260811@sha256:3bb3d9da584e4fe5b0d26e419eb5b6b1dc4c0b35c76733a7b08b1fa41b9a89eb",
+    "needs": [
+      "basin"
+    ],
+    "packages": [
+      "pandas",
+      "geopandas"
+    ],
+    "tested": "2026-11-15, through the runner (OGGM image, network on): a box around Mount Rainier (-121.85..-121.68, 46.80..46.90) read only RGI 6.2 region 02 and kept 92 glaciers at least half inside (RGI60-02.14256 and others); about 80 s"
+  }
 }

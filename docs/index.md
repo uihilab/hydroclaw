@@ -6,17 +6,17 @@ HydroClaw is an Express server and a React web app. You open it in a browser, cr
 
 ## What a study is
 
-A study is the work behind one paper: its questions, the places it covers, and their periods. A study can cover several places at once (domains in its scope, and plan steps that run for each). Each study is a folder under the studies folder (`~/HydroClaw` by default). The folder holds the data, the plan, the run records, the figures, and the manuscript, so the Study page and the agent always read the same state.
+A study is the work behind a research outcome including questions, location, and period. A study can cover several places at once (domains in its scope, and plan steps that run for each). Each study is a folder under the studies folder (`~/HydroClaw` by default). The folder holds data, plan, run records, figures, and drafted manuscript, so the Study page and the agent always read the same state.
 
 ## How a study flows
 
 The Study page has five stages. Each stage shows a status mark, and the **Next** bar at the top of the page names the next action.
 
-1. **Scope.** The places and the period. On the map, a point or a region; through the agent, also stations of any network (stream gages, tide gauges, wells, buoys) and several domains in one study, each question naming the places it uses. Confirm the scope; the planner uses it to pick data and check coverage.
-2. **Data.** The plan lists the data it will fetch. Files you already have are registered in place and never copied.
-3. **Analysis.** Choose an analysis (a ready-made recipe or any capability of the method graph) and build the plan. The plan holds the data steps, the transforms, the analysis method, and the checks of the method's assumptions. Run the whole plan in one call; unchanged steps reuse cached results.
+1. **Scope.** On the map, a point or a region; through the agent, also stations of any network  and several domains in one study, each question naming the places it uses. Confirm the scope; the planner uses it to pick data and check coverage.
+2. **Data.** The plan lists the data it will fetch. Files already available are registered in place and never copied.
+3. **Analysis.** Choose an analysis (a ready-made recipe or any capability of the method graph) and build the plan. The plan holds the data steps, transformations required, analysis method, and checks of the method's assumptions. Run the whole plan in one call; unchanged steps reuse cached results.
 4. **Results.** Key numbers, figures, and quality checks, each traced to a run record in `.hydroclaw/runs/`.
-5. **Manuscript.** HydroClaw writes `Reporting/paper/manuscript.qmd` from the run records: study area, data, methods with parameters and references, results, and data and software availability. The agent writes only the narrative sections (abstract, introduction, discussion, conclusions), then reviews the paper against the evidence.
+5. **Manuscript.** HydroClaw writes `Reporting/paper/manuscript.qmd` from the run records and includes study area, data, methods with parameters and references, results, and data and software availability. The agent writes only the narrative sections (abstract, introduction, discussion, conclusions), then reviews the paper against the evidence. This is **NOT** meant to be a final manuscript and the responsibility on the outcomes needs to be thoroughly verified by the user.
 
 ## Sections of the app
 
@@ -27,7 +27,7 @@ The header has these sections:
 | [Studies](sections/studies.md) | A map of your studies, a table with each study's stage and next step, and **New study** |
 | [Methods](sections/methods.md) | The method graph, a form to add a capability, runnable methods, and agent procedures |
 | [Literature](sections/literature.md) | Recent papers from EarthArXiv, HESS, WRR, and USGS Publications |
-| [Benchmark](sections/benchmark.md) | The benchmark: its settings, data, task checks, run queue, and results; each run is a HydroClaw study |
+| [Benchmark](sections/benchmark.md) | Settings, data, task checks, run queue, and results; each run is a HydroClaw study |
 | Docs | This guide |
 | [Settings](sections/settings.md) | Agent providers, the studies folder and theme, the machine's environment, compute nodes, messaging, and the commit identity and GitHub connection for study version history |
 

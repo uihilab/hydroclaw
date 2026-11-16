@@ -1,0 +1,302 @@
+{
+  "id": "pygem-glacier-projections",
+  "title": "Glacier projections with Bayesian-calibrated PyGEM",
+  "question": "With mass-balance parameters calibrated by MCMC against geodetic mass balance, how do the basin's glaciers and their runoff evolve to 2100 under four CMIP6 scenarios, how much of the spread comes from parameters rather than climate models, and how do the results compare with OGGM?",
+  "workflows": [
+    "pygem-glacier-projections"
+  ],
+  "scope": {
+    "studyArea": [
+      "gage"
+    ],
+    "needs": [
+      "site"
+    ]
+  },
+  "steps": [
+    {
+      "id": "basin",
+      "capability": "geo.basin.delineate",
+      "purpose": "Drainage basin upstream of the gauge (NLDI); write GeoJSON",
+      "params": {
+        "site": "{scope.site}"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "glaciers",
+      "capability": "glacier.basin_inventory",
+      "dependsOn": [
+        "basin"
+      ],
+      "purpose": "Glaciers of the basin found automatically: RGI 6.2 outlines intersected with the basin polygon (at least half of each glacier inside), their RGI ids, areas and the glacierized fraction; ids in the scope (rgi_ids) are used instead when given",
+      "params": {
+        "basin": "{steps.basin.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "version": "62",
+        "min_overlap": 0.5,
+        "min_area_km2": 0.01
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "geodetic",
+      "capability": "fetch.glacier.mass_balance",
+      "dependsOn": [
+        "glaciers"
+      ],
+      "purpose": "Hugonnet et al. (2021) geodetic mass balance 2000-2019 for the same glaciers, the calibration target and a check",
+      "params": {
+        "outlines": "{steps.glaciers.output_file}",
+        "source": "hugonnet2021"
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "calibrate",
+      "capability": "glacier.mass_balance",
+      "dependsOn": [
+        "glaciers"
+      ],
+      "purpose": "MCMC calibration of precipitation factor, temperature bias and degree-day factor of snow per glacier against the Hugonnet et al. (2021) 2000-2019 rate, giving a posterior parameter ensemble (PyGEM container, about 16 GB)",
+      "params": {
+        "outlines": "{steps.glaciers.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "option_calibration": "MCMC",
+        "calibration": "geodetic",
+        "years": [
+          2000,
+          2019
+        ]
+      },
+      "method": "glacier_mb.pygem@container:ghcr.io/pygem-community/pygem",
+      "paperSection": "methods"
+    },
+    {
+      "id": "cmip6",
+      "capability": "fetch.cmip6.subset",
+      "dependsOn": [
+        "glaciers"
+      ],
+      "purpose": "Monthly CMIP6 temperature and precipitation for the eight models over the glaciers, historical and scenario, for PyGEM to bias-adjust to its ERA5 reference",
+      "params": {
+        "source_id": [
+          "GFDL-ESM4",
+          "IPSL-CM6A-LR",
+          "MPI-ESM1-2-HR",
+          "MRI-ESM2-0",
+          "UKESM1-0-LL",
+          "EC-Earth3",
+          "NorESM2-MM",
+          "CESM2"
+        ],
+        "experiment_id": [
+          "historical",
+          "{each.scenario.id}"
+        ],
+        "member_id": [
+          "r1i1p1f1",
+          "r1i1p1f2"
+        ],
+        "variable_id": [
+          "tas",
+          "pr"
+        ],
+        "table_id": "Amon",
+        "geometry": "{steps.glaciers.output_file}",
+        "start": "1980-01-01",
+        "end": "2100-12-31"
+      },
+      "forEach": {
+        "scenario": [
+          "ssp126",
+          "ssp245",
+          "ssp370",
+          "ssp585"
+        ]
+      },
+      "paperSection": "data"
+    },
+    {
+      "id": "projection",
+      "capability": "glacier.runoff",
+      "dependsOn": [
+        "calibrate",
+        "cmip6"
+      ],
+      "purpose": "Glacier mass, area and runoff 2000-2100 for one model and scenario with 50 posterior parameter sets (PyGEM container; 4 scenarios x 8 models = 32 runs)",
+      "params": {
+        "outlines": "{steps.glaciers.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "calibration": "{steps.calibrate.outputs.parameters}",
+        "climate": "{steps.cmip6.output_file}",
+        "scenario": "{each.scenario.id}",
+        "gcm": "{each.gcm.id}",
+        "option_calibration": "MCMC",
+        "nsims": 50,
+        "end_year": 2100
+      },
+      "method": "glacier_runoff.pygem@container:ghcr.io/pygem-community/pygem",
+      "forEach": {
+        "scenario": [
+          "ssp126",
+          "ssp245",
+          "ssp370",
+          "ssp585"
+        ],
+        "gcm": [
+          "GFDL-ESM4",
+          "IPSL-CM6A-LR",
+          "MPI-ESM1-2-HR",
+          "MRI-ESM2-0",
+          "UKESM1-0-LL",
+          "EC-Earth3",
+          "NorESM2-MM",
+          "CESM2"
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "summary",
+      "capability": "glacier.projection_summary",
+      "dependsOn": [
+        "projection"
+      ],
+      "purpose": "Per scenario: volume and area remaining in 2050 and 2100, runoff change, peak-water year per model, ensemble median and 5-95 % range across models and parameter sets",
+      "params": {
+        "files": "{steps.projection[*].output_file}",
+        "geometry": "{steps.projection[*].outputs.geometry}",
+        "smoothing_years": 11,
+        "quantiles": [
+          0.05,
+          0.5,
+          0.95
+        ],
+        "reference_period": [
+          2000,
+          2019
+        ],
+        "horizons": [
+          2050,
+          2100
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "oggm_check",
+      "capability": "glacier.runoff",
+      "dependsOn": [
+        "glaciers"
+      ],
+      "purpose": "OGGM run for the same glaciers under SSP1-2.6 and SSP5-8.5 with MRI-ESM2-0 (OGGM container, 0.8 GB), the cross-implementation check of PyGEM",
+      "params": {
+        "outlines": "{steps.glaciers.output_file}",
+        "rgi_ids": "{scope.rgi_ids?}",
+        "start_year": 2000,
+        "end_year": 2100,
+        "scenario": "{each.scenario.id}",
+        "gcm": "mri-esm2-0_r1i1p1f1"
+      },
+      "method": "glacier_runoff.oggm@container:ghcr.io/oggm/oggm",
+      "optional": true,
+      "forEach": {
+        "scenario": [
+          "ssp126",
+          "ssp585"
+        ]
+      },
+      "paperSection": "results"
+    },
+    {
+      "id": "fig_map",
+      "capability": "figure.map",
+      "dependsOn": [
+        "glaciers",
+        "basin"
+      ],
+      "purpose": "Basin outline with the RGI glaciers found inside it",
+      "params": {
+        "file": "{steps.glaciers.output_file}",
+        "overlay": "{steps.basin.output_file}",
+        "output_name": "basin_glaciers"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_posterior",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "calibrate",
+        "geodetic"
+      ],
+      "purpose": "Posterior distributions of the precipitation factor, temperature bias and degree-day factor, and the posterior mass balance against the geodetic rate",
+      "params": {
+        "file": "{steps.calibrate.output_file}",
+        "other": "{steps.geodetic.output_file}",
+        "kind": "intervals",
+        "panels": [
+          "kp",
+          "tbias",
+          "ddfsnow",
+          "mb_mwea"
+        ],
+        "output_name": "pygem_posterior"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_projection",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "summary"
+      ],
+      "purpose": "Glacier volume, area and runoff to 2100 per scenario: ensemble median with the 5-95 % range",
+      "params": {
+        "file": "{steps.summary.outputs.ensemble}",
+        "kind": "bands",
+        "panels": [
+          "glacier_volume",
+          "glacier_area",
+          "glacier_runoff"
+        ],
+        "group": "scenario",
+        "output_name": "pygem_projections"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_peak",
+      "capability": "figure.multipanel",
+      "dependsOn": [
+        "summary"
+      ],
+      "purpose": "Peak-water year per model and scenario",
+      "params": {
+        "file": "{steps.summary.output_file}",
+        "kind": "strip",
+        "x": "scenario",
+        "y": "peak_water_year",
+        "output_name": "peak_water"
+      },
+      "paperSection": "figures"
+    },
+    {
+      "id": "fig_compare",
+      "capability": "figure.comparison",
+      "dependsOn": [
+        "projection",
+        "oggm_check"
+      ],
+      "purpose": "PyGEM (MRI-ESM2-0) against OGGM glacier volume and runoff under SSP1-2.6 and SSP5-8.5",
+      "params": {
+        "file": "{steps.projection[*].output_file}",
+        "other": "{steps.oggm_check[*].output_file}",
+        "output_name": "pygem_vs_oggm"
+      },
+      "optional": true,
+      "paperSection": "figures"
+    }
+  ]
+}

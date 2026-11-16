@@ -27,7 +27,7 @@ type StageId = 'scope' | 'data' | 'analysis' | 'results' | 'manuscript';
 type Option = {
   kind: 'skill' | 'package'; key: string; runtime: string; method: string; availability: string;
   validated: boolean; established?: boolean; reasons: string[]; citation?: string | null; status?: string;
-  references?: string[]; docs?: string | null;
+  references?: string[]; docs?: string | null; image?: string | null; sizeGB?: number | null; publisher?: string | null;
 };
 type PlanStep = {
   id: string; baseId?: string; each?: Record<string, string> | null; capability: string; label: string; purpose: string | null;
@@ -151,10 +151,14 @@ function PlanGraph({ steps, schedule, selected, onSelect, run, nextRun }: {
     const kind: GraphNode['kind'] = isFetch(s.capability) || dataset ? 'data'
       : !s.chosen ? 'hole' : check ? 'check' : isFigure(s.capability) ? 'output' : 'method';
     const how = s.chosen ? `${s.chosen.method || s.chosen.key} (${s.chosen.runtime})` : 'no implementation yet';
+    // A step that runs a published model image says which, and whether the first run downloads it.
+    const image = s.chosen?.runtime === 'container' && s.chosen.image
+      ? `Runs in ${s.chosen.image.split('@')[0]}${s.chosen.availability === 'ready' ? ' (on this machine)' : s.chosen.sizeGB ? ` (about ${s.chosen.sizeGB} GB, downloaded on first run)` : ' (downloaded on first run)'}`
+      : null;
     const { state, why } = states.get(s.id) || {};
     return { id: s.id, label: dataset || s.label, sub: kind === 'data' ? s.capability : how, kind, state,
-      tag: kind === 'output' ? 'Figure' : kind === 'hole' ? 'No implementation' : undefined,
-      title: [s.label, s.capability, how, s.purpose, critical.has(s.id) ? 'On the longest chain: it sets the run time.' : null,
+      tag: kind === 'output' ? 'Figure' : kind === 'hole' ? 'No implementation' : image ? 'Container' : undefined,
+      title: [s.label, s.capability, how, image, s.purpose, critical.has(s.id) ? 'On the longest chain: it sets the run time.' : null,
         state ? `${state.label}${why ? `. ${why}` : ''}` : null].filter(Boolean).join('\n') };
   });
   const edges = steps.flatMap((s) => (s.dependsOn || []).map((d) => ({ from: d, to: s.id, dashed: s.optional })));

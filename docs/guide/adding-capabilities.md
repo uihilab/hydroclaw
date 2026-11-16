@@ -1,6 +1,6 @@
 # Adding capabilities
 
-When the [method graph](method-graph.md) lacks something you need, you can add it on your own instance. A new capability is checked against the same rules as a contribution to HydroClaw and saved only when it passes. The planner can use it at once.
+When the [method graph](method-graph.md) lacks something needed, the user can add it on their own instance. A new capability is checked against the same rules as a contribution to HydroClaw and saved only when it passes. The planner can use it at once.
 
 There are three places a capability can live:
 
@@ -10,7 +10,7 @@ There are three places a capability can live:
 | User | `~/.hydroclaw/graph/domains/<domain>.json` | Every study on this instance |
 | Core | `compute/graph/domains/<domain>.json` | Everyone, after a pull request |
 
-Ids must be new: an id that already exists in an earlier layer is refused, because earlier layers win on clashes.
+An id that already exists in an earlier layer is refused, because earlier layers win on clashes.
 
 ## Route A: ask the agent in a study
 
@@ -19,7 +19,7 @@ Ids must be new: an id that already exists in an earlier layer is refused, becau
 3. It fixes every error the check returns, then calls `propose_capability` again without `dry_run`.
 4. The entries are written to the study's project layer with `"status": "proposed"`. The agent can now build a plan with the new capability as its goal.
 
-You can start the same request from **Methods** → **Add a capability** → **Draft it with the agent**: choose a study, describe what you need, and select **Send to the study's agent**. The request opens in that study's agent with these steps spelled out.
+The user can start the same request from **Methods** → **Add a capability** → **Draft it with the agent**: choose a study, describe what you need, and select **Send to the study's agent**. The request opens in that study's agent with these steps spelled out.
 
 A capability in a project layer is used in that study's plans. On the Methods page, pick the study in the selector at the top right to see it, marked *this study*; the **Choose an analysis…** list shows only the core and user layers.
 
@@ -42,7 +42,7 @@ A capability in a project layer is used in that study's plans. On the Methods pa
 - A label and a `procedure` of at least 15 words that states the rules the method follows.
 - At least one reference, defined in the same proposal (`doi` or `url`, plus `cite`) or already in `compute/references.bib`.
 - At least one `validation` entry with a `source` and a `kind` of `check_values`, `package_tests`, `published`, or `cross_implementation`.
-- Implementations, if given, need `runtime` (python, r, node, julia, or matlab), `package`, and `function`. A method without one is accepted with a warning: it stays a hole until a package function or an induced skill fills it.
+- Implementations, if given, need `runtime` (python, r, node), `package`, and `function`. A method without one is accepted with a warning: it stays a hole until a package function or an induced skill fills it.
 
 **Variable** (when you add one): a lower-case id, a label, and canonical units in UDUNITS form (`m3 s-1`, or `1` when dimensionless). Give the CF standard name in `cf` when one exists.
 

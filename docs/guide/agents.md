@@ -16,7 +16,7 @@ Open **Settings** → **Agent**. Providers are grouped as follows.
 
 For the three CLIs, HydroClaw registers its `hydroclaw` MCP server: per study for Claude Code, in `~/.codex/config.toml` for Codex, and in `~/.gemini/config/mcp_config.json` for Antigravity CLI (and `~/.gemini/settings.json` for Gemini CLI). Claude Code and Codex also have **Permissions** and **MCP servers** tabs, where you can add other MCP servers for every study.
 
-For a custom endpoint, a local model, or an API-key provider, HydroClaw runs the agent loop itself: it sends the project instructions and the HydroClaw tool list, runs the tools the model calls (HydroClaw tools and project files, no shell), and returns the results. Endpoints are saved in `~/.hydroclaw/endpoints.json` on the HydroClaw host; header values are not sent back to the browser.
+For a custom endpoint, a local model, or an API-key provider, HydroClaw runs the agent loop itself sending the project instructions and the HydroClaw tool list, runs the tools the model calls (HydroClaw tools and project files, no shell), and returns the results. Endpoints are saved in `~/.hydroclaw/endpoints.json` on the HydroClaw host; header values are not sent back to the browser.
 
 
 ## Keeping agent CLIs current
