@@ -1,6 +1,0 @@
-{"at":"2026-10-29T15:21:55.601Z","stage":"analysis","question":"q4","provider":"codex","model":"gpt-6.1-sol (medium)","input":46726,"output":9442,"cacheRead":791424,"cacheCreation":0,"v":2,"weighted":135310}
-{"at":"2026-10-29T15:31:45.229Z","stage":"analysis","question":"q3","provider":"codex","model":"gpt-6.1-sol (medium)","input":44896,"output":6393,"cacheRead":578304,"cacheCreation":0,"v":2,"weighted":109119}
-{"at":"2026-10-29T15:33:46.753Z","stage":"analysis","question":"q3","provider":"codex","model":"gpt-6.1-sol (medium)","input":72177,"output":1868,"cacheRead":383232,"cacheCreation":0,"v":2,"weighted":112368}
-{"at":"2026-10-29T15:35:56.270Z","stage":"manuscript","provider":"codex","model":"gpt-6.1-sol (medium)","input":29640,"output":2361,"cacheRead":379008,"cacheCreation":0,"v":2,"weighted":69902}
-{"at":"2026-10-29T15:36:25.944Z","stage":"manuscript","provider":"codex","model":"gpt-6.1-sol (medium)","input":9558,"output":296,"cacheRead":73472,"cacheCreation":0,"v":2,"weighted":17201}
-{"at":"2026-10-29T15:36:52.172Z","stage":"manuscript","provider":"codex","model":"gpt-6.1-sol (medium)","input":18084,"output":223,"cacheRead":66432,"cacheCreation":0,"v":2,"weighted":24950}

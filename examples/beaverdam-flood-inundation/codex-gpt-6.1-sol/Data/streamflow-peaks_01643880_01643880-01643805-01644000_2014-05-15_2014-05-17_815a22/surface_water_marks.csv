@@ -1,4 +1,0 @@
-site,station_name,lat,lon,in_study_bbox,drainage_area_km2,event_date,peak_discharge_cfs,peak_discharge_cms,peak_stage_ft,peak_stage_m,datum_ft_navd88,datum_m_navd88,datum_code,peak_wse_ft_navd88,peak_wse_m_navd88,event_rank,n_peaks_record,historic_max_cfs,historic_max_stage_ft,n_paired_stage_peaks,rating_a_cfs,rating_b,rating_h0_ft
-01643880,"BEAVERDAM CREEK AT RT 734 NEAR MOUNTVILLE, VA",39.037722,-77.72225,True,122.25,2014-05-16,5650.0,159.99,,,305.91,93.241,NAVD88,,,4,46,22000.0,,0,,,0.0
-01643805,"N F GOOSE CREEK AT RT 729 NEAR LINCOLN, VA",39.072306,-77.683944,True,98.68,2014-05-16,4810.0,136.204,,,294.96,89.904,NAVD88,,,5,48,13500.0,,0,,,0.0
-01644000,"GOOSE CREEK NEAR LEESBURG, VA",39.019553,-77.577492,False,859.88,2014-05-16,11000.0,311.485,,,247.96,75.578,NAVD88,,,26,200,78100.0,,0,,,0.0

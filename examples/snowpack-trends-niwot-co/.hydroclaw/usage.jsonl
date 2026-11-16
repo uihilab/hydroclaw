@@ -1,4 +1,0 @@
-{"at":"2026-11-13T16:45:20.931Z","stage":"scope","provider":"codex","model":"gpt-6.1-sol","input":33334,"output":1667,"cacheRead":181632,"cacheCreation":0,"v":2,"weighted":53164}
-{"at":"2026-11-13T16:50:45.561Z","stage":"analysis","question":"q1","provider":"codex","model":"gpt-6.1-sol","input":37530,"output":9040,"cacheRead":548352,"cacheCreation":0,"v":2,"weighted":101405}
-{"at":"2026-11-13T16:52:54.089Z","stage":"analysis","question":"q1","provider":"codex","model":"gpt-6.1-sol","input":23359,"output":803,"cacheRead":122624,"cacheCreation":0,"v":2,"weighted":36424}
-{"at":"2026-11-13T17:05:42.540Z","stage":"analysis","question":"q1","provider":"codex","model":"gpt-6.1-sol","input":133535,"output":18483,"cacheRead":2170368,"cacheCreation":0,"v":2,"weighted":369055}

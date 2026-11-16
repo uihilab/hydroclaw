@@ -1,3 +1,0 @@
-{"at":"2026-10-29T16:02:40.896Z","stage":"analysis","question":"q3","provider":"gemini","model":"gemini-4-argon-low","input":51593,"output":13993,"cacheRead":165476,"cacheCreation":0,"v":2,"weighted":82134}
-{"at":"2026-10-29T19:26:22.824Z","stage":"manuscript","provider":"gemini","model":"agy default","input":34693,"output":8704,"cacheRead":119516,"cacheCreation":0,"v":2,"weighted":55349}
-{"at":"2026-10-29T19:29:12.004Z","stage":"manuscript","provider":"gemini","model":"agy default","input":70767,"output":7572,"cacheRead":294782,"cacheCreation":0,"v":2,"weighted":107817}
