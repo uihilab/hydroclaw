@@ -9,6 +9,7 @@ import { createRequestId, waitForToolApproval, matchesToolPermission } from './u
 import { ensureProjectSkillLinks } from './projects.js';
 import { writeProjectTemplates } from './templates/index.js';
 import { recordUsage } from './utils/usage.js';
+import { agyHeadroomEnv, geminiCliHeadroomEnv } from './utils/headroom.js';
 
 // Use cross-spawn on Windows for better command execution
 const spawnFunction = process.platform === 'win32' ? crossSpawn : spawn;
@@ -665,6 +666,8 @@ export async function spawnGemini(command, options = {}, ws) {
     delete cleanEnv.TERM_PROGRAM;
     delete cleanEnv.TERM_PROGRAM_VERSION;
     delete cleanEnv.ITERM_SESSION_ID;
+    // Context compression: Antigravity's and Gemini CLI's model requests go through the local Headroom proxy.
+    Object.assign(cleanEnv, backend === 'agy' ? await agyHeadroomEnv(cleanEnv, workingDir) : await geminiCliHeadroomEnv(cleanEnv, workingDir));
     
     const escapedArgs = args.map(a => a.includes(' ') ? `"${a.replace(/"/g, '\\"')}"` : a);
     console.log(`[Gemini] Spawning (YOLO-Control): ${geminiCommand} ${escapedArgs.join(' ')}`);

@@ -15,6 +15,7 @@
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import { openaiCompatHeadroom } from '../utils/headroom.js';
 
 const CONFIG_FILE = path.join(os.homedir(), '.hydroclaw', 'endpoints.json');
 const POLL_MS = 2000;
@@ -180,17 +181,20 @@ async function callJob(ep, prompt, signal, onWait) {
 const JOB_ONLY_PARAMS = ['num_ctx', 'num_predict'];
 
 async function callOpenAI(ep, messages, signal) {
-  const url = `${ep.url.replace(/\/$/, '')}/chat/completions`;
+  // Context compression: known endpoints go through the local Headroom proxy, which forwards to ep.url.
+  const hr = await openaiCompatHeadroom(ep.url, ep.projectPath);
+  const headers = { ...ep.headers, ...(hr?.defaultHeaders || {}) };
+  const url = `${(hr?.baseURL || ep.url).replace(/\/$/, '')}/chat/completions`;
   const params = Object.fromEntries(Object.entries(ep.params || {}).filter(([k]) => !JOB_ONLY_PARAMS.includes(k)));
   const body = { model: ep.model, messages, temperature: 0.2, stream: false, ...params };
   let json;
   try {
-    json = await postJson(url, body, ep.headers, signal);
+    json = await postJson(url, body, headers, signal);
   } catch (e) {
     // Reasoning models (OpenAI o-series, GPT-5) accept only the default temperature.
     if (!/temperature/i.test(e.message) || 'temperature' in params) throw e;
     delete body.temperature;
-    json = await postJson(url, body, ep.headers, signal);
+    json = await postJson(url, body, headers, signal);
   }
   const text = json.choices?.[0]?.message?.content;
   if (typeof text !== 'string') throw new Error(`No message content in the response from ${url}`);

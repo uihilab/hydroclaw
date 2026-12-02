@@ -422,6 +422,60 @@ const CREDENTIALS = {
   noaa_cdo: ['NOAA Climate Data Online', 'NOAA_CDO_TOKEN in .env'],
 };
 
+// Context compression: Headroom's local proxy compresses what Claude and Codex send to their models.
+function HeadroomSection() {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    try {
+      const r = await authenticatedFetch('/api/hydro-plan/headroom');
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'Could not read Headroom');
+      setD(j); setError('');
+    } catch (e) { setError(e.message); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const toggle = async (enabled) => {
+    const r = await authenticatedFetch('/api/hydro-plan/headroom', { method: 'PUT', body: JSON.stringify({ enabled }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) setError(j.error || 'Could not save'); else { setD(j); setError(''); }
+  };
+  const note = 'Headroom (Apache-2.0) runs on this machine and compresses what the agents send to their models: tool results, tables, logs and code, with the originals kept retrievable. Its telemetry is off.';
+  if (!d) return <section><Heading note={note}>Context compression</Heading><p className="text-muted-foreground">{error || 'Checking Headroom…'}</p></section>;
+  const s = d.savings;
+  return (
+    <section>
+      <Heading note={note}>Context compression</Heading>
+      <table className="w-full"><tbody>
+        <tr className="border-b border-border/60">
+          <td className="py-1.5 pr-4 font-medium text-foreground">Headroom</td>
+          <td className={`py-1.5 pr-4 ${d.running ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+            {!d.installed ? <>not installed; set up with: <code>{d.setup}</code></> : !d.enabled ? 'off' : d.running ? `running on port ${d.port}` : 'starts with the first agent message'}
+          </td>
+          <td className="py-1.5 text-right">
+            {d.installed && (
+              <label className="inline-flex cursor-pointer items-center gap-2 text-muted-foreground">
+                <input type="checkbox" className="accent-primary" checked={!!d.enabled} onChange={(e) => toggle(e.target.checked)} />
+                Compress agent context
+              </label>
+            )}
+          </td>
+        </tr>
+        {s && (
+          <tr className="border-b border-border/60">
+            <td className="py-1.5 pr-4 font-medium text-foreground">Saved so far</td>
+            <td className="py-1.5 text-muted-foreground" colSpan={2}>
+              {s.tokensSaved.toLocaleString()} tokens across {s.requests.toLocaleString()} requests, all studies (each study's share is on its Study page)
+            </td>
+          </tr>
+        )}
+      </tbody></table>
+      <p className="mt-2 text-muted-foreground">Every provider's requests go through it (OpenAI-compatible ones at Ollama, LM Studio, Groq, Together, Mistral and Fireworks), and HydroClaw's own tool results are compressed before any agent reads them.</p>
+      {(error || d.error) && <p className="mt-2 text-destructive">{error || d.error}</p>}
+    </section>
+  );
+}
+
 const ENGINE_LABEL = { auto: 'Automatic', docker: 'Docker', podman: 'Podman', apptainer: 'Apptainer', singularity: 'Singularity' };
 const ENGINE_INSTALL = [
   ['Docker Desktop', 'Windows and macOS', 'https://docs.docker.com/desktop/'],
@@ -607,6 +661,7 @@ function EnvironmentSection() {
         </tbody></table>
       </section>
       <ContainersSection refreshKey={infra.checkedAt} />
+      <HeadroomSection />
       <section>
         <Heading note="Used to render the manuscript to .docx and LaTeX. Without them HydroClaw writes .docx and .tex directly.">Documents</Heading>
         <table className="w-full"><tbody>

@@ -20,6 +20,7 @@
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
+import { recordHeadroomSavings } from './headroom.js';
 
 export const STAGES = ['scope', 'data', 'induction', 'analysis', 'manuscript', 'other'];
 const CACHE_READ_WEIGHT = 0.1;
@@ -73,6 +74,8 @@ export async function recordUsage(projectPath, usage) {
     };
     entry.weighted = Math.round(weighted(entry));
     await fs.appendFile(hc(projectPath, 'usage.jsonl'), `${JSON.stringify(entry)}\n`, 'utf8');
+    // What Headroom saved on the study during this turn (.hydroclaw/compression.jsonl).
+    recordHeadroomSavings(projectPath, entry.input + entry.cacheRead + entry.cacheCreation);
   } catch (err) {
     console.error('[usage] record failed:', err.message);
   }

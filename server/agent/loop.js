@@ -225,7 +225,8 @@ export async function runAgent(command, options, writer) {
 
   try {
     if (!projectPath) throw new Error('No project selected');
-    const ep = await resolveEndpoint(provider, { model: options.model, baseUrl: options.baseUrl, apiKey: options.apiKey, endpointId: options.endpointId });
+    // projectPath files the study's Headroom savings (endpoints.js callOpenAI).
+    const ep = { ...(await resolveEndpoint(provider, { model: options.model, baseUrl: options.baseUrl, apiKey: options.apiKey, endpointId: options.endpointId })), projectPath };
     await appendEntries(projectPath, sessionId, [{ type: 'user', provider, model: ep.model, message: { role: 'user', content: command } }]);
     if (isNew) writer.send({ type: 'session-created', sessionId, provider, mode: options.sessionMode || 'research' });
 

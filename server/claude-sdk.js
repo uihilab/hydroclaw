@@ -23,6 +23,7 @@ import { writeProjectTemplates } from './templates/index.js';
 import { recordUsage } from './utils/usage.js';
 
 import { createRequestId, waitForToolApproval, resolveToolApproval as resolvePermApproval, matchesToolPermission } from './utils/permissions.js';
+import { claudeHeadroomEnv } from './utils/headroom.js';
 
 const activeSessions = new Map();
 
@@ -407,6 +408,9 @@ async function queryClaudeSDK(command, options = {}, ws) {
 
     // Map CLI options to SDK format
     const sdkOptions = mapCliOptionsToSDK(options);
+    // Context compression: Claude's requests go through the local Headroom proxy when it runs.
+    const headroomEnv = await claudeHeadroomEnv({ ...process.env, ...(sdkOptions.env || {}) }, projectDir);
+    if (headroomEnv) sdkOptions.env = headroomEnv;
 
     // Load MCP configuration. Isolated sessions get only HydroClaw's server
     // (or none without the scaffold), never the user's other servers.

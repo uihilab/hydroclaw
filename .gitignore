@@ -168,6 +168,8 @@ __pycache__
 compute/.venv/
 # Private R package library for compute skills (see scripts/setup-r-env.js)
 compute/.Rlib/
+# Headroom, the agents' context-compression proxy (see scripts/setup-headroom.js)
+compute/.headroom/
 # Reference packages used only by the validation suite
 validation/.venv/
 

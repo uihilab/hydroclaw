@@ -36,7 +36,7 @@ type PlanStep = {
 };
 type Hole = { capability: string; step: string; purpose: string | null; candidates: { source: string; function: string; doc?: string | null }[] };
 type StageUsage = { weighted: number; budget: number | null; turns: number };
-type Usage = { total: number; remaining: number; budget: { total: number; source: string }; byStage: Record<string, StageUsage> };
+type Usage = { total: number; remaining: number; budget: { total: number; source: string }; byStage: Record<string, StageUsage>; compression?: { tokensSaved: number; requests: number; percent: number } | null };
 type InducedSkill = { id: string; scope: string; status: string; capabilities: string[]; source: { repo?: string | null; path?: string | null; commit?: string; function?: string } | null; validation?: { result: string; value: string } | null };
 type DatasetInfo = { id: string; scope: string; format: string; files: number; sizeGB: number | null; variables: string[] };
 type KeyResult = { label: string; value: string; detail?: string | null };
@@ -1272,6 +1272,11 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
                 </span>
                 <span>{Object.entries(study.usage.byStage).filter(([, v]) => v.weighted > 0).map(([k, v]) => `${k === 'other' ? 'not tied to a stage' : k} ${Math.round(v.weighted / 1000)}K`).join(' · ')}</span>
               </div>
+              {study.usage.compression && study.usage.compression.tokensSaved > 0 && (
+                <div className="text-xs text-muted-foreground" title="Headroom compresses what the agents send to their models and HydroClaw's own tool results. The tokens above are what the models counted after compression.">
+                  Saved by Headroom: {study.usage.compression.tokensSaved.toLocaleString()} tokens ({study.usage.compression.percent}% of what the agents would have sent)
+                </div>
+              )}
               <div className="h-1 overflow-hidden bg-muted">
                 <div className={`h-full ${study.usage.total / study.usage.budget.total > 0.9 ? 'bg-red-500' : study.usage.total / study.usage.budget.total > 0.7 ? 'bg-amber-500' : 'bg-primary'}`}
                   style={{ width: `${Math.min(100, (100 * study.usage.total) / study.usage.budget.total)}%` }} />

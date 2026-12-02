@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import crypto from 'crypto';
+import { openaiCompatHeadroom } from './utils/headroom.js';
 
 // Map provider ID to default base URL
 const PROVIDER_BASE_URLS = {
@@ -49,7 +50,8 @@ export async function queryOpenAICompatible(prompt, options, ws) {
   const envKeyName = PROVIDER_API_KEY_ENV[provider];
   const apiKey = customApiKey || (envKeyName && process.env[envKeyName]) || 'ollama'; // Ollama accepts any non-empty string
 
-  const client = new OpenAI({ baseURL, apiKey });
+  // Context compression: known endpoints go through the local Headroom proxy, which forwards to baseURL.
+  const client = new OpenAI({ baseURL, apiKey, ...((await openaiCompatHeadroom(baseURL, cwd)) || {}) });
 
   // Build message history
   const messages = [

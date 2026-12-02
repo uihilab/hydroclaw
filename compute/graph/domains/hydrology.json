@@ -201,7 +201,7 @@
       "label": "Model parameter calibration by global optimization against observations, with held-out evaluation years",
       "family": "models",
       "in": {
-        "file": "series<*,$s>[$v]",
+        "file": "series<*,$s>[precipitation,air_temperature]",
         "observed": "series<*,$s>[$w]"
       },
       "out": {
@@ -272,7 +272,7 @@
       "label": "Global sensitivity of a model's output and skill to its parameters (Morris elementary effects, Sobol indices)",
       "family": "models",
       "in": {
-        "file": "series<*,$s>[$v]",
+        "file": "series<*,$s>[precipitation,air_temperature]",
         "observed": {
           "type": "series<*,$s>[$w]",
           "optional": true

@@ -63,6 +63,7 @@ import { registerSource, listSources, inspectSource, registerSkills, validateSki
 import { saveRecipe } from '../utils/planner.js';
 import { proposeCapability } from '../utils/proposals.js';
 import { readManuscript, writeSection, saveNote, approveSection } from '../utils/manuscript.js';
+import { headroomStatus, writeHeadroomSettings, headroomProjectSavings } from '../utils/headroom.js';
 
 const router = express.Router();
 
@@ -89,6 +90,15 @@ router.get('/containers/jobs', (req, res) => {
 
 router.put('/containers/settings', (req, res) => {
   try { res.json(writeContainerSettings(req.body || {})); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// Settings → Environment → Context compression (Headroom).
+router.get('/headroom', async (req, res) => {
+  try { res.json(await headroomStatus()); } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+router.put('/headroom', async (req, res) => {
+  try { writeHeadroomSettings(req.body || {}); res.json(await headroomStatus()); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 router.post('/containers/stage', (req, res) => {
@@ -452,7 +462,10 @@ router.post('/decision', async (req, res) => {
 router.get('/study', async (req, res) => {
   const bad = await checkProjectPath(req.query.projectPath);
   if (bad) return res.status(400).json({ error: bad });
-  res.json(await readStudy(req.query.projectPath, { question: req.query.question || undefined, predict: req.query.predict === '1' }));
+  const study = await readStudy(req.query.projectPath, { question: req.query.question || undefined, predict: req.query.predict === '1' });
+  // For the Study page only (get_study leaves it out): what Headroom saved on this study.
+  if (study?.usage) study.usage.compression = await headroomProjectSavings(req.query.projectPath).catch(() => null);
+  res.json(study);
 });
 
 // The study task list derived from the plan (.pipeline/tasks/tasks.json);

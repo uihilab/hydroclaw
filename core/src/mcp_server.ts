@@ -7,6 +7,7 @@ import {
   registerSkills, retrieveMethods, findApps, validateSkill, promoteSkill, setReferences, saveRecipe, setBudget, describeCapability, traceOutput,
   proposeCapability, notifyUser, listComputeNodes, findSites, getFacts,
 } from './HydroClient.js';
+import { compressToolResult, retrieveOriginal } from './compress.js';
 
 // HydroClaw's MCP surface. It is a thin client over the server's REST API
 // (/api/hydro-plan, /api/hydro-fetch, /api/hydro-swarm), so a dedicated
@@ -28,10 +29,13 @@ const text = (value: unknown, isError = false) => ({
   ...(isError ? { isError: true } : {}),
 });
 
-const run = async (fn: () => Promise<any>) => {
+// Large results are compressed through Headroom (compress.ts); errors and retrieved originals are not.
+const run = async (fn: () => Promise<any>, tool = '', args?: unknown) => {
   try {
     const value = await fn();
-    return text(value, value && typeof value === 'object' && value.ok === false);
+    const isError = !!(value && typeof value === 'object' && value.ok === false);
+    const out = typeof value === 'string' ? value : JSON.stringify(value);
+    return text(isError || tool === 'headroom_retrieve' ? out : await compressToolResult(tool, args, out), isError);
   } catch (e: any) {
     return text({ ok: false, error: e.message }, true);
   }
@@ -43,6 +47,12 @@ const goalShape = z.object({ capability: z.string().optional(), type: z.string()
 type Tool = { name: string; description: string; shape: z.ZodRawShape; handler: (a: any) => Promise<any>; core?: boolean };
 
 const TOOLS: Tool[] = [
+  {
+    name: "headroom_retrieve", core: true,
+    description: "The full content behind a <<ccr:HASH,…>> marker in a compressed HydroClaw result.",
+    shape: { hash: z.string().describe("The HASH in the marker.") },
+    handler: ({ hash }) => retrieveOriginal(hash),
+  },
   // ── Core ──────────────────────────────────────────────────────────────────
   {
     name: "get_study", core: true,
@@ -331,7 +341,7 @@ function matchTools(query: string) {
 }
 
 for (const t of ALL ? TOOLS : TOOLS.filter((x) => x.core)) {
-  server.tool(t.name, t.description, t.shape, (a: any) => run(() => t.handler(a)));
+  server.tool(t.name, t.description, t.shape, (a: any) => run(() => t.handler(a), t.name, a));
 }
 
 if (!ALL) {
@@ -351,7 +361,7 @@ if (!ALL) {
         return { ok: false, error: parsed.error.issues.map((i) => `${i.path.join('.') || 'args'}: ${i.message}`).join('; ') + hint, args: signature(t.shape) };
       }
       return t.handler(parsed.data);
-    }));
+    }, tool, args));
 }
 
 async function main() {

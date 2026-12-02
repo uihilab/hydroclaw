@@ -32,6 +32,7 @@
         "build": "vite build",
         "preview": "vite preview",
         "typecheck": "tsc --noEmit -p tsconfig.json",
+        "setup:headroom": "node scripts/setup-headroom.js",
         "docs:css": "tailwindcss -c scripts/docs-theme/tailwind.config.mjs -i scripts/docs-theme/input.css -o docs-theme/assets/hydroclaw.css --minify",
         "test:hydro-plan": "playwright test test/hydro-plan-api.spec.ts",
         "start": "npm run build && npm run server",

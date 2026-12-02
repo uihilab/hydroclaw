@@ -85,6 +85,7 @@ import { IS_PLATFORM } from './constants/config.js';
 import { originGuard, originAllowed, upgradeAllowed } from './utils/originGuard.js';
 import { resolveCursorCliCommand, isCursorLoginCommand, isGeminiLoginCommand, normalizeCursorLoginCommand } from './utils/cursorCommand.js';
 import { claudeShellInvocation, withClaudeCli } from './utils/claudeCli.js';
+import { warmHeadroom } from './utils/headroom.js';
 
 // File system watchers for provider project/session folders
 const PROVIDER_WATCH_PATHS = [
@@ -2736,6 +2737,7 @@ async function startServer() {
         }
 
         server.listen(PORT, HOST, async () => {
+            warmHeadroom(); // context compression proxy for the agents, when installed and on
             const appInstallPath = path.join(__dirname, '..');
             const vitePort = process.env.VITE_PORT || 5200;
 

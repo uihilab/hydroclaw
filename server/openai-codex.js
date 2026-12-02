@@ -21,6 +21,7 @@ import os from 'os';
 import { fileURLToPath } from 'url';
 import { recordUsage } from './utils/usage.js';
 import { freshStudyTurn, withHandoff, linkThread } from './utils/freshTurns.js';
+import { codexHeadroomConfig } from './utils/headroom.js';
 
 const version = (v) => String(v || '').match(/\d+/g)?.slice(0, 3).map(Number) || [0, 0, 0];
 const newer = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
@@ -375,7 +376,8 @@ export async function queryCodex(command, options = {}, ws) {
     codex = new Codex({
       ...(apiKey ? { apiKey } : {}),
       ...(codexPath ? { codexPathOverride: codexPath } : {}),
-      config: { mcp_servers: { hydroclaw: { ...hydroclawServer, default_tools_approval_mode: 'approve' } } },
+      // Context compression: Codex's model requests go through the local Headroom proxy when it runs.
+      config: { ...(await codexHeadroomConfig(workingDirectory)), mcp_servers: { hydroclaw: { ...hydroclawServer, default_tools_approval_mode: 'approve' } } },
     });
 
     // Thread options with sandbox and approval settings

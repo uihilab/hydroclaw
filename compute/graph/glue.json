@@ -10,7 +10,8 @@
   "qaqc": "Completeness, ranges, gap filling",
   "diagnostics": "Tests of method assumptions: trend, change point, autocorrelation, normality, goodness of fit",
   "figures": "Standard figures",
-  "scope": "The study scope (sites, area) as typed geometry"
+  "scope": "The study scope (sites, area) as typed geometry",
+  "data": "Range reads of large gridded and model datasets (Zarr, NetCDF/HDF5, GRIB2, COG): only the area, period and variables a step needs"
  },
  "capabilities": {
   "fetch.nwm.retrospective": {
