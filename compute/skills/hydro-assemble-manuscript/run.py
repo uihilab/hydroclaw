@@ -25,6 +25,7 @@ Outputs in Reporting/paper/:
 Params: title, authors (JSON list), journal (generic|agu|copernicus), output_dir, render (true)
 """
 import csv
+import hashlib
 import json
 import math
 import os
@@ -278,15 +279,35 @@ def result_block(step, project):
         return typed_block(r)
     if cap == 'frequency.flood.annual':
         rows = read_csv(r.get('output_file', ''), project) or []
+
+        def num(v):
+            """A number, or None for an empty or missing value (a method that gives no confidence limits)."""
+            try:
+                return float(v) if v not in (None, '') else None
+            except (TypeError, ValueError):
+                return None
         q100 = next((x for x in rows if x.get('return_period_yr') in ('100', '100.0')), None)
-        text = (f"The fitted distribution ({r.get('method', '')}) gives a 100-year flood of {fmt(float(q100['flow_cfs']))} cfs "
-                f"({fmt(r.get('confidence_level', 0.9) * 100 if isinstance(r.get('confidence_level'), (int, float)) else 90)}% limits "
-                f"{fmt(float(q100['ci_low_cfs']))}–{fmt(float(q100['ci_high_cfs']))} cfs) from {r.get('n_years')} water years."
-                if q100 else '')
+        has_ci = any(num(x.get('ci_low_cfs')) is not None and num(x.get('ci_high_cfs')) is not None for x in rows)
+        method = r.get('method') or (step['record'].get('params') or {}).get('method_id', '')
+        years = r.get('n_years') or r.get('years')
+        text = ''
+        if q100 and num(q100.get('flow_cfs')) is not None:
+            level = r.get('confidence_level') if isinstance(r.get('confidence_level'), (int, float)) else 0.9
+            limits = (f" ({fmt(level * 100)}% limits {fmt(num(q100['ci_low_cfs']))}–{fmt(num(q100['ci_high_cfs']))} cfs)"
+                      if num(q100.get('ci_low_cfs')) is not None and num(q100.get('ci_high_cfs')) is not None else '')
+            text = (f"The fitted distribution{f' ({method})' if method else ''} gives a 100-year flood of "
+                    f"{fmt(num(q100['flow_cfs']))} cfs{limits}{f' from {years} water years' if years else ''}.")
         table = None
         if rows:
-            table = ['| Return period (yr) | Discharge (cfs) | Lower limit (cfs) | Upper limit (cfs) |', '|---:|---:|---:|---:|']
-            table += [f"| {x['return_period_yr']} | {fmt(float(x['flow_cfs']))} | {fmt(float(x['ci_low_cfs']))} | {fmt(float(x['ci_high_cfs']))} |" for x in rows]
+            # Confidence-limit columns only when the method computed them.
+            head = '| Return period (yr) | Discharge (cfs) |' + (' Lower limit (cfs) | Upper limit (cfs) |' if has_ci else '')
+            table = [head, '|---:|---:|' + ('---:|---:|' if has_ci else '')]
+            for x in rows:
+                cells = [str(x.get('return_period_yr', '')), fmt(num(x.get('flow_cfs')))]
+                if has_ci:
+                    cells += [fmt(num(x.get('ci_low_cfs'))) if num(x.get('ci_low_cfs')) is not None else '—',
+                              fmt(num(x.get('ci_high_cfs'))) if num(x.get('ci_high_cfs')) is not None else '—']
+                table.append('| ' + ' | '.join(cells) + ' |')
             table = '\n'.join(table)
         return text, table
     if cap == 'trend.monotonic':
@@ -342,7 +363,7 @@ def result_block(step, project):
 
 # ── Manuscript text ────────────────────────────────────────────────────────────
 def slot(name, existing, placeholder):
-    body = existing.get(name, f"*[{placeholder}]*")
+    body = existing.get(name, SLOT_DEFAULTS.get(name) or f"*[{placeholder}]*")
     return f"<!-- SLOT:{name} -->\n{body}\n<!-- /SLOT:{name} -->"
 
 
@@ -367,11 +388,48 @@ AGENT_SLOTS = {
     'results': 'Results: drafted by the agent from facts.md, approved by the author',
 }
 AUTHOR_SLOTS = {
-    'abstract': "Abstract: the author's, written last",
-    'introduction': "Introduction: the author's (motivation, prior work, gap, objective)",
-    'discussion': "Discussion: the author's (interpretation against prior studies, limitations, implications)",
-    'conclusions': "Conclusions: the author's",
+    'highlights': "Highlights: three to five findings of 85 characters at most, each with its number (Elsevier journals)",
+    'abstract': "Abstract: the author's, written last, 150 words at most",
+    'keywords': "Keywords: five to ten terms separated by semicolons",
+    'introduction': "Introduction: the author's (problem, what is known, gap, objectives, case studies)",
+    'discussion': "Discussion: the author's (what the case studies show, comparison with prior studies, mechanisms, implications, Limitations)",
+    'conclusions': "Conclusions: the author's (findings with their numbers, what they change, Future work)",
+    'acknowledgments': "Acknowledgments: data providers by name and program, computing resources [AUTHORS TO CONFIRM]",
+    'funding': "Funding: grant numbers, or that the research received no specific grant [AUTHORS TO CONFIRM]",
+    'competing': "Declaration of competing interest [AUTHORS TO CONFIRM]",
+    'credit': "CRediT authorship contribution statement: each author's roles [AUTHORS TO CONFIRM]",
 }
+# Back-matter slots that take a standard sentence until the author writes their own.
+SLOT_DEFAULTS = {
+    'competing': 'The authors declare that they have no known competing financial interests or personal relationships that could '
+                 'have appeared to influence the work reported in this paper. [AUTHORS TO CONFIRM]',
+}
+AGENT_NAMES = {'claude': 'Claude (Anthropic)', 'codex': 'Codex (OpenAI)', 'gemini': 'Gemini (Google)'}
+
+
+def genai_declaration(project):
+    """The generative-AI declaration from what the study recorded: the agents and models in .hydroclaw/usage.jsonl."""
+    used = {}
+    path = project / '.hydroclaw' / 'usage.jsonl'
+    for line in (path.read_text(encoding='utf-8').splitlines() if path.exists() else []):
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        # provider is "claude", "codex", "gemini", or "<api provider>:<model>" for HydroClaw's own agent loop
+        provider, _, loop_model = str(e.get('provider') or '').partition(':')
+        if not provider:
+            continue
+        name = AGENT_NAMES.get(provider, provider)
+        model = str(e.get('model') or loop_model or '')
+        used.setdefault(name, set())
+        model = re.sub(r'^(agy|codex|claude)\s+', '', model.split('[')[0]).strip()
+        if model and model.lower() not in ('default', 'auto'):
+            used[name].add(model)
+    tools = series([f"{n} ({', '.join(sorted(m))})" if m else n for n, m in sorted(used.items())]) if used else 'AI agents'
+    return (f"During the preparation of this work the authors used HydroClaw [@HydroClaw], an agentic research environment, with {tools} "
+            'to plan the analysis, retrieve data, write and run analysis scripts, and draft sections of the manuscript. After using these '
+            'tools, the authors reviewed and edited the content as needed and take full responsibility for the content of the publication.')
 
 
 def graph_dataset_for(source, request, gds):
@@ -562,6 +620,99 @@ def numbers_in(v, out):
     return out
 
 
+def parse_md_table(md):
+    """(header, rows) of the first markdown table in md, or None."""
+    lines = [ln.strip() for ln in str(md or '').splitlines() if ln.strip().startswith('|')]
+    if len(lines) < 3 or not re.fullmatch(r'\|[\s:\-|]+\|', lines[1]):
+        return None
+    cells = lambda ln: [c.strip() for c in ln.strip('|').split('|')]
+    return cells(lines[0]), [cells(ln) for ln in lines[2:]]
+
+
+def md_table_text(header, rows):
+    num = lambda c: bool(re.fullmatch(r'[-−]?[\d,]+(\.\d+)?%?|—', c or ''))
+    align = ['---:' if rows and all(num(r[i]) for r in rows if i < len(r)) else '---' for i in range(len(header))]
+    return '\n'.join(['| ' + ' | '.join(header) + ' |', '|' + '|'.join(align) + '|'] + ['| ' + ' | '.join(r) + ' |' for r in rows])
+
+
+def _num(c):
+    try:
+        return float(str(c).replace(',', '').replace('−', '-'))
+    except ValueError:
+        return None
+
+
+def merge_fanout(facts_steps):
+    """Steps fanned out over places (ids <step>__<place>) merged into one result per step: a sentence across the
+    places, one table with a row per place (the members' tables pivoted when they share their first column, e.g.
+    discharge by return period), and their complete tables stacked into one long table for the supplement."""
+    groups, order = {}, []
+    for x in facts_steps:
+        sid = str(x['step'])
+        key = (x['question'], sid.split('__')[0], x['capability']) if '__' in sid and not x['figure'] else None
+        if key is None:
+            order.append(x)
+            continue
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(x)
+    out = []
+    for item in order:
+        if not isinstance(item, tuple):
+            out.append(item)
+            continue
+        members = groups[item]
+        if len(members) == 1:
+            out.append(members[0])
+            continue
+        question, group, cap = item
+        ids = [str(m['step']).split('__', 1)[1] for m in members]
+        place = 'Site' if all(re.fullmatch(r'\d{8,15}', i) for i in ids) else 'Place'
+        parsed = [parse_md_table(m['tables'][0]['markdown']) if m['tables'] else None for m in members]
+        main, supp, sentence, derived = [], [], '', []
+        if all(parsed):
+            heads = {tuple(p[0]) for p in parsed}
+            keys = {tuple(r[0] for r in p[1]) for p in parsed}
+            if len(heads) == 1:
+                header = list(next(iter(heads)))
+                # The complete tables, one row per place and key, for the supplement.
+                supp.append({'caption': 'all places', 'markdown': md_table_text([place] + header, [[i] + r for i, p in zip(ids, parsed) for r in p[1]])})
+                if len(keys) == 1 and len(header) >= 2:
+                    # Keys as written for a reader: 100.0 → 100.
+                    ks = [fmt(int(_num(k))) if _num(k) is not None and float(_num(k)).is_integer() else k for k in next(iter(keys))]
+                    rows = [[i] + [r[1] for r in p[1]] for i, p in zip(ids, parsed)]
+                    main.append({'caption': f"{header[1]} by {header[0][:1].lower() + header[0][1:]}, one row per {place.lower()}",
+                                 'markdown': md_table_text([place] + ks, rows)})
+                    # The sentence: the spread across places of the value at key 100 when present, else the middle key.
+                    col = next((j for j, k in enumerate(ks) if _num(k) == 100), len(ks) // 2)
+                    vals = sorted(v for v in (_num(r[col + 1]) for r in rows) if v is not None)
+                    if vals:
+                        med = vals[len(vals) // 2] if len(vals) % 2 else (vals[len(vals) // 2 - 1] + vals[len(vals) // 2]) / 2
+                        derived.extend([vals[0], vals[-1], med, float(len(ids))])
+                        name_unit = lambda h: (re.match(r'^(.*?)\s*\(([^)]+)\)\s*$', h) or re.match(r'^(.*)()$', h)).groups()
+                        (vname, vunit), (kname, kunit) = name_unit(header[1]), name_unit(header[0])
+                        u = f" {vunit}" if vunit else ''
+                        sentence = (f"Across the {len(ids)} {place.lower()}s, the {vname.lower()} at a {kname.lower()} of {ks[col]}"
+                                    f"{f' {kunit}' if kunit else ''} ranged from {fmt(vals[0])} to {fmt(vals[-1])}{u} (median {fmt(med)}{u}).")
+        if not main:
+            # Tables that do not line up: one long table (place column added) in the main text only when short.
+            stacked = [[i] + r for i, p in zip(ids, parsed) if p for r in p[1]]
+            header = [place] + (parsed[0][0] if parsed[0] else ['Result'])
+            if stacked:
+                (main if len(stacked) <= 40 else supp).append({'caption': 'all places', 'markdown': md_table_text(header, stacked)})
+        if not sentence and (main or any(m['sentence'] for m in members)):
+            sentence = f"Computed for {len(ids)} {place.lower()}s ({', '.join(ids[:4])}{', …' if len(ids) > 4 else ''}); the table gives each."
+        first = members[0]
+        out.append({**first, 'step': f"{group} ({len(ids)} {place.lower()}s)", 'sentence': sentence, 'tables': main,
+                    'supplement_tables': supp, 'places': ids, 'record': [m['record'] for m in members],
+                    'output_folder': [m['output_folder'] for m in members],
+                    # the members' numbers plus the summary's (range, median, count), so the number check knows them
+                    'numbers': [n for m in members for n in (m.get('numbers') or [])] + derived,
+                    'place_sentences': {i: m['sentence'] for i, m in zip(ids, members) if m['sentence']}})
+    return out
+
+
 def build(project, out_dir, title, authors, journal, target_words=10000):
     brief = load_json(project / 'workflow_brief.json', {}) or {}
     scope = brief.get('scope') or {}
@@ -612,6 +763,11 @@ def build(project, out_dir, title, authors, journal, target_words=10000):
         facts_steps.append({'question': s['question'], 'step': s['step'], 'what': prose(s['purpose']) or labels.get(cap, cap), 'capability': cap,
                             'method': key, 'sentence': para, 'tables': [{'caption': c, 'markdown': t} for t, c in tables], 'figure': fig,
                             'output_folder': params.get('output_dir'), 'record': rec.get('_record'), 'numbers': numbers_in(res, [])})
+
+    # One step fanned out over places (ids <step>__<place>) is one result, not one per place.
+    facts_steps = merge_fanout(facts_steps)
+    results = [(x['question'], x['what'], x['sentence'], [(t['markdown'], t['caption']) for t in x['tables']])
+               for x in facts_steps if (x['sentence'] or x['tables']) and not x['figure']]
 
     places = []
     for s in steps:
@@ -699,6 +855,14 @@ def build(project, out_dir, title, authors, journal, target_words=10000):
                 F += [t['markdown'], '', f": {x['what']}{f' ({t['caption']})' if t['caption'] else ''}", '']
             if x['figure']:
                 F += [f"Figure `{x['figure']['id']}`: embed as `![<caption>]({x['figure']['path']}){{#{x['figure']['id']}}}`; refer to it as `@{x['figure']['id']}`", '']
+    repro = reproduction_rows(project)
+    supp = supplement_qmd(title, authors, datasets, steps, facts_steps, decisions, software, repro,
+                          '\n'.join(existing_slots(out_dir / 'manuscript.qmd').values()), B)
+    if supp[1]:
+        F += ['## Supplementary material', '',
+              'Reporting/paper/supplementary.qmd holds the complete records below. Cite them by number where the main text '
+              'summarizes them ("Supplementary Table S2"), never by section, and do not repeat their contents in the text.', '']
+        F += [f"- {label}: {cap}" for label, cap in supp[1]] + ['']
     F += ['## References available', '',
           'Key, in-text forms (parenthetical; narrative), and the APA 7 reference. Other works must be verified and added to Reporting/paper/references.bib before they are cited.', '']
     for k in B.ordered(cited):
@@ -713,10 +877,13 @@ def build(project, out_dir, title, authors, journal, target_words=10000):
     # The manuscript: agent-drafted and author sections as slots, availability from the records.
     qmd_path = out_dir / 'manuscript.qmd'
     slots = existing_slots(qmd_path)
-    L = ['---', f'title: "{title}"', 'author:'] + [f'  - name: "{a}"' for a in (authors or ['Author Name'])]
+    # Front matter, the narrative sections, then the back matter in the Elsevier order (house blueprint).
+    L = ['---', f'title: "{title}"', 'author:'] + [f'  - name: "{a}"' for a in (authors or ['[AUTHORS TO CONFIRM]'])]
     L += [f'date: "{date.today().isoformat()}"', 'bibliography: references.bib', 'csl: apa.csl', 'link-citations: true',
-          'format:', '  docx: default', '  pdf:', '    documentclass: article', '---', '',
+          'format:', '  docx:', '    reference-doc: reference.docx', '  pdf:', '    documentclass: article', '---', '',
+          '## Highlights {.unnumbered}', '', slot('highlights', slots, AUTHOR_SLOTS['highlights']), '',
           '## Abstract {.unnumbered}', '', slot('abstract', slots, AUTHOR_SLOTS['abstract']), '',
+          '## Keywords {.unnumbered}', '', slot('keywords', slots, AUTHOR_SLOTS['keywords']), '',
           '## Introduction', '', slot('introduction', slots, AUTHOR_SLOTS['introduction']), '',
           '## Study Area and Data', '', slot('data', slots, AGENT_SLOTS['data']), '',
           '## Methods', '', slot('methods', slots, AGENT_SLOTS['methods']), '',
@@ -724,15 +891,113 @@ def build(project, out_dir, title, authors, journal, target_words=10000):
           '## Discussion', '', slot('discussion', slots, AUTHOR_SLOTS['discussion']), '',
           '## Conclusions', '', slot('conclusions', slots, AUTHOR_SLOTS['conclusions']), '',
           '## Data Availability', '', data_availability(datasets, B), '',
-          '## Software and Code Availability', '', software_availability(software, runtimes, packages, commit), '']
-    repro = reproduction_rows(project)
+          '## Software and Code Availability', '', software_availability(software, runtimes, packages, commit), '',
+          '## Acknowledgments', '', slot('acknowledgments', slots, AUTHOR_SLOTS['acknowledgments']), '',
+          '## Funding', '', slot('funding', slots, AUTHOR_SLOTS['funding']), '',
+          '## Declaration of Competing Interest', '', slot('competing', slots, AUTHOR_SLOTS['competing']), '',
+          '## Declaration of Generative AI and AI-Assisted Technologies', '', genai_declaration(project), '',
+          '## CRediT Authorship Contribution Statement', '', slot('credit', slots, AUTHOR_SLOTS['credit']), '',
+          '## References', '', '::: {#refs}', ':::', '']
+    return '\n'.join(L), cited, figures, results, (facts_md, facts_json), B, supp
+
+
+SKIP_PARAMS = {'output_dir', 'script', 'inputs', 'project_path', 'node', 'node_options'}
+
+
+def param_text(v):
+    if isinstance(v, (dict, list)):
+        v = json.dumps(v, ensure_ascii=False, default=str)
+    v = str(v).replace('|', '/').replace('\n', ' ')
+    return v if len(v) <= 90 else v[:87] + '…'
+
+
+def supplement_qmd(title, authors, datasets, steps, facts_steps, decisions, software, repro, slots_text, B):
+    """The supplementary material, derived from the run records: complete records the main text summarizes and
+    never a second description of the study (house rule). Tables and figures are numbered S1, S2, … in order."""
+    L = ['---', f'title: "Supplementary Material for: {title}"', 'author:'] + [f'  - name: "{a}"' for a in (authors or ['[AUTHORS TO CONFIRM]'])]
+    L += ['bibliography: references.bib', 'csl: apa.csl', 'format:', '  docx:', '    reference-doc: reference.docx', '---', '',
+          '## Author notes {.unnumbered}', '',
+          'This supplement was compiled from the study\'s run records and holds the complete records that the main text summarizes: '
+          'every dataset request, the parameters of every analysis step, the analysis decisions, the full result tables, the '
+          'software versions, and the figures the main text does not show. The main text cites its tables and figures by number '
+          '(Supplementary Table S1). Check each caption, remove the records the paper does not need, and delete this note before '
+          'submission.', '']
+    n = 0
+    sections = 0
+
+    def sec(name):
+        nonlocal sections
+        sections += 1
+        return f'## S{sections}. {name}'
+
+    index = []  # (how the main text cites it, caption), for the facts sheet
+
+    def table(head, rows, caption, aligns=None):
+        nonlocal n
+        n += 1
+        index.append((f'Supplementary Table S{n}', caption))
+        al = aligns or ['---'] * len(head)
+        return ['| ' + ' | '.join(head) + ' |', '|' + '|'.join(al) + '|'] + ['| ' + ' | '.join(str(c) for c in r) + ' |' for r in rows] \
+            + ['', f": {caption} {{#tbl-s{n}}}", '']
+
+    if datasets:
+        L += [sec('Data records'), '',
+              'Each dataset the analysis used is listed with the request sent to its provider, the period covered, the date of '
+              'retrieval and the number of records received, so that every input can be requested again.', '']
+        L += table(['Dataset', 'Provider', 'Request', 'Period', 'Retrieved', 'Records', 'Citation'],
+                   [[d['label'] or d['source'], d['provider'] or '—', param_text(request_text(d['request'])), period_text(d['period']),
+                     (d['retrieved'] or '')[:10], d['records'] if d['records'] is not None else '—',
+                     '; '.join(f"[@{k}]" for k in d['references']) or '—'] for d in datasets],
+                   'Datasets retrieved for the study, with their requests, periods, retrieval dates and record counts.',
+                   ['---', '---', '------', '---', '---', '--:', '---'])
+    rows = []
+    for s in steps:
+        params = (s['record'].get('params') or {})
+        shown = '; '.join(f"{k} = {param_text(v)}" for k, v in params.items() if k not in SKIP_PARAMS and v not in (None, '', [], {}))
+        if shown:
+            rows.append([s['question'].upper(), str(s['step']), prose(s['purpose']) or s['capability'] or '', shown])
+    if rows:
+        L += [sec('Analysis settings'), '',
+              'The settings of every analysis step are listed in the order the analysis ran, so that each result can be reproduced '
+              'with the values that produced it.', '']
+        L += table(['Question', 'Step', 'Purpose', 'Settings'], rows, 'Settings of each analysis step.', ['---', '---', '----', '--------'])
+    if decisions:
+        L += [sec('Analysis decisions'), '',
+              'The choices made while the analysis was planned and run are listed with their reasons and the question they apply to.', '']
+        L += table(['Question', 'Decision', 'Reason'], [[(d.get('question') or 'all').upper(), param_text(d.get('what') or ''), param_text(d.get('why') or '—')]
+                                                     for d in decisions], 'Analysis decisions and their reasons.', ['---', '------', '------'])
+    # A step fanned out over places gives its complete long table here (supplement_tables), not one table per place.
+    full = [x for x in facts_steps if x.get('supplement_tables') or x['tables']]
+    if full:
+        L += [sec('Result records'), '',
+              'The complete result tables of each analysis step are given here; the main text reports their key values.', '']
+        for x in full:
+            for t in (x.get('supplement_tables') or x['tables']):
+                n += 1
+                what = x['what'][:1].upper() + x['what'][1:]
+                detail = f", {t['caption']}" if t['caption'] else ''
+                index.append((f'Supplementary Table S{n}', f"{what} ({x['question'].upper()}){detail}"))
+                L += [t['markdown'], '', f": {what} ({x['question'].upper()}){detail}. {{#tbl-s{n}}}", '']
     if repro:
-        L += ['## Appendix: Reproduction of Published Values', '',
-              '| Quantity | Published | Reproduced | Tolerance | Match |', '|---|---:|---:|---:|---|']
-        L += [f"| {r['label']} | {fmt(r['expected'])} | {fmt(r['got'])} | {fmt(r['tolerance'])} | {'yes' if r['pass'] else 'no'} |" for r in repro]
-        L += ['', ': Reproduction of published values', '']
+        L += [sec('Reproduction of published values'), '',
+              'Methods implemented for the study were checked against values published for the same data, with the tolerance below.', '']
+        L += table(['Quantity', 'Published', 'Reproduced', 'Tolerance', 'Match'],
+                   [[r['label'], fmt(r['expected']), fmt(r['got']), fmt(r['tolerance']), 'yes' if r['pass'] else 'no'] for r in repro],
+                   'Reproduction of published values.', ['---', '--:', '--:', '--:', '---'])
+    if software:
+        L += [sec('Software'), '',
+              'The runtimes and packages the analysis ran with are listed with the versions recorded at run time.', '']
+        L += table(['Software', 'Version', 'Citation'], [[e['title'].split(':')[0], e.get('version') or '—', f"[@{k}]"] for k, e in software.items()],
+                   'Software and versions recorded with the results.', ['---', '---', '---'])
+    shown_paths = set(re.findall(r'!\[[^\]]*\]\(([^)]+)\)', slots_text))
+    extra = [x['figure'] for x in facts_steps if x['figure'] and x['figure']['path'] not in shown_paths]
+    if extra:
+        L += [sec('Additional figures'), '', 'Figures produced by the analysis that the main text does not show are given here.', '']
+        for k, f in enumerate(extra, 1):
+            index.append((f'Supplementary Figure S{k}', f"{f['what']} ({f['question'].upper()})"))
+            L += [f"![{f['what'][:1].upper() + f['what'][1:]} ({f['question'].upper()}). [AUTHORS TO CONFIRM caption]]({f['path']}){{#fig-s{k}}}", '']
     L += ['## References', '', '::: {#refs}', ':::', '']
-    return '\n'.join(L), cited, figures, results, (facts_md, facts_json), B
+    return '\n'.join(L), index
 
 
 LENGTH_SHARE = [('abstract', 'Abstract', 0.025), ('introduction', 'Introduction', 0.14), ('data', 'Study area and data', 0.11),
@@ -740,12 +1005,12 @@ LENGTH_SHARE = [('abstract', 'Abstract', 0.025), ('introduction', 'Introduction'
 
 
 def length_budget(total):
-    """Words per section for a main text of about `total` words; the abstract stays within 150–300."""
+    """Words per section for a main text of about `total` words; the abstract is 150 words at most (house rule A)."""
     out = []
     for sid, label, share in LENGTH_SHARE:
         n = int(round(total * share / 50.0) * 50)
         if sid == 'abstract':
-            n = min(max(n, 150), 300)
+            n = 150
         out.append((sid, label, n))
     return out
 
@@ -941,9 +1206,9 @@ def md_blocks(qmd):
 
 
 def crossref_numbers(qmd):
-    """Figure and table numbers by order of appearance ({#fig-…}, {#tbl-…})."""
-    nums, count = {}, {'fig': 0, 'tbl': 0}
-    for m in re.finditer(r'\{#((fig|tbl)-[\w-]+)\}', qmd):
+    """Figure, table and equation numbers by order of appearance ({#fig-…}, {#tbl-…}, {#eq-…})."""
+    nums, count = {}, {'fig': 0, 'tbl': 0, 'eq': 0}
+    for m in re.finditer(r'\{#((fig|tbl|eq)-[\w-]+)\}', qmd):
         if m.group(1) not in nums:
             count[m.group(2)] += 1
             nums[m.group(1)] = count[m.group(2)]
@@ -953,7 +1218,7 @@ def crossref_numbers(qmd):
 def apa_text(text, B, nums):
     """Pandoc citations and cross-references to APA 7 text: [@a; @b] -> (A, 2001; B & C, 1998); @a -> A (2001); @fig-x -> Figure 1."""
     def xref(ref):
-        kind = 'Figure' if ref.startswith('fig-') else 'Table'
+        kind = 'Figure' if ref.startswith('fig-') else 'Eq.' if ref.startswith('eq-') else 'Table'
         return f"{kind} {nums.get(ref, '?')}"
 
     def group(m):
@@ -961,7 +1226,7 @@ def apa_text(text, B, nums):
         if not re.search(r'@[\w-]', inner):
             return m.group(0)
         parts = [p.strip() for p in inner.split(';')]
-        refs = [re.match(r'^-?@((?:fig|tbl)-[\w-]+)$', p) for p in parts]
+        refs = [re.match(r'^-?@((?:fig|tbl|eq)-[\w-]+)$', p) for p in parts]
         if all(refs):
             return '(' + ', '.join(xref(r.group(1)) for r in refs) + ')'
         plain = [re.fullmatch(r'-?@([A-Za-z0-9_]+)', p) for p in parts]
@@ -981,7 +1246,7 @@ def apa_text(text, B, nums):
         return '(' + '; '.join(items) + ')'
 
     text = re.sub(r'\[([^\[\]]*@[^\[\]]*)\]', group, text)
-    text = re.sub(r'(?<![\w.])@((?:fig|tbl)-[\w-]+)', lambda m: xref(m.group(1)), text)
+    text = re.sub(r'(?<![\w.])@((?:fig|tbl|eq)-[\w-]+)', lambda m: xref(m.group(1)), text)
     return re.sub(r'(?<![\w.])@([A-Za-z0-9_]+)(?![\w-])', lambda m: B.narrative(m.group(1)) if B.has(m.group(1)) else m.group(0), text)
 
 
@@ -1002,78 +1267,67 @@ def inline_runs(text):
     return out
 
 
-def render_docx(qmd, B, title, authors, out_dir, project):
-    from docx import Document
-    from docx.shared import Inches, Pt
-    doc = Document()
-    doc.styles['Normal'].font.name = 'Times New Roman'
-    doc.styles['Normal'].font.size = Pt(12)
-    doc.add_heading(title, 0)
-    doc.add_paragraph(', '.join(authors or []))
-    nums = crossref_numbers(qmd)
+def render_docx(qmd, B, title, authors, out_dir, project, name='manuscript.docx', prefix=''):
+    """The manuscript (or supplement) as a Word file in the lab's house style (house_docx.py): reference.docx
+    styles, booktabs tables with the caption above, figure captions below, numbered equations, APA 7 citations."""
+    from house_docx import HouseDoc
+    doc = HouseDoc()
+    doc.title(title)
+    doc.authors(authors)
+    nums = {k: f'{prefix}{v}' for k, v in crossref_numbers(qmd).items()}
     cited = cited_in(qmd)
-
-    def para(text, style=None):
-        p = doc.add_paragraph(style=style)
-        for t, bold, italic, code in inline_runs(apa_text(text, B, nums)):
-            r = p.add_run(t)
-            r.bold, r.italic = bold, italic
-            if code:
-                r.font.name = 'Consolas'
-        return p
-
-    for b in md_blocks(qmd):
-        b = b.strip()
-        if b.startswith('::: {#refs}') or b == ':::':
+    text = lambda t: apa_text(t, B, nums)
+    blocks = [b.strip() for b in md_blocks(qmd)]
+    i = 0
+    while i < len(blocks):
+        b = blocks[i]
+        i += 1
+        if b.startswith('::: {#refs}') or b == ':::' or b.startswith('<!--'):
             continue
         if b.startswith('#'):
             level = len(b) - len(b.lstrip('#'))
             heading = re.sub(r'\s*\{[^}]*\}$', '', b.lstrip('#').strip())
-            doc.add_heading(heading, min(max(level - 1, 1), 3))
+            if '{.unnumbered}' in b and heading in ('Abstract', 'Keywords', 'Highlights'):
+                doc.label(heading)
+            else:
+                doc.heading(heading, level - 1)
             if heading == 'References':
                 for k in B.ordered(cited):
-                    p = doc.add_paragraph()
-                    p.paragraph_format.left_indent = Inches(0.5)
-                    p.paragraph_format.first_line_indent = Inches(-0.5)
-                    for t, italic in B.reference(k):
-                        p.add_run(t).italic = italic
+                    doc.reference(B.reference(k))
             continue
-        m = re.match(r'!\[(.*?)\]\((.*?)\)(\{#([\w-]+)\})?', b)
+        m = re.match(r'!\[(.*?)\]\((.*?)\)(\{#([\w-]+)[^}]*\})?', b, re.S)
         if m:
-            img = (out_dir / m.group(2)).resolve()
-            if img.exists():
-                doc.add_picture(str(img), width=Inches(6))
-            n = nums.get(m.group(4) or '', None)
-            p = para(m.group(1))
-            if n:
-                p.runs[0].text = f"Figure {n}. " + p.runs[0].text if p.runs else f"Figure {n}."
+            doc.figure((out_dir / m.group(2)).resolve(), m.group(1).replace('\n', ' '), nums.get(m.group(4) or ''), text)
             continue
         if b.startswith('|'):
-            lines = [l for l in b.splitlines() if l.startswith('|') and not re.match(r'^\|[\s:|-]+\|$', l)]
-            cap = [l for l in b.splitlines() if l.startswith(': ')]
-            if cap:
-                para(cap[0][2:])
-            cells = [[c.strip() for c in l.strip('|').split('|')] for l in lines]
-            t = doc.add_table(rows=len(cells), cols=max(len(r) for r in cells))
-            t.style = 'Table Grid'
-            for i, row in enumerate(cells):
-                for j, c in enumerate(row):
-                    t.cell(i, j).text = apa_text(re.sub(r'[*`]', '', c), B, nums)
+            lines = b.splitlines()
+            cap = next((l[2:] for l in lines if l.startswith(': ')), None)
+            if cap is None and i < len(blocks) and blocks[i].startswith(': '):
+                cap = blocks[i][2:]
+                i += 1
+            sep = next((l for l in lines if re.match(r'^\|[\s:|-]+\|$', l)), '')
+            aligns = ['center' if c.strip().startswith(':') and c.strip().endswith(':') else 'right' if c.strip().endswith(':') else None
+                      for c in sep.strip('|').split('|')] if sep else None
+            rows = [[c.strip() for c in l.strip('|').split('|')] for l in lines if l.startswith('|') and l != sep]
+            tid = re.search(r'\{#(tbl-[\w-]+)\}', cap or '')
+            cap = re.sub(r'\s*\{#[^}]*\}\s*$', '', cap or '').strip() or None
+            doc.table(rows, cap, nums.get(tid.group(1)) if tid else None, aligns, text)
             continue
         if b.startswith(': '):
             continue
+        if b.startswith('$$'):
+            mm = re.match(r'\$\$(.*?)\$\$\s*(\{#(eq-[\w-]+)\})?', b, re.S)
+            if mm:
+                doc.equation(mm.group(1).replace('\n', ' '), nums.get(mm.group(3) or ''))
+                continue
         if re.match(r'^(- |\* )', b):
-            for item in re.split(r'\n(?=- |\* )', b):
-                para(re.sub(r'^(- |\* )', '', item).replace('\n', ' '), style='List Bullet')
+            doc.bullets([re.sub(r'^(- |\* )', '', item).replace('\n', ' ') for item in re.split(r'\n(?=- |\* )', b)], text)
             continue
         if re.match(r'^\d+\. ', b):
-            for item in re.split(r'\n(?=\d+\. )', b):
-                para(re.sub(r'^\d+\. ', '', item).replace('\n', ' '), style='List Number')
+            doc.bullets([re.sub(r'^\d+\. ', '', item).replace('\n', ' ') for item in re.split(r'\n(?=\d+\. )', b)], text)
             continue
-        para(b.replace('\n', ' '))
-    path = out_dir / 'manuscript.docx'
-    doc.save(path)
-    return path
+        doc.paragraph(b.replace('\n', ' '), text)
+    return doc.save(out_dir / name)
 
 
 def tex_escape(s):
@@ -1181,6 +1435,42 @@ def existing_slots_text(text):
     return {m.group(1): m.group(2).strip() for m in re.finditer(r'<!-- SLOT:(\w+) -->\n(.*?)\n<!-- /SLOT:\1 -->', text, re.S)}
 
 
+# Keys of facts.json that change with a run, an assembly, the title or the length targets without changing what the
+# results say (a new title must not send every section back for rewriting).
+VOLATILE_FACTS = {'assembledAt', 'createdAt', 'record', 'stamp', 'output_folder', 'title', 'targetWords', 'length'}
+ISO_TIME = re.compile(r'\d{4}-\d\d-\d\dT[\d:.\-]+Z?')
+
+
+def facts_stamp(facts):
+    """A fingerprint of what the facts say (numbers, sentences, tables, readiness), not of when they were recorded.
+    A section written against one stamp is stale once the facts carry another (server/utils/manuscript.js)."""
+    def norm(v):
+        if isinstance(v, dict):
+            return {k: norm(x) for k, x in v.items() if k not in VOLATILE_FACTS}
+        if isinstance(v, list):
+            return [norm(x) for x in v]
+        return ISO_TIME.sub('', v) if isinstance(v, str) else v
+    text = json.dumps(norm(facts or {}), sort_keys=True, default=str)
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
+
+
+def stamp_sections(out_dir, qmd, old_facts, new_stamp):
+    """Record, for each written slot, the facts it was written against (Reporting/paper/written.json; write_section
+    stamps a slot with the facts current when it is saved). A slot carried over without a stamp was written before
+    this assembly, so against the previous facts. Returns the slots written against facts that have since changed."""
+    path = out_dir / 'written.json'
+    written = load_json(path, {}) or {}
+    marks = written.get('sections') or {}
+    old_stamp = facts_stamp(old_facts) if old_facts else None
+    for name, body in existing_slots_text(qmd).items():
+        if not body or body.startswith('*['):
+            marks.pop(name, None)
+        elif name not in marks:
+            marks[name] = old_stamp or new_stamp
+    path.write_text(json.dumps({'sections': marks}, indent=1) + '\n', encoding='utf-8')
+    return sorted(n for n, s in marks.items() if s != new_stamp)
+
+
 def main():
     emit(type='start', message='Assembling manuscript from run records')
     project = Path.cwd()
@@ -1199,12 +1489,37 @@ def main():
     except ValueError:
         target_words = 10000
 
-    qmd, cited, figures, results, (facts_md, facts_json), B = build(project, out_dir, title, authors, journal, target_words)
+    qmd, cited, figures, results, (facts_md, facts_json), B, (supp_qmd, _) = build(project, out_dir, title, authors, journal, target_words)
+    # What the analysis supports (server/utils/readiness.js writes .hydroclaw/readiness.json): a study that is
+    # not ready for a manuscript is assembled as a labelled technical report or partial results, its gaps stated
+    # at the top of the document and of the facts the sections are drafted from.
+    readiness = load_json(project / '.hydroclaw' / 'readiness.json', None) or {}
+    level = readiness.get('level') or 'manuscript'
+    doc_type = {'report': 'Technical report', 'partial': 'Partial results'}.get(level, 'Manuscript')
+    gaps = [g for q in readiness.get('questions', []) for g in q.get('gaps', [])]
+    if level != 'manuscript':
+        lines = [f"**Status: {doc_type.lower()}.** {readiness.get('summary', '')} The text must not claim more than the analysis supports:", '']
+        lines += [f"- {g.get('what', '')}" for g in gaps[:20]] + ['']
+        block = '\n'.join(lines)
+        if qmd.startswith('---'):
+            end = qmd.find('\n---', 3)
+            end = qmd.find('\n', end + 4) if end >= 0 else -1
+            qmd = (qmd[:end + 1] + '\n' + block + '\n' + qmd[end + 1:]) if end >= 0 else block + '\n' + qmd
+        else:
+            qmd = block + '\n' + qmd
+        facts_md = '## Readiness\n\n' + block + '\n' + facts_md
+        facts_json['readiness'] = {'level': level, 'document_type': doc_type, 'gaps': gaps}
+    old_facts = load_json(out_dir / 'facts.json', None)
+    facts_json['stamp'] = facts_stamp(facts_json)
+    stale = stamp_sections(out_dir, qmd, old_facts, facts_json['stamp'])
     (out_dir / 'facts.md').write_text(facts_md, encoding='utf-8')
     (out_dir / 'facts.json').write_text(json.dumps(facts_json, indent=1, default=str), encoding='utf-8')
-    used, missing = write_bib(B, cited, out_dir, qmd)
+    used, missing = write_bib(B, cited | cited_in(supp_qmd), out_dir, qmd + '\n' + supp_qmd)
     (out_dir / 'manuscript.qmd').write_text(qmd, encoding='utf-8')
+    (out_dir / 'supplementary.qmd').write_text(supp_qmd, encoding='utf-8')
     shutil.copyfile(HERE / 'apa.csl', out_dir / 'apa.csl')
+    if (HERE / 'reference.docx').exists():  # house Word styles (Quarto's reference-doc and the direct renderer)
+        shutil.copyfile(HERE / 'reference.docx', out_dir / 'reference.docx')
     fmt_note = {'agu': '# AGU: quarto add quarto-journals/agu, then use format: agu-pdf',
                 'copernicus': '# Copernicus (HESS/NHESS): quarto add quarto-journals/copernicus, then use format: copernicus-pdf'}.get(journal, '')
     (out_dir / '_quarto.yml').write_text(f"project:\n  type: default\n{fmt_note}\n", encoding='utf-8')
@@ -1214,13 +1529,16 @@ def main():
     if render:
         quarto = shutil.which('quarto')
         if quarto:
-            for f in ('docx', 'pdf'):
-                p = subprocess.run([quarto, 'render', 'manuscript.qmd', '--to', f], cwd=out_dir, capture_output=True, text=True)
-                (rendered if p.returncode == 0 else notes).append(f"manuscript.{f}" if p.returncode == 0 else f"quarto {f}: {p.stderr.strip()[-300:]}")
+            for doc_name in ('manuscript', 'supplementary'):
+                for f in ('docx', 'pdf'):
+                    p = subprocess.run([quarto, 'render', f'{doc_name}.qmd', '--to', f], cwd=out_dir, capture_output=True, text=True)
+                    (rendered if p.returncode == 0 else notes).append(f"{doc_name}.{f}" if p.returncode == 0 else f"quarto {doc_name} {f}: {p.stderr.strip()[-300:]}")
         else:
             notes.append('Quarto not installed: rendered .docx and .tex directly (APA 7 citations and references)')
             try:
                 rendered.append(str(render_docx(qmd, B, title, authors, out_dir, project).relative_to(project)))
+                rendered.append(str(render_docx(supp_qmd, B, f'Supplementary Material for: {title}', authors, out_dir, project,
+                                                name='supplementary.docx', prefix='S').relative_to(project)))
             except ImportError:
                 notes.append('python-docx missing; .docx not written')
             rendered.append(str(render_tex(qmd, B, title, authors, out_dir).relative_to(project)))
@@ -1231,12 +1549,21 @@ def main():
     words = word_counts(qmd)
     no_citation = sorted({d['label'] or d['source'] for d in facts_json['datasets'] if not d['references']})
     emit(type='complete', output_file=str((out_dir / 'manuscript.qmd').relative_to(project)),
-         outputs=[str((out_dir / f).relative_to(project)) for f in ('manuscript.qmd', 'facts.md', 'facts.json', 'references.bib')] + rendered,
+         outputs=[str((out_dir / f).relative_to(project)) for f in ('manuscript.qmd', 'supplementary.qmd', 'facts.md', 'facts.json', 'references.bib')] + rendered,
          result_sections=[h for _, h, _, _ in results], figures=[f for _, f, _ in figures], references=sorted(used),
          unresolved_citations=missing, datasets_without_citation=no_citation, slots_to_write=todo, agent_sections_to_draft=for_agent,
          author_sections_open=[k for k in todo if k not in AGENT_SLOTS], notes=notes,
          words={'total': sum(words.values()), 'target': target_words, 'by_section': words, 'targets': facts_json['length']},
-         claim_result={'all_citations_resolved': not missing, 'has_results': bool(results), 'narrative_complete': not todo})
+         document_type=doc_type, readiness=level, readiness_gaps=[g.get('what') for g in gaps][:10],
+         **({'note': f"Assembled as {doc_type.lower()}, not a manuscript: close the gaps check_readiness lists, then assemble again."} if level != 'manuscript' else {}),
+         # Written sections whose facts changed since they were written: each may now say something the records
+         # no longer support (a check "not yet run", a number that moved). Re-read and update or confirm each one.
+         **({'stale_sections': stale, 'stale_note': f"Written against earlier facts: {', '.join(stale)}. Read each against facts.md and update it "
+             "(write_section); re-save it unchanged if it still holds. The author's sections need the author's go before you rewrite them."} if stale else {}),
+         **({'title_note': 'The study has no title: assemble again with title set (a short, specific title the author confirms).'}
+            if title == 'Untitled study' else {}),
+         claim_result={'all_citations_resolved': not missing, 'has_results': bool(results), 'narrative_complete': not todo,
+                       'manuscript_ready': level == 'manuscript'})
 
 
 if __name__ == '__main__':

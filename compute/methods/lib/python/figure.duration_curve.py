@@ -25,7 +25,7 @@ if dc is None: fail(f'{f} has no date column')
 col = p.get('column')
 if col and col not in d.columns: fail(f"{f} has no column '{col}' ({', '.join(map(str, d.columns))})")
 if not col:
-    num = [c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])]
+    num = value_columns([c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])], d)
     if len(num) != 1: fail(f"{f} has {len(num)} numeric columns ({', '.join(map(str, num))}); give 'column'")
     col = num[0]
 s = pd.Series(pd.to_numeric(d[col], errors='coerce').values, index=pd.to_datetime(d[dc], errors='coerce')).dropna()

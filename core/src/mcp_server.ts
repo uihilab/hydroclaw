@@ -1,9 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   runSkill, runPipeline, getEnvironment, findTools, capabilityCatalog, listRecipes, planStudy, runPlan, findData,
-  setScope, recordDecision, writeSection, runMethod, getStudy, setQuestion, registerDataset, listDatasets, registerSource, inspectSource,
+  setScope, recordDecision, writeSection, runMethod, getStudy, checkReadiness, setQuestion, registerDataset, listDatasets, registerSource, inspectSource,
   registerSkills, retrieveMethods, findApps, validateSkill, promoteSkill, setReferences, saveRecipe, setBudget, describeCapability, traceOutput,
   proposeCapability, notifyUser, listComputeNodes, findSites, getFacts,
 } from './HydroClient.js';
@@ -41,7 +43,14 @@ const run = async (fn: () => Promise<any>, tool = '', args?: unknown) => {
   }
 };
 
-const project = z.string().describe("Absolute path of the current project (your cwd).");
+// The study the agent works in: agents start this server in their working folder, so when a call leaves out
+// project_path, that folder is used if it is a HydroClaw study (it has .hydroclaw/ or workflow_brief.json).
+function defaultProject(): string | undefined {
+  const cwd = process.env.HYDROCLAW_PROJECT || process.cwd();
+  return fs.existsSync(path.join(cwd, '.hydroclaw')) || fs.existsSync(path.join(cwd, 'workflow_brief.json')) ? cwd : undefined;
+}
+const withProject = (a: any) => (a && typeof a === 'object' && !a.project_path && defaultProject() ? { ...a, project_path: defaultProject() } : a);
+const project = z.string().optional().describe("Absolute path of the current project (your cwd); defaults to the study this server runs in.");
 const goalShape = z.object({ capability: z.string().optional(), type: z.string().optional(), variables: z.array(z.string()).optional(), space: z.string().optional(), params: z.record(z.string(), z.any()).optional() });
 
 type Tool = { name: string; description: string; shape: z.ZodRawShape; handler: (a: any) => Promise<any>; core?: boolean };
@@ -59,6 +68,12 @@ const TOOLS: Tool[] = [
     description: "Where the study stands: its questions, scope, the plan and latest results of one question (question id, else the active one), missing capabilities, datasets, induced skills, decisions, manuscript, token usage and nextAction. Call first.",
     shape: { project_path: project, question: z.string().optional() },
     handler: ({ project_path, question }) => getStudy(project_path, question),
+  },
+  {
+    name: "check_readiness", core: true,
+    description: "Whether the analysis is enough for a manuscript, only for a technical report, or still partial: per question, each gap (unanswered or ad-hoc steps, missing uncertainty the method's reporting requires, unchecked assumptions, unvalidated methods, no comparison in a replication, missing figures) with how to close it. Run it when results are in and before assembling the manuscript; close the gaps you can, and tell the user which remain.",
+    shape: { project_path: project },
+    handler: ({ project_path }) => checkReadiness(project_path),
   },
   {
     name: "set_question", core: true,
@@ -296,8 +311,8 @@ const TOOLS: Tool[] = [
     handler: async ({ project_path, section, question }) => getFacts(project_path, section, question),
   },
   {
-    name: "write_section", description: "Write one manuscript section of Reporting/paper/manuscript.qmd: data (study area and data), methods or results, drafted from the facts get_facts {section} returns; the author's sections (abstract, introduction, discussion, conclusions) only when the user asks. Returns any numbers no run record explains and the words written against the section's target; the user approves each section.",
-    shape: { project_path: project, section: z.enum(["data", "methods", "results", "abstract", "introduction", "discussion", "conclusions"]), text: z.string() },
+    name: "write_section", description: "Write one manuscript section of Reporting/paper/manuscript.qmd: data (study area and data), methods or results, drafted from the facts get_facts {section} returns; the author's sections (abstract, introduction, discussion, conclusions) only when the user asks. Returns styleIssues (house-style violations with their fixes: fix them and save again), any numbers no run record explains, and the words written against the section's target; the user approves each section. Keywords, highlights and the back-matter statements (acknowledgments, funding, competing, credit) are slots too; the last four only from what the user states.",
+    shape: { project_path: project, section: z.enum(["data", "methods", "results", "abstract", "introduction", "discussion", "conclusions", "keywords", "highlights", "acknowledgments", "funding", "competing", "credit"]), text: z.string() },
     handler: ({ project_path, section, text }) => writeSection(project_path, section, text),
   },
   {
@@ -306,7 +321,7 @@ const TOOLS: Tool[] = [
     handler: ({ project_path, what, why, step, question }) => recordDecision(project_path, what, why, step, question),
   },
   {
-    name: "set_budget", description: "Change the project's token budget (only when the user asks): total and/or perStage.",
+    name: "set_budget", description: "Set the study's hard cap in weighted tokens (only when the user asks): total. There is no fixed budget: a study pauses near the cost its plans estimate and the user's next message continues it; the hard cap is the only refusal.",
     shape: { project_path: project, total: z.number().optional(), perStage: z.record(z.string(), z.number()).optional() },
     handler: ({ project_path, ...b }) => setBudget(project_path, b),
   },
@@ -341,7 +356,7 @@ function matchTools(query: string) {
 }
 
 for (const t of ALL ? TOOLS : TOOLS.filter((x) => x.core)) {
-  server.tool(t.name, t.description, t.shape, (a: any) => run(() => t.handler(a), t.name, a));
+  server.tool(t.name, t.description, t.shape, (a: any) => run(() => t.handler(withProject(a)), t.name, a));
 }
 
 if (!ALL) {
@@ -352,7 +367,7 @@ if (!ALL) {
       const t = advanced.find((x) => x.name === tool) || TOOLS.find((x) => x.name === tool);
       if (!t) return { ok: false, error: `Unknown tool "${tool}". Tools: ${advanced.map((x) => x.name).join(', ')}` };
       if (!args) return usage(t);
-      const parsed = z.object(t.shape).safeParse(args);
+      const parsed = z.object(t.shape).safeParse(withProject(args));
       if (!parsed.success) {
         // run_method runs a script the agent writes; a method HydroClaw already has runs another way.
         const hint = t.name === 'run_method' && !args.script

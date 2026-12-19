@@ -9,10 +9,10 @@
  *  - Each turn is attributed to the project's current study stage
  *    (.hydroclaw/stage.json), which the planning API updates as the work
  *    moves (scope → induction → analysis → manuscript).
- *  - Budgets: a global default (~/.hydroclaw/config.json → tokenBudget) with
- *    a per-project override (.hydroclaw/budget.json). checkBudget() is called
- *    before token-heavy steps; over budget, tools tell the agent to stop and
- *    ask the user instead of continuing.
+ *  - Spending: a study is expected to cost what its plans estimate (planTokenEstimate). A turn pauses near that
+ *    cost and says what was spent; the user's next message continues it. Only a hard cap refuses (the user's own,
+ *    ~/.hydroclaw/config.json tokenBudget.total or .hydroclaw/budget.json, else four times the estimate).
+ *    startTurnGuard() checks during a turn; turnWatch.js stops loops whatever they cost.
  *
  * "Weighted" tokens count cache reads at 0.1, matching how cached context is
  * priced relative to fresh input, so long sessions aren't over-counted.
@@ -25,8 +25,6 @@ import { recordHeadroomSavings } from './headroom.js';
 export const STAGES = ['scope', 'data', 'induction', 'analysis', 'manuscript', 'other'];
 const CACHE_READ_WEIGHT = 0.1;
 
-// Defaults are deliberately modest; a project or the user can raise them.
-const DEFAULT_BUDGET = { total: 400000, perStage: { scope: 20000, data: 30000, induction: 120000, analysis: 80000, manuscript: 120000, other: 60000 } };
 
 const hc = (projectPath, ...p) => path.join(projectPath, '.hydroclaw', ...p);
 
@@ -81,25 +79,75 @@ export async function recordUsage(projectPath, usage) {
   }
 }
 
+// ── What a study is expected to cost, and when to pause ─────────────────────────────────────────────────────────
+// A fixed token cap knows nothing about the work: it let a looping turn spend millions and stopped a lean study
+// half-way. The expected cost comes from the study's plans instead (planTokenEstimate, written into each plan by
+// the planner): scoping, each question's analysis by its steps and the places they run at, and the manuscript. At
+// about that cost (x1.25) a turn pauses and says what was spent; the user's next message continues it with a
+// further half of the estimate. A hard cap, far above the estimate, is the only refusal: the user's own cap
+// (set_budget / the study page) when there is one, else four times the estimate (at least 1.5M weighted tokens).
+// Loops are stopped earlier, by what the agent does rather than what it costs (turnWatch.js).
+const SCOPE_TOKENS = 40000;
+const NO_PLAN_TOKENS = 150000;           // before any plan: scoping, finding data, planning
+const MANUSCRIPT_TOKENS = (sections = 9) => 30000 + 25000 * sections;
+const PAUSE_FACTOR = 1.25;
+const CONTINUE_FACTOR = 0.5;
+const HARD_CAP_FACTOR = 4;
+const HARD_CAP_MIN = 1500000;
+
+/** The analysis cost of one plan: a base, each distinct step, and each further place a step runs at. */
+export function planTokenEstimate(steps = []) {
+  const active = steps.filter((s) => s.status !== 'skipped');
+  const base = new Set(active.map((s) => s.baseId || s.id)).size;
+  const extra = Math.max(0, active.length - base);
+  return { analysis: 60000 + 10000 * base + 300 * extra, steps: base, runs: active.length };
+}
+
+async function studyEstimate(projectPath) {
+  const dir = hc(projectPath, 'questions');
+  let analysis = 0;
+  let plans = 0;
+  for (const q of await fs.readdir(dir).catch(() => [])) {
+    const plan = await readJson(path.join(dir, q, 'plan.json'), null);
+    if (!plan?.steps) continue;
+    plans += 1;
+    analysis += plan.tokenEstimate?.analysis || planTokenEstimate(plan.steps).analysis;
+  }
+  if (!plans) return { total: NO_PLAN_TOKENS, scope: SCOPE_TOKENS, analysis: 0, manuscript: 0, from: 'no plan yet' };
+  const manuscript = MANUSCRIPT_TOKENS();
+  return { total: SCOPE_TOKENS + analysis + manuscript, scope: SCOPE_TOKENS, analysis, manuscript, from: `${plans} plan${plans > 1 ? 's' : ''}` };
+}
+
+const spendFile = (projectPath) => hc(projectPath, 'spend.json');
+
 export async function getBudget(projectPath) {
   const global = (await readJson(path.join(os.homedir(), '.hydroclaw', 'config.json'), {})).tokenBudget || {};
   const project = projectPath ? await readJson(hc(projectPath, 'budget.json'), {}) : {};
+  const cap = project.total ?? global.total ?? null;
+  const estimate = projectPath ? await studyEstimate(projectPath) : { total: NO_PLAN_TOKENS, from: 'no study' };
+  const spend = projectPath ? await readJson(spendFile(projectPath), {}) : {};
+  const extended = (spend.continues || []).reduce((t, c) => t + (c.tokens || 0), 0);
+  const hardCap = cap ?? Math.max(HARD_CAP_FACTOR * estimate.total, HARD_CAP_MIN);
+  const limit = Math.min(Math.round(PAUSE_FACTOR * estimate.total) + extended, hardCap);
   return {
-    total: project.total ?? global.total ?? DEFAULT_BUDGET.total,
-    perStage: { ...DEFAULT_BUDGET.perStage, ...(global.perStage || {}), ...(project.perStage || {}) },
-    source: Object.keys(project).length ? 'project' : Object.keys(global).length ? 'user' : 'default',
+    // total: where the next pause is (the Study page and older readers show it as "the budget")
+    total: limit, limit, estimate: estimate.total, estimateParts: estimate, hardCap, extended,
+    continues: (spend.continues || []).length,
+    source: cap != null ? 'hard cap set by the user' : `estimated from ${estimate.from}`,
+    perStage: {},
   };
 }
 
+/** The user's own hard cap (the study page or set_budget at their request). */
 export async function setBudget(projectPath, budget) {
   await fs.mkdir(hc(projectPath), { recursive: true });
   const prev = await readJson(hc(projectPath, 'budget.json'), {});
-  const next = { ...prev, ...budget, perStage: { ...(prev.perStage || {}), ...(budget.perStage || {}) } };
+  const next = { ...prev, ...(budget.total != null ? { total: budget.total } : {}) };
   await fs.writeFile(hc(projectPath, 'budget.json'), JSON.stringify(next, null, 2));
   return getBudget(projectPath);
 }
 
-/** Totals per stage and overall, against the budget. */
+/** Totals per stage and overall, against the expected cost. */
 export async function usageSummary(projectPath) {
   const raw = await fs.readFile(hc(projectPath, 'usage.jsonl'), 'utf8').catch(() => '');
   const byStage = Object.fromEntries(STAGES.map((s) => [s, { weighted: 0, input: 0, output: 0, cacheRead: 0, turns: 0 }]));
@@ -127,40 +175,81 @@ export async function usageSummary(projectPath) {
   return {
     total: Math.round(total),
     budget,
-    remaining: Math.max(0, budget.total - Math.round(total)),
-    byStage: Object.fromEntries(Object.entries(byStage).map(([k, v]) => [k, {
-      ...v, weighted: Math.round(v.weighted), budget: budget.perStage[k] ?? null,
-    }])),
+    remaining: Math.max(0, budget.limit - Math.round(total)),
+    paused: Math.round(total) >= budget.limit,
+    byStage: Object.fromEntries(Object.entries(byStage).map(([k, v]) => [k, { ...v, weighted: Math.round(v.weighted), budget: null }])),
     byQuestion: Object.fromEntries(Object.entries(byQuestion).map(([k, v]) => [k, Math.round(v)])),
   };
 }
 
+const K = (n) => `${Math.round(n / 1000).toLocaleString()}K`;
+const spentOn = (u) => Object.entries(u.byStage).filter(([, v]) => v.weighted > 0).sort((a, b) => b[1].weighted - a[1].weighted)
+  .map(([k, v]) => `${k === 'other' ? 'not tied to a stage' : k} ${K(v.weighted)}`).join(', ');
+
 /**
- * The message to show instead of starting an agent request on a study whose
- * total budget is used up, or null. A refused request costs nothing; an agent
- * would spend tokens just to read the budget and stop. Folders that are not
- * studies (no usage recorded) are never refused.
+ * Whether a new request may start, called before the agent is started: past the hard cap it is refused (the
+ * message). Past the pause point a request goes ahead; startTurnGuard records it as the user's go-ahead.
+ * Folders that are not studies (no usage recorded) are never refused.
  */
 export async function requestBlocked(projectPath) {
   if (!projectPath) return null;
   try { await fs.access(hc(projectPath, 'usage.jsonl')); } catch { return null; }
   const u = await usageSummary(projectPath);
-  if (u.total < u.budget.total) return null;
-  return `This study has used its token budget (${u.total.toLocaleString()} of ${u.budget.total.toLocaleString()} weighted tokens), so the request was not sent to the agent. Raise the budget on the study page to continue.`;
+  if (u.total >= u.budget.hardCap) {
+    return `This study has reached its hard cap (${K(u.total)} of ${K(u.budget.hardCap)} weighted tokens, about ${(u.total / u.budget.estimate).toFixed(1)} times what its plan is expected to cost), so the request was not sent. Spent on: ${spentOn(u)}. Look at what used it on the study page; raise the cap there if the work needs it.`;
+  }
+  return null;
 }
 
 /**
- * Whether a stage still has budget. Returns { ok, message } — the message is
- * what a tool returns to the agent when it should stop and ask the user.
+ * A turn that starts past the pause point was started by the user's message, which is the go-ahead: the study
+ * continues with a further half of its estimate (recorded in .hydroclaw/spend.json). This runs at the start of
+ * every turn, whichever way the turn was started (chat, API, another launcher). Returns the summary to guard with.
  */
+async function continuePaused(projectPath, u) {
+  if (u.total < u.budget.limit || u.total >= u.budget.hardCap) return u;
+  const spend = await readJson(spendFile(projectPath), {});
+  const tokens = Math.max(Math.round(CONTINUE_FACTOR * u.budget.estimate), 100000);
+  spend.continues = [...(spend.continues || []), { at: new Date().toISOString(), atTotal: u.total, tokens }];
+  await fs.writeFile(spendFile(projectPath), JSON.stringify(spend, null, 1));
+  return usageSummary(projectPath);
+}
+
+/**
+ * Checks during a turn, so one turn can't run far past what the study is expected to cost (a turn is recorded
+ * only when it ends). Each provider passes the turn's running counts as they arrive; over() returns the message
+ * to pause with once the study passes its pause point, or its hard cap. Only studies (a folder with
+ * workflow_brief.json) are guarded; elsewhere this returns null. HYDROCLAW_TURN_GUARD=0 turns it off.
+ * @returns {Promise<null | { over(turn: {input?, output?, cacheRead?, cacheCreation?}): string | null }>}
+ */
+export async function startTurnGuard(projectPath) {
+  if (!projectPath) return null;
+  try { await fs.access(path.join(projectPath, 'workflow_brief.json')); } catch { return null; }
+  if (process.env.HYDROCLAW_TURN_GUARD === '0') return null;
+  const u = await usageSummary(projectPath).then((x) => continuePaused(projectPath, x)).catch(() => null);
+  if (!u) return null;
+  let tripped = false;
+  return {
+    over(turn) {
+      if (tripped) return null;
+      const spent = Math.round(weighted(turn || {}));
+      const now = u.total + spent;
+      if (now < u.budget.limit) return null;
+      tripped = true;
+      const more = Math.max(Math.round(CONTINUE_FACTOR * u.budget.estimate), 100000);
+      if (now >= u.budget.hardCap) {
+        return `Stopped at the study's hard cap (${K(now)} of ${K(u.budget.hardCap)} weighted tokens, ${K(spent)} in this turn). The work so far is saved.`;
+      }
+      return `Paused: the study has used about what its plan is expected to cost (${K(now)} weighted tokens; estimate ${K(u.budget.estimate)}, ${u.budget.source}; ${K(spent)} in this turn; before it: ${spentOn(u) || 'nothing'}). The work so far is saved. Send any message to continue: that allows about ${K(more)} more.`;
+    },
+  };
+}
+
+/** Whether token-heavy work may start (planning, induction): only the hard cap refuses. */
 export async function checkBudget(projectPath, stage) {
   const u = await usageSummary(projectPath);
-  const s = u.byStage[stage] || u.byStage.other;
-  if (u.total >= u.budget.total) {
-    return { ok: false, message: `Token budget for this project is used up (${u.total.toLocaleString()} of ${u.budget.total.toLocaleString()} weighted tokens). Stop and ask the user whether to raise it (set_budget) before continuing.` };
+  if (u.total >= u.budget.hardCap) {
+    return { ok: false, message: `This study has reached its hard cap (${K(u.total)} of ${K(u.budget.hardCap)} weighted tokens). Stop and tell the user what used it; only they can raise the cap.` };
   }
-  if (s.budget != null && s.weighted >= s.budget) {
-    return { ok: false, message: `The ${stage} stage has used its token budget (${s.weighted.toLocaleString()} of ${s.budget.toLocaleString()}). Stop and ask the user whether to raise it (set_budget) or simplify the request.` };
-  }
-  return { ok: true, remaining: u.remaining, stageRemaining: s.budget != null ? s.budget - s.weighted : null };
+  return { ok: true, remaining: u.remaining, estimate: u.budget.estimate, paused: u.paused, stage };
 }

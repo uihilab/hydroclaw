@@ -29,7 +29,7 @@ def pick(d, f, want, avoid=()):
     if want:
         if want not in d.columns: fail(f"{f} has no column '{want}' ({', '.join(map(str, d.columns))})")
         return want
-    num = [c for c in d.columns if c not in avoid and c != date_col(d) and pd.api.types.is_numeric_dtype(d[c])]
+    num = value_columns([c for c in d.columns if c not in avoid and c != date_col(d) and pd.api.types.is_numeric_dtype(d[c])], d)
     if len(num) != 1: fail(f"{f} has {len(num)} numeric columns ({', '.join(map(str, num))}); name the column")
     return num[0]
 

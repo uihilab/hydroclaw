@@ -20,7 +20,8 @@ import os from 'os';
 import { CLAUDE_MODELS } from '../shared/modelConstants.js';
 import { ensureProjectSkillLinks } from './projects.js';
 import { writeProjectTemplates } from './templates/index.js';
-import { recordUsage } from './utils/usage.js';
+import { recordUsage, startTurnGuard } from './utils/usage.js';
+import { startTurnWatch } from './utils/turnWatch.js';
 
 import { createRequestId, waitForToolApproval, resolveToolApproval as resolvePermApproval, matchesToolPermission } from './utils/permissions.js';
 import { claudeHeadroomEnv } from './utils/headroom.js';
@@ -519,6 +520,11 @@ async function queryClaudeSDK(command, options = {}, ws) {
     // Track the latest assistant message's usage to get per-API-call context window usage
     let lastAssistantUsage = null;
     let turnTokens = 0;
+    const turnUsage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+    const turnGuard = await startTurnGuard(projectDir).catch(() => null);
+    // Stops the turn when it loops instead of working (utils/turnWatch.js).
+    const turnWatch = startTurnWatch();
+    const toolNames = new Map();
     console.log('Starting async generator loop for session:', capturedSessionId || 'NEW');
     for await (const message of queryInstance) {
       // Capture session ID from first message
@@ -547,6 +553,23 @@ async function queryClaudeSDK(command, options = {}, ws) {
         console.log('No session_id in message or already captured. message.session_id:', message.session_id, 'capturedSessionId:', capturedSessionId);
       }
 
+      if (turnWatch && (message.type === 'assistant' || message.type === 'user') && Array.isArray(message.message?.content)) {
+        let stop = null;
+        for (const b of message.message.content) {
+          if (b.type === 'tool_use') {
+            toolNames.set(b.id, b.name);
+            stop ||= turnWatch.call(b.name, b.input);
+          } else if (b.type === 'tool_result') {
+            const text = typeof b.content === 'string' ? b.content : JSON.stringify(b.content ?? '');
+            stop ||= turnWatch.result(toolNames.get(b.tool_use_id) || '', text, !!b.is_error);
+          }
+        }
+        if (stop) {
+          ws.send({ type: 'claude-error', error: stop, sessionId: capturedSessionId || sessionId || null });
+          queryInstance.interrupt().catch(() => {});
+        }
+      }
+
       // Track usage from assistant messages (per-API-call, not cumulative)
       if (message.type === 'assistant' && message.message?.usage) {
         lastAssistantUsage = message.message.usage;
@@ -554,6 +577,17 @@ async function queryClaudeSDK(command, options = {}, ws) {
         const u = message.message.usage;
         turnTokens += (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
         ws.send({ type: 'claude-status', data: { message: 'Working...', can_interrupt: true, tokens: turnTokens }, sessionId: capturedSessionId || sessionId || null });
+        // Mid-turn budget stop: this turn's API calls so far, against what the study has left.
+        turnUsage.input += u.input_tokens || 0;
+        turnUsage.output += u.output_tokens || 0;
+        turnUsage.cacheRead += u.cache_read_input_tokens || 0;
+        turnUsage.cacheCreation += u.cache_creation_input_tokens || 0;
+        const stop = turnGuard?.over(turnUsage);
+        if (stop) {
+          ws.send({ type: 'claude-error', error: stop, sessionId: capturedSessionId || sessionId || null });
+          // interrupt() ends the turn; its result message still reports (and records) the usage.
+          queryInstance.interrupt().catch(() => {});
+        }
       }
 
       // Transform and send message to WebSocket

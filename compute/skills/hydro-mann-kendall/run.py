@@ -25,7 +25,10 @@ import os
 import sys
 import json
 import csv
+import re
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '_shared'))
+from hydroclaw import value_columns  # noqa: E402
 from datetime import datetime
 
 import numpy as np
@@ -143,16 +146,24 @@ def main():
                 numeric.append(col)
             except (TypeError, ValueError):
                 pass
+        numeric = value_columns(numeric, {c: [r.get(c) for r in rows] for c in numeric})
         if len(numeric) != 1:
             fail(f"Pass value_col: numeric columns in {file_path.name} are {numeric}")
         value_col = numeric[0]
     elif value_col not in header:
         fail(f"value_col '{value_col}' not in {header}")
 
+    def when(v):
+        """A date, or a year (an annual series keyed by water_year / year), as the time of the value."""
+        s = str(v or '').strip()
+        if re.fullmatch(r'\d{4}(\.0+)?', s):
+            return datetime(int(float(s)), 1, 1)
+        return datetime.strptime(s[:10], '%Y-%m-%d')
+
     pairs = []
     for r in rows:
         try:
-            pairs.append((datetime.strptime(r[date_col].strip()[:10], '%Y-%m-%d'), float(r[value_col])))
+            pairs.append((when(r[date_col]), float(r[value_col])))
         except (ValueError, TypeError, AttributeError):
             continue
     pairs = [(d, v) for d, v in pairs if np.isfinite(v)]

@@ -14,6 +14,7 @@ Importing it also checks every figure a script saves against the figure
 rules (figure_checks.py), and complete() reports any problems found.
 """
 import json
+import re
 import os
 import sys
 from pathlib import Path
@@ -213,10 +214,24 @@ def inputs():
     return p
 
 
+class OutPath(str):
+    """An output path that is a str (scripts concatenate and format it) and also answers Path methods
+    (write_text, open, parent, exists...), since agents write either form."""
+
+    def __getattr__(self, attr):
+        return getattr(Path(str(self)), attr)
+
+    def __truediv__(self, other):
+        return OutPath(Path(str(self)) / other)
+
+    def __fspath__(self):
+        return str(self)
+
+
 def out(name):
     d = Path(os.environ.get("HYDROCLAW_OUTPUT_DIR", "Analysis/outputs"))
     d.mkdir(parents=True, exist_ok=True)
-    return str(d / name)
+    return OutPath(d / name)
 
 
 def _figure_problems():
@@ -252,6 +267,39 @@ def _install_figure_checks():
 
 
 _install_figure_checks()
+
+
+# ── Which numeric columns can hold a series' values ─────────────────────────────────────────────────────────────
+# A file with several numeric columns is not ambiguous when the others are years, dates, ids or 0/1 flags (a peaks
+# file has water_year and qualification flags beside flow_cfs). Scripts that pick "the one numeric column" narrow
+# their candidates with this before asking for the column.
+_META_COLUMN = re.compile(r'(^|[_\s])(water_?year|year|yr|wy|month|day|doy|date|datetime|time|hour|minute|id|site|site_no|'
+                          r'station|lat|lon|latitude|longitude|code|qualifier)$', re.I)
+
+
+def value_columns(names, frame):
+    """The candidates in names that can be values: not year/date/id-like by name and not 0/1 flags. frame[c] gives a
+    column's values (a DataFrame, or a dict of lists). Unchanged when one or none remain."""
+    names = list(names)
+    if len(names) <= 1:
+        return names
+    keep = []
+    for c in names:
+        if _META_COLUMN.search(str(c)):
+            continue
+        vals = set()
+        try:
+            for v in list(frame[c])[:5000]:
+                s = str(v).strip()
+                if s not in ('', 'nan', 'NaN', 'NA', 'None'):
+                    vals.add(float(s))
+        except (TypeError, ValueError, KeyError):
+            vals = None
+        if vals and vals <= {0.0, 1.0}:
+            continue
+        keep.append(c)
+    return keep if len(keep) >= 1 else names
+
 
 if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "stage-image":
     # python hydroclaw.py stage-image IMAGE: fetch an image before the step that runs it

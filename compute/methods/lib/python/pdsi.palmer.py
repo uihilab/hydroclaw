@@ -15,7 +15,7 @@ def monthly(key):
     if dc is None: fail(f"input '{key}' has no date column")
     col = p.get(f'{key}_column')
     if not col:
-        num = [c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])]
+        num = value_columns([c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])], d)
         if len(num) > 1:
             pref = [c for c in num if ('pet' in c.lower() or 'evapo' in c.lower()) == (key == 'pet_file')]
             num = pref if len(pref) == 1 else num

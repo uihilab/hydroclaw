@@ -7,6 +7,7 @@ import fetch from 'node-fetch';
 import { resolveCursorCliCommand } from '../utils/cursorCommand.js';
 import { resolveClaudeCli } from '../utils/claudeCli.js';
 import { agentCliHealth, antigravitySetUp, geminiBackend } from '../utils/agent-clis.js';
+import { agyModelOptions } from '../gemini-cli.js';
 
 const router = express.Router();
 
@@ -172,6 +173,19 @@ router.get('/health', async (req, res) => {
   try {
     res.json(await agentCliHealth({ refresh: req.query.refresh === '1' }));
   } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// The Gemini models the installed Antigravity CLI offers this account, for the model picker (live `agy models`).
+router.get('/gemini/models', async (req, res) => {
+  try {
+    if ((await geminiBackend()) !== 'agy') return res.json({ models: [], source: 'gemini-cli' });
+    const models = await agyModelOptions();
+    const pick = models.find((m) => /flash.*-medium$/.test(m.value)) || models.find((m) => m.value.endsWith('-medium')) || models[0];
+    res.json({ models, default: pick?.value || null, source: 'agy models' });
+  } catch (error) {
+    console.error('[ERROR] Gemini models:', error.message);
     res.status(500).json({ error: error.message });
   }
 });

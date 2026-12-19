@@ -34,6 +34,8 @@ import { resolveQuestion, narrowScope, bindQuestionRefs, planFileOf, readQuestio
 import { stepFolder, takesOutputDir, writeQuestionFolder, studyUnits } from './layout.js';
 import { checkScript, describeViolations } from './scriptGuard.js';
 import { libraryScript } from './methodLibrary.js';
+import { cacheKey, cachedDownload } from './sharedDownloads.js';
+import { planTokenEstimate } from './usage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RECIPES_DIR = path.join(__dirname, '..', '..', 'compute', 'recipes');
@@ -198,6 +200,10 @@ const MAX_REROUTES = 4;
 async function probeAvailability(skillId, params, projectPath) {
   const manifest = await loadSkillManifest(skillId, projectPath);
   if (!manifest?.supportsCheckOnly) return null;
+  // Already downloaded (this study's step cache or the downloads shared by all studies): available, and the
+  // service is not asked again (thirty probes per re-plan are what trip a rate limit).
+  const key = await cacheKey(manifest, params || {}, projectPath).catch(() => null);
+  if (key && (await cachedDownload(projectPath, key))) return { status: 'available', detail: 'already downloaded' };
   const prep = await prepareSkill(manifest, params);
   if (!prep.ok) return { status: 'unknown', detail: prep.error };
   const payload = { ...params, check_only: true };
@@ -213,6 +219,10 @@ async function probeAvailability(skillId, params, projectPath) {
       const last = out.trim().split(/\r?\n/).reverse().map((l) => { try { return JSON.parse(l); } catch { return null; } })
         .find((x) => x && (x.type === 'complete' || x.type === 'error'));
       if (!last) return resolve({ status: 'unknown', detail: 'no result from availability check' });
+      // A refusal (rate limit, outage, timeout) says nothing about the data: unknown, so the plan is not blocked.
+      if (last.type === 'error' && /\b(429|5\d\d)\b|rate.?limit|too many requests|unreachable|timed? ?out|temporar/i.test(String(last.message))) {
+        return resolve({ status: 'unknown', detail: String(last.message).slice(0, 300) });
+      }
       if (last.type === 'error') return resolve({ status: 'unavailable', detail: last.message });
       resolve({ status: last.availability?.status || 'available', detail: last.availability?.detail || null, coverage: last.availability || null });
     });
@@ -688,7 +698,10 @@ export async function buildPlan({ projectPath, recipeId, steps, goal, goals, pre
   const own = applyEdits(synthesis ? recipe?.synthesis?.steps || steps || [] : recipe?.steps || steps || composed?.steps || [], edits, editNotes);
   // The study-level steps (map, data overview) go to the synthesis question, or to the only question.
   const studyLevel = projectPath && (synthesis || (places.length <= 1 && !(await readQuestions(projectPath)).questions.some((x) => x.kind === 'synthesis')));
-  const recipeSteps = [...own, ...resultFigures(own, loadGraph({ projectPath })), ...(studyLevel ? standardSteps(own, synthesis, recipe?.steps || []) : [])].filter((s) => !skip.includes(s.id));
+  // Whoever wrote the steps (goal composition, a recipe, the agent), each result gets its figure and its assumption checks.
+  const graphForPlan = loadGraph({ projectPath });
+  const recipeSteps = [...own, ...resultFigures(own, graphForPlan), ...assumptionChecks(own, graphForPlan),
+    ...(studyLevel ? standardSteps(own, synthesis, recipe?.steps || []) : [])].filter((s) => !skip.includes(s.id));
   if (!recipeSteps.length) throw new Error('A plan needs a recipe id or at least one step');
 
   const scope = narrowScope(await readScope(projectPath), q);
@@ -857,10 +870,22 @@ ${describeViolations(chk.violations)}`);
       : s.status === 'needs_upstream' ? `needs the results of ${s.waitingOn.join(', ')}`
       : s.status === 'no_runnable_option' ? 'its runtime is not installed'
       : 'depends on a step that was left out';
-    warnings.push(`Optional step '${id}' left out: ${s.skipReason}`);
     // Left out only for want of a script: the briefs still describe it, so the agent can include it.
     if (s.status === 'needs_script') s.wantsScript = true;
     s.status = 'skipped';
+  }
+  // One line per left-out step, not per place it fans out over.
+  const leftOut = new Map();
+  for (const id of dropped) {
+    const s = planSteps.find((x) => x.id === id);
+    const key = `${s.baseId || s.id}\u0000${s.skipReason}`;
+    leftOut.set(key, [...(leftOut.get(key) || []), s]);
+  }
+  for (const group of leftOut.values()) {
+    const s = group[0];
+    warnings.push(group.length > 1
+      ? `Optional step '${s.baseId || s.id}' left out at ${group.length} places: ${s.skipReason}`
+      : `Optional step '${s.id}' left out: ${s.skipReason}`);
   }
 
   const active = planSteps.filter((s) => s.status !== 'skipped');
@@ -931,6 +956,9 @@ ${describeViolations(chk.violations)}`);
     // Steps run as soon as their inputs are in, so the run takes about as long as its longest chain.
     schedule,
     estimatedSeconds: schedule.wallSeconds,
+    // What the agent work on this plan is expected to cost (weighted tokens): the study's expected spend
+    // is built from it (usage.js), instead of a fixed budget.
+    tokenEstimate: planTokenEstimate(planSteps),
     warnings,
   };
   plan.scriptBriefs = scriptBriefs(plan, recipe);
@@ -986,10 +1014,19 @@ function scriptBriefs(plan, recipe) {
     ...runtimes.map((r) => `${r} helpers: ${HELPERS[r] || HELPERS.python}`),
     ...(drawsFigures ? ['Figures: no title in the image, short panel labels (the place), every numeric axis labelled with units, no overlapping or clipped text, no data cut off (the step fails otherwise); compute in SI and show values with show()/label() (Python) or show_units()/unit_of() (R). Each quantity name fixes its SI unit: depth = rainfall or runoff depth in mm, water_depth = flow or flood depth in m, area = km², length = m, distance = km; for values in another SI unit pass it, e.g. show(a, "area", si="m²"). Cartopy maps: map_gridlines(ax, left=..., bottom=...) from hydro_style labels the degrees (outer panels only); no set_xlabel/set_ylabel.'] : []),
   ];
-  for (const s of todo) {
+  // A step fanned out over places needs one script for all of them (overrides take its base id): one brief each.
+  const byBase = new Map();
+  for (const s of todo) byBase.set(s.baseId || s.id, [...(byBase.get(s.baseId || s.id) || []), s]);
+  lines[1] = lines[1].replace(/^Scripts needed for ([^:]+): \d+( \((\d+) optional)?/, () => {
+    const opt = [...byBase.values()].filter((g) => g[0].wantsScript).length;
+    return `Scripts needed for ${plan.question?.id || 'this plan'}: ${byBase.size}${opt ? ` (${opt} optional` : ''}`;
+  });
+  for (const group of byBase.values()) {
+    const s = group[0];
     const inputs = s.params?.inputs || {};
     const writes = (s.purpose || '').match(/write (CSV|NetCDF|GeoJSON|JSON)[^;]*$/i);
-    lines.push('', `[${s.id}]${s.wantsScript ? ' (optional)' : ''} ${s.chosen?.methodId} (${s.chosen?.runtime}${s.chosen?.function ? `, ${s.chosen.function}` : ''})`);
+    const id = group.length > 1 ? `${s.baseId} (runs at ${group.length} places: one script for all; key overrides by '${s.baseId}')` : s.id;
+    lines.push('', `[${id}]${s.wantsScript ? ' (optional)' : ''} ${s.chosen?.methodId} (${s.chosen?.runtime}${s.chosen?.function ? `, ${s.chosen.function}` : ''})`);
     if (writes) lines.push(`  ${writes[0]}`);
     const ins = Object.entries(inputs).map(([k, v]) => `${k} = ${show(v)}`);
     lines.push(`  inputs(): ${ins.join('; ') || 'none'}`);
@@ -1034,9 +1071,49 @@ function resultFigures(own, graph) {
     const input = (JSON.stringify(s.params || {}).match(/\{steps\.\w+\.output_file\}/) || [])[0];
     const file = rule?.from === 'input' ? input : `{steps.${s.id}.output_file}`;
     if (!cap || !file || ids.has(`fig_${s.id}`)) continue;
+    // A step fanned out over places gets its figure fanned out the same way (one table per figure run).
     added.push({ id: `fig_${s.id}`, capability: rule.capability, optional: true, paperSection: 'results',
       purpose: `${cap.label}: ${s.purpose || s.id}`,
-      params: { [rule.port]: file, ...(rule.other && input ? { [rule.other]: input } : {}) }, dependsOn: [s.id] });
+      params: { [rule.port]: file, ...(rule.other && input ? { [rule.other]: input } : {}) }, dependsOn: [s.id],
+      ...(s.forEach ? { forEach: s.forEach } : {}) });
+  }
+  return added;
+}
+
+/**
+ * The assumption checks a goal plan gets (graph.js planGoal, diagnostics), for steps the agent or a recipe wrote:
+ * each analysis step's assumptions (its capability's and its method's) are tested by the diagnostics the graph names,
+ * on the same input and over the same places. A check already in the plan (same test on the same input) is not added
+ * twice; checks are optional, so a missing tool never blocks the plan, and edits {remove} drops one.
+ */
+function assumptionChecks(own, graph) {
+  const added = [];
+  const ids = new Set(own.map((s) => s.id));
+  const has = (test, port, value) => [...own, ...added].some((e) => e.capability === test && JSON.stringify((e.params || {})[port]) === JSON.stringify(value));
+  for (const s of own) {
+    const cap = graph.capabilities[s.capability || ''];
+    if (!cap || NOT_ANALYSIS.test(s.capability) || s.diagnostic) continue;
+    const firstPort = Object.keys(cap.in || {})[0];
+    const input = firstPort ? (s.params || {})[firstPort] : null;
+    if (input == null) continue;
+    const methodId = String(s.method || '').split('@')[0];
+    const methods = graph.methodsByCapability[cap.id] || [];
+    const method = methods.find((m) => m.id === methodId) || methods[0];
+    for (const a of new Set([...(cap.assumptions || []), ...(method?.assumptions || [])])) {
+      for (const test of graph.assumptions[a]?.tests || []) {
+        const tcap = graph.capabilities[test];
+        if (test === cap.id || !tcap) continue;
+        const testPort = Object.keys(tcap.in || {})[0];
+        if (!testPort || has(test, testPort, input)) continue;
+        let id = `check_${a}_${s.id}`.slice(0, 60);
+        if (ids.has(id)) id = `check_${a}_${test.split('.').pop()}_${s.id}`.slice(0, 60);
+        if (ids.has(id)) continue;
+        ids.add(id);
+        added.push({ id, capability: test, params: { [testPort]: input }, dependsOn: s.dependsOn || [], optional: true, diagnostic: true,
+          paperSection: 'methods', purpose: `Check assumption '${a}' (${graph.assumptions[a].label}) for ${s.id}`,
+          ...(s.forEach ? { forEach: s.forEach } : {}) });
+      }
+    }
   }
   return added;
 }
@@ -1160,5 +1237,6 @@ export function planSummary(plan, { compact = false } = {}) {
   lines.push('', sch?.waves?.length
     ? `Runs in ${sch.waves.length} wave${sch.waves.length === 1 ? '' : 's'} (the steps of a wave run at once): ~${min(sch.wallSeconds)} min, against ~${min(sch.serialSeconds)} min one step at a time. Longest chain: ${sch.critical.join(' → ')}. ${env}`
     : `Estimated run time: ~${min(plan.estimatedSeconds)} min. ${env}`);
+  if (plan.tokenEstimate) lines.push(`Expected agent cost of this analysis: ~${Math.round(plan.tokenEstimate.analysis / 1000)}K weighted tokens (${plan.tokenEstimate.steps} steps, ${plan.tokenEstimate.runs} runs); the study pauses for the user's go-ahead near its expected cost.`);
   return lines.join('\n');
 }

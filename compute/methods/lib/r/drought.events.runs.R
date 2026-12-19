@@ -11,7 +11,7 @@ d <- read.csv(p$file, check.names = FALSE)
 dc <- names(d)[tolower(names(d)) %in% c("date", "datetime", "time")][1]
 if (is.na(dc)) fail("input 'file' has no date column")
 vc <- if (!is.null(p$value_col)) p$value_col else if (!is.null(p$file_column)) p$file_column else {
-  num <- setdiff(names(d)[vapply(d, is.numeric, logical(1))], dc)
+  num <- value_columns(setdiff(names(d)[vapply(d, is.numeric, logical(1))], dc), d)
   if (length(num) != 1) fail(sprintf("input 'file' has %d numeric columns (%s); give value_col", length(num), paste(num, collapse = ", ")))
   num }
 if (!vc %in% names(d)) fail(sprintf("input 'file' has no column '%s'", vc))

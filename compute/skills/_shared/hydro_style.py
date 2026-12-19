@@ -39,6 +39,9 @@ class _Palette(dict):
     def __getitem__(self, key):
         if isinstance(key, int):
             return list(self.values())[key]
+        if key not in self:
+            # name the colours there are, so a script is fixed in one try
+            raise KeyError(f"PALETTE has no colour '{key}'; its colours are: {', '.join(self.keys())}")
         return super().__getitem__(key)
 
 

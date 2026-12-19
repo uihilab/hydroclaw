@@ -43,7 +43,7 @@ col_of <- function(key, col = "") {
     if (!col %in% names(d)) fail(sprintf("input '%s' has no column '%s' (columns: %s)", key, col, paste(names(d), collapse = ", ")))
     return(list(v = suppressWarnings(as.numeric(d[[col]])), name = col))
   }
-  num <- names(d)[vapply(d, is.numeric, logical(1))]
+  num <- value_columns(names(d)[vapply(d, is.numeric, logical(1))], d)
   if (length(num) > 1) {
     # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)
     stem <- tools::file_path_sans_ext(basename(as.character(p[[key]])))

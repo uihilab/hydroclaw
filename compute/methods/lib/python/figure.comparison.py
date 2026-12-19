@@ -11,7 +11,7 @@ def load(key):
     d = pd.read_csv(p[key]); dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time')), None)
     col = p.get(f'{key}_column')
     if not col:
-        num = [c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])]
+        num = value_columns([c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])], d)
         if len(num) > 1:
             stem = str(p[key]).replace('\\', '/').rsplit('/', 1)[-1].rsplit('.', 1)[0]
             named = [c for c in num if c == stem or c.startswith(stem + '_')]

@@ -27,7 +27,7 @@ const saved = path.join('.hydroclaw', 'scripts', `${stamp}_${name}.mjs`);
 fs.mkdirSync(path.dirname(saved), { recursive: true });
 const shared = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '_shared', 'hydroclaw.mjs')).href;
 // The saved file is self-contained: it imports the helpers, then runs the script body.
-const wrapped = `import { inputs, out, emit, fail, writeJson, hydrolang, complete as _complete } from '${shared}';\n`
+const wrapped = `import { inputs, out, emit, fail, writeJson, hydrolang, valueColumns, complete as _complete } from '${shared}';\n`
   + `const complete = (r = {}) => _complete({ ...r, script: ${JSON.stringify(saved.replace(/\\/g, '/'))}, script_sha256: '${crypto.createHash('sha256').update(script).digest('hex')}', method_id: ${JSON.stringify(param('method_id') || null)} });\n`
   + `${script}\n`
   + `fail('Script finished without calling complete({...}) with its result');\n`;

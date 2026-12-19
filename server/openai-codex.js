@@ -19,7 +19,8 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
-import { recordUsage } from './utils/usage.js';
+import { recordUsage, startTurnGuard } from './utils/usage.js';
+import { startTurnWatch } from './utils/turnWatch.js';
 import { freshStudyTurn, withHandoff, linkThread } from './utils/freshTurns.js';
 import { codexHeadroomConfig } from './utils/headroom.js';
 
@@ -339,6 +340,29 @@ function mapPermissionModeToCodexOptions(permissionMode) {
  * @param {object} options - Options including cwd, sessionId, model, permissionMode
  * @param {WebSocket|object} ws - WebSocket connection or response writer
  */
+/**
+ * A Codex thread's cumulative token counts, from the last token_count event in its session log
+ * (<CODEX_HOME or ~/.codex>/sessions/YYYY/MM/DD/rollout-…-<thread id>.jsonl; the last week is searched).
+ * Returns { input_tokens, cached_input_tokens, output_tokens } or null.
+ */
+async function codexThreadTotals(threadId) {
+  if (!threadId) return null;
+  const root = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
+  for (let back = 0; back < 7; back++) {
+    const d = new Date(Date.now() - back * 86400000);
+    const dir = path.join(root, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
+    const name = (await fs.promises.readdir(dir).catch(() => [])).find((f) => f.includes(threadId) && f.endsWith('.jsonl'));
+    if (!name) continue;
+    const text = await fs.promises.readFile(path.join(dir, name), 'utf8');
+    const i = text.lastIndexOf('"total_token_usage":');
+    if (i < 0) return { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 };
+    const start = text.indexOf('{', i);
+    const end = text.indexOf('}', start);
+    try { return JSON.parse(text.slice(start, end + 1)); } catch { return null; }
+  }
+  return null;
+}
+
 export async function queryCodex(command, options = {}, ws) {
   const {
     sessionId,
@@ -360,6 +384,15 @@ export async function queryCodex(command, options = {}, ws) {
   // always see it, even if a real id is never assigned before something throws.
   let trackingKey = sessionId || `codex-pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const abortController = new AbortController();
+  // Codex's own error (e.g. its usage limit) arrives as an event; the SDK then throws only
+  // "exited with code 1", so the event's message is what the user is shown.
+  let lastCodexError = null;
+  // A turn that fails or is stopped reports no usage; its tokens are read from Codex's session log.
+  let turnUsageRecorded = false;
+  let usageAtStart = null;
+  let codexThreadId = null;
+  let modelLabel = 'codex';
+  let budgetTimer = null;
 
   try {
     // Initialize Codex SDK — pass API key from environment so authentication works
@@ -449,6 +482,28 @@ export async function queryCodex(command, options = {}, ws) {
       });
     }
 
+    codexThreadId = thread.id || null;
+    modelLabel = threadOptions.model || modelLabel;
+    usageAtStart = codexThreadId ? await codexThreadTotals(codexThreadId) : null;
+
+    // Mid-turn budget stop: the SDK reports usage only when a turn ends, so the turn's running
+    // totals are read from Codex's session log every 15 s.
+    const guard = await startTurnGuard(workingDirectory);
+    if (guard) {
+      budgetTimer = setInterval(async () => {
+        const now = codexThreadId ? await codexThreadTotals(codexThreadId).catch(() => null) : null;
+        if (!now) return;
+        const d = (k) => Math.max(0, (now[k] || 0) - (usageAtStart?.[k] || 0));
+        const cached = d('cached_input_tokens');
+        const stop = guard.over({ input: Math.max(0, d('input_tokens') - cached), output: d('output_tokens'), cacheRead: cached });
+        if (!stop) return;
+        clearInterval(budgetTimer);
+        sendMessage(ws, { type: 'codex-error', error: stop, sessionId: currentSessionId });
+        try { abortController.abort(); } catch { /* already ended */ }
+      }, 15000);
+      budgetTimer.unref?.();
+    }
+
     // Execute with streaming
     const streamedTurn = await thread.runStreamed(prompt, {
       signal: abortController.signal
@@ -456,8 +511,29 @@ export async function queryCodex(command, options = {}, ws) {
 
     // Track items we've already sent to avoid duplicates
     const sentItems = new Map(); // itemId -> lifecycle stage
+    // Stops the turn when it loops instead of working (utils/turnWatch.js).
+    const watch = startTurnWatch();
 
     for await (const event of streamedTurn.events) {
+      if (event.type === 'thread.started') codexThreadId = event.thread_id || thread.id || codexThreadId;
+      if (event.type === 'error' && event.message) lastCodexError = event.message;
+      if (event.type === 'turn.failed' && event.error?.message) lastCodexError = event.error.message;
+      if (watch && event.type === 'item.completed' && event.item) {
+        const it = event.item;
+        let stop = null;
+        if (it.type === 'mcp_tool_call') {
+          stop = watch.call(it.tool, it.arguments)
+            || watch.result(it.tool, it.error?.message || JSON.stringify(it.result?.content ?? ''), !!it.error || it.status === 'failed');
+        } else if (it.type === 'command_execution') {
+          stop = watch.call('shell', it.command) || watch.result('shell', it.aggregated_output || '', typeof it.exit_code === 'number' && it.exit_code !== 0);
+        } else if (it.type === 'file_change') {
+          stop = watch.call('apply_patch', it.changes);
+        }
+        if (stop) {
+          sendMessage(ws, { type: 'codex-error', error: stop, sessionId: currentSessionId });
+          try { abortController.abort(); } catch { /* already ended */ }
+        }
+      }
       // A brand-new thread's real id only becomes known once this event
       // arrives — re-key the tracking Map to it and tell the client now,
       // instead of the fabricated placeholder from before.
@@ -562,6 +638,7 @@ export async function queryCodex(command, options = {}, ws) {
       if (event.type === 'turn.completed' && event.usage) {
         // Codex's input_tokens includes the cached ones; record them apart.
         const cached = event.usage.cached_input_tokens || 0;
+        turnUsageRecorded = true;
         recordUsage(workingDirectory, { provider: 'codex', model: `${threadOptions.model}${threadOptions.modelReasoningEffort ? ` (${threadOptions.modelReasoningEffort})` : ''}`, input: Math.max(0, (event.usage.input_tokens || 0) - cached), output: event.usage.output_tokens, cacheRead: cached });
         const totalTokens = (event.usage.input_tokens || 0) + (event.usage.output_tokens || 0);
         sendMessage(ws, {
@@ -594,10 +671,13 @@ export async function queryCodex(command, options = {}, ws) {
       console.error('[Codex] Error:', error);
 
       // Extract a concise error — the SDK can dump 30k+ chars of raw JSON (full models API response)
-      let errorMsg = String(error?.message || 'Unknown error');
+      let errorMsg = String(lastCodexError || error?.message || 'Unknown error');
 
-      // Known: models cache contains "max" effort level that the installed binary doesn't understand
-      if (errorMsg.includes('unknown variant `max`') || errorMsg.includes("unknown variant 'max'")) {
+      if (/usage limit|usage_limit|quota|rate limit/i.test(errorMsg)) {
+        // The account's limit: say so plainly, with Codex's own reset time.
+        errorMsg = `Codex stopped: the OpenAI account's usage limit was reached. ${errorMsg.substring(0, 300)}`;
+      } else if (errorMsg.includes('unknown variant `max`') || errorMsg.includes("unknown variant 'max'")) {
+        // Known: models cache contains "max" effort level that the installed binary doesn't understand
         errorMsg = 'Codex binary is outdated: the installed version does not support the "max" reasoning tier returned by the API. Run: npm update -g @openai/codex — then restart the server.';
       } else if (errorMsg.includes('stream disconnected') || errorMsg.includes('failed to decode models')) {
         errorMsg = 'Codex failed to load the models list from OpenAI. This usually means the binary is outdated or the OPENAI_API_KEY is missing/expired.';
@@ -618,6 +698,19 @@ export async function queryCodex(command, options = {}, ws) {
     }
 
   } finally {
+    if (budgetTimer) clearInterval(budgetTimer);
+    // A failed or stopped turn still spent tokens: record them from Codex's session log.
+    if (!turnUsageRecorded && codexThreadId) {
+      const now = await codexThreadTotals(codexThreadId).catch(() => null);
+      if (now) {
+        const d = (k) => Math.max(0, (now[k] || 0) - (usageAtStart?.[k] || 0));
+        const cached = d('cached_input_tokens');
+        if (d('input_tokens') || d('output_tokens')) {
+          recordUsage(workingDirectory, { provider: 'codex', model: `${modelLabel} (turn${lastCodexError ? 'failed' : 'stopped'})`,
+            input: Math.max(0, d('input_tokens') - cached), output: d('output_tokens'), cacheRead: cached });
+        }
+      }
+    }
     // Update session status
     if (currentSessionId) {
       const session = activeCodexSessions.get(currentSessionId);

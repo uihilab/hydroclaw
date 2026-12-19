@@ -470,7 +470,7 @@ function HeadroomSection() {
           </tr>
         )}
       </tbody></table>
-      <p className="mt-2 text-muted-foreground">Every provider's requests go through it (OpenAI-compatible ones at Ollama, LM Studio, Groq, Together, Mistral and Fireworks), and HydroClaw's own tool results are compressed before any agent reads them.</p>
+      <p className="mt-2 text-muted-foreground">Claude, Codex, Gemini CLI and the OpenAI-compatible providers (Ollama, LM Studio, Groq, Together, Mistral, Fireworks) go through it, and Antigravity with a Gemini API key; Antigravity signed in with Google connects directly, because Headroom sends that traffic to a Google test endpoint. HydroClaw's own tool results are compressed before any agent reads them, Antigravity included.</p>
       {(error || d.error) && <p className="mt-2 text-destructive">{error || d.error}</p>}
     </section>
   );

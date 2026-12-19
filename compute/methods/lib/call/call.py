@@ -77,7 +77,7 @@ def column(key, col=None):
         if col not in d.columns:
             fail(f"input '{key}' has no column '{col}' (columns: {', '.join(map(str, d.columns))})")
         return pd.to_numeric(d[col], errors='coerce'), col
-    num = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]
+    num = value_columns([c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])], d)
     if len(num) > 1:
         # a file named for its variable (skew_surge.csv) holds it in that column (skew_surge_m)
         stem = os.path.splitext(os.path.basename(str(p.get(key, ''))))[0]

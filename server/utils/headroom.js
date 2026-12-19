@@ -4,7 +4,7 @@
  * sends: tool results (HydroClaw's MCP tables, run records, logs), code and prose, keeping the
  * originals retrievable. HydroClaw runs the proxy on this machine and points the agents it launches at
  * it: Claude through ANTHROPIC_BASE_URL, Codex through openai_base_url, Antigravity CLI through
- * CLOUD_CODE_URL (Google sign-in) or GOOGLE_GEMINI_BASE_URL (Gemini API key), Gemini CLI through
+ * GOOGLE_GEMINI_BASE_URL with a Gemini API key (not with a Google sign-in; see agyHeadroomEnv), Gemini CLI through
  * CODE_ASSIST_ENDPOINT or GOOGLE_GEMINI_BASE_URL, and the OpenAI-compatible providers through the
  * proxy's x-headroom-base-url header. HydroClaw's MCP server also compresses its own tool results
  * through the proxy (core/src/compress.ts), which covers the tool outputs the Gemini route leaves as
@@ -162,18 +162,18 @@ export async function claudeHeadroomEnv(baseEnv = process.env, projectPath = nul
 }
 
 /**
- * Environment for Antigravity CLI (agy). A Google sign-in sends model requests to Cloud Code, which agy
- * moves with CLOUD_CODE_URL; a Gemini API key uses GOOGLE_GEMINI_BASE_URL. An endpoint the user set
+ * Environment for Antigravity CLI (agy): a Gemini API key's requests (GOOGLE_GEMINI_BASE_URL) go through the
+ * proxy. A Google sign-in's requests do not: Headroom (0.44–0.45) forwards every Antigravity Cloud Code request
+ * to daily-cloudcode-pa.sandbox.googleapis.com, whose model catalog differs from the production endpoint agy
+ * signs in to, so through the proxy agy rejects its own models or gets 404 (tested 2026-12-02). Headroom has no
+ * setting for that upstream, and it does not compress Gemini tool outputs anyway; HydroClaw's own tool results
+ * are still compressed for Antigravity in the MCP server (core/src/compress.ts). An endpoint the user set
  * themselves is kept.
  */
 export async function agyHeadroomEnv(baseEnv = process.env, projectPath = null) {
   const proxy = await headroomUrl({ waitMs: 20000 });
   if (!proxy) return {};
-  const url = forProject(proxy, projectPath);
-  return {
-    ...(baseEnv.CLOUD_CODE_URL ? {} : { CLOUD_CODE_URL: url }),
-    ...(baseEnv.GOOGLE_GEMINI_BASE_URL ? {} : { GOOGLE_GEMINI_BASE_URL: url }),
-  };
+  return baseEnv.GOOGLE_GEMINI_BASE_URL ? {} : { GOOGLE_GEMINI_BASE_URL: forProject(proxy, projectPath) };
 }
 
 /**

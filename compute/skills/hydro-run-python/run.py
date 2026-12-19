@@ -59,7 +59,7 @@ for p in packages:
         versions[p] = None
 
 hydroclaw.emit(type='start', message=f"Running {name} ({', '.join(packages) or 'no extra packages'})", script=str(saved))
-env = {'__name__': '__main__', **{k: getattr(hydroclaw, k) for k in ('inputs', 'out', 'emit', 'complete', 'fail', 'run_container')}}
+env = {'__name__': '__main__', **{k: getattr(hydroclaw, k) for k in ('inputs', 'out', 'emit', 'complete', 'fail', 'run_container', 'value_columns')}}
 _orig_complete = hydroclaw.complete
 
 

@@ -17,7 +17,7 @@ dc = next((c for c in d.columns if str(c).lower() in ('date', 'datetime', 'time'
 if dc is None: fail("input 'file' has no date column")
 vc = p.get('value_col') or p.get('file_column')
 if not vc:
-    num = [c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])]
+    num = value_columns([c for c in d.columns if c != dc and pd.api.types.is_numeric_dtype(d[c])], d)
     if len(num) != 1: fail(f"input 'file' has {len(num)} numeric columns ({', '.join(num)}); give value_col")
     vc = num[0]
 dt = pd.to_datetime(d[dc], errors='coerce'); q = pd.to_numeric(d[vc], errors='coerce')

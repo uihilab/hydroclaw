@@ -25,6 +25,7 @@ import { isSwarmLive, predictRuns } from '../routes/hydro-swarm.js';
 import { usageSummary } from './usage.js';
 import { listDatasets, describeDatasets } from './datasets.js';
 import { listSkills } from './skillRunner.js';
+import { assessReadiness } from './readiness.js';
 
 const FIGURE_EXT = new Set(['.png', '.svg', '.jpg', '.jpeg', '.gif']);
 const MAX_RUNS = 200;
@@ -108,7 +109,9 @@ function keyResults(capability, r) {
   if (cap === 'frequency.flood.annual') {
     const rp = (r.return_periods || []).find((x) => Number(x.return_period_yr) === 100);
     return [
-      rp && { label: '100-yr flood', value: `${fmt(rp.flow_cfs)} cfs`, detail: `${r.confidence_pct || Math.round((r.confidence_level || 0.9) * 100)}% limits ${fmt(rp.ci_low_cfs)}–${fmt(rp.ci_high_cfs)}` },
+      rp && { label: '100-yr flood', value: `${fmt(rp.flow_cfs)} cfs`,
+        detail: rp.ci_low_cfs != null && rp.ci_low_cfs !== '' && rp.ci_high_cfs != null && rp.ci_high_cfs !== ''
+          ? `${r.confidence_pct || Math.round((r.confidence_level || 0.9) * 100)}% limits ${fmt(rp.ci_low_cfs)}–${fmt(rp.ci_high_cfs)}` : null },
       { label: 'Record', value: `${r.n_years} water years`, detail: r.water_years ? `${r.water_years[0]}–${r.water_years[1]}` : null },
       { label: 'Model', value: r.distribution_name || r.method || 'LP3', detail: r.goodness_of_fit ? `AD bootstrap p = ${fmt(r.goodness_of_fit.bootstrap_pvalue)}` : null },
     ].filter(Boolean);
@@ -213,7 +216,7 @@ function questionAction({ q, plan, latest }, many, done, workflow) {
 /** A study area is set: one gage, point or region, lists of gages or tide gauges, or domains. */
 const hasArea = (scope) => !!(scope?.studyArea?.type || scope?.studyArea?.sites?.length || scope?.studyArea?.stations?.length || scope?.domains?.length);
 
-function nextAction({ scope, perQuestion, manuscript, review, workflow }) {
+function nextAction({ scope, perQuestion, manuscript, review, workflow, readiness }) {
   if (!hasArea(scope)) return { stage: 'scope', text: 'Define the study area and period.', prompt: 'Help me define the scope of this study: ask me in one message for the study area, period and any data I already have, then record it with set_scope.' };
   if (!scope.confirmed) return { stage: 'scope', text: 'Confirm the scope so the plan can be built.', prompt: 'Review the scope in workflow_brief.json with me and confirm it with set_scope.' };
   if (!perQuestion.length) return questionAction({ q: null, plan: null, latest: null }, false, new Set(), workflow);
@@ -224,9 +227,24 @@ function nextAction({ scope, perQuestion, manuscript, review, workflow }) {
     if (a) return { ...a, question: x.q.id };
   }
   const all = many ? 'All questions have results. ' : 'Results are in. ';
+  // Results alone are not a paper: the readiness check says whether they are enough for one.
+  if (!manuscript && readiness && readiness.level !== 'manuscript') {
+    const n = readiness.questions.reduce((k, x) => k + x.gaps.length, 0);
+    return { stage: 'analysis', readiness: readiness.level,
+      text: `${all}${readiness.level === 'partial' ? 'They are partial' : 'They support a technical report, not yet a manuscript'}: ${n} gap${n === 1 ? '' : 's'} (check_readiness).`,
+      prompt: 'Run check_readiness, close the gaps you can (each says how), and tell me which remain and why. Assemble the manuscript only when the study is ready, or as a report if I ask for one.' };
+  }
   if (!manuscript) return { stage: 'manuscript', text: `${all}Assemble the facts sheet and manuscript.`, prompt: 'Assemble the manuscript with hydro-assemble-manuscript (it writes the facts sheet and lays out the sections), then stop.' };
   const toDraft = manuscript.openSlots.filter((s) => AGENT_SECTIONS.includes(s));
   if (toDraft.length) return { stage: 'manuscript', text: `Draft the ${toDraft.join(', ')} section${toDraft.length > 1 ? 's' : ''} from the facts sheet, one at a time, and approve each.`, prompt: null };
+  // The facts changed under written sections (new results, a different readiness level): they may now claim what
+  // the records no longer say, so they are read again before approval or review.
+  const stale = manuscript.staleSlots || [];
+  if (stale.length) {
+    const s = stale.length > 1 ? 's' : '';
+    return { stage: 'manuscript', text: `The results changed after the ${stale.join(', ')} section${s} ${stale.length > 1 ? 'were' : 'was'} written: update or confirm ${stale.length > 1 ? 'each' : 'it'}.`,
+      prompt: `The facts changed after these sections were written: ${stale.join(', ')}. Read each against facts.md and update what no longer holds with write_section (save it unchanged if it still holds); ask me before rewriting my own sections.` };
+  }
   const unapproved = AGENT_SECTIONS.filter((s) => !manuscript.approved.includes(s));
   if (unapproved.length) return { stage: 'manuscript', text: `Review and approve the ${unapproved.join(', ')} section${unapproved.length > 1 ? 's' : ''}.`, prompt: null };
   const yours = manuscript.openSlots.filter((s) => !AGENT_SECTIONS.includes(s));
@@ -234,6 +252,14 @@ function nextAction({ scope, perQuestion, manuscript, review, workflow }) {
   if (!review) return { stage: 'manuscript', text: 'Review the manuscript.', prompt: 'Run hydro-paper-reviewer on the manuscript and list what must be fixed.' };
   if (!review.overallReady) return { stage: 'manuscript', text: 'Address the reviewer findings.', prompt: 'Address the findings in Reporting/paper/review_result.json, then review again.' };
   return { stage: 'manuscript', text: 'The manuscript is ready for submission checks.', prompt: null };
+}
+
+/** A manuscript begun on an analysis that is not ready for one says so in every next step. */
+function withReadinessNote(action, manuscript, readiness) {
+  if (!action || !manuscript || !readiness || readiness.level === 'manuscript' || action.readiness) return action;
+  const n = readiness.questions.reduce((k, x) => k + x.gaps.length, 0);
+  return { ...action, readiness: readiness.level,
+    text: `${action.text} Note: the analysis is ${readiness.level === 'partial' ? 'partial' : 'report-level'} (${n} gap${n === 1 ? '' : 's'}, check_readiness); the paper must not claim more than it supports.` };
 }
 
 // ── tasks.json derived from the plans ────────────────────────────────────────
@@ -352,8 +378,13 @@ export async function readStudy(projectPath, { question, predict = false } = {})
   }
 
   const openSlots = qmd ? [...qmd.matchAll(/<!-- SLOT:(\w+) -->\r?\n\s*\*\[/g)].map((m) => m[1]) : [];
-  const approvals = await fs.readFile(path.join(projectPath, 'Reporting', 'paper', 'sections.json'), 'utf8').then(JSON.parse).catch(() => ({}));
-  const manuscript = paperFiles.length ? { dir: 'Reporting/paper', files: paperFiles, openSlots, approved: Object.keys(approvals), hasQmd: !!qmd } : null;
+  const paperJson = (f) => fs.readFile(path.join(projectPath, 'Reporting', 'paper', f), 'utf8').then(JSON.parse).catch(() => ({}));
+  const approvals = await paperJson('sections.json');
+  // Sections written against facts that have changed since (manuscript.js: written.json against facts.json's stamp)
+  const factsStamp = qmd ? (await paperJson('facts.json')).stamp : null;
+  const staleSlots = factsStamp ? Object.entries((await paperJson('written.json')).sections || {})
+    .filter(([id, s]) => s !== factsStamp && !openSlots.includes(id)).map(([id]) => id) : [];
+  const manuscript = paperFiles.length ? { dir: 'Reporting/paper', files: paperFiles, openSlots, staleSlots, approved: Object.keys(approvals), hasQmd: !!qmd } : null;
   const reviewInfo = review ? { overallReady: !!review.overallReady, summary: review.summary || null, issues: (review.issues || review.blockers || []).length } : null;
 
   const checks = (latest?.tasks || []).flatMap((t) => [
@@ -388,6 +419,12 @@ export async function readStudy(projectPath, { question, predict = false } = {})
   const figureList = figures.flat().sort((a, b) => String(b.modified).localeCompare(String(a.modified)));
   const figureQuestion = (p) => (p.match(/^(?:Figures|Analysis\/outputs|Analysis)\/(q[0-9]+)\//)?.[1]) || DEFAULT_QUESTION;
   const usage = await usageSummary(projectPath).catch(() => null);
+  // Whether the analysis is enough for a manuscript, a report, or is still partial (server/utils/readiness.js).
+  const readiness = perQuestion.length
+    ? await assessReadiness({ projectPath, scope, title: brief.title, perQuestion }).catch((e) => { console.error('[study] readiness:', e.message); return null; })
+    : null;
+  // The manuscript assembler reads it: a study that is not ready becomes a labelled report, not a paper.
+  if (readiness) await fs.writeFile(path.join(hc, 'readiness.json'), JSON.stringify(readiness, null, 1)).catch(() => {});
   const workflow = brief.workflowId ? { id: brief.workflowId, title: brief.title, description: brief.description, recipe: (await recipeForWorkflow(brief.workflowId, projectPath)) || brief.recipe || null, datasets: brief.datasets || [], outputs: brief.outputs || [] } : null;
 
   return {
@@ -408,7 +445,8 @@ export async function readStudy(projectPath, { question, predict = false } = {})
     latestRun: latest,
     nextRun,
     stages,
-    nextAction: nextAction({ scope, perQuestion, manuscript, review: reviewInfo, workflow }),
+    nextAction: withReadinessNote(nextAction({ scope, perQuestion, manuscript, review: reviewInfo, workflow, readiness }), manuscript, readiness),
+    readiness,
     checks,
     pipelines: pipes,
     runs: runs.slice(-MAX_RUNS).map(compactRun).reverse(),

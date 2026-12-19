@@ -15,7 +15,9 @@ for year in range(start.year,end.year+1):
                 df=station.get_data(**kw); break
             except Exception as exc:
                 # throttling and server errors are transient; anything else is a real failure
-                if attempt==4 or not any(c in str(exc) for c in ('403','429','500','502','503','504','Forbidden','Too Many')): raise
+                # at most about a minute of waiting in all (5+10+20+40 s would be 75): a longer block fails now
+                # with NOAA's message, so the plan reports it instead of sitting until the step times out
+                if attempt==3 or not any(c in str(exc) for c in ('403','429','500','502','503','504','Forbidden','Too Many')): raise
                 time.sleep(5*2**attempt)
         if df is None or df.empty: gaps.append(year); continue
         chunks.append(df)

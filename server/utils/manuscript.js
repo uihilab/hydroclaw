@@ -12,6 +12,10 @@
  *                                    numbers of each section are checked against it
  *   Reporting/paper/sections.json    the author's approval of each section, valid
  *                                    while its text is unchanged
+ *   Reporting/paper/written.json     the facts each section was written against
+ *                                    (facts.json stamp); a section is stale once
+ *                                    the facts change under it (re-assembly after
+ *                                    new results), until it is saved or approved again
  *
  * Study area and data, methods and results are drafted by the agent; the
  * abstract, introduction, discussion and conclusions are the author's.
@@ -19,17 +23,28 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { styleIssues } from './manuscriptStyle.js';
 
 const PAPER = path.join('Reporting', 'paper');
 const qmdPath = (projectPath) => path.join(projectPath, PAPER, 'manuscript.qmd');
 const notesPath = (projectPath) => path.join(projectPath, PAPER, 'notes.json');
 const factsPath = (projectPath) => path.join(projectPath, PAPER, 'facts.json');
 const approvalsPath = (projectPath) => path.join(projectPath, PAPER, 'sections.json');
+const writtenPath = (projectPath) => path.join(projectPath, PAPER, 'written.json');
 const AGENT_SECTIONS = new Set(['data', 'methods', 'results']);
 const hashOf = (text) => crypto.createHash('sha256').update(String(text || '').trim()).digest('hex').slice(0, 16);
 
 async function readJsonFile(file, fallback) {
   try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch { return fallback; }
+}
+
+/** Mark a section as written (or read and approved) against the facts as they are now. */
+async function stampSection(projectPath, id) {
+  const facts = await readJsonFile(factsPath(projectPath), null);
+  if (!facts?.stamp) return;
+  const written = await readJsonFile(writtenPath(projectPath), {});
+  written.sections = { ...(written.sections || {}), [id]: facts.stamp };
+  await fs.writeFile(writtenPath(projectPath), `${JSON.stringify(written, null, 1)}\n`, 'utf8');
 }
 
 // A recorded value as it may appear in the text: itself, in the other unit
@@ -51,7 +66,8 @@ function collectNumbers(v, out) {
  */
 export function uncheckedNumbers(text, facts) {
   if (!facts) return null;
-  const known = collectNumbers([facts.steps?.map((s) => [s.numbers, s.tables?.map((t) => t.markdown.match(/-?\d[\d,]*\.?\d*/g)?.map((x) => x.replace(/,/g, '')))]), facts.datasets, facts.places, facts.period], []);
+  const tableNumbers = (ts) => ts?.map((t) => t.markdown.match(/-?\d[\d,]*\.?\d*/g)?.map((x) => x.replace(/,/g, '')));
+  const known = collectNumbers([facts.steps?.map((s) => [s.numbers, tableNumbers(s.tables), tableNumbers(s.supplement_tables)]), facts.datasets, facts.places, facts.period], []);
   const candidates = known.flatMap((v) => FACTORS.map((k) => v * k));
   const body = String(text || '')
     .replace(/\[[^\]]*@[^\]]*\]/g, ' ')      // [@key; @key]
@@ -96,19 +112,27 @@ export async function readManuscript(projectPath) {
   const sections = [];
   const facts = await readJsonFile(factsPath(projectPath), null);
   const approvals = await readJsonFile(approvalsPath(projectPath), {});
+  const marks = (await readJsonFile(writtenPath(projectPath), {})).sections || {};
   const parts = body.split(/^## /m).slice(1);
+  // Written slot text by id, for the style check's repetition test across sections.
+  const written = Object.fromEntries(parts.map((part) => part.match(SLOT)).filter(Boolean)
+    .map((m) => [m[1], m[2].trim().startsWith('*[') ? '' : m[2].trim()]));
   for (const part of parts) {
     const nl = part.indexOf('\n');
     const heading = part.slice(0, nl).trim();
     const content = part.slice(nl + 1).trim();
     const slot = content.match(SLOT);
     const slotText = slot ? slot[2].trim() : null;
-    const written = slot && !slotText.startsWith('*[') ? slotText : '';
+    const own = slot && !slotText.startsWith('*[') ? slotText : '';
     sections.push({
       owner: slot ? (AGENT_SECTIONS.has(slot[1]) ? 'agent' : 'author') : 'records',
-      approved: !!written && approvals[slot[1]]?.hash === hashOf(written),
+      approved: !!own && approvals[slot[1]]?.hash === hashOf(own),
+      // Written against facts that have changed since (new results, a different readiness level).
+      stale: !!own && !!facts?.stamp && !!marks[slot[1]] && marks[slot[1]] !== facts.stamp,
       // Numbers no run record explains (agent-drafted sections), null without facts.
-      unchecked: written && AGENT_SECTIONS.has(slot[1]) ? uncheckedNumbers(written, facts) : [],
+      unchecked: own && AGENT_SECTIONS.has(slot[1]) ? uncheckedNumbers(own, facts) : [],
+      // House-style issues (manuscriptStyle.js): the agent fixes them before the author reads the section.
+      style: own ? styleIssues(own, slot[1], written) : [],
       id: slot ? slot[1] : slug(heading),
       title: heading.replace(/\s*\{[^}]*\}\s*$/, ''),
       // Slots are the user's and the agent's to write; other sections are rebuilt on re-assembly.
@@ -117,7 +141,7 @@ export async function readManuscript(projectPath) {
       text: slot ? (slotText.startsWith('*[') ? '' : slotText) : content,
       placeholder: slot && slotText.startsWith('*[') ? slotText.replace(/^\*\[|\]\*$/g, '') : null,
       // Length against the assembler's target for the section (facts.json length).
-      words: written ? wordCount(written) : 0,
+      words: own ? wordCount(own) : 0,
       targetWords: slot ? facts?.length?.[slot[1]] ?? null : null,
     });
   }
@@ -140,6 +164,7 @@ export async function approveSection(projectPath, id, approved = true) {
   if (approved) approvals[id] = { hash: hashOf(section.text), at: new Date().toISOString() };
   else delete approvals[id];
   await fs.writeFile(approvalsPath(projectPath), `${JSON.stringify(approvals, null, 2)}\n`, 'utf8');
+  if (approved) await stampSection(projectPath, id); // the author read it against the current facts
   return readManuscript(projectPath);
 }
 
@@ -154,6 +179,7 @@ export async function writeSection(projectPath, id, text) {
   if (!re.test(src)) throw new Error(`'${id}' is not an editable section; leave a note on it instead`);
   const out = src.replace(re, (_, open, close) => `${open.endsWith('\n') ? open : `${open}\n`}${String(text || '').trim()}${close.startsWith('\n') ? close : `\n${close}`}`);
   await fs.writeFile(file, crlf ? out.replace(/\n/g, '\r\n') : out, 'utf8');
+  await stampSection(projectPath, id);
   return readManuscript(projectPath);
 }
 

@@ -8,7 +8,8 @@ import os from 'os';
 import { createRequestId, waitForToolApproval, matchesToolPermission } from './utils/permissions.js';
 import { ensureProjectSkillLinks } from './projects.js';
 import { writeProjectTemplates } from './templates/index.js';
-import { recordUsage } from './utils/usage.js';
+import { recordUsage, startTurnGuard } from './utils/usage.js';
+import { startTurnWatch } from './utils/turnWatch.js';
 import { agyHeadroomEnv, geminiCliHeadroomEnv } from './utils/headroom.js';
 
 // Use cross-spawn on Windows for better command execution
@@ -66,6 +67,25 @@ const GEMINI_INTERACTIVE_TOOLS = new Set(['ask_user', 'ask_user_question', 'AskU
 const AGY_MODEL = /^[a-z0-9.-]+-(low|medium|high)$/;
 const AGY_GEMINI_FALLBACK = 'gemini-3.8-flash-medium';
 let agyModelList = null;
+
+let agyOptionList = null;
+
+/**
+ * The Gemini models this agy offers, as picker options ({ value: slug, label }), from `agy models` (read once):
+ * the account's own catalog, which HydroClaw's fixed list in shared/modelConstants.js falls behind.
+ */
+export function agyModelOptions() {
+  agyOptionList ??= new Promise((resolve) => {
+    execFile(agyCommand(), ['models'], { timeout: 30000, windowsHide: true }, (err, out) => {
+      if (err) return resolve([]);
+      const opts = String(out).split(/\r?\n/).map((l) => l.trim().split(/\t+|\s{2,}/))
+        .filter(([slug]) => AGY_MODEL.test(slug || '') && slug.startsWith('gemini-'))
+        .map(([slug, label]) => ({ value: slug, label: label || slug }));
+      resolve(opts);
+    });
+  });
+  return agyOptionList;
+}
 
 /** Model slugs this agy offers (`agy models`), read once; [] when it cannot be read. */
 function agyModels() {
@@ -513,7 +533,17 @@ function agyEvents(e, state) {
     out.push({ type: 'init', session_id: cid });
   }
   if (step) {
-    if (step.state === 'DONE' && step.usage) state.tokens += step.usage.total_tokens || 0;
+    if (step.state === 'DONE' && step.usage) {
+      const su = step.usage;
+      state.tokens += su.total_tokens || 0;
+      // By kind, for the mid-turn budget check (a step that gives only a total counts it as fresh input).
+      // Antigravity's input_tokens are fresh input only, beside cache_read_tokens (a step reads e.g. 11,025 input
+      // and 22,772 cached), as in the turn's result that recordUsage books.
+      const split = su.input_tokens != null || su.cache_read_tokens != null || su.output_tokens != null;
+      state.usage.input += split ? su.input_tokens || 0 : (su.total_tokens || 0);
+      state.usage.cacheRead += split ? su.cache_read_tokens || 0 : 0;
+      state.usage.output += split ? (su.output_tokens || 0) + (su.thinking_tokens || 0) : 0;
+    }
     const key = `${step.conversation_id || ''}:${step.step_index}`;
     if (step.step_type === 'agent_response' && step.text_delta) {
       out.push({ type: 'message', role: 'assistant', content: step.text_delta });
@@ -552,7 +582,7 @@ export async function spawnGemini(command, options = {}, ws) {
     let currentBlockIndex = 0;
     let messageBuffer = '';
     // Antigravity stream state; tokens is the turn's running total, shown live in the status bar.
-    const agyState = { conversationId: null, tools: new Set(), text: new Map(), tokens: 0, recorded: false };
+    const agyState = { conversationId: null, tools: new Set(), text: new Map(), tokens: 0, usage: { input: 0, cacheRead: 0, output: 0 }, recorded: false };
     let tempImagePaths = [];
     let tempDir = null;
     // Default: do not hard-require native write_todos.
@@ -668,6 +698,9 @@ export async function spawnGemini(command, options = {}, ws) {
     delete cleanEnv.ITERM_SESSION_ID;
     // Context compression: Antigravity's and Gemini CLI's model requests go through the local Headroom proxy.
     Object.assign(cleanEnv, backend === 'agy' ? await agyHeadroomEnv(cleanEnv, workingDir) : await geminiCliHeadroomEnv(cleanEnv, workingDir));
+    const turnGuard = await startTurnGuard(workingDir).catch(() => null);
+    const turnWatch = startTurnWatch();
+    const watchNames = new Map();
     
     const escapedArgs = args.map(a => a.includes(' ') ? `"${a.replace(/"/g, '\\"')}"` : a);
     console.log(`[Gemini] Spawning (YOLO-Control): ${geminiCommand} ${escapedArgs.join(' ')}`);
@@ -874,7 +907,32 @@ export async function spawnGemini(command, options = {}, ws) {
         const parsed = JSON.parse(line);
         hasParsedStructuredOutput = true;
         // Antigravity events become Gemini CLI events, so one handler serves both.
-        for (const response of backend === 'agy' ? agyEvents(parsed, agyState) : [parsed]) {
+        const agyResponses = backend === 'agy' ? agyEvents(parsed, agyState) : [parsed];
+        // Mid-turn budget stop (Antigravity reports usage per step; the Gemini CLI only at the end).
+        const budgetStop = backend === 'agy' ? turnGuard?.over(agyState.usage) : null;
+        if (budgetStop) {
+          ws.send({ type: 'gemini-error', error: budgetStop, sessionId: capturedSessionId || sessionId || null });
+          killTree(geminiProcess, 'SIGTERM');
+        }
+        // Stops the turn when it loops instead of working (utils/turnWatch.js).
+        if (turnWatch && !budgetStop) {
+          let loopStop = null;
+          for (const r of agyResponses) {
+            if (['tool_use', 'tool_call', 'call'].includes(r.type)) {
+              const n = r.name || r.tool_name;
+              if (r.id) watchNames.set(r.id, n);
+              loopStop ||= turnWatch.call(n, r.parameters || r.input || r.arguments);
+            } else if (r.type === 'tool_result') {
+              const raw = r.output !== undefined ? r.output : r.content;
+              loopStop ||= turnWatch.result(watchNames.get(r.id || r.tool_use_id) || '', typeof raw === 'string' ? raw : JSON.stringify(raw ?? ''), Boolean(r.is_error || r.error));
+            }
+          }
+          if (loopStop) {
+            ws.send({ type: 'gemini-error', error: loopStop, sessionId: capturedSessionId || sessionId || null });
+            killTree(geminiProcess, 'SIGTERM');
+          }
+        }
+        for (const response of agyResponses) {
           switch (response.type) {
             case 'init':
             case 'session':
@@ -1249,8 +1307,12 @@ export async function spawnGemini(command, options = {}, ws) {
         });
         messageBuffer = '';
       }
-      // A turn cut short has no result event; its steps' running total is all there is.
-      if (!agyState.recorded && agyState.tokens) await recordUsage(workingDir, { provider: 'gemini', model: agyModel || model, input: agyState.tokens, partial: true });
+      // A turn cut short has no result event: its steps' counts by kind (cache reads weigh 0.1), else their total.
+      if (!agyState.recorded && agyState.tokens) {
+        const k = agyState.usage;
+        const byKind = k.input + k.cacheRead + k.output > 0;
+        await recordUsage(workingDir, { provider: 'gemini', model: agyModel || model, ...(byKind ? { input: k.input, cacheRead: k.cacheRead, output: k.output } : { input: agyState.tokens }), partial: true });
+      }
       const finalSessionId = capturedSessionId || sessionId || initialKey;
       const sessionData = activeGeminiSessions.get(finalSessionId);
       if (sessionData?.heartbeat) clearInterval(sessionData.heartbeat);

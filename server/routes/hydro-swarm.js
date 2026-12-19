@@ -17,9 +17,10 @@ import { spawn, execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs, fingerprintFile } from '../utils/skillRunner.js';
+import { loadSkillManifest, prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult, bindStepRefs } from '../utils/skillRunner.js';
 import { snapshotDataset, recordDatasetVersion } from '../utils/layout.js';
 import { filesRemoved, removeAfterRun } from '../utils/downloads.js';
+import { isDownloadStep, storeDownload, takeDownload, cacheKey } from '../utils/sharedDownloads.js';
 import { runOnNode, ensureLocal, isAgentCode } from '../utils/remoteRun.js';
 import { loadNodeConfig } from '../compute-node.js';
 import { guardPayload } from '../utils/scriptGuard.js';
@@ -78,27 +79,6 @@ function runClaimChecks(claimCheckIds, taskResult) {
 // key: a step whose folder moved reuses its result, its files copied over.
 // Entries live in <project>/.hydroclaw/cache/ and are invalid once an output
 // is gone or modified.
-async function stableFingerprint(projectPath, value) {
-  if (typeof value === 'string' && value.length < 1024) {
-    const p = path.isAbsolute(value) ? value : path.join(projectPath, value);
-    const fp = await fingerprintFile(p);
-    if (fp) return { fp };
-  }
-  if (Array.isArray(value)) return Promise.all(value.map((v) => stableFingerprint(projectPath, v)));
-  if (value && typeof value === 'object') {
-    const keys = Object.keys(value).sort();
-    return Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await stableFingerprint(projectPath, value[k])])));
-  }
-  return value;
-}
-
-async function cacheKey(manifest, params, projectPath) {
-  const entry = await fingerprintFile(path.join(manifest._dir, manifest.entrypoint));
-  const { output_dir: _where, ...what } = params || {};
-  const material = JSON.stringify({ skill: manifest.id, version: manifest.version, entry, params: await stableFingerprint(projectPath, what) });
-  return crypto.createHash('sha256').update(material).digest('hex').slice(0, 32);
-}
-
 async function readCache(projectPath, key) {
   try {
     const hit = JSON.parse(await fs.readFile(path.join(projectPath, '.hydroclaw', 'cache', `${key}.json`), 'utf8'));
@@ -123,13 +103,13 @@ async function writeCache(projectPath, key, result, provenanceFile) {
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, `${key}.json`), JSON.stringify({ result, provenanceFile, outputs, at: new Date().toISOString() }));
 }
-
+/** Cache entries from before keys left out output folders and file paths, or before downloads were keyed by skill version instead of code, re-keyed once per study. */
 /** Cache entries from before keys left out output folders and file paths, re-keyed once per study. */
 const rekeyed = new Map();
 function rekeyCache(projectPath) {
   if (!rekeyed.has(projectPath)) rekeyed.set(projectPath, (async () => {
     const dir = path.join(projectPath, '.hydroclaw', 'cache');
-    const marker = path.join(dir, '.v2');
+    const marker = path.join(dir, '.v3');
     if (await fs.stat(marker).catch(() => null)) return;
     for (const f of (await fs.readdir(dir).catch(() => [])).filter((n) => n.endsWith('.json'))) {
       try {
@@ -137,7 +117,7 @@ function rekeyCache(projectPath) {
         const rec = JSON.parse(await fs.readFile(path.join(projectPath, entry.provenanceFile), 'utf8'));
         const manifest = await loadSkillManifest(rec.skill, projectPath);
         if (!manifest || !rec.params) continue;
-        const key = await cacheKey(manifest, rec.params, projectPath);
+        const key = await cacheKey(rec.skillVersion ? { ...manifest, version: rec.skillVersion } : manifest, rec.params, projectPath);
         if (`${key}.json` !== f) await fs.writeFile(path.join(dir, `${key}.json`), JSON.stringify(entry));
       } catch { /* an entry without its record can't be re-keyed */ }
     }
@@ -146,6 +126,14 @@ function rekeyCache(projectPath) {
   })());
   return rekeyed.get(projectPath);
 }
+
+// Downloads in flight per data service, and the errors that mean a service is refusing requests for now.
+const DOWNLOADS_PER_SERVICE = 4;
+const RATE_LIMITED = /\b(?:HTTP |error |status )429\b|rate.?limit|too many requests|throttl/i;
+/** The service a download step calls: its fetch skill, or for a library fetch its method (else capability). */
+const serviceOf = (t) => (/^hydro-fetch-/.test(t?.skill || '') ? t.skill : (t?.method || t?.capability || t?.skill));
+/** An error with its ids, numbers and paths taken out (as core/src/HydroClient.ts errorSignature), so one failure at many items matches. */
+const errorSignature = (e) => String(e || '').replace(/[A-Za-z]:\\[^\s'"]+|\/[\w./-]+/g, '<path>').replace(/\d+(\.\d+)?/g, '#').slice(0, 200);
 
 const norm = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '');
 
@@ -191,6 +179,16 @@ async function runSkillTask(task, projectPath, params, run = null) {
       task.provenanceFile = hit.provenanceFile;
       task.runtime = manifest.runtime;
       return hit.result;
+    }
+    // The same download made by another study is copied, not fetched again.
+    const shared = isDownloadStep(task, manifest) ? await takeDownload(key, projectPath, params?.output_dir) : null;
+    if (shared) {
+      await writeCache(projectPath, key, shared.result, shared.provenanceFile).catch(() => {});
+      if (datasetDir) await recordDatasetVersion(projectPath, datasetDir, { result: shared.result, provenanceFile: shared.provenanceFile, retrievedAt: shared.retrievedAt }).catch(() => {});
+      task.cached = true;
+      task.provenanceFile = shared.provenanceFile;
+      task.runtime = manifest.runtime;
+      return shared.result;
     }
   }
   task.cacheKey = key;
@@ -284,6 +282,7 @@ async function runSkillTask(task, projectPath, params, run = null) {
       task.runtime = manifest.runtime;
       if (code === 0 && result?.type !== 'error') {
         if (task.cacheKey && result) await writeCache(projectPath, task.cacheKey, result, provenanceFile).catch(() => {});
+        if (task.cacheKey && result && isDownloadStep(task, manifest)) await storeDownload(task.cacheKey, projectPath, result, provenanceFile);
         if (datasetDir) await recordDatasetVersion(projectPath, datasetDir, { result, provenanceFile, snapshot }).catch(() => {});
         resolve(result || { type: 'complete' });
       } else {
@@ -507,6 +506,38 @@ async function executeSwarm(swarmId) {
       // Skip every pending task downstream of the failure, not only its direct
       // dependents (otherwise the rest stay pending and the run ends deadlocked).
       const blocked = new Set([task.id]);
+      // A fan-out step (id <step>__<item>) whose error a sibling already hit fails the same way everywhere
+      // (a wrong function, a missing column): skip the remaining siblings instead of running every copy.
+      const group = String(task.id).includes('__') ? String(task.id).split('__')[0] : null;
+      if (group && swarm.status !== 'cancelled') {
+        const sig = errorSignature(err.message);
+        const same = [...swarm.tasks.values()].filter((t) => t.id !== task.id && t.status === 'failed'
+          && String(t.id).split('__')[0] === group && errorSignature(t.error) === sig);
+        if (same.length >= 1) {
+          const reason = `not started: ${group} failed the same way at ${same.length + 1} items (${same[0].id}, ${task.id}); fix the step, then run the plan again`;
+          for (const [, t] of swarm.tasks) {
+            if (t.status === 'pending' && String(t.id).split('__')[0] === group) {
+              t.status = 'skipped';
+              t.error = reason;
+              blocked.add(t.id);
+              broadcast(swarm, { type: 'task_skipped', taskId: t.id, reason });
+            }
+          }
+        }
+      }
+      // A rate-limited service refuses the other downloads too: skip them now, with the reason,
+      // instead of letting each one wait out its own refusal.
+      if (isDownloadStep(task, { id: task.skill }) && RATE_LIMITED.test(err.message)) {
+        const reason = `not started: ${serviceOf(task)} was rate-limited (${task.id}); run the plan again after the limit resets and finished downloads are reused`;
+        for (const [, t] of swarm.tasks) {
+          if (t.status === 'pending' && serviceOf(t) === serviceOf(task) && isDownloadStep(t, { id: t.skill })) {
+            t.status = 'skipped';
+            t.error = reason;
+            blocked.add(t.id);
+            broadcast(swarm, { type: 'task_skipped', taskId: t.id, reason });
+          }
+        }
+      }
       for (let grew = true; grew;) {
         grew = false;
         for (const [, t] of swarm.tasks) {
@@ -541,6 +572,9 @@ async function executeSwarm(swarmId) {
     const ready = [...swarm.tasks.values()].filter((t) => isReady(t) && !running.has(t.id)).sort((a, b) => rankOf(b.id) - rankOf(a.id));
     for (const task of ready) {
       if (running.size >= maxWorkers) break;
+      // Downloads from one service go a few at a time: thirty at once is what trips a rate limit.
+      if (isDownloadStep(task, { id: task.skill })
+        && [...running.keys()].filter((id) => serviceOf(swarm.tasks.get(id)) === serviceOf(task)).length >= DOWNLOADS_PER_SERVICE) continue;
       running.set(task.id, dispatchTask(task).finally(() => running.delete(task.id)));
     }
 

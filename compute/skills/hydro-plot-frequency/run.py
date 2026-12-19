@@ -6,7 +6,7 @@ period (log axis), with the annual peaks at their Weibull plotting positions.
 
 Reads the two tables written by any frequency.flood.annual skill
 (hydro-flood-frequency, hydro-r-lmom-ffa):
-  SKILL_PARAM_TABLE_FILE  return_period_yr, flow_cfs, ci_low_cfs, ci_high_cfs (required)
+  SKILL_PARAM_TABLE_FILE  return_period_yr, flow_cfs, ci_low_cfs, ci_high_cfs (limits optional: drawn when every row has them)
   SKILL_PARAM_AMS_FILE    annual_peak_cfs, empirical_return_period_yr (optional)
   SKILL_PARAM_TITLE       default: Flood frequency curve
   SKILL_PARAM_LABEL       legend label for the fitted curve (default: Fitted distribution)
@@ -32,7 +32,9 @@ def fail(msg):
     sys.exit(1)
 
 
-def read_rows(path, needed, label):
+def read_rows(path, needed, label, optional=()):
+    """Numeric rows with the needed columns; optional columns are None where empty or absent
+    (a method that computes no confidence limits leaves them blank)."""
     p = Path(path)
     if not p.is_file():
         fail(f"{label} not found: {p}")
@@ -44,9 +46,15 @@ def read_rows(path, needed, label):
         rows = []
         for r in reader:
             try:
-                rows.append({c: float(r[c]) for c in needed})
+                row = {c: float(r[c]) for c in needed}
             except (TypeError, ValueError):
                 continue
+            for c in optional:
+                try:
+                    row[c] = float(r[c]) if r.get(c) not in (None, '') else None
+                except ValueError:
+                    row[c] = None
+            rows.append(row)
     if not rows:
         fail(f"No numeric rows in {p.name}")
     return rows
@@ -55,7 +63,7 @@ def read_rows(path, needed, label):
 def main():
     emit({"type": "start", "message": "Frequency curve starting"})
     table = read_rows(os.environ.get('SKILL_PARAM_TABLE_FILE', ''),
-                      ['return_period_yr', 'flow_cfs', 'ci_low_cfs', 'ci_high_cfs'], 'Frequency table')
+                      ['return_period_yr', 'flow_cfs'], 'Frequency table', optional=('ci_low_cfs', 'ci_high_cfs'))
     ams_file = os.environ.get('SKILL_PARAM_AMS_FILE', '').strip()
     ams = read_rows(ams_file, ['annual_peak_cfs', 'empirical_return_period_yr'], 'Annual maxima') if ams_file else []
     title = os.environ.get('SKILL_PARAM_TITLE', 'Flood frequency curve')
@@ -69,8 +77,10 @@ def main():
     table.sort(key=lambda r: r['return_period_yr'])
     T = [r['return_period_yr'] for r in table]
     fig, ax = plt.subplots(figsize=(7.5, 5.5))
-    ax.fill_between(T, [r['ci_low_cfs'] for r in table], [r['ci_high_cfs'] for r in table],
-                    color=PALETTE['blue_secondary'], alpha=0.25, linewidth=0, label='Confidence limits')
+    # Confidence band only when the method computed limits for every return period.
+    if all(r['ci_low_cfs'] is not None and r['ci_high_cfs'] is not None for r in table):
+        ax.fill_between(T, [r['ci_low_cfs'] for r in table], [r['ci_high_cfs'] for r in table],
+                        color=PALETTE['blue_secondary'], alpha=0.25, linewidth=0, label='Confidence limits')
     ax.plot(T, [r['flow_cfs'] for r in table], color=PALETTE['blue_main'], linewidth=2.5, label=label)
     if ams:
         ax.scatter([r['empirical_return_period_yr'] for r in ams], [r['annual_peak_cfs'] for r in ams],

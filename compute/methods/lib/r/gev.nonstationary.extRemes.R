@@ -22,7 +22,7 @@ numcol <- function(d, want, what) {
     if (!want %in% names(d)) fail(sprintf("input '%s' has no column '%s' (columns: %s)", what, want, paste(names(d), collapse = ", ")))
     return(want)
   }
-  num <- setdiff(names(d)[vapply(d, is.numeric, logical(1))], ".wy")
+  num <- value_columns(setdiff(names(d)[vapply(d, is.numeric, logical(1))], ".wy"), d)
   if (length(num) != 1) fail(sprintf("input '%s' has %d numeric columns (%s); give the column to use", what, length(num), paste(num, collapse = ", ")))
   num
 }
