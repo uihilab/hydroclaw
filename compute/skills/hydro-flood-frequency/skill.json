@@ -1,7 +1,7 @@
 {
   "id": "hydro-flood-frequency",
   "name": "Flood Frequency Analysis",
-  "description": "Fits Log-Pearson Type III (LP3) distribution to annual maximum streamflow series following Bulletin 17C guidelines. Computes design flows for 2, 5, 10, 25, 50, 100, 200, and 500-year return periods with 90% confidence intervals.",
+  "description": "Fits Log-Pearson Type III (LP3) distribution to annual maximum streamflow series by the Bulletin 17B method of moments (IACWD, 1982; not the Bulletin 17C Expected Moments Algorithm). Computes design flows for 2, 5, 10, 25, 50, 100, 200, and 500-year return periods with 90% confidence intervals.",
   "version": "1.0.0",
   "runtime": "python",
   "entrypoint": "run.py",
@@ -71,5 +71,9 @@
     "result": "pass",
     "value": "identical to 0.1 cfs",
     "date": "2026-09-29"
+  },
+  "supersededBy": {
+    "method": "ffa.b17c_ema",
+    "note": "Bulletin 17C (England et al., 2019) replaced Bulletin 17B for US flood-frequency analysis; use this skill only to reproduce an analysis made under Bulletin 17B."
   }
 }

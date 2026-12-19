@@ -12,7 +12,7 @@ rd <- function(key, pat) {
   dc <- names(d)[tolower(names(d)) %in% c("date", "datetime", "time")][1]
   if (is.na(dc)) fail(sprintf("input '%s' has no date column", key))
   vc <- if (!is.null(p[[paste0(key, "_column")]])) p[[paste0(key, "_column")]] else {
-    num <- setdiff(names(d)[vapply(d, is.numeric, logical(1))], dc)
+    num <- value_columns(setdiff(names(d)[vapply(d, is.numeric, logical(1))], dc), d)
     hit <- grep(pat, num, value = TRUE)
     if (length(hit) >= 1) hit[1] else if (length(num) == 1) num else
       fail(sprintf("input '%s' has %d numeric columns (%s); give %s_column", key, length(num), paste(num, collapse = ", "), key)) }

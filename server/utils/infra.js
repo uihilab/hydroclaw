@@ -91,6 +91,13 @@ async function probe() {
   const sysPython = venvVersion ? null : await firstWorking([process.platform === 'win32' ? 'python' : 'python3']);
   const rscript = await findRscript();
   const rVersion = rscript ? await version(rscript) : null;
+  // A compiler toolchain decides whether R packages without a binary (e.g. USGS peakfqr) can be installed at all;
+  // on Windows that is Rtools (its make), elsewhere make and a C/Fortran compiler.
+  const rtoolsMake = process.platform === 'win32'
+    ? Object.keys(process.env).filter((k) => /^RTOOLS\d*_HOME$/i.test(k)).map((k) => path.join(process.env[k], 'usr', 'bin', 'make.exe'))
+      .concat(['C:\\rtools45\\usr\\bin\\make.exe', 'C:\\rtools44\\usr\\bin\\make.exe', 'C:\\rtools43\\usr\\bin\\make.exe'])
+    : [];
+  const make = await firstWorking(['make', ...rtoolsMake], ['--version']);
 
   const quarto = await firstWorking(['quarto', ...winCandidates('Quarto\\bin\\quarto.exe')]);
   const pandoc = await firstWorking(['pandoc', ...winCandidates('Pandoc\\pandoc.exe', 'Quarto\\bin\\tools\\pandoc.exe')]);
@@ -131,6 +138,9 @@ async function probe() {
         bin: rscript,
         env: rscript ? `private library (compute/.Rlib, ${countRPackages()} packages)` : null,
         install: rscript ? null : 'https://cran.r-project.org',
+        buildTools: make
+          ? { available: true, bin: make.bin }
+          : { available: false, note: 'No compiler toolchain (Rtools/make): R packages that must be built from source (for example USGS peakfqr) cannot be installed here. Use CRAN binaries or a method in HydroClaw\'s library; do not try to compile.' },
       },
     },
     tools: {

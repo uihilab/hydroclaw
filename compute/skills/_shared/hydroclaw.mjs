@@ -57,3 +57,17 @@ export async function hydrolang() {
   }
   return _hydro;
 }
+
+
+/** Which numeric columns can hold a series' values: not year/date/id-like by name and not 0/1 flags. cols[c] is a
+ * column's values (strings). Unchanged when none remain. */
+export function valueColumns(names, cols) {
+  if (names.length <= 1) return names;
+  const meta = /(^|[_ ])(water_?year|year|yr|wy|month|day|doy|date|datetime|time|hour|minute|id|site|site_no|station|lat|lon|latitude|longitude|code|qualifier)$/i;
+  const keep = names.filter((c) => {
+    if (meta.test(c)) return false;
+    const v = (cols[c] || []).filter((x) => x !== '' && x !== 'NA').map(Number);
+    return !(v.length && v.every((x) => x === 0 || x === 1));
+  });
+  return keep.length ? keep : names;
+}

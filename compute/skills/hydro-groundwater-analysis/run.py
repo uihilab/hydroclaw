@@ -38,6 +38,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '_shared'))
+from hydroclaw import value_columns  # noqa: E402
 
 FT = 0.3048
 PRESSURE_TO_M = {'kpa': 1 / 9.80665, 'hpa': 0.1 / 9.80665, 'mbar': 0.1 / 9.80665, 'inhg': 3.386389 / 9.80665, 'm_water': 1.0}
@@ -89,7 +90,7 @@ def read_levels(path_param='FILE'):
         fail(f"Date column '{date_col}' not in {list(df.columns)}")
     value_col = param('VALUE_COL')
     if not value_col:
-        numeric = [c for c in df.columns if c not in (date_col, 'site') and pd.api.types.is_numeric_dtype(df[c])]
+        numeric = value_columns([c for c in df.columns if c not in (date_col, 'site') and pd.api.types.is_numeric_dtype(df[c])], df)
         if len(numeric) != 1:
             fail(f"Pass value_col: numeric columns are {numeric}")
         value_col = numeric[0]

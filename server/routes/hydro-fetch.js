@@ -28,6 +28,7 @@ import {
   prepareSkill, buildSkillEnv, buildSpawnArgs, writeProvenance, persistClaimResult,
 } from '../utils/skillRunner.js';
 import { setStage } from '../utils/usage.js';
+import { isDownloadStep, storeDownload, takeDownload, cacheKey } from '../utils/sharedDownloads.js';
 
 const router = express.Router();
 
@@ -149,7 +150,12 @@ router.post('/run', async (req, res) => {
   const validation = _validatePayload(manifest, payload);
   if (!validation.ok) return res.status(400).json({ error: validation.error });
 
-  if (projectPath && skillId === 'hydro-assemble-manuscript') await setStage(projectPath, 'manuscript');
+  if (projectPath && skillId === 'hydro-assemble-manuscript') {
+    await setStage(projectPath, 'manuscript');
+    // A fresh readiness verdict (.hydroclaw/readiness.json) for the assembler to label the document by.
+    const { readStudy } = await import('../utils/study.js');
+    await readStudy(projectPath).catch((e) => console.error('[hydro-fetch] readiness before assembly:', e.message));
+  }
 
   // ── 4–5. Runtime + package pre-flight (installs into private envs) ──────────
   const runtimeCheck = await prepareSkill(manifest, payload);
@@ -163,6 +169,20 @@ router.post('/run', async (req, res) => {
   const memWarn   = freeMemMB < maxMemMB
     ? `Low memory: ${freeMemMB} MB free, skill may need up to ${maxMemMB} MB.`
     : null;
+
+  // ── 6b. The same download made earlier (by this or another study) is copied, not fetched again
+  const downloadKey = projectPath && isDownloadStep({}, manifest) ? await cacheKey(manifest, payload, projectPath).catch(() => null) : null;
+  const shared = downloadKey ? await takeDownload(downloadKey, projectPath, payload.output_dir) : null;
+  if (shared) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.flushHeaders();
+    _sseWrite(res, { type: 'job_started', jobId: null, skillId, runtime: manifest.runtime, reused: true });
+    _sseWrite(res, { ...shared.result, reused_download: { retrieved_at: shared.retrievedAt } });
+    _sseWrite(res, { type: 'provenance', file: shared.provenanceFile });
+    _sseWrite(res, { type: 'job_complete', jobId: null, exitCode: 0 });
+    return res.end();
+  }
 
   // ── 7. Resolve entrypoint ───────────────────────────────────────────────────
   const entrypoint = path.join(manifest._dir, manifest.entrypoint);
@@ -276,6 +296,7 @@ router.post('/run', async (req, res) => {
     if (provenanceFile) _sseWrite(res, { type: 'provenance', file: provenanceFile });
 
     if (code === 0 && finalResult?.type !== 'error') {
+      if (downloadKey && finalResult) await storeDownload(downloadKey, projectPath, finalResult, provenanceFile);
       if (lastClaimResult && projectPath) {
         try {
           await persistClaimResult(projectPath, skillId, lastClaimResult, { provenance: provenanceFile });

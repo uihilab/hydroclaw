@@ -2780,7 +2780,10 @@ async function startServer() {
                 const data = JSON.stringify(message);
                 connectedClients.forEach((client) => { if (client.readyState === WebSocket.OPEN) client.send(data); });
             });
-            startBridge().catch((error) => console.warn(`${c.warn('[WARN]')} Messaging bridge:`, error.message));
+            // A second instance (another port, e.g. for an evaluation) must not connect the same bots again.
+            if (process.env.HYDROCLAW_SKIP_BRIDGE !== '1') {
+                startBridge().catch((error) => console.warn(`${c.warn('[WARN]')} Messaging bridge:`, error.message));
+            }
 
             // Agent CLIs: report updates and retired CLIs once at start (Settings → Agents shows the same).
             agentCliHealth().then(({ clis }) => {

@@ -2,7 +2,7 @@
   "id": "hydro-fetch-usgs",
   "name": "USGS Streamflow Fetch",
   "description": "Fetches USGS daily mean discharge and/or annual peak discharge for a gage from the USGS Water Data OGC API (api.waterdata.usgs.gov). Writes date,flow_cfs CSVs that the QA/QC, baseflow, trend, resample, water-balance and flood-frequency skills read directly. Also reports the site name and drainage area (km2) for unit conversion. No authentication required.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "runtime": "python",
   "entrypoint": "run.py",
   "requiredRuntimePackages": [],

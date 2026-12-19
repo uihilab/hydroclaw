@@ -21,7 +21,7 @@ import { getInfra, runtimeStatus } from './infra.js';
 import { R_LIB_DIR } from '../../scripts/setup-r-env.js';
 import { venvPythonPath } from '../../scripts/setup-python-env.js';
 import { loadGraph } from './graph.js';
-import { libraryMethods } from './methodLibrary.js';
+import { libraryMethods, libraryUsage } from './methodLibrary.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COMPUTE_DIR = path.join(__dirname, '..', '..', 'compute');
@@ -56,6 +56,7 @@ function loadMethods(projectPath) {
         citation: (m.references || [])[0],
         docs: impl.docs || null,
         summary: `${m.label}${m.validation?.length ? ` (reference values: ${m.validation[0].source})` : ''}`,
+        graphValidation: m.validation || [],
         snippet: impl.call || null,
       });
     }
@@ -142,6 +143,7 @@ function describeMethod(m, infra) {
     validated: false,
     established: true,
     validation: null,
+    graphValidation: m.graphValidation || [],
     availability,
     estimatedSeconds: 30,
     reasons,
@@ -206,9 +208,12 @@ function describe(skill, infra) {
   const tier = validated ? (skill.scope === 'core' ? 100 : skill.scope === 'user' ? 95 : 90)
     : skill.status === 'induced' ? 20 : 60;
   if (skill.status === 'induced') reasons.push(`induced from ${skill.source?.repo || skill.source?.path || 'a source'}${skill.source?.commit ? `@${String(skill.source.commit).slice(0, 8)}` : ''}; not yet validated`);
+  // A skill whose method a newer standard replaced (Bulletin 17B by 17C) ranks below its replacement.
+  if (skill.supersededBy) reasons.unshift(`superseded by ${skill.supersededBy.method}: ${skill.supersededBy.note || ''}`.trim());
   const score = tier + 60
     + (availability === 'ready' ? 50 : availability === 'installs_on_first_use' ? 40 : 0)
-    - Math.min(skill.estimatedSeconds || 30, 600) / 60;
+    - Math.min(skill.estimatedSeconds || 30, 600) / 60
+    - (skill.supersededBy ? 45 : 0);
   return {
     kind: 'skill',
     skill: skill.id,
@@ -248,11 +253,28 @@ export async function capabilityIndex({ refresh = false, projectPath } = {}) {
       index[cap].options.push(describeMethod(m, infra));
     }
   }
-  // A package option with a tested library script needs no agent-written code: it is marked, and
-  // ranks first among package options (still below runnable skills).
+  // A package option with a library script needs no agent-written code: it runs as a plan step. One whose graph
+  // method records a check against reference values (a published table or another implementation) is a validated
+  // HydroClaw method and ranks with validated user skills; otherwise it ranks first among package options.
   const library = new Set(await libraryMethods().catch(() => []));
+  const usage = await libraryUsage().catch(() => ({}));
   for (const entry of Object.values(index)) {
-    for (const o of entry.options) if (o.kind === 'package' && library.has(o.methodId)) { o.library = true; o.score += 0.4; }
+    for (const o of entry.options) {
+      if (o.kind !== 'package' || !library.has(o.methodId)) continue;
+      o.library = true;
+      if (usage[o.methodId]) o.usage = usage[o.methodId];
+      const checks = (o.graphValidation || []).filter((v) => /cross_implementation|published|reproduction/.test(v.kind || '') && /\d/.test(v.source || ''));
+      o.reasons = ['HydroClaw library method: a reviewed script that runs as a plan step (no agent-written code)', ...(o.reasons || []).filter((r) => !/agent-written script/.test(r))];
+      if (checks.length) {
+        o.validated = true;
+        o.validation = { against: checks[0].source, url: checks[0].url || null };
+        o.reasons.splice(1, 0, `validated: ${checks[0].source}`);
+        // ranks like a validated core skill: HydroClaw maintains the script and its check
+        o.score = 100 + 60 + (o.availability === 'ready' ? 50 : o.availability === 'installs_on_first_use' ? 40 : 0) - 0.5;
+      } else {
+        o.score += 0.4;
+      }
+    }
   }
   for (const entry of Object.values(index)) {
     entry.options.sort((a, b) => b.score - a.score);

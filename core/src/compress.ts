@@ -26,9 +26,19 @@ function proxyUrl(): string | null {
 
 export const RETRIEVE_NOTE = '[Compressed by Headroom: each <<ccr:HASH,…>> marker stands for omitted content; call headroom_retrieve {hash: "HASH"} when you need it.]';
 
+// Results the agent acts on in full: the plan it confirms, the study state, run outcomes, the facts a section is
+// written from, its own section back. Compressing one only made the agent call headroom_retrieve for the whole of it,
+// an extra model call that re-sends the entire context (every retrieve in the Maine runs followed plan_study).
+// Compression stays for listings and references the agent skims.
+const NEVER_COMPRESS = new Set([
+  'get_study', 'check_readiness', 'set_question', 'set_scope', 'find_tools', 'find_data', 'plan_study', 'run_plan', 'notify_user',
+  'run_hydro_skill', 'run_hydro_pipeline', 'run_method', 'get_facts', 'write_section', 'record_decision',
+  'propose_capability', 'validate_skill', 'register_skills', 'set_budget',
+]);
+
 /** The result text, compressed when it is large and compression pays; otherwise unchanged. */
 export async function compressToolResult(tool: string, args: unknown, text: string): Promise<string> {
-  if (text.length < MIN_CHARS || Date.now() < downUntil) return text;
+  if (NEVER_COMPRESS.has(tool) || text.length < MIN_CHARS || Date.now() < downUntil) return text;
   const url = proxyUrl();
   if (!url) return text;
   const argText = JSON.stringify(args ?? {});

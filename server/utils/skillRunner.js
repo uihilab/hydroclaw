@@ -95,6 +95,7 @@ function summarize(manifest) {
     references: manifest.references || [],
     io: manifest.io || null,
     validation: manifest.validation || null,
+    supersededBy: manifest.supersededBy || null,
     estimatedSeconds: manifest.estimatedSeconds || null,
     tags: manifest.tags || [],
     domain: manifest.domain || null,
@@ -439,6 +440,10 @@ export async function prepareSkill(baseManifest, payload, ctx = {}) {
 export function buildSkillEnv(payload, projectPath, runtime, skillId = null) {
   const env = runtime === 'r' ? rEnv() : { ...process.env };
   env.HYDROCLAW_SHARED = SHARED_DIR;
+  // UTF-8 everywhere: on Windows Python otherwise prints with the console code page (cp1252) and a script
+  // that prints "≤" or reads a UTF-8 file without an encoding fails.
+  env.PYTHONUTF8 = '1';
+  env.PYTHONIOENCODING = 'utf-8';
   // Settings → Containers: HYDROCLAW_CONTAINER_ENGINE / HYDROCLAW_CONTAINER_GPU for run_container().
   Object.assign(env, containerEnv());
   // Saved figures record which step made them (compute/skills/_shared/figure_data.py).

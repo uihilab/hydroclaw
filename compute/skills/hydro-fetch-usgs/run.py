@@ -23,6 +23,7 @@ import csv
 import urllib.request
 import urllib.parse
 import urllib.error
+import time
 from pathlib import Path
 from datetime import date, timedelta
 
@@ -39,16 +40,53 @@ def fail(msg):
     sys.exit(1)
 
 
+RETRIES = 6
+MAX_WAIT_S = 60  # total seconds spent waiting on rate limits and server errors before failing
+
+
+def api_key():
+    """The user's Water Data API key, when set (https://api.waterdata.usgs.gov/signup/): USGS_API_KEY or the
+    API_USGS_PAT name dataretrieval uses. Without one the API allows few requests per hour."""
+    return os.environ.get('USGS_API_KEY') or os.environ.get('API_USGS_PAT') or ''
+
+
 def get_json(url):
-    req = urllib.request.Request(url, headers={'User-Agent': 'HydroClaw/1.0', 'Accept': 'application/geo+json'})
-    try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            return json.loads(resp.read().decode('utf-8'))
-    except urllib.error.HTTPError as e:
-        body = e.read().decode('utf-8', 'replace')[:300]
-        fail(f"USGS API error {e.code} for {url.split('?')[0]}: {body}")
-    except urllib.error.URLError as e:
-        fail(f"USGS API unreachable: {e.reason}")
+    """GET with the API key in a header (never in the URL) and backoff on rate limits and server errors."""
+    headers = {'User-Agent': 'HydroClaw/1.0', 'Accept': 'application/geo+json'}
+    if api_key():
+        headers['X-Api-Key'] = api_key()
+    waited = 0.0
+    for attempt in range(RETRIES):
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.loads(resp.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            body = e.read().decode('utf-8', 'replace')[:300]
+            try:
+                retry_after = float(e.headers.get('Retry-After') or 0)
+            except ValueError:
+                retry_after = 0
+            wait = max(retry_after, 5 * 2 ** attempt)
+            # Short waits only: a limit that resets in minutes fails now with the reset time,
+            # instead of sleeping until the step times out.
+            if e.code in (429, 500, 502, 503, 504) and attempt < RETRIES - 1 and waited + wait <= MAX_WAIT_S:
+                emit({"type": "progress", "message": f"USGS API {e.code}; retrying in {int(wait)} s"})
+                time.sleep(wait)
+                waited += wait
+                continue
+            hint = ''
+            if e.code == 429:
+                reset = f' The limit resets in about {max(1, round(retry_after / 60))} min.' if retry_after else ''
+                hint = (f' USGS rate limit reached.{reset} Retrying sooner will not help.'
+                        + ('' if api_key() else ' Set USGS_API_KEY (free key: https://api.waterdata.usgs.gov/signup/) '
+                                                 'in HydroClaw\'s .env for a higher limit.'))
+            fail(f"USGS API error {e.code} for {url.split('?')[0]}: {body}{hint}")
+        except urllib.error.URLError as e:
+            if attempt < RETRIES - 1:
+                time.sleep(5 * 2 ** attempt)
+                continue
+            fail(f"USGS API unreachable: {e.reason}")
 
 
 def fetch_items(collection, query):
@@ -166,29 +204,79 @@ def fetch_peaks(site_id, pcode, out_dir, site, start='', end=''):
         wy = it.get('water_year')
         if v is None or wy is None:
             continue
-        d = (it.get('time') or '')[:10]
-        if (start and d and d < start) or (end and d and d > end):
+        quals = [str(q).upper() for q in (it.get('qualifier') or [])] if isinstance(it.get('qualifier'), list) \
+            else [x.upper() for x in qualifier_str(it.get('qualifier')).split()]
+        date_str, precision = peak_date(it.get('time'), quals)
+        if (start and date_str and date_str < start) or (end and date_str and date_str > end):
+            continue
+        if (start and not date_str and int(wy) < int(start[:4])) or (end and not date_str and int(wy) > int(end[:4]) + 1):
             continue
         if wy not in by_wy or v > by_wy[wy][0]:
-            by_wy[wy] = (v, (it.get('time') or '')[:10], qualifier_str(it.get('qualifier')))
+            by_wy[wy] = (v, date_str, precision, quals)
     if not by_wy:
         fail(f"No annual peaks for {site_id} parameter {pcode}.")
 
     out_csv = out_dir / f"usgs_{site}_peaks.csv"
     with open(out_csv, 'w', newline='') as f:
         w = csv.writer(f)
-        w.writerow(['date', 'water_year', 'flow_cfs', 'qualifier'])
+        w.writerow(['water_year', 'date', 'date_precision', 'flow_cfs', 'qualifier', *PEAK_FLAGS])
         for wy in sorted(by_wy):
-            v, d, q = by_wy[wy]
-            w.writerow([d or f"{wy}-09-30", wy, v, q])
+            v, d, prec, quals = by_wy[wy]
+            # A peak whose month or day is unknown keeps a date inside its water year (30 September; the first of
+            # the month when only the day is unknown) so readers that derive the water year from the date keep it;
+            # date_precision says it is not a real date.
+            d = d if prec == 'day' else (f"{d}-01" if prec == 'month' else f"{wy}-09-30")
+            w.writerow([wy, d, prec, v, ' '.join(quals), *[int(flag(quals, k)) for k in PEAK_FLAGS]])
 
     years = sorted(by_wy)
-    qualified = {wy: by_wy[wy][2] for wy in years if by_wy[wy][2]}
+    qualified = {wy: ' '.join(by_wy[wy][3]) for wy in years if by_wy[wy][3]}
+    flags = {k: [wy for wy in years if flag(by_wy[wy][3], k)] for k in PEAK_FLAGS}
     return {
         "file": str(out_csv), "n_peaks": len(years), "water_years": [years[0], years[-1]],
         "missing_water_years": [y for y in range(years[0], years[-1] + 1) if y not in by_wy],
         "qualified_peaks": qualified,
+        "flags": {k: v for k, v in flags.items() if v},
+        "columns": "water_year; date (30 September of the water year when only the year is known; see date_precision: day, month, year or unknown); flow_cfs; "
+                   "qualifier (USGS codes as words); 0/1 flags " + ', '.join(PEAK_FLAGS) + '. A peak flagged '
+                   'less_than or greater_than is a bound, not a value: give it to a frequency analysis as an interval.',
     }
+
+
+# Peak qualification codes as the Water Data API words them (NWIS codes in parentheses), one 0/1 column each.
+PEAK_FLAGS = ['less_than', 'greater_than', 'historic', 'regulated', 'regulation_unknown', 'urbanized', 'dam_failure', 'estimated']
+_FLAG_WORDS = {
+    'less_than': ('LESSTHAN',),            # 4
+    'greater_than': ('GREATERTHAN',),      # 8
+    'historic': ('HISTORIC',),             # 7
+    'regulated': ('REGULATED',),           # 6
+    'regulation_unknown': ('UNKNOWNREGULATION',),
+    'urbanized': ('URBAN',),               # C
+    'dam_failure': ('DAMFAILURE', 'DAM'),  # 3
+    'estimated': ('ESTIMATE',),            # E
+}
+
+
+def flag(quals, key):
+    words = _FLAG_WORDS[key]
+    for q in quals:
+        if key == 'regulated' and q == 'UNKNOWNREGULATION':
+            continue
+        if any(q == w or q.startswith(w) for w in words):
+            return True
+    return False
+
+
+def peak_date(time_str, quals):
+    """The peak's date when it is known, else blank, and its precision: the API fills an unknown month or day with
+    01 (MONTHUNKNOWN gives YYYY-01-01), which is not a date."""
+    t = (time_str or '')[:10]
+    if not t or 'YEARUNKNOWN' in quals:
+        return '', 'unknown'
+    if 'MONTHUNKNOWN' in quals:
+        return '', 'year'
+    if 'DAYUNKNOWN' in quals:
+        return t[:7], 'month'
+    return t, 'day'
 
 
 def find_gages(raw_bbox, pcode, min_years, out_dir):

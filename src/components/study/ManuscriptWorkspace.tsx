@@ -14,7 +14,8 @@ import { authenticatedFetch } from '../../utils/api';
 
 type Section = {
   id: string; title: string; editable: boolean; open: boolean; text: string; placeholder: string | null;
-  owner: 'agent' | 'author' | 'records'; approved: boolean; unchecked: string[] | null;
+  owner: 'agent' | 'author' | 'records'; approved: boolean; stale?: boolean; unchecked: string[] | null;
+  style?: { rule: string; excerpt: string; fix: string }[];
   words?: number; targetWords?: number | null;
 };
 type Figure = { id: string; caption: string; path: string; modified: number };
@@ -22,6 +23,12 @@ type Note = { id: string; target: string; text: string; status: 'open' | 'addres
 type Paper = { exists: boolean; modified?: number; sections?: Section[]; figures?: Figure[]; notes?: Note[]; facts?: boolean; targetWords?: number | null };
 
 const POLL_MS = 4000;
+
+// House-style rules the server checks (server/utils/manuscriptStyle.js).
+const STYLE_RULES: Record<string, string> = {
+  A: 'Abstract', B: 'Section pointer', C: 'Colon or run-in label', D: 'Verdict then reason', E: 'Short sentence',
+  F: 'List', W: 'Word to avoid', S: 'Software in the text', N: 'Number or unit', R: 'Repeats another section', P: 'Figure-first opening',
+};
 
 /** Word-level diff (LCS) of two texts, as runs of kept, added and removed words. */
 function diffWords(a: string, b: string) {
@@ -130,6 +137,11 @@ export default function ManuscriptWorkspace({ projectPath, askAgent, fileUrl }: 
     'Use only numbers in those facts, in the study\'s units; embed figures with the snippets it gives and write each caption. Do not change any other section.',
     'Then stop and tell me in two or three lines what you wrote and what you are unsure about, so I can review and approve it.',
   ].join('\n');
+  const stylePrompt = (s: Section) => [
+    `Fix the house-style issues in the ${s.title} section (hydro write_section returns them as styleIssues; the Manuscript page lists ${s.style?.length || 0}).`,
+    'Follow the writing rules of the hydro-paper-writing skill. Rewrite only the sentences concerned, keep every number and citation, and change no other section.',
+    'Save with hydro write_section and repeat until no issues remain, then tell me in one or two lines what changed.',
+  ].join('\n');
   const revisePrompt = (label: string) => [
     `Revise ${label} following my open notes (target "${target}" in ${notesFile}):`,
     listNotes,
@@ -202,10 +214,28 @@ export default function ManuscriptWorkspace({ projectPath, askAgent, fileUrl }: 
             </div>
             {!section.editable && <p className="mb-3 text-xs text-muted-foreground">Built from the run records and rebuilt when the manuscript is re-assembled. Leave a note to change it.</p>}
             {section.owner === 'author' && section.open && <p className="mb-3 text-xs text-muted-foreground">Your section. Write it here; the agent can help when you ask in the chat.</p>}
+            {!section.open && section.stale && (
+              <p className="mb-3 rounded-sm border border-amber-500/60 bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+                Written before the latest results. Check it against the facts sheet; saving it, or approving it again, marks it current.
+              </p>
+            )}
             {!section.open && section.unchecked && section.unchecked.length > 0 && (
               <p className="mb-3 rounded-sm border border-amber-500/60 bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
                 Numbers not found in the run records: {section.unchecked.join(', ')}. Check them before approving.
               </p>
+            )}
+            {!section.open && section.style && section.style.length > 0 && (
+              <details className="mb-3 rounded-sm border border-border bg-muted/40 px-2 py-1.5 text-xs">
+                <summary className="cursor-pointer text-muted-foreground">
+                  {section.style.length} house-style issue{section.style.length > 1 ? 's' : ''} (short sentences, software in the text, over-precise numbers, repetition…)
+                </summary>
+                <ul className="mt-1.5 space-y-1">
+                  {section.style.slice(0, 25).map((x, i) => (
+                    <li key={i}><span className="font-medium text-foreground">{STYLE_RULES[x.rule] || x.rule}</span>: {x.excerpt} <span className="text-muted-foreground">({x.fix})</span></li>
+                  ))}
+                </ul>
+                <button onClick={() => askAgent(stylePrompt(section))} className="mt-2 flex items-center gap-1 rounded-sm border border-border px-2 py-1 text-xs hover:bg-muted"><Send className="h-3.5 w-3.5" />Ask the agent to fix them</button>
+              </details>
             )}
             {editing === section.id ? (
               <div className="space-y-2">

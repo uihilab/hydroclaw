@@ -1,0 +1,16 @@
+{
+  "$comment": "Flood-frequency library methods. tested records the real data each entry ran on.",
+  "ffa.b17c_ema@python:scipy": {
+    "file": "python/ffa.b17c_ema.py",
+    "capability": "frequency.flood.annual",
+    "needs": [
+      "file"
+    ],
+    "packages": [
+      "numpy",
+      "scipy",
+      "pandas"
+    ],
+    "tested": "2026-12-02: the 148 PeakFQ 7.3 runs of the Maine data release (Lombard, 2020) and the 30 gages of SIR 2020-5092 Table 1.4; see the graph validation of ffa.b17c_ema"
+  }
+}

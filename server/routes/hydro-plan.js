@@ -468,6 +468,19 @@ router.get('/study', async (req, res) => {
   res.json(study);
 });
 
+// Whether the study's analysis is enough for a manuscript, a report, or is partial (server/utils/readiness.js).
+router.get('/readiness', async (req, res) => {
+  try {
+    const bad = await checkProjectPath(req.query.projectPath);
+    if (bad) return res.status(400).json({ error: bad });
+    const study = await readStudy(req.query.projectPath);
+    res.json(study.readiness || { level: 'partial', summary: 'The study has no questions yet.', questions: [] });
+  } catch (error) {
+    console.error('[ERROR] readiness:', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // The study task list derived from the plan (.pipeline/tasks/tasks.json);
 // readStudy re-derives it from the current plan and runs first.
 router.get('/tasks', async (req, res) => {

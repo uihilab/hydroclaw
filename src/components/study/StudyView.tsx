@@ -36,7 +36,7 @@ type PlanStep = {
 };
 type Hole = { capability: string; step: string; purpose: string | null; candidates: { source: string; function: string; doc?: string | null }[] };
 type StageUsage = { weighted: number; budget: number | null; turns: number };
-type Usage = { total: number; remaining: number; budget: { total: number; source: string }; byStage: Record<string, StageUsage>; compression?: { tokensSaved: number; requests: number; percent: number } | null };
+type Usage = { total: number; remaining: number; paused?: boolean; budget: { total: number; source: string; estimate?: number; hardCap?: number; limit?: number }; byStage: Record<string, StageUsage>; compression?: { tokensSaved: number; requests: number; percent: number } | null };
 type InducedSkill = { id: string; scope: string; status: string; capabilities: string[]; source: { repo?: string | null; path?: string | null; commit?: string; function?: string } | null; validation?: { result: string; value: string } | null };
 type DatasetInfo = { id: string; scope: string; format: string; files: number; sizeGB: number | null; variables: string[] };
 type KeyResult = { label: string; value: string; detail?: string | null };
@@ -79,7 +79,7 @@ type Study = {
   runs: { record: string; skill: string; methodId: string | null; runtime: string; ok: boolean; error: string | null; startedAt: string; outputs: string[] }[];
   decisions: { at: string; what: string; why: string | null; question?: string }[];
   figures: { path: string; data?: string }[];
-  manuscript: { dir: string; files: string[]; openSlots: string[]; hasQmd: boolean } | null;
+  manuscript: { dir: string; files: string[]; openSlots: string[]; staleSlots?: string[]; hasQmd: boolean } | null;
   review: { overallReady: boolean; summary: string | null; issues: number } | null;
   usage?: Usage | null;
   datasets?: DatasetInfo[];
@@ -1168,7 +1168,7 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
   const ms = study?.manuscript;
   const msSteps = [
     { label: 'Assembled from the run records', done: !!ms?.hasQmd, detail: 'Study area, data, methods with citations, result tables, figures, availability statements' },
-    { label: 'Narrative sections written', done: !!ms?.hasQmd && !ms.openSlots.length, detail: ms?.openSlots.length ? `Open: ${ms.openSlots.join(', ')}` : 'Abstract, introduction, discussion, conclusions' },
+    { label: 'Narrative sections written', done: !!ms?.hasQmd && !ms.openSlots.length && !ms.staleSlots?.length, detail: ms?.openSlots.length ? `Open: ${ms.openSlots.join(', ')}` : ms?.staleSlots?.length ? `Written before the latest results: ${ms.staleSlots.join(', ')}` : 'Abstract, introduction, discussion, conclusions' },
     { label: 'Reviewed against the evidence', done: !!study?.review?.overallReady, detail: study?.review ? (study.review.overallReady ? 'Ready' : `${study.review.issues} issue(s) to address`) : 'hydro-paper-reviewer checks every claim against the run records' },
   ];
   const ManuscriptPane = (
@@ -1258,17 +1258,12 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
             </div>
           )}
           {study?.usage && study.usage.total > 0 && (
-            <div className="space-y-1.5" title={Object.entries(study.usage.byStage).filter(([, v]) => v.weighted > 0).map(([k, v]) => `${k}: ${v.weighted.toLocaleString()}${v.budget ? ` of ${v.budget.toLocaleString()}` : ''}`).join('\n')}>
+            <div className="space-y-1.5" title={`${Object.entries(study.usage.byStage).filter(([, v]) => v.weighted > 0).map(([k, v]) => `${k}: ${v.weighted.toLocaleString()}`).join('\n')}\nExpected cost: ${(study.usage.budget.estimate ?? study.usage.budget.total).toLocaleString()} (${study.usage.budget.source})\nHard cap: ${(study.usage.budget.hardCap ?? study.usage.budget.total).toLocaleString()}`}>
               <div className="flex items-baseline justify-between text-xs text-muted-foreground">
                 <span>
-                  Agent tokens used on this study: {study.usage.total.toLocaleString()} of {study.usage.budget.total.toLocaleString()}
-                  {study.usage.total >= 0.9 * study.usage.budget.total && (
-                    // At the limit the agent is not started; raising the budget is the user's call.
-                    <button type="button" disabled={!!busy} className="ml-2 underline hover:text-foreground disabled:opacity-50"
-                      onClick={() => act('budget', post('/api/hydro-plan/budget', { projectPath, total: (study.usage?.budget?.total ?? 0) + 100000 }, 'PUT'))}>
-                      Raise budget by 100K
-                    </button>
-                  )}
+                  {/* The expected cost comes from the plans; near it a turn pauses, and the next message continues it. */}
+                  Agent tokens used on this study: {study.usage.total.toLocaleString()} of an expected {(study.usage.budget.estimate ?? study.usage.budget.total).toLocaleString()}
+                  {study.usage.paused && <span className="ml-2 text-amber-700 dark:text-amber-400">Paused at the expected cost: send the agent any message to continue.</span>}
                 </span>
                 <span>{Object.entries(study.usage.byStage).filter(([, v]) => v.weighted > 0).map(([k, v]) => `${k === 'other' ? 'not tied to a stage' : k} ${Math.round(v.weighted / 1000)}K`).join(' · ')}</span>
               </div>
@@ -1278,8 +1273,9 @@ export const StudyView: React.FC<{ selectedProject: Project | null; onNavigateTo
                 </div>
               )}
               <div className="h-1 overflow-hidden bg-muted">
-                <div className={`h-full ${study.usage.total / study.usage.budget.total > 0.9 ? 'bg-red-500' : study.usage.total / study.usage.budget.total > 0.7 ? 'bg-amber-500' : 'bg-primary'}`}
-                  style={{ width: `${Math.min(100, (100 * study.usage.total) / study.usage.budget.total)}%` }} />
+                {/* Against the expected cost: past it the bar stays full and amber; red only near the hard cap. */}
+                <div className={`h-full ${study.usage.budget.hardCap && study.usage.total > 0.8 * study.usage.budget.hardCap ? 'bg-red-500' : study.usage.total > (study.usage.budget.estimate ?? study.usage.budget.total) ? 'bg-amber-500' : 'bg-primary'}`}
+                  style={{ width: `${Math.min(100, (100 * study.usage.total) / (study.usage.budget.estimate ?? study.usage.budget.total))}%` }} />
               </div>
             </div>
           )}

@@ -104,3 +104,14 @@ show_units <- function(values, quantity, si = NULL) {
   }
   if (display_units() == "us") values * as.numeric(.UNITS[[quantity]][3]) else values
 }
+
+
+# Which numeric columns can hold a series' values: not year/date/id-like by name and not 0/1 flags (a peaks file has
+# water_year and qualification flags beside flow_cfs). Unchanged when none remain.
+value_columns <- function(names, d) {
+  if (length(names) <= 1) return(names)
+  meta <- grepl("(^|[_ ])(water_?year|year|yr|wy|month|day|doy|date|datetime|time|hour|minute|id|site|site_no|station|lat|lon|latitude|longitude|code|qualifier)$", names, ignore.case = TRUE)
+  flag <- vapply(names, function(c) { v <- suppressWarnings(as.numeric(d[[c]])); v <- v[!is.na(v)]; length(v) > 0 && all(v %in% c(0, 1)) }, logical(1))
+  keep <- names[!meta & !flag]
+  if (length(keep) >= 1) keep else names
+}

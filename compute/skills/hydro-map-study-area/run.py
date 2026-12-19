@@ -90,7 +90,16 @@ def main():
                 places.append(tide_station(str(sid)))
             except Exception as e:
                 emit(type='progress', message=f"Station {sid} not located: {e}")
+    listed = {str(s) for s in sites}
     for d in scope.get('domains') or []:
+        # a domain that is a gage ({id, site}) is located like the study's gages
+        if d.get('lat') is None and d.get('site') and str(d['site']) not in listed:
+            try:
+                places.append(gage(d['site']))
+                listed.add(str(d['site']))
+            except Exception as e:
+                emit(type='progress', message=f"USGS {d['site']} not located: {e}")
+            continue
         if d.get('lat') is not None:
             places.append({'id': d['id'], 'kind': 'place', 'name': d.get('name') or d['id'], 'lat': d['lat'], 'lon': d['lon'], 'basin_km2': None})
         elif d.get('bbox'):

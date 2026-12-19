@@ -209,6 +209,20 @@ export async function runPipeline(
   return waitForPipeline(launched.swarmId, projectPath, maxWallTimeMin);
 }
 
+/** An error with its ids, numbers and paths taken out, so the same failure at thirty gages reads as one. */
+export const errorSignature = (e: unknown) => String(e || '').replace(/[A-Za-z]:\\[^\s'"]+|\/[\w./-]+/g, '<path>').replace(/\d+(\.\d+)?/g, '#').slice(0, 200);
+
+/** Failed or skipped steps, one entry per distinct error: an example in full, how many share it and their ids. */
+function sameFailures(failed: any[], brief: (t: any) => any) {
+  const groups = new Map<string, any[]>();
+  for (const t of failed) {
+    const k = `${t.status}|${errorSignature(t.error)}`;
+    groups.set(k, [...(groups.get(k) || []), t]);
+  }
+  return [...groups.values()].slice(0, 10).map((ts) => ts.length === 1 ? brief(ts[0])
+    : { ...brief(ts[0]), same_error_in: ts.length, ids: ts.map((t) => t.id).slice(0, 40) });
+}
+
 // Polls a pipeline until it stops running and returns a compact per-step
 // result (status, claims, the skill's own result, provenance record).
 export async function waitForPipeline(swarmId: string, projectPath: string, maxWallTimeMin = 60): Promise<unknown> {
@@ -241,7 +255,7 @@ export async function waitForPipeline(swarmId: string, projectPath: string, maxW
         }
         return {
           ok: s.status === 'complete' && s.failedTasks === 0, swarmId: s.swarmId, status: s.status,
-          groups, failed: tasks.filter((t: any) => t.status !== 'complete').slice(0, 10).map(brief),
+          groups, failed: sameFailures(tasks.filter((t: any) => t.status !== 'complete'), brief),
           note: 'Per-task results are in the Study view and .hydroclaw/pipelines/; ask get_study for a specific step.',
         };
       }
@@ -276,7 +290,10 @@ export async function findTools(query: string, projectPath?: string) {
     // Compact: every tool result stays in the agent's context for the rest of the turn.
     options: c.options.slice(0, 3).map((o: any) => {
       const base = { key: o.methodId || o.skill, kind: o.kind, runtime: o.runtime, availability: o.availability };
-      if (o.kind === 'package' && o.library) return { ...base, script: 'library (tested; plan_study fills it in, write nothing)' };
+      // A library method's inputs, parameters and outputs come with it, so the agent sets its
+      // params in plan_study and never opens the script to learn them.
+      if (o.kind === 'package' && o.library) return { ...base, ...(o.validated ? { validated: true } : {}),
+        script: 'library (tested; plan_study fills it in, write nothing; set its parameters as step params)', ...(o.usage ? { usage: o.usage } : {}) };
       if (o.kind === 'package') return { ...base, script: 'write one', packages: o.packages, ...(o.snippet ? { snippet: o.snippet } : {}) };
       const p = byId.get(o.skill)?.params || {};
       return { ...base, ...(o.validated ? { validated: true } : {}), params: { required: p.required || [], optional: (p.optional || []).filter((k: string) => k !== 'output_dir' && k !== 'display_units') },
@@ -453,9 +470,16 @@ export async function writeSection(projectPath: string, id: string, text: string
   const sections = r.data.sections || [];
   const s = sections.find((x: { id: string }) => x.id === id);
   const total = sections.reduce((n: number, x: { words?: number }) => n + (x.words || 0), 0);
+  const style = (s?.style || []) as { rule: string; excerpt: string; fix: string }[];
   return {
     ok: true, section: id, approved: !!s?.approved, numbersNotInRecords: s?.unchecked || [],
+    // other sections written against facts that have changed since (re-assembly after new results)
+    ...(sections.some((x: { stale?: boolean }) => x.stale) ? { staleSections: sections.filter((x: { stale?: boolean }) => x.stale).map((x: { id: string }) => x.id) } : {}),
     words: s?.words ?? null, targetWords: s?.targetWords ?? null, paperWords: total, paperTarget: r.data.targetWords ?? null,
+    // House-style issues (skills/hydro-paper-writing/references/writing-rules.md): fix every one, save again,
+    // and stop only when the list is empty or each remaining item is a deliberate exception you name.
+    styleIssues: style.slice(0, 25).map((x) => `${x.rule} ${x.excerpt} → ${x.fix}`),
+    ...(style.length ? { styleNote: `${style.length} style issue(s): rewrite those sentences and save again before reporting.` } : {}),
   };
 }
 
@@ -526,9 +550,9 @@ function failedStep(projectPath: string, t: any, plan: any) {
 // results. Every section gets the Study part (title, units, period, length targets); the author's
 // sections (abstract, introduction, discussion, conclusions) get the whole sheet.
 const FACT_PARTS: Record<string, string[]> = {
-  data: ['Study', 'Questions', 'Places', 'Datasets', 'Data citations', 'References available'],
-  methods: ['Study', 'Questions', 'Datasets', 'Methods', 'Analysis decisions', 'Software', 'References available'],
-  results: ['Study', 'Questions', 'Results'],
+  data: ['Study', 'Questions', 'Places', 'Datasets', 'Data citations', 'Supplementary material', 'References available'],
+  methods: ['Study', 'Questions', 'Datasets', 'Methods', 'Analysis decisions', 'Software', 'Supplementary material', 'References available'],
+  results: ['Study', 'Questions', 'Results', 'Supplementary material'],
 };
 export function getFacts(projectPath: string, section: string, question?: string) {
   const file = path.join(projectPath, 'Reporting', 'paper', 'facts.md');
@@ -571,15 +595,28 @@ export async function getStudy(projectPath: string, question?: string) {
     recentRuns: s.runs.slice(0, 8).map((r: any) => ({ record: r.record, skill: r.methodId || r.skill, ok: r.ok })),
     decisions: s.decisions.slice(-10),
     figures: s.figures.slice(0, 20).map((f: any) => f.path),
-    manuscript: s.manuscript ? { files: s.manuscript.files, openSlots: s.manuscript.openSlots } : null,
+    manuscript: s.manuscript ? { files: s.manuscript.files, openSlots: s.manuscript.openSlots, ...(s.manuscript.staleSlots?.length ? { staleSlots: s.manuscript.staleSlots } : {}) } : null,
     nextAction: s.nextAction,
+    // manuscript | report | partial, and how many gaps (check_readiness lists them with their fixes)
+    readiness: s.readiness ? { level: s.readiness.level, gaps: (s.readiness.questions || []).reduce((k: number, q: any) => k + (q.gaps?.length || 0), 0) } : null,
     holes: s.plan?.holes || [],
     datasets: s.datasets,
     inducedSkills: s.inducedSkills,
-    usage: s.usage ? { total: s.usage.total, remaining: s.usage.remaining, byStage: Object.fromEntries(Object.entries(s.usage.byStage).map(([k, v]: [string, any]) => [k, `${v.weighted}/${v.budget ?? '-'}`])) } : null,
+    // Spending against what the plans estimate; near it a turn pauses for the user's go-ahead (no fixed budget).
+    usage: s.usage ? {
+      total: s.usage.total, expected: s.usage.budget?.estimate ?? null, pausesAt: s.usage.budget?.limit ?? null, hardCap: s.usage.budget?.hardCap ?? null,
+      ...(s.usage.paused ? { paused: 'at the expected cost: the user continues it by sending a message' } : {}),
+      byStage: Object.fromEntries(Object.entries(s.usage.byStage).filter(([, v]: [string, any]) => v.weighted > 0).map(([k, v]: [string, any]) => [k, v.weighted])),
+    } : null,
   };
 }
 
+
+/** Whether the analysis supports a manuscript, a technical report, or is partial, with each gap and its fix. */
+export async function checkReadiness(projectPath: string) {
+  const r = await api('GET', `/readiness?projectPath=${encodeURIComponent(projectPath)}`);
+  return r.ok ? { ok: true, ...r.data } : { ok: false, error: r.data.error || `HTTP ${r.status}` };
+}
 
 // ── Data, induction, references, recipes, budget ────────────────────────────
 const result = (r: { ok: boolean; status: number; data: any }) => (r.ok ? { ok: true, ...r.data } : { ok: false, error: r.data.error || `HTTP ${r.status}` });

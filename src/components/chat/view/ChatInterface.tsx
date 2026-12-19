@@ -16,6 +16,7 @@ import { readCliAvailability, writeCliAvailability } from '../../../utils/cliAva
 import { Button } from '../../ui/button';
 import type { PendingAutoIntake } from '../../../types/app';
 import { CLAUDE_MODELS, CURSOR_MODELS, CODEX_MODELS, GEMINI_MODELS } from '../../../../shared/modelConstants';
+import { useLiveModels } from '../../../utils/liveModels';
 
 const DEFAULT_PROVIDER_AVAILABILITY: Record<Provider, ProviderAvailability> = {
   claude:             { cliAvailable: true,  cliCommand: 'claude', installHint: null },
@@ -100,6 +101,7 @@ function ChatInterface({
   onNewSessionModeChange,
 }: ChatInterfaceProps) {
   const { t } = useTranslation('chat');
+  useLiveModels(); // the Antigravity CLI's own model catalog
 
   const streamBufferRef = useRef('');
   const streamTimerRef = useRef<number | null>(null);

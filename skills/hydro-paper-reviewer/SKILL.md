@@ -20,7 +20,7 @@ You review; you do not write. Read the manuscript and the study's records, repor
 
 1. **Locate.** Without `manuscript.qmd`, write `review_result.json` with `overallReady: false` and the issue "Assemble the manuscript (hydro-assemble-manuscript)", then stop.
 2. **Staleness.** When a run finished after `facts.json.assembledAt`, the manuscript is stale. Report "Re-assemble before review" first and review the rest anyway.
-3. **Sections and length.** The sections are Abstract, Introduction, Study area and data, Methods, Results, Discussion, Conclusions, Data availability, Software and code availability, and References. A heading without content, or a slot still holding its `*[` placeholder, counts as absent. Compare each section's words with its target in `facts.json.length`. Flag a section below 70% or above 130% of its target, and a total outside the journal's limit. Note sections the author has not approved.
+3. **Sections and length.** The sections are Highlights (Elsevier journals), Abstract (150 words at most), Keywords, Introduction, Study area and data, Methods, Results, Discussion with its Limitations subsection, Conclusions with Future work, Data availability, Software and code availability, Acknowledgments, Funding, Declaration of competing interest, Declaration of generative AI, CRediT, and References. A heading without content, or a slot still holding its `*[` placeholder, counts as absent. Compare each section's words with its target in `facts.json.length`. Flag a section below 70% or above 130% of its target, and a total outside the journal's limit. Note sections the author has not approved.
 4. **Numbers.** Every number in every written section matches `facts.json` in value (after unit conversion and rounding to the written precision), unit, place and period. Numbers in the abstract, discussion and conclusions also match the Results. List each mismatch with both values.
 5. **Citations (APA 7).**
    - Every `[@key]` resolves in `references.bib`, and every entry in it is cited.
@@ -36,7 +36,7 @@ You review; you do not write. Read the manuscript and the study's records, repor
    - Every failed or missing assumption check is stated in Results and discussed as a limitation.
    - Every number in Results comes from a method in Methods.
 8. **Figures and tables.** Each is cited in the text, in order. Captions state what, where, when, symbols and units; table headers carry units. No figure contradicts the text.
-9. **Prose.** Check every written section against `writing-rules.md` and quote each instance:
+9. **Prose.** Start from the house-style issues the Manuscript page lists for each section (`readManuscript` `style`, the same check `write_section` returns); each remaining one is a finding. Then check every written section against `writing-rules.md` (house rules A–G) and quote each instance:
    - repeated or paraphrased statements;
    - paragraphs or sections that end by summarizing themselves;
    - *therefore*, *thus*, *moreover* and the other listed connectives;
@@ -45,8 +45,10 @@ You review; you do not write. Read the manuscript and the study's records, repor
    - listed inflated words and idioms;
    - bullet lists in narrative sections;
    - causal language from correlation or trend tests, and generalization beyond the places and period studied;
-   - software or provenance talk in the science sections.
-10. **Journal.** Check the requirements in `journals.md` for the study's journal.
+   - software or provenance talk in the science sections, including package or function names outside the one mention in Methods;
+   - short sentences, slogan openers, section pointers, verdict-then-reason sentences, and over-precise numbers;
+   - case studies that do not lead the Results or open the Discussion (rule G).
+10. **Journal and package.** Check the requirements in `journals.md` for the study's journal and the items of `hydro-paper-writing/references/checklist.md`: supplementary floats cited from the main text exist in `supplementary.qmd` with the same numbers, the supplement does not repeat the main text, and the author's back-matter statements carry no invented facts.
 11. **Write** `Reporting/paper/review_result.json`, then tell the user in at most five lines whether the paper is ready, how many critical and major issues there are, and the first three fixes.
 
 ## Severity

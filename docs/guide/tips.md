@@ -44,6 +44,7 @@ A recipe is a saved plan. The built-in ones are in `compute/recipes/`. After a p
 | `.hydroclaw/questions/<id>/plan.json` | Each question's plan |
 | `.hydroclaw/runs/`, `.hydroclaw/pipelines/` | Run records and pipeline runs |
 | `.hydroclaw/cache/` | Cached step results |
+| `~/.hydroclaw/cache/downloads/` | Downloads shared by all studies: an identical fetch (same skill, site, product and dates) in another study copies these files instead of calling the service again. Reused for 30 days after retrieval (`HYDROCLAW_DOWNLOAD_TTL_DAYS`); the run record keeps the original retrieval time |
 | `.hydroclaw/datasets.json`, `decisions.jsonl`, `usage.jsonl` | Registered data, decisions, token use |
 | `.hydroclaw/skills/`, `recipes/`, `graph/` | Study-layer skills, recipes, and capabilities |
 | `Data/raw/`, `Figures/`, `Analysis/outputs/` | Fetched data, figures, outputs |

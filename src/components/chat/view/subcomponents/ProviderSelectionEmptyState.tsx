@@ -7,6 +7,7 @@ import type { ProjectSession, SessionMode, SessionProvider } from '../../../../t
 import type { ProviderAvailability } from '../../types/types';
 import { Check } from 'lucide-react';
 import { authenticatedFetch } from '../../../../utils/api';
+import { useLiveModels } from '../../../../utils/liveModels';
 
 interface ProviderSelectionEmptyStateProps {
   selectedSession: ProjectSession | null;
@@ -217,6 +218,7 @@ export default function ProviderSelectionEmptyState({
   onNewSessionModeChange,
 }: ProviderSelectionEmptyStateProps) {
   const { t } = useTranslation('chat');
+  useLiveModels(); // the Antigravity CLI's own model catalog
 
   // If a workflow was launched from the Project Dashboard, skip the provider/mode
   // picker below — the queued prompt is dropped into the composer instead, so the

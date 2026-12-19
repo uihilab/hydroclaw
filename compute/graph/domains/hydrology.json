@@ -2875,7 +2875,7 @@
           "source": "hydro-flood-frequency versus an independent scipy LP3 on USGS 01646500 (identical to 0.1 cfs)"
         }
       ],
-      "when": "US gaged floods, weighting the station skew with a regional skew (`regional_skew`, `regional_skew_mse`)."
+      "when": "Only to reproduce an analysis made under Bulletin 17B; Bulletin 17C (ffa.b17c_ema) is the current US method."
     },
     "ffa.b17c_ema": {
       "capability": "frequency.flood.annual",
@@ -2891,20 +2891,27 @@
         "Cohn1997",
         "Cohn2013"
       ],
-      "implementations": [],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "HydroClaw b17c.fit and mgbt.mgbt17c (compute/skills/_shared): ports of USGS PeakFQ emafit.f (peakfqr 8.1.1) and of R MGBT::MGBT17c",
+          "call": "library method ffa.b17c_ema: peaks file -> MGB test -> EMA intervals and perception thresholds -> station fit, station-skew MSE (ADJE, or 17B when low floods are censored) -> MSE-weighted skew (B17C eq. 7-20) -> quantiles"
+        }
+      ],
       "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "USGS PeakFQ 7.3 runs of the Maine data release (Lombard, 2020, doi:10.5066/P9RQPPK2), 148 stations given PeakFQ's own EMA representation: station mean, standard deviation and skew equal at 146, quantiles within 0.5 % at 136, all within 12 % (largest where half the record is censored low floods); MGB test: PILF count and threshold equal at 140 of 145; 90 % confidence limits (Cohn et al., 2001, as PeakFQ's var_emab) at all 148 stations given PeakFQ's moments: 87 % of the 5 % and 95 % limits within 2 % and 94 % within 5 % (median 0.2 %), the largest differences at the two shortest records (12 and 16 years)",
+          "url": "https://doi.org/10.5066/P9RQPPK2"
+        },
         {
           "kind": "published",
           "source": "Worked examples in Bulletin 17C (England et al., 2019)",
           "url": "https://pubs.usgs.gov/publication/tm4B5"
-        },
-        {
-          "kind": "cross_implementation",
-          "source": "USGS PeakFQ program output for the same peak file",
-          "url": "https://www.usgs.gov/tools/peakfq"
         }
       ],
-      "when": "Historical floods, perception thresholds or censored low floods."
+      "when": "US gaged floods: the current federal guideline (Bulletin 17C replaced 17B in 2018), with or without historical floods, perception thresholds or censored low floods. Give the regional skew and its MSE from the state's USGS study, and the analyst's perception thresholds when replicating a published analysis. Confidence limits are not computed yet."
     },
     "ffa.lmoments": {
       "capability": "frequency.flood.annual",

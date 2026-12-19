@@ -31,7 +31,7 @@ function column(key, col) {
   const numeric = (h) => t.cols[h].every((c) => c === '' || c === 'NA' || Number.isFinite(Number(c)));
   if (col && !t.head.includes(col)) fail(`input '${key}' has no column '${col}' (columns: ${t.head.join(', ')})`);
   if (!col) {
-    const num = t.head.filter((h) => h !== t.dateCol && numeric(h));
+    const num = valueColumns(t.head.filter((h) => h !== t.dateCol && numeric(h)), t.cols);
     if (num.length !== 1) fail(`input '${key}' has ${num.length} numeric columns (${num.join(', ')}); give the column to use as '${key}_column'`);
     col = num[0];
   }

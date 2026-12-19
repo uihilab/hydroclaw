@@ -88,3 +88,36 @@ export async function libraryEntries() {
 export async function libraryMethods() {
   return Object.keys(await index());
 }
+
+/**
+ * How to call each library method, for agents choosing one: the inputs it needs and the
+ * header comment of its script (inputs, columns read, parameters, outputs), or for a call
+ * spec the package function and its arguments. So an agent never opens a script to learn
+ * what a step takes. Returns { methodId: "…" } (at most ~1300 characters each).
+ */
+export async function libraryUsage() {
+  const out = {};
+  for (const [id, v] of Object.entries(await index())) {
+    const e = [].concat(v)[0];
+    let text = '';
+    if (e.call) {
+      // e.g. calls pymannkendall.original_test($values:file, alpha=$param:alpha): $param:<name> is a step parameter.
+      const args = [...[].concat(e.call.args || []).map(String), ...Object.entries(e.call.kwargs || {}).map(([k, x]) => `${k}=${x}`)];
+      text = `calls ${e.call.function}(${args.join(', ')})`;
+    } else if (e.file) {
+      const src = await fs.readFile(path.join(LIB, e.file), 'utf8').catch(() => '');
+      const head = [];
+      for (const line of src.split(/\r?\n/)) {
+        const m = line.match(/^\s*(?:#'?|\/\/)\s?(.*)$/);
+        if (!m) { if (head.length || line.trim()) break; continue; }
+        if (/^!/.test(m[1])) continue; // shebang
+        head.push(m[1].trim());
+      }
+      text = head.join(' ').replace(/\s+/g, ' ').trim();
+    }
+    const needs = (e.needs || []).length ? `inputs: ${e.needs.join(', ')}. ` : '';
+    const s = `${needs}${text}`.trim();
+    if (s) out[id] = s.length > 1300 ? `${s.slice(0, 1297)}…` : s;
+  }
+  return out;
+}

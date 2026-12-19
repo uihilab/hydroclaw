@@ -30,6 +30,8 @@ import sys
 import json
 import csv
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '_shared'))
+from hydroclaw import value_columns  # noqa: E402
 from datetime import datetime
 from statistics import median
 
@@ -83,6 +85,7 @@ def main():
                 numeric.append(col)
             except (TypeError, ValueError):
                 pass
+        numeric = value_columns(numeric, {c: [r.get(c) for r in rows] for c in numeric})
         if len(numeric) != 1:
             fail(f"Pass value_col: numeric columns in {file_path.name} are {numeric}")
         value_col = numeric[0]
