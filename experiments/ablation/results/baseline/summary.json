@@ -1,0 +1,563 @@
+{
+ "graphwide": {
+  "P0": {
+   "goals": 333,
+   "planned": 330,
+   "valid": 319,
+   "plannedPct": 99.09909909909909,
+   "validPct": 95.7957957957958,
+   "invalidAmongPlanned": 11,
+   "violatingPlans": {
+    "semantic": 5,
+    "temporal": 6,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 5,
+    "temporal": 6,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 10,
+   "validRelyingOnTrustedAttributes": 6,
+   "validWithDerivedIntoUntyped": 50,
+   "stepsMedian": 2.0,
+   "expansionsMedian": 2587,
+   "expansionsMean": 2226.846846846847,
+   "capped": 61,
+   "msMedian": 2345.9,
+   "msP90": 3723.1,
+   "changedVsP0": 0
+  },
+  "P1": {
+   "goals": 333,
+   "planned": 330,
+   "valid": 295,
+   "plannedPct": 99.09909909909909,
+   "validPct": 88.58858858858859,
+   "invalidAmongPlanned": 35,
+   "violatingPlans": {
+    "semantic": 32,
+    "temporal": 3,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 35,
+    "temporal": 3,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 9,
+   "validRelyingOnTrustedAttributes": 4,
+   "validWithDerivedIntoUntyped": 48,
+   "stepsMedian": 2.0,
+   "expansionsMedian": 1044,
+   "expansionsMean": 988.003003003003,
+   "capped": 2,
+   "msMedian": 1066.7,
+   "msP90": 1923.5,
+   "changedVsP0": 46
+  },
+  "P2": {
+   "goals": 333,
+   "planned": 330,
+   "valid": 235,
+   "plannedPct": 99.09909909909909,
+   "validPct": 70.57057057057057,
+   "invalidAmongPlanned": 95,
+   "violatingPlans": {
+    "semantic": 0,
+    "temporal": 95,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 0,
+    "temporal": 110,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 11,
+   "validRelyingOnTrustedAttributes": 6,
+   "validWithDerivedIntoUntyped": 48,
+   "stepsMedian": 2.0,
+   "expansionsMedian": 899,
+   "expansionsMean": 963.2942942942943,
+   "capped": 3,
+   "msMedian": 817.7,
+   "msP90": 1961.1,
+   "changedVsP0": 108
+  },
+  "P3": {
+   "goals": 333,
+   "planned": 329,
+   "valid": 282,
+   "plannedPct": 98.7987987987988,
+   "validPct": 84.68468468468468,
+   "invalidAmongPlanned": 47,
+   "violatingPlans": {
+    "semantic": 4,
+    "temporal": 5,
+    "spatial": 45,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 4,
+    "temporal": 5,
+    "spatial": 53,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 10,
+   "validRelyingOnTrustedAttributes": 4,
+   "validWithDerivedIntoUntyped": 44,
+   "stepsMedian": 2,
+   "expansionsMedian": 1132,
+   "expansionsMean": 1201.093093093093,
+   "capped": 4,
+   "msMedian": 1050.6,
+   "msP90": 2500.3,
+   "changedVsP0": 46
+  },
+  "P4": {
+   "goals": 333,
+   "planned": 332,
+   "valid": 148,
+   "plannedPct": 99.69969969969969,
+   "validPct": 44.44444444444444,
+   "invalidAmongPlanned": 184,
+   "violatingPlans": {
+    "semantic": 1,
+    "temporal": 4,
+    "spatial": 0,
+    "variable": 182,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 1,
+    "temporal": 4,
+    "spatial": 0,
+    "variable": 241,
+    "structural": 0
+   },
+   "plansWithGaps": 10,
+   "validRelyingOnTrustedAttributes": 0,
+   "validWithDerivedIntoUntyped": 39,
+   "stepsMedian": 2.0,
+   "expansionsMedian": 636,
+   "expansionsMean": 542.0780780780781,
+   "capped": 0,
+   "msMedian": 869.2,
+   "msP90": 1909.5,
+   "changedVsP0": 183
+  },
+  "P5": {
+   "goals": 333,
+   "planned": 330,
+   "valid": 319,
+   "plannedPct": 99.09909909909909,
+   "validPct": 95.7957957957958,
+   "invalidAmongPlanned": 11,
+   "violatingPlans": {
+    "semantic": 5,
+    "temporal": 6,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 5,
+    "temporal": 6,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 10,
+   "validRelyingOnTrustedAttributes": 6,
+   "validWithDerivedIntoUntyped": 50,
+   "stepsMedian": 2.0,
+   "expansionsMedian": 2587,
+   "expansionsMean": 2226.846846846847,
+   "capped": 61,
+   "msMedian": 2306.3,
+   "msP90": 3773.6,
+   "changedVsP0": 0
+  },
+  "P7": {
+   "goals": 333,
+   "planned": 333,
+   "valid": 117,
+   "plannedPct": 100.0,
+   "validPct": 35.13513513513514,
+   "invalidAmongPlanned": 216,
+   "violatingPlans": {
+    "semantic": 34,
+    "temporal": 94,
+    "spatial": 22,
+    "variable": 180,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 40,
+    "temporal": 113,
+    "spatial": 24,
+    "variable": 237,
+    "structural": 0
+   },
+   "plansWithGaps": 10,
+   "validRelyingOnTrustedAttributes": 0,
+   "validWithDerivedIntoUntyped": 33,
+   "stepsMedian": 2,
+   "expansionsMedian": 150,
+   "expansionsMean": 134.64264264264264,
+   "capped": 0,
+   "msMedian": 250.1,
+   "msP90": 574.4,
+   "changedVsP0": 208
+  }
+ },
+ "comparisons": [
+  {
+   "config": "P1",
+   "validLost": 28,
+   "validGained": 4,
+   "dValidPct": -7.207207207207207,
+   "dValidCI95": [
+    -10.51051051051051,
+    -4.2042042042042045
+   ],
+   "mcnemarP": 1.9301194697618484e-05,
+   "expansionsWilcoxonP": 1.326342033209044e-45,
+   "mcnemarPHolm": 3.860238939523697e-05
+  },
+  {
+   "config": "P2",
+   "validLost": 87,
+   "validGained": 3,
+   "dValidPct": -25.225225225225227,
+   "dValidCI95": [
+    -30.03003003003003,
+    -20.42042042042042
+   ],
+   "mcnemarP": 1.9641662139013065e-22,
+   "expansionsWilcoxonP": 4.2371314271250573e-45,
+   "mcnemarPHolm": 7.856664855605226e-22
+  },
+  {
+   "config": "P3",
+   "validLost": 39,
+   "validGained": 2,
+   "dValidPct": -11.11111111111111,
+   "dValidCI95": [
+    -14.714714714714713,
+    -7.5075075075075075
+   ],
+   "mcnemarP": 7.839844329282641e-10,
+   "expansionsWilcoxonP": 2.506450066611906e-41,
+   "mcnemarPHolm": 2.3519532987847924e-09
+  },
+  {
+   "config": "P4",
+   "validLost": 171,
+   "validGained": 0,
+   "dValidPct": -51.351351351351354,
+   "dValidCI95": [
+    -56.75675675675676,
+    -45.94594594594595
+   ],
+   "mcnemarP": 6.681911775230489e-52,
+   "expansionsWilcoxonP": 7.847573345992335e-46,
+   "mcnemarPHolm": 3.3409558876152446e-51
+  },
+  {
+   "config": "P5",
+   "validLost": 0,
+   "validGained": 0,
+   "dValidPct": 0.0,
+   "dValidCI95": [
+    0.0,
+    0.0
+   ],
+   "mcnemarP": 1.0,
+   "expansionsWilcoxonP": 1.0,
+   "mcnemarPHolm": 1.0
+  },
+  {
+   "config": "P7",
+   "validLost": 202,
+   "validGained": 0,
+   "dValidPct": -60.66066066066066,
+   "dValidCI95": [
+    -65.76576576576578,
+    -55.25525525525525
+   ],
+   "mcnemarP": 3.111507638930571e-61,
+   "expansionsWilcoxonP": 3.412707697845024e-46,
+   "mcnemarPHolm": 1.8669045833583425e-60
+  }
+ ],
+ "p0RejectedByEvaluator": [
+  {
+   "id": "geo.zonal_stats",
+   "violations": [
+    "temporal: dependence_correlation_field.other: time step annual disagrees with $t=monthly from another input"
+   ]
+  },
+  {
+   "id": "model.nextgen",
+   "violations": [
+    "semantic: model_nextgen.forcing: model output (simulated) supplied where observations are required"
+   ]
+  },
+  {
+   "id": "multivariate.cca",
+   "violations": [
+    "temporal: multivariate_cca.other: time step static disagrees with $t=monthly from another input"
+   ]
+  },
+  {
+   "id": "multivariate.mca",
+   "violations": [
+    "temporal: multivariate_mca.other: time step static disagrees with $t=monthly from another input"
+   ]
+  },
+  {
+   "id": "rs.water.extent",
+   "violations": [
+    "semantic: cq_hysteresis.flow: model output (simulated) supplied where observations are required"
+   ]
+  },
+  {
+   "id": "snow.energy_balance",
+   "violations": [
+    "temporal: tide_lowpass.file: a static (time-less) input aggregated to hourly"
+   ]
+  },
+  {
+   "id": "tide.lowpass",
+   "violations": [
+    "temporal: tide_lowpass.file: annual input disaggregated to hourly"
+   ]
+  },
+  {
+   "id": "transform.block_maxima",
+   "violations": [
+    "temporal: transform_block_maxima.file: annual block statistic of a annual series (one value per block)"
+   ]
+  },
+  {
+   "id": "urban.hydrograph.convolution",
+   "violations": [
+    "semantic: hydrograph_convolution.file: model output (simulated) supplied where observations are required"
+   ]
+  },
+  {
+   "id": "waterquality.cq.hysteresis",
+   "violations": [
+    "semantic: cq_hysteresis.flow: model output (simulated) supplied where observations are required"
+   ]
+  },
+  {
+   "id": "waterquality.surrogate_regression",
+   "violations": [
+    "semantic: waterquality_surrogate_regression.surrogate: model output (simulated) supplied where observations are required"
+   ]
+  }
+ ],
+ "cases": {
+  "P0": {
+   "n": 34,
+   "correct": 26,
+   "invalid_accepted": 8,
+   "warned": 1,
+   "alt": 17,
+   "alt_recovered": 15,
+   "nopath": 17,
+   "nopath_refused": 11,
+   "invalidAcceptancePct": 23.529411764705884,
+   "altRecoveryPct": 88.23529411764706,
+   "nopathRefusalPct": 64.70588235294117
+  },
+  "P1": {
+   "n": 34,
+   "correct": 18,
+   "invalid_accepted": 16,
+   "warned": 1,
+   "alt": 17,
+   "alt_recovered": 11,
+   "nopath": 17,
+   "nopath_refused": 7,
+   "invalidAcceptancePct": 47.05882352941177,
+   "altRecoveryPct": 64.70588235294117,
+   "nopathRefusalPct": 41.1764705882353
+  },
+  "P2": {
+   "n": 34,
+   "correct": 13,
+   "invalid_accepted": 21,
+   "warned": 1,
+   "alt": 17,
+   "alt_recovered": 4,
+   "nopath": 17,
+   "nopath_refused": 9,
+   "invalidAcceptancePct": 61.76470588235294,
+   "altRecoveryPct": 23.529411764705884,
+   "nopathRefusalPct": 52.94117647058823
+  },
+  "P3": {
+   "n": 34,
+   "correct": 19,
+   "invalid_accepted": 15,
+   "warned": 1,
+   "alt": 17,
+   "alt_recovered": 12,
+   "nopath": 17,
+   "nopath_refused": 7,
+   "invalidAcceptancePct": 44.11764705882353,
+   "altRecoveryPct": 70.58823529411765,
+   "nopathRefusalPct": 41.1764705882353
+  },
+  "P4": {
+   "n": 34,
+   "correct": 8,
+   "invalid_accepted": 26,
+   "warned": 0,
+   "alt": 17,
+   "alt_recovered": 4,
+   "nopath": 17,
+   "nopath_refused": 4,
+   "invalidAcceptancePct": 76.47058823529412,
+   "altRecoveryPct": 23.529411764705884,
+   "nopathRefusalPct": 23.529411764705884
+  },
+  "P5": {
+   "n": 34,
+   "correct": 23,
+   "invalid_accepted": 11,
+   "warned": 0,
+   "alt": 17,
+   "alt_recovered": 13,
+   "nopath": 17,
+   "nopath_refused": 10,
+   "invalidAcceptancePct": 32.35294117647059,
+   "altRecoveryPct": 76.47058823529412,
+   "nopathRefusalPct": 58.8235294117647
+  },
+  "P7": {
+   "n": 34,
+   "correct": 0,
+   "invalid_accepted": 34,
+   "warned": 0,
+   "alt": 17,
+   "alt_recovered": 0,
+   "nopath": 17,
+   "nopath_refused": 0,
+   "invalidAcceptancePct": 100.0,
+   "altRecoveryPct": 0.0,
+   "nopathRefusalPct": 0.0
+  }
+ },
+ "casesHeldout": {
+  "P0": {
+   "n": 10,
+   "correct": 6,
+   "invalid_accepted": 4,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 3,
+   "nopath": 5,
+   "nopath_refused": 3,
+   "invalidAcceptancePct": 40.0,
+   "altRecoveryPct": 60.0,
+   "nopathRefusalPct": 60.0
+  },
+  "P1": {
+   "n": 10,
+   "correct": 5,
+   "invalid_accepted": 5,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 3,
+   "nopath": 5,
+   "nopath_refused": 2,
+   "invalidAcceptancePct": 50.0,
+   "altRecoveryPct": 60.0,
+   "nopathRefusalPct": 40.0
+  },
+  "P2": {
+   "n": 10,
+   "correct": 2,
+   "invalid_accepted": 8,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 0,
+   "nopath": 5,
+   "nopath_refused": 2,
+   "invalidAcceptancePct": 80.0,
+   "altRecoveryPct": 0.0,
+   "nopathRefusalPct": 40.0
+  },
+  "P3": {
+   "n": 10,
+   "correct": 3,
+   "invalid_accepted": 7,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 2,
+   "nopath": 5,
+   "nopath_refused": 1,
+   "invalidAcceptancePct": 70.0,
+   "altRecoveryPct": 40.0,
+   "nopathRefusalPct": 20.0
+  },
+  "P4": {
+   "n": 10,
+   "correct": 0,
+   "invalid_accepted": 10,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 0,
+   "nopath": 5,
+   "nopath_refused": 0,
+   "invalidAcceptancePct": 100.0,
+   "altRecoveryPct": 0.0,
+   "nopathRefusalPct": 0.0
+  },
+  "P5": {
+   "n": 10,
+   "correct": 6,
+   "invalid_accepted": 4,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 3,
+   "nopath": 5,
+   "nopath_refused": 3,
+   "invalidAcceptancePct": 40.0,
+   "altRecoveryPct": 60.0,
+   "nopathRefusalPct": 60.0
+  },
+  "P7": {
+   "n": 10,
+   "correct": 0,
+   "invalid_accepted": 10,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 0,
+   "nopath": 5,
+   "nopath_refused": 0,
+   "invalidAcceptancePct": 100.0,
+   "altRecoveryPct": 0.0,
+   "nopathRefusalPct": 0.0
+  }
+ },
+ "sweep": {}
+}

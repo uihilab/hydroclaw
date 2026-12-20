@@ -1,0 +1,2575 @@
+{
+ "meta": {
+  "commit": "352bcb4",
+  "graphOrPlannerModified": false,
+  "plannerSha": "e2047995efaea3cb",
+  "capabilities": 333,
+  "datasets": 130,
+  "infra": {
+   "earthdata": false,
+   "cds": false
+  },
+  "node": "v22.19.0",
+  "host": "Intel(R) Core(TM) Ultra 7 268V"
+ },
+ "goals": [
+  {
+   "id": "fetch.nwm.retrospective",
+   "capability": "fetch.nwm.retrospective",
+   "variables": [],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.nwm.forecast",
+   "capability": "fetch.nwm.forecast",
+   "variables": [],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.forcing.aorc",
+   "capability": "fetch.forcing.aorc",
+   "variables": [],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.cmip6.subset",
+   "capability": "fetch.cmip6.subset",
+   "variables": [],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.grid.subset",
+   "capability": "fetch.grid.subset",
+   "variables": [],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "scope.geometry",
+   "capability": "scope.geometry",
+   "variables": [],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.resample",
+   "capability": "transform.resample",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.rolling",
+   "capability": "transform.rolling",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.align",
+   "capability": "transform.align",
+   "variables": [
+    "discharge",
+    "precipitation"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.difference",
+   "capability": "transform.difference",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.block_maxima",
+   "capability": "transform.block_maxima",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.block_minima",
+   "capability": "transform.block_minima",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.peaks_over_threshold",
+   "capability": "transform.peaks_over_threshold",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.climatology",
+   "capability": "transform.climatology",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.anomaly",
+   "capability": "transform.anomaly",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.standardize",
+   "capability": "transform.standardize",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.detrend",
+   "capability": "transform.detrend",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.deseasonalize",
+   "capability": "transform.deseasonalize",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.domain_mean",
+   "capability": "transform.domain_mean",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.point_extract",
+   "capability": "transform.point_extract",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "transform.regrid",
+   "capability": "transform.regrid",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.zonal_stats",
+   "capability": "geo.zonal_stats",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "qaqc.completeness",
+   "capability": "qaqc.completeness",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "qaqc.range",
+   "capability": "qaqc.range",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "qaqc.gap_fill",
+   "capability": "qaqc.gap_fill",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "trend.monotonic",
+   "capability": "trend.monotonic",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "trend.linear_ar",
+   "capability": "trend.linear_ar",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "changepoint.single",
+   "capability": "changepoint.single",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "changepoint.multiple",
+   "capability": "changepoint.multiple",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.autocorrelation",
+   "capability": "stats.autocorrelation",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.normality",
+   "capability": "stats.normality",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.goodness_of_fit",
+   "capability": "stats.goodness_of_fit",
+   "variables": [],
+   "domain": "glue",
+   "plannedP0": false
+  },
+  {
+   "id": "figure.timeseries",
+   "capability": "figure.timeseries",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.frequency",
+   "capability": "figure.frequency",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.animation",
+   "capability": "figure.animation",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.map",
+   "capability": "figure.map",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.comparison",
+   "capability": "figure.comparison",
+   "variables": [
+    "precipitation"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.trend",
+   "capability": "figure.trend",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.hydrograph",
+   "capability": "figure.hydrograph",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.duration_curve",
+   "capability": "figure.duration_curve",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.seasonal",
+   "capability": "figure.seasonal",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.scatter_fit",
+   "capability": "figure.scatter_fit",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.multipanel",
+   "capability": "figure.multipanel",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "glue",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.streamflow.instantaneous",
+   "capability": "fetch.streamflow.instantaneous",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.precipitation.hourly",
+   "capability": "fetch.precipitation.hourly",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.radar.grids",
+   "capability": "fetch.radar.grids",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.precipitation.frequency",
+   "capability": "fetch.precipitation.frequency",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.flash_flood_guidance",
+   "capability": "fetch.flash_flood_guidance",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.storm_reports",
+   "capability": "fetch.storm_reports",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.flood.thresholds",
+   "capability": "fetch.flood.thresholds",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "radar.zr",
+   "capability": "radar.zr",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "radar.qpe.accumulate",
+   "capability": "radar.qpe.accumulate",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "radar.qpe.gauge_adjustment",
+   "capability": "radar.qpe.gauge_adjustment",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "precip.ari.observed",
+   "capability": "precip.ari.observed",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "flashflood.ffg_exceedance",
+   "capability": "flashflood.ffg_exceedance",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "streamflow.flashiness",
+   "capability": "streamflow.flashiness",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "flashflood.event_metrics",
+   "capability": "flashflood.event_metrics",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "flashflood.stage_exceedance",
+   "capability": "flashflood.stage_exceedance",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "flashflood.reports.match",
+   "capability": "flashflood.reports.match",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "nowcast.extrapolation",
+   "capability": "nowcast.extrapolation",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "nowcast.ensemble",
+   "capability": "nowcast.ensemble",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "nowcast.verification.fss",
+   "capability": "nowcast.verification.fss",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "flash_flood",
+   "plannedP0": true
+  },
+  {
+   "id": "model.flash_flood.distributed",
+   "capability": "model.flash_flood.distributed",
+   "variables": [],
+   "domain": "flash_flood",
+   "plannedP0": false
+  },
+  {
+   "id": "fetch.geo.dem",
+   "capability": "fetch.geo.dem",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.geo.landcover",
+   "capability": "fetch.geo.landcover",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.geo.hydrography",
+   "capability": "fetch.geo.hydrography",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.geo.stac",
+   "capability": "fetch.geo.stac",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.geo.earthdata",
+   "capability": "fetch.geo.earthdata",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "stac.search",
+   "capability": "stac.search",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "stac.load",
+   "capability": "stac.load",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.dem.condition",
+   "capability": "geo.dem.condition",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.flow.direction",
+   "capability": "geo.flow.direction",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.flow.accumulation",
+   "capability": "geo.flow.accumulation",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.streams.extract",
+   "capability": "geo.streams.extract",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.streams.order",
+   "capability": "geo.streams.order",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.terrain.hand",
+   "capability": "geo.terrain.hand",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.terrain.slope",
+   "capability": "geo.terrain.slope",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.terrain.curvature",
+   "capability": "geo.terrain.curvature",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.terrain.twi",
+   "capability": "geo.terrain.twi",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.basin.delineate.dem",
+   "capability": "geo.basin.delineate.dem",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.basin.hypsometry",
+   "capability": "geo.basin.hypsometry",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.basin.morphometry",
+   "capability": "geo.basin.morphometry",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.landcover.summary",
+   "capability": "geo.landcover.summary",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.landcover.change",
+   "capability": "geo.landcover.change",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.cloud_mask",
+   "capability": "rs.cloud_mask",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.index.ndvi",
+   "capability": "rs.index.ndvi",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.index.ndwi",
+   "capability": "rs.index.ndwi",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.index.mndwi",
+   "capability": "rs.index.mndwi",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.index.ndsi",
+   "capability": "rs.index.ndsi",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.index.spectral",
+   "capability": "rs.index.spectral",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.water.extent",
+   "capability": "rs.water.extent",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.snow.cover_fraction",
+   "capability": "rs.snow.cover_fraction",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.gapfill.cloud",
+   "capability": "rs.gapfill.cloud",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "rs.composite",
+   "capability": "rs.composite",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.reproject.raster",
+   "capability": "geo.reproject.raster",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.reproject.vector",
+   "capability": "geo.reproject.vector",
+   "variables": [],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.raster.mosaic_clip",
+   "capability": "geo.raster.mosaic_clip",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "geospatial",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.climate.daily",
+   "capability": "fetch.climate.daily",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.climate.station",
+   "capability": "fetch.climate.station",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.climate.gridded",
+   "capability": "fetch.climate.gridded",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.forcing.gridded",
+   "capability": "fetch.forcing.gridded",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.climate.index_table",
+   "capability": "fetch.climate.index_table",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.climate.projections",
+   "capability": "fetch.climate.projections",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.flux.tower",
+   "capability": "fetch.flux.tower",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "drought.index.spi",
+   "capability": "drought.index.spi",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "drought.index.spei",
+   "capability": "drought.index.spei",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "drought.index.pdsi",
+   "capability": "drought.index.pdsi",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "drought.index.eddi",
+   "capability": "drought.index.eddi",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "drought.events",
+   "capability": "drought.events",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "climate.indices",
+   "capability": "climate.indices",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "climate.extremes.precipitation",
+   "capability": "climate.extremes.precipitation",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "climate.extremes.temperature",
+   "capability": "climate.extremes.temperature",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "climate.heatwave",
+   "capability": "climate.heatwave",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "climate.compound",
+   "capability": "climate.compound",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "teleconnection.index.enso",
+   "capability": "teleconnection.index.enso",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "teleconnection.index.pdo",
+   "capability": "teleconnection.index.pdo",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "teleconnection.index.nao",
+   "capability": "teleconnection.index.nao",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "teleconnection.index.amo",
+   "capability": "teleconnection.index.amo",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "teleconnection.phase",
+   "capability": "teleconnection.phase",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "teleconnection.composite",
+   "capability": "teleconnection.composite",
+   "variables": [
+    "air_temperature"
+   ],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "teleconnection.lagged_correlation",
+   "capability": "teleconnection.lagged_correlation",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "precip.annual_maxima.durations",
+   "capability": "precip.annual_maxima.durations",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "precip.idf",
+   "capability": "precip.idf",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "et.reference",
+   "capability": "et.reference",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "et.reference.radiation",
+   "capability": "et.reference.radiation",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "et.reference.temperature",
+   "capability": "et.reference.temperature",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "et.actual.complementary",
+   "capability": "et.actual.complementary",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "et.actual.flux",
+   "capability": "et.actual.flux",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "et.flux.energy_closure",
+   "capability": "et.flux.energy_closure",
+   "variables": [],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "eval.product.continuous",
+   "capability": "eval.product.continuous",
+   "variables": [
+    "precipitation"
+   ],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "eval.product.categorical",
+   "capability": "eval.product.categorical",
+   "variables": [
+    "precipitation"
+   ],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "downscale.bias_adjust",
+   "capability": "downscale.bias_adjust",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "climate.change_signal",
+   "capability": "climate.change_signal",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "hydroclimate",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.hydrofabric",
+   "capability": "fetch.hydrofabric",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "ngen.realization",
+   "capability": "ngen.realization",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "model.nextgen",
+   "capability": "model.nextgen",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "model.calibrate",
+   "capability": "model.calibrate",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "sensitivity.parameters",
+   "capability": "sensitivity.parameters",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "eval.skill.seasonal",
+   "capability": "eval.skill.seasonal",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "eval.peaks.matched",
+   "capability": "eval.peaks.matched",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "forecast.exceedance",
+   "capability": "forecast.exceedance",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "forecast.skill.lead_time",
+   "capability": "forecast.skill.lead_time",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.streamflow.daily",
+   "capability": "fetch.streamflow.daily",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.streamflow.peaks",
+   "capability": "fetch.streamflow.peaks",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.streamflow.measurements",
+   "capability": "fetch.streamflow.measurements",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.site.metadata",
+   "capability": "fetch.site.metadata",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.groundwater.levels",
+   "capability": "fetch.groundwater.levels",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.basin.attributes",
+   "capability": "fetch.basin.attributes",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.basin.timeseries",
+   "capability": "fetch.basin.timeseries",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.snow.station",
+   "capability": "fetch.snow.station",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.earthdata.grid",
+   "capability": "fetch.earthdata.grid",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "geo.basin.delineate",
+   "capability": "geo.basin.delineate",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "qaqc.streamflow",
+   "capability": "qaqc.streamflow",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "frequency.flood.annual",
+   "capability": "frequency.flood.annual",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "frequency.flood.low_outliers",
+   "capability": "frequency.flood.low_outliers",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "frequency.flood.regression",
+   "capability": "frequency.flood.regression",
+   "variables": [
+    "discharge",
+    "precipitation"
+   ],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "frequency.flood.nonstationary",
+   "capability": "frequency.flood.nonstationary",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "flood.inundation.simulation",
+   "capability": "flood.inundation.simulation",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "lowflow.statistics",
+   "capability": "lowflow.statistics",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "streamflow.fdc",
+   "capability": "streamflow.fdc",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "streamflow.signatures",
+   "capability": "streamflow.signatures",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "streamflow.timing",
+   "capability": "streamflow.timing",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "baseflow.separation",
+   "capability": "baseflow.separation",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "recession.analysis",
+   "capability": "recession.analysis",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "events.rainfall_runoff",
+   "capability": "events.rainfall_runoff",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "rating.curve.fit",
+   "capability": "rating.curve.fit",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "rating.curve.apply",
+   "capability": "rating.curve.apply",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "model.rainfall_runoff",
+   "capability": "model.rainfall_runoff",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": false
+  },
+  {
+   "id": "routing.channel",
+   "capability": "routing.channel",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.model_skill",
+   "capability": "stats.model_skill",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "balance.catchment",
+   "capability": "balance.catchment",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "balance.budyko",
+   "capability": "balance.budyko",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "balance.elasticity",
+   "capability": "balance.elasticity",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.melt_model",
+   "capability": "snow.melt_model",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.metrics",
+   "capability": "snow.metrics",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.hydrograph_model",
+   "capability": "groundwater.hydrograph_model",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.recharge",
+   "capability": "groundwater.recharge",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "storage.groundwater.grace",
+   "capability": "storage.groundwater.grace",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.percentile_rank",
+   "capability": "stats.percentile_rank",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.groundwater.levels.area",
+   "capability": "fetch.groundwater.levels.area",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.groundwater.sites",
+   "capability": "fetch.groundwater.sites",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.groundwater.grid",
+   "capability": "fetch.groundwater.grid",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.hydrogeology",
+   "capability": "fetch.hydrogeology",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.signatures",
+   "capability": "groundwater.signatures",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.level_statistics",
+   "capability": "groundwater.level_statistics",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.sgi",
+   "capability": "groundwater.sgi",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.barometric_efficiency",
+   "capability": "groundwater.barometric_efficiency",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.aquifer_test",
+   "capability": "groundwater.aquifer_test",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.stream_depletion",
+   "capability": "groundwater.stream_depletion",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.well_trends",
+   "capability": "groundwater.well_trends",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "groundwater.storage_change",
+   "capability": "groundwater.storage_change",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.streamflow.sites",
+   "capability": "fetch.streamflow.sites",
+   "variables": [],
+   "domain": "hydrology",
+   "plannedP0": true
+  },
+  {
+   "id": "tide.harmonic_analysis",
+   "capability": "tide.harmonic_analysis",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "tide.prediction",
+   "capability": "tide.prediction",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "tide.lowpass",
+   "capability": "tide.lowpass",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "tide.datums",
+   "capability": "tide.datums",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "tide.skew_surge",
+   "capability": "tide.skew_surge",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "tide.surge_dependence",
+   "capability": "tide.surge_dependence",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "sealevel.acceleration",
+   "capability": "sealevel.acceleration",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "sealevel.vlm.estimate",
+   "capability": "sealevel.vlm.estimate",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "sealevel.vlm.adjust",
+   "capability": "sealevel.vlm.adjust",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "sealevel.inverse_barometer",
+   "capability": "sealevel.inverse_barometer",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "sealevel.extremes.still_water",
+   "capability": "sealevel.extremes.still_water",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "sealevel.extremes.joint_tide_surge",
+   "capability": "sealevel.extremes.joint_tide_surge",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "sealevel.htf_days",
+   "capability": "sealevel.htf_days",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "sealevel.scenarios.local",
+   "capability": "sealevel.scenarios.local",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "seawater.pressure_from_depth",
+   "capability": "seawater.pressure_from_depth",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "seawater.absolute_salinity",
+   "capability": "seawater.absolute_salinity",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "seawater.conservative_temperature",
+   "capability": "seawater.conservative_temperature",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "seawater.density",
+   "capability": "seawater.density",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "seawater.buoyancy_frequency",
+   "capability": "seawater.buoyancy_frequency",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "seawater.sound_speed",
+   "capability": "seawater.sound_speed",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "seawater.spiciness",
+   "capability": "seawater.spiciness",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "ocean.profile_extract",
+   "capability": "ocean.profile_extract",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "ocean.mixed_layer_depth",
+   "capability": "ocean.mixed_layer_depth",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "ocean.heat_content",
+   "capability": "ocean.heat_content",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "ocean.steric_sea_level",
+   "capability": "ocean.steric_sea_level",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "sst.marine_heatwaves",
+   "capability": "sst.marine_heatwaves",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "waves.spectral_parameters",
+   "capability": "waves.spectral_parameters",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "waves.environmental_contours",
+   "capability": "waves.environmental_contours",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "waves.scatter_diagram",
+   "capability": "waves.scatter_diagram",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "currents.rotation",
+   "capability": "currents.rotation",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "currents.tidal_ellipses",
+   "capability": "currents.tidal_ellipses",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.coops",
+   "capability": "fetch.coops",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.psmsl",
+   "capability": "fetch.psmsl",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.uhslc_erddap",
+   "capability": "fetch.uhslc_erddap",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.ndbc",
+   "capability": "fetch.ndbc",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.argo",
+   "capability": "fetch.argo",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.ocean_opendap",
+   "capability": "fetch.ocean_opendap",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.copernicus_marine",
+   "capability": "fetch.copernicus_marine",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.ocean_http",
+   "capability": "fetch.ocean_http",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.storm_tracks",
+   "capability": "fetch.storm_tracks",
+   "variables": [],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "events.storm_match",
+   "capability": "events.storm_match",
+   "variables": [
+    "nitrate",
+    "discharge"
+   ],
+   "domain": "ocean_coastal",
+   "plannedP0": true
+  },
+  {
+   "id": "glacier.basin_inventory",
+   "capability": "glacier.basin_inventory",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "glacier.projection_summary",
+   "capability": "glacier.projection_summary",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.snow.gridded",
+   "capability": "fetch.snow.gridded",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.snow.course",
+   "capability": "fetch.snow.course",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.snow.cdec",
+   "capability": "fetch.snow.cdec",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.glacier.outlines",
+   "capability": "fetch.glacier.outlines",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.glacier.mass_balance",
+   "capability": "fetch.glacier.mass_balance",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.depth_to_swe",
+   "capability": "snow.depth_to_swe",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.swe.percentile",
+   "capability": "snow.swe.percentile",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.drought.classify",
+   "capability": "snow.drought.classify",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.drought.swei",
+   "capability": "snow.drought.swei",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.precip_phase",
+   "capability": "snow.precip_phase",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.snowfall_fraction",
+   "capability": "snow.snowfall_fraction",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.rain_on_snow",
+   "capability": "snow.rain_on_snow",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.energy_balance",
+   "capability": "snow.energy_balance",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.melt_contribution",
+   "capability": "snow.melt_contribution",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.snowpack_flow_lag",
+   "capability": "snow.snowpack_flow_lag",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.cover.depletion_curve",
+   "capability": "snow.cover.depletion_curve",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.cover.snowline",
+   "capability": "snow.cover.snowline",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "snow.water_supply_forecast",
+   "capability": "snow.water_supply_forecast",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "glacier.mass_balance",
+   "capability": "glacier.mass_balance",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "glacier.runoff",
+   "capability": "glacier.runoff",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "frozen.degree_day_index",
+   "capability": "frozen.degree_day_index",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "frozen.stefan_depth",
+   "capability": "frozen.stefan_depth",
+   "variables": [],
+   "domain": "snow",
+   "plannedP0": true
+  },
+  {
+   "id": "extremes.block_maxima.return_levels",
+   "capability": "extremes.block_maxima.return_levels",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "extremes.pot.return_levels",
+   "capability": "extremes.pot.return_levels",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "extremes.threshold_selection",
+   "capability": "extremes.threshold_selection",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "extremes.nonstationary",
+   "capability": "extremes.nonstationary",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "extremes.multivariate",
+   "capability": "extremes.multivariate",
+   "variables": [
+    "discharge",
+    "precipitation"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "distribution.fit",
+   "capability": "distribution.fit",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "distribution.lmoments",
+   "capability": "distribution.lmoments",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "frequency.regional.discordancy",
+   "capability": "frequency.regional.discordancy",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "frequency.regional.heterogeneity",
+   "capability": "frequency.regional.heterogeneity",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "frequency.regional.distribution_selection",
+   "capability": "frequency.regional.distribution_selection",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "frequency.regional.growth_curve",
+   "capability": "frequency.regional.growth_curve",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "spectral.periodogram",
+   "capability": "spectral.periodogram",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "spectral.wavelet",
+   "capability": "spectral.wavelet",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "spectral.coherence",
+   "capability": "spectral.coherence",
+   "variables": [
+    "discharge",
+    "precipitation"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "multivariate.eof",
+   "capability": "multivariate.eof",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "multivariate.mca",
+   "capability": "multivariate.mca",
+   "variables": [
+    "nitrate",
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "multivariate.cca",
+   "capability": "multivariate.cca",
+   "variables": [
+    "nitrate",
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "multivariate.clustering",
+   "capability": "multivariate.clustering",
+   "variables": [],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "dependence.correlation",
+   "capability": "dependence.correlation",
+   "variables": [
+    "discharge",
+    "precipitation"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "dependence.correlation_field",
+   "capability": "dependence.correlation_field",
+   "variables": [
+    "nitrate",
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "dependence.lagged_correlation",
+   "capability": "dependence.lagged_correlation",
+   "variables": [
+    "discharge",
+    "precipitation"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "dependence.copula",
+   "capability": "dependence.copula",
+   "variables": [
+    "discharge",
+    "precipitation"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "dependence.granger",
+   "capability": "dependence.granger",
+   "variables": [
+    "discharge",
+    "precipitation"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "timeseries.arima",
+   "capability": "timeseries.arima",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "timeseries.smoothing",
+   "capability": "timeseries.smoothing",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "timeseries.decomposition",
+   "capability": "timeseries.decomposition",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "uncertainty.bootstrap",
+   "capability": "uncertainty.bootstrap",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "uncertainty.monte_carlo",
+   "capability": "uncertainty.monte_carlo",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.field_significance",
+   "capability": "stats.field_significance",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.two_sample",
+   "capability": "stats.two_sample",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.unit_root",
+   "capability": "stats.unit_root",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.quantile_regression",
+   "capability": "stats.quantile_regression",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "spatial.variogram",
+   "capability": "spatial.variogram",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "spatial.interpolation",
+   "capability": "spatial.interpolation",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "spatial.autocorrelation",
+   "capability": "spatial.autocorrelation",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.probabilistic_skill",
+   "capability": "stats.probabilistic_skill",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "stats.seasonality",
+   "capability": "stats.seasonality",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "statistics",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.urban.swmm_model",
+   "capability": "fetch.urban.swmm_model",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.impervious.basin",
+   "capability": "urban.impervious.basin",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.impervious.effective",
+   "capability": "urban.impervious.effective",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.impervious.effective_events",
+   "capability": "urban.impervious.effective_events",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.design_storm.hyetograph",
+   "capability": "urban.design_storm.hyetograph",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.curve_number.composite",
+   "capability": "urban.curve_number.composite",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.runoff.curve_number",
+   "capability": "urban.runoff.curve_number",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.runoff.rational",
+   "capability": "urban.runoff.rational",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.flowpath.longest",
+   "capability": "urban.flowpath.longest",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.time_of_concentration",
+   "capability": "urban.time_of_concentration",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.unit_hydrograph.synthetic",
+   "capability": "urban.unit_hydrograph.synthetic",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.hydrograph.convolution",
+   "capability": "urban.hydrograph.convolution",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.detention.routing",
+   "capability": "urban.detention.routing",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.detention.sizing",
+   "capability": "urban.detention.sizing",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.swmm.simulate",
+   "capability": "urban.swmm.simulate",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.cso.events",
+   "capability": "urban.cso.events",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.lid.performance",
+   "capability": "urban.lid.performance",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "urban.flow_regime.impervious_response",
+   "capability": "urban.flow_regime.impervious_response",
+   "variables": [],
+   "domain": "urban",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.waterquality.samples",
+   "capability": "fetch.waterquality.samples",
+   "variables": [],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.waterquality.continuous",
+   "capability": "fetch.waterquality.continuous",
+   "variables": [],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.attains",
+   "capability": "fetch.attains",
+   "variables": [],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "fetch.sparrow",
+   "capability": "fetch.sparrow",
+   "variables": [],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.cq.relationship",
+   "capability": "waterquality.cq.relationship",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.cq.hysteresis",
+   "capability": "waterquality.cq.hysteresis",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.loads",
+   "capability": "waterquality.loads",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.flow_normalized",
+   "capability": "waterquality.flow_normalized",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.flow_normalized.uncertainty",
+   "capability": "waterquality.flow_normalized.uncertainty",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.trend",
+   "capability": "waterquality.trend",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.flow_adjust",
+   "capability": "waterquality.flow_adjust",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.censored.summary",
+   "capability": "waterquality.censored.summary",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.loads.diagnostics",
+   "capability": "waterquality.loads.diagnostics",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.yield",
+   "capability": "waterquality.yield",
+   "variables": [
+    "precipitation"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "sediment.rating_curve",
+   "capability": "sediment.rating_curve",
+   "variables": [],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.surrogate_regression",
+   "capability": "waterquality.surrogate_regression",
+   "variables": [
+    "discharge",
+    "precipitation"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "metabolism.stream",
+   "capability": "metabolism.stream",
+   "variables": [],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.do_saturation",
+   "capability": "waterquality.do_saturation",
+   "variables": [],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "temperature.air_water",
+   "capability": "temperature.air_water",
+   "variables": [],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "waterquality.criteria_exceedance",
+   "capability": "waterquality.criteria_exceedance",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  },
+  {
+   "id": "figure.waterquality",
+   "capability": "figure.waterquality",
+   "variables": [
+    "discharge"
+   ],
+   "domain": "water_quality",
+   "plannedP0": true
+  }
+ ]
+}

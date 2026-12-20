@@ -1,0 +1,401 @@
+[
+ {
+  "n": 1,
+  "config": "P1",
+  "id": "waterquality.flow_normalized",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 2,
+  "config": "P1",
+  "id": "urban.hydrograph.convolution",
+  "evaluatorValid": false,
+  "violations": [
+   "semantic: hydrograph_convolution.file: model output (simulated) supplied where observations are required",
+   "semantic: hydrograph_convolution.uh: role metrics where parameters is required"
+  ]
+ },
+ {
+  "n": 3,
+  "config": "P2",
+  "id": "forecast.skill.lead_time",
+  "evaluatorValid": false,
+  "violations": [
+   "temporal: skill_lead_time.file: time step daily where hourly is required"
+  ]
+ },
+ {
+  "n": 4,
+  "config": "P2",
+  "id": "radar.qpe.accumulate",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 5,
+  "config": "P0",
+  "id": "dependence.lagged_correlation",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 6,
+  "config": "P3",
+  "id": "rs.index.ndwi",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 7,
+  "config": "P3",
+  "id": "frequency.regional.growth_curve",
+  "evaluatorValid": false,
+  "violations": [
+   "spatial: regional_growth_curve.file: spatial support point where stations is required"
+  ]
+ },
+ {
+  "n": 8,
+  "config": "P2",
+  "id": "figure.waterquality",
+  "evaluatorValid": false,
+  "violations": [
+   "temporal: figure_waterquality.file: time step annual where instant is required",
+   "temporal: figure_waterquality.flow: time step annual where daily is required"
+  ]
+ },
+ {
+  "n": 9,
+  "config": "P2",
+  "id": "drought.index.pdsi",
+  "evaluatorValid": false,
+  "violations": [
+   "temporal: index_pdsi.file: time step daily where monthly is required"
+  ]
+ },
+ {
+  "n": 10,
+  "config": "P3",
+  "id": "rs.gapfill.cloud",
+  "evaluatorValid": false,
+  "violations": [
+   "spatial: spatial_interpolation.file: spatial support point where stations is required"
+  ]
+ },
+ {
+  "n": 11,
+  "config": "P1",
+  "id": "extremes.multivariate",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 12,
+  "config": "P4",
+  "id": "streamflow.fdc",
+  "evaluatorValid": false,
+  "violations": [
+   "variable: streamflow_fdc.file: ['discharge'] required, ['precipitation', 'air_temperature_max', 'air_temperature_min', 'snowfall_depth', 'snow_depth'] supplied"
+  ]
+ },
+ {
+  "n": 13,
+  "config": "P0",
+  "id": "ngen.realization",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 14,
+  "config": "P5",
+  "id": "teleconnection.index.enso",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 15,
+  "config": "P4",
+  "id": "drought.index.spei",
+  "evaluatorValid": false,
+  "violations": [
+   "variable: index_spei.file: ['reference_evapotranspiration'] required, ['precipitation', 'air_temperature', 'air_temperature_max', 'air_temperature_min', 'drought_index'] supplied"
+  ]
+ },
+ {
+  "n": 16,
+  "config": "P1",
+  "id": "tide.surge_dependence",
+  "evaluatorValid": false,
+  "violations": [
+   "semantic: tide_skew_surge.prediction: role observed where tide is required"
+  ]
+ },
+ {
+  "n": 17,
+  "config": "P0",
+  "id": "stats.quantile_regression",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 18,
+  "config": "P2",
+  "id": "groundwater.storage_change",
+  "evaluatorValid": false,
+  "violations": [
+   "temporal: groundwater_storage_change.path: time step static where annual is required"
+  ]
+ },
+ {
+  "n": 19,
+  "config": "P7",
+  "id": "stats.unit_root",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 20,
+  "config": "P4",
+  "id": "fetch.flash_flood_guidance",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 21,
+  "config": "P4",
+  "id": "frequency.regional.heterogeneity",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 22,
+  "config": "P7",
+  "id": "fetch.hydrofabric",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 23,
+  "config": "P7",
+  "id": "urban.runoff.curve_number",
+  "evaluatorValid": false,
+  "violations": [
+   "variable: runoff_curve_number.file: ['precipitation'] required, ['discharge'] supplied"
+  ]
+ },
+ {
+  "n": 24,
+  "config": "P1",
+  "id": "multivariate.clustering",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 25,
+  "config": "P3",
+  "id": "geo.reproject.raster",
+  "evaluatorValid": false,
+  "violations": [
+   "spatial: spatial_interpolation.file: spatial support point where stations is required"
+  ]
+ },
+ {
+  "n": 26,
+  "config": "P3",
+  "id": "figure.seasonal",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 27,
+  "config": "P4",
+  "id": "frozen.stefan_depth",
+  "evaluatorValid": false,
+  "violations": [
+   "variable: frozen_stefan_depth.file: ['freezing_index'] required, ['discharge'] supplied"
+  ]
+ },
+ {
+  "n": 28,
+  "config": "P5",
+  "id": "dependence.lagged_correlation",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 29,
+  "config": "P7",
+  "id": "waterquality.censored.summary",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 30,
+  "config": "P1",
+  "id": "sealevel.extremes.joint_tide_surge",
+  "evaluatorValid": false,
+  "violations": [
+   "semantic: extremes_joint_tide_surge.file: role observed where tide is required"
+  ]
+ },
+ {
+  "n": 31,
+  "config": "P7",
+  "id": "spectral.coherence",
+  "evaluatorValid": false,
+  "violations": [
+   "variable: goal spectral_coherence: requested ['precipitation'] never reach it (inputs carry ['discharge'])"
+  ]
+ },
+ {
+  "n": 32,
+  "config": "P0",
+  "id": "et.actual.complementary",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 33,
+  "config": "P7",
+  "id": "frequency.flood.nonstationary",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 34,
+  "config": "P2",
+  "id": "fetch.geo.hydrography",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 35,
+  "config": "P3",
+  "id": "fetch.climate.station",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 36,
+  "config": "P2",
+  "id": "groundwater.hydrograph_model",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 37,
+  "config": "P7",
+  "id": "climate.indices",
+  "evaluatorValid": false,
+  "violations": [
+   "temporal: climate_indices.file: time step static where daily is required",
+   "variable: climate_indices.file: input carries no variable where ['precipitation', 'air_temperature_max', 'air_temperature_min'] are required"
+  ]
+ },
+ {
+  "n": 38,
+  "config": "P3",
+  "id": "transform.anomaly",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 39,
+  "config": "P1",
+  "id": "urban.time_of_concentration",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 40,
+  "config": "P4",
+  "id": "timeseries.arima",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 41,
+  "config": "P3",
+  "id": "transform.point_extract",
+  "evaluatorValid": false,
+  "violations": [
+   "spatial: spatial_interpolation.file: spatial support point where stations is required"
+  ]
+ },
+ {
+  "n": 42,
+  "config": "P7",
+  "id": "teleconnection.lagged_correlation",
+  "evaluatorValid": false,
+  "violations": [
+   "variable: teleconnection_lagged_correlation.file: input carries no variable where ['$v'] are required",
+   "spatial: teleconnection_lagged_correlation.index: spatial support point where region is required",
+   "semantic: teleconnection_lagged_correlation.index: role block_max where index is required",
+   "variable: teleconnection_lagged_correlation.index: ['climate_index'] required, ['discharge'] supplied"
+  ]
+ },
+ {
+  "n": 43,
+  "config": "P1",
+  "id": "sealevel.scenarios.local",
+  "evaluatorValid": false,
+  "violations": [
+   "semantic: scenarios_local.file: role trend where prediction is required"
+  ]
+ },
+ {
+  "n": 44,
+  "config": "P2",
+  "id": "rs.snow.cover_fraction",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 45,
+  "config": "P5",
+  "id": "urban.swmm.simulate",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 46,
+  "config": "P4",
+  "id": "geo.terrain.curvature",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 47,
+  "config": "P1",
+  "id": "radar.qpe.gauge_adjustment",
+  "evaluatorValid": false,
+  "violations": [
+   "semantic: qpe_gauge_adjustment.path: model output (simulated) supplied where observations are required"
+  ]
+ },
+ {
+  "n": 48,
+  "config": "P0",
+  "id": "geo.basin.hypsometry",
+  "evaluatorValid": true,
+  "violations": []
+ },
+ {
+  "n": 49,
+  "config": "P4",
+  "id": "balance.catchment",
+  "evaluatorValid": false,
+  "violations": [
+   "variable: balance_catchment.precip_file: ['precipitation'] required, ['discharge'] supplied",
+   "variable: balance_catchment.streamflow_file: ['discharge'] required, ['precipitation', 'air_temperature', 'air_temperature_max', 'air_temperature_min', 'reference_evapotranspiration', 'wind_speed', 'shortwave_radiation', 'relative_humidity'] supplied"
+  ]
+ },
+ {
+  "n": 50,
+  "config": "P5",
+  "id": "geo.reproject.vector",
+  "evaluatorValid": true,
+  "violations": []
+ }
+]

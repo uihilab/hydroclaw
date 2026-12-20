@@ -1,0 +1,2349 @@
+{
+  "$comment": "Flash floods and sub-daily hydrometeorology: instantaneous discharge and stage, hourly gauge precipitation, radar and multisensor QPE (NOAA MRMS, NCEP Stage IV) and the MRMS FLASH products, reflectivity to rain rate, accumulation and gauge adjustment of radar rainfall, average recurrence intervals of observed accumulations against NOAA Atlas 14, ratios to NWS flash flood guidance, flood-event hydrograph metrics and flashiness, NWS flood-category exceedance, NCEI Storm Events reports and their matching to gauged events, radar nowcasting (pysteps) and distributed flash-flood models (CREST/EF5, a hole). Shared steps come from other domains: QPE evaluation against gauges is eval.product.continuous and eval.product.categorical (hydroclimate) on pairs from transform.point_extract; basin-average QPE is transform.domain_mean; n-hour annual maxima and IDF curves are precip.annual_maxima.durations and precip.idf; peak-over-threshold events are transform.peaks_over_threshold; annual instantaneous peaks are fetch.streamflow.peaks; daily signatures and rainfall-runoff events are streamflow.signatures and events.rainfall_runoff (hydrology). Design storms, unit hydrographs and urban runoff belong to the urban domain.",
+  "domain": "flash_flood",
+  "label": "Flash floods and sub-daily hydrometeorology",
+  "families": {
+    "data": "Fetchers for instantaneous discharge, stage and precipitation, hourly gauge precipitation, radar and multisensor grids (MRMS, Stage IV, FLASH), NOAA Atlas 14 estimates, flash flood guidance, NWS flood categories and NCEI Storm Events reports",
+    "radar": "Radar rainfall processing: reflectivity to rain rate, accumulation to durations, gauge adjustment",
+    "exceedance": "Rainfall exceedance: average recurrence intervals of observed accumulations and ratios to flash flood guidance",
+    "flood_events": "Flash-flood events from instantaneous discharge and stage: hydrograph metrics, flashiness, flood-category exceedance, storm-report matching",
+    "nowcasting": "Radar rainfall nowcasting by extrapolation and STEPS, and its spatial verification",
+    "models": "Distributed flash-flood models (CREST/EF5)"
+  },
+  "variables": {
+    "radar_reflectivity": {
+      "label": "Equivalent radar reflectivity factor",
+      "units": "dBZ",
+      "cf": "equivalent_reflectivity_factor"
+    },
+    "flash_flood_guidance": {
+      "label": "Flash flood guidance: rainfall depth over a duration that brings small streams to bankfull",
+      "units": "mm"
+    },
+    "precipitation_exceedance_ratio": {
+      "label": "Ratio of an observed rainfall accumulation to a reference depth of the same duration (flash flood guidance or a precipitation-frequency estimate)",
+      "units": "1"
+    },
+    "unit_discharge": {
+      "label": "Discharge per unit drainage area (unit peak discharge)",
+      "units": "m3 s-1 km-2"
+    },
+    "hydrograph_rise_time": {
+      "label": "Hydrograph rise time, from the start of the rising limb to the peak",
+      "units": "h"
+    },
+    "discharge_rise_rate": {
+      "label": "Mean rate of rise of discharge on the rising limb",
+      "units": "m3 s-1 h-1"
+    },
+    "lag_time": {
+      "label": "Lag from the centroid of event rainfall to the discharge peak",
+      "units": "h"
+    },
+    "flashiness_index": {
+      "label": "Richards-Baker flashiness index (path length of daily flow over total flow)",
+      "units": "1"
+    },
+    "storm_event_report": {
+      "label": "Storm report record (event type, begin and end time, location, impacts; NCEI Storm Events)",
+      "units": "1"
+    }
+  },
+  "assumptions": {},
+  "capabilities": {
+    "fetch.streamflow.instantaneous": {
+      "label": "Instantaneous (continuous) values at a gage: discharge, gage height or precipitation",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "series<instant,$s>[$v]"
+      },
+      "params": {
+        "site": {
+          "type": "string",
+          "description": "USGS site number, e.g. 08165500"
+        },
+        "sites": {
+          "type": "string[]"
+        },
+        "start": {
+          "type": "string",
+          "description": "ISO 8601, UTC"
+        },
+        "end": {
+          "type": "string",
+          "description": "ISO 8601, UTC"
+        },
+        "parameter_code": {
+          "type": "string",
+          "default": "00060",
+          "description": "00060 discharge, 00065 gage height, 00045 precipitation"
+        },
+        "approved_only": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Values are in UTC; convert storm-report and local times to UTC before pairing them with discharge.",
+          "Count the time steps and gaps around each peak: sampling is 5 to 60 minutes and changes with the site's recording and transmission."
+        ],
+        "report": [
+          "Site, parameter code, sampling interval, period, share of approved and provisional values, and time zone (UTC)."
+        ],
+        "pitfalls": [
+          "Instantaneous values are online for most sites from about October 2007; earlier peaks are only in the annual peak file (`fetch.streamflow.peaks`).",
+          "Gages are often damaged or overtopped at the peak of an extreme flash flood; the record then stops, and the official peak is an indirect measurement given only in the peak file.",
+          "Provisional values are revised (shifts, ice, debris); state the approval status of every value used.",
+          "Parameter 00045 is the precipitation total of each interval, not a cumulative reading; sum it, do not difference it."
+        ]
+      }
+    },
+    "fetch.precipitation.hourly": {
+      "label": "Hourly gauge precipitation (ASOS through the Iowa Environmental Mesonet, NCEI GHCNh, COOP HPD)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "series<$t,$s>[precipitation]"
+      },
+      "params": {
+        "stations": {
+          "type": "string[]",
+          "description": "IEM ASOS identifiers (e.g. AUS, ERV) or GHCN station ids (e.g. USW00013904)"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "iem_asos",
+            "ghcnh",
+            "hpd"
+          ],
+          "default": "iem_asos"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "State the time-stamp convention: ASOS one-hour totals end at the routine observation (about HH:53 UTC); GHCNh records are in UTC; HPD hours end on the local standard-time hour."
+        ],
+        "report": [
+          "Source, stations, period, time zone, and how hours without a report were treated (missing, never zero)."
+        ],
+        "pitfalls": [
+          "Heated tipping-bucket gauges at ASOS sites undercatch at high rain rates and in wind; heavy convective totals are biased low.",
+          "A missing hourly report is not zero rain; keep it missing so accumulations over a window with gaps are flagged."
+        ]
+      }
+    },
+    "fetch.radar.grids": {
+      "label": "Sub-daily radar and multisensor grids: MRMS QPE, rain rate, reflectivity and FLASH products; NCEP Stage IV",
+      "family": "data",
+      "in": {},
+      "out": {
+        "path": "grid<$t,grid>[$v]"
+      },
+      "params": {
+        "product": {
+          "type": "string",
+          "default": "MultiSensor_QPE_01H_Pass2_00.00",
+          "description": "MRMS product as named in the archive (RadarOnly_QPE_01H_00.00, PrecipRate_00.00, SeamlessHSR_00.00, MergedBaseReflectivityQC_00.50, FLASH_QPE_ARIMAX_00.00, FLASH_QPE_FFGMAX_00.00, FLASH_CREST_MAXUNITSTREAMFLOW_00.00), or a Stage IV accumulation (01h, 06h, 24h)"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "mrms",
+            "stage4"
+          ],
+          "default": "mrms"
+        },
+        "bbox": {
+          "type": "number[]",
+          "description": "west, south, east, north (decimal degrees)"
+        },
+        "geometry": {
+          "type": "string",
+          "description": "GeoJSON of a basin or area; its bounding box (padded by two MRMS cells) is used when bbox is not given"
+        },
+        "start": {
+          "type": "string",
+          "description": "ISO 8601, UTC"
+        },
+        "end": {
+          "type": "string",
+          "description": "ISO 8601, UTC"
+        },
+        "step_minutes": {
+          "type": "integer",
+          "description": "Keep the first file in each interval of this many minutes (MRMS writes most products every 2 to 10 minutes); default: every file, except the top of each hour for 1-hour accumulations"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "File times are UTC and mark the end of the accumulation period.",
+          "Flag values are set to missing, never to zero: -3 (no coverage) and -999 in QPE and rates, -99 and -999 in reflectivity, -999 and -9999 in FLASH products."
+        ],
+        "report": [
+          "Product name and version (MRMS v12 on AWS from 14 October 2020), pass (Pass1 or Pass2), bounding box, period and native grid."
+        ],
+        "pitfalls": [
+          "MultiSensor Pass2 waits about two hours for more gauges than Pass1; use Pass2 for analysis and Pass1 only for real-time questions.",
+          "Gauge-corrected products ingest the gauges an evaluation would use; they are not independent of them.",
+          "Stage IV hourly mosaics from the western RFCs are not quality-controlled like their 6-hour and 24-hour totals; prefer the 6-hour product there."
+        ]
+      }
+    },
+    "fetch.precipitation.frequency": {
+      "label": "Point precipitation-frequency estimates (NOAA Atlas 14 PFDS)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "table<static,point>[precipitation]:return_levels"
+      },
+      "params": {
+        "lat": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number"
+        },
+        "series": {
+          "type": "string",
+          "enum": [
+            "pds",
+            "ams"
+          ],
+          "default": "pds",
+          "description": "Partial-duration (average recurrence interval) or annual-maximum (annual exceedance probability) basis"
+        },
+        "data": {
+          "type": "string",
+          "enum": [
+            "depth",
+            "intensity"
+          ],
+          "default": "depth"
+        },
+        "units": {
+          "type": "string",
+          "enum": [
+            "metric",
+            "english"
+          ],
+          "default": "metric"
+        },
+        "type": {
+          "type": "string",
+          "default": "pf"
+        },
+        "url": {
+          "type": "string",
+          "default": "https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv"
+        }
+      },
+      "guidance": {
+        "report": [
+          "Atlas 14 volume, version and project area (from the PFDS header), series basis (PDS or AMS), units, and the 90% confidence bounds."
+        ],
+        "pitfalls": [
+          "PDS estimates are average recurrence intervals and AMS estimates are annual exceedance probabilities; they differ most below 10 years (Langbein 1949) and must not be mixed.",
+          "Atlas 14 estimates are for a point; a basin-average accumulation compared with them understates its recurrence interval unless an areal reduction factor is applied.",
+          "The estimates assume a stationary climate over each volume's period of record."
+        ]
+      }
+    },
+    "fetch.flash_flood_guidance": {
+      "label": "NWS River Forecast Center flash flood guidance at a point or as a 5-km grid",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "$k<$t,$s>[flash_flood_guidance]"
+      },
+      "params": {
+        "lat": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number"
+        },
+        "valid": {
+          "type": "string",
+          "description": "UTC time; the guidance issued at or before it is returned"
+        },
+        "bbox": {
+          "type": "number[]"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Use the issuance in effect at the start of the accumulation window (guidance is issued about every 6 hours and is valid until replaced)."
+        ],
+        "report": [
+          "Issuance time, durations (1, 3 and 6 hours; 12 and 24 hours where the RFC issues them) and the RFC."
+        ],
+        "pitfalls": [
+          "Guidance is the rainfall expected to bring small streams to bankfull, computed differently by each RFC; it is not an exceedance probability, and its skill varies across RFCs (Clark et al. 2014).",
+          "12- and 24-hour guidance is missing for many RFCs; do not fill it."
+        ]
+      }
+    },
+    "fetch.storm_reports": {
+      "label": "NOAA NCEI Storm Events reports (flash flood, flood, heavy rain)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "events<event,region>[storm_event_report]"
+      },
+      "params": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "event_types": {
+          "type": "string[]",
+          "default": [
+            "Flash Flood"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "description": "State name as in the database, e.g. TEXAS"
+        },
+        "bbox": {
+          "type": "number[]"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Begin and end times are local standard time with an offset column (CZ_TIMEZONE, e.g. CST-6); the fetcher converts them to UTC, check that it did before matching with gage or radar data."
+        ],
+        "report": [
+          "Event types, period, area, the database file version (creation date in the file name) and how many reports lack coordinates."
+        ],
+        "pitfalls": [
+          "Reports come from observers, media and emergency managers; they follow population and roads, so the absence of a report is not evidence that no flooding occurred.",
+          "One event may be split into several county- or zone-based records; deduplicate by EPISODE_ID before counting storms.",
+          "Flash Flood is a rapid rise beginning within minutes to multiple hours of the causative rain, and the line between Flash Flood and Flood is the preparer's judgment (NWS Instruction 10-1605); counts by type are not strictly comparable across offices."
+        ]
+      }
+    },
+    "fetch.flood.thresholds": {
+      "label": "NWS flood categories (action, minor, moderate, major stage and flow) for a forecast point",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "table<static,point>[stage,discharge]:attributes"
+      },
+      "params": {
+        "lid": {
+          "type": "string",
+          "description": "NWS location id, e.g. HNTT2"
+        },
+        "site": {
+          "type": "string",
+          "description": "USGS site number; NWPS maps it to its forecast point"
+        }
+      },
+      "guidance": {
+        "pitfalls": [
+          "Categories are stages on the gage datum of the forecast point; check that the USGS gage height uses the same datum before comparing.",
+          "A category flow is a rating-curve translation of the stage and is often missing; do not compare discharge with a missing category."
+        ]
+      }
+    },
+    "radar.zr": {
+      "label": "Radar reflectivity to rain rate by a Z-R power law",
+      "family": "radar",
+      "in": {
+        "file": "$k<$t,$s>[radar_reflectivity]"
+      },
+      "out": {
+        "file": "$k<$t,$s>[precipitation_rate]"
+      },
+      "params": {
+        "relation": {
+          "type": "string",
+          "enum": [
+            "wsr88d_convective",
+            "marshall_palmer",
+            "tropical",
+            "custom"
+          ],
+          "default": "wsr88d_convective"
+        },
+        "a": {
+          "type": "number",
+          "description": "Z = a R^b with Z in mm6 m-3 and R in mm h-1 (custom relation)"
+        },
+        "b": {
+          "type": "number"
+        },
+        "max_dbz": {
+          "type": "number",
+          "default": 53,
+          "description": "Reflectivity cap against hail contamination (53 dBZ in the WSR-88D precipitation processing system)"
+        },
+        "min_dbz": {
+          "type": "number",
+          "default": 5,
+          "description": "Reflectivity below which the rain rate is zero"
+        }
+      },
+      "guidance": {
+        "choose": "Use `wsr88d_convective` (Z = 300R^1.4) for mid-latitude convection, `tropical` (Z = 250R^1.2) for warm-rain events in deep moisture (tropical cyclones, training warm-season storms), and `marshall_palmer` (Z = 200R^1.6) for stratiform rain.",
+        "checks": [
+          "Count cells at the `max_dbz` cap; many capped cells mean hail or bright-band contamination.",
+          "Compare hourly totals with gauges (`eval.product.continuous` on pairs from `transform.point_extract`) before relying on a relation for a case."
+        ],
+        "report": [
+          "Relation and coefficients, cap and floor, and the reflectivity product (e.g. MRMS SeamlessHSR)."
+        ],
+        "pitfalls": [
+          "The convective relation underestimates tropical warm-rain rates, by a factor of two or more at high reflectivity.",
+          "Bright band, beam blockage, overshooting at long range and attenuation bias the reflectivity before any Z-R is applied; no single relation corrects them."
+        ]
+      }
+    },
+    "radar.qpe.accumulate": {
+      "label": "Rain-rate grids to precipitation accumulations over fixed or sliding durations",
+      "family": "radar",
+      "in": {
+        "path": "grid<$t,grid>[precipitation_rate]"
+      },
+      "out": {
+        "path": "grid<{interval},grid>[precipitation]"
+      },
+      "params": {
+        "duration": {
+          "type": "string",
+          "default": "1h"
+        },
+        "window": {
+          "type": "string",
+          "enum": [
+            "fixed",
+            "sliding"
+          ],
+          "default": "fixed"
+        },
+        "interval": {
+          "type": "string",
+          "enum": [
+            "subdaily",
+            "hourly",
+            "daily"
+          ],
+          "default": "hourly"
+        },
+        "min_coverage": {
+          "type": "number",
+          "default": 0.9,
+          "description": "Fraction of each window that valid rate frames must cover"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Weight each rate frame by the time it represents; MRMS frames are about 2 minutes apart, but gaps of 10 minutes or more occur."
+        ],
+        "report": [
+          "Duration, window, the time each frame represents, and the share of windows dropped by `min_coverage`."
+        ],
+        "pitfalls": [
+          "Accumulated MRMS PrecipRate is radar-only; it differs from the gauge-corrected MultiSensor QPE of the same hour."
+        ]
+      }
+    },
+    "radar.qpe.gauge_adjustment": {
+      "label": "Adjustment of radar rainfall to rain gauges (mean-field bias or spatially varying)",
+      "family": "radar",
+      "in": {
+        "path": "grid<$t,grid>[precipitation]",
+        "gauges": "series<$t,stations>[precipitation]"
+      },
+      "out": {
+        "path": "grid<$t,grid>[precipitation]:corrected",
+        "cv": "table<static,stations>[precipitation]:metrics"
+      },
+      "params": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "mean_field_bias",
+            "multiplicative",
+            "additive",
+            "mixed"
+          ],
+          "default": "mean_field_bias"
+        },
+        "min_gauges": {
+          "type": "integer",
+          "default": 5
+        },
+        "min_value": {
+          "type": "number",
+          "default": 0.5,
+          "description": "Pairs with radar or gauge totals below this (mm) are excluded"
+        },
+        "mfb_method": {
+          "type": "string",
+          "enum": [
+            "linregr",
+            "mean",
+            "median"
+          ],
+          "default": "linregr",
+          "description": "How the mean-field bias factor is computed (wradlib AdjustMFB)"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Cross-validate: leave each gauge out, adjust with the others and score it (the `cv` output)."
+        ],
+        "report": [
+          "Adjustment method, number of gauges per time step, interpolation and its parameters, and leave-one-out scores."
+        ],
+        "pitfalls": [
+          "Gauges used for the adjustment cannot also evaluate the adjusted product.",
+          "Hourly gauge-radar ratios are noisy in convective rain; accumulate over several hours, or use mean-field bias when gauges are sparse."
+        ]
+      }
+    },
+    "precip.ari.observed": {
+      "label": "Average recurrence interval of observed sub-daily accumulations against precipitation-frequency estimates",
+      "family": "exceedance",
+      "in": {
+        "file": "series<*,$s>[precipitation]",
+        "frequency": "table<static,*>[precipitation]:return_levels"
+      },
+      "out": {
+        "file": "table<static,$s>[precipitation,return_period,precipitation_exceedance_ratio]"
+      },
+      "params": {
+        "durations": {
+          "type": "string[]",
+          "default": [
+            "1h",
+            "2h",
+            "3h",
+            "6h",
+            "12h",
+            "24h"
+          ]
+        },
+        "start": {
+          "type": "string",
+          "description": "Event window start (UTC); default the whole series"
+        },
+        "end": {
+          "type": "string"
+        },
+        "reference_ari": {
+          "type": "number",
+          "default": 100,
+          "description": "Return period whose depth is the denominator of the exceedance ratio"
+        }
+      },
+      "assumptions": [
+        "stationary"
+      ],
+      "guidance": {
+        "checks": [
+          "Use sliding-window maxima of the observed series at its native step; fixed clock-hour totals understate them.",
+          "Use the PDS table for recurrence intervals and the AMS table for annual exceedance probabilities."
+        ],
+        "report": [
+          "Per duration: maximum accumulation, its end time, its ARI (marked when below or above the tabulated range), and its ratio to the reference-ARI depth; the Atlas 14 volume and the series basis."
+        ],
+        "pitfalls": [
+          "ARIs beyond the largest tabulated interval (1000 years) are reported as exceeding it, not extrapolated.",
+          "A basin-average QPE compared with point estimates understates the recurrence interval (no areal reduction factor is applied)."
+        ]
+      }
+    },
+    "flashflood.ffg_exceedance": {
+      "label": "Ratio of observed accumulations to flash flood guidance, by guidance duration",
+      "family": "exceedance",
+      "in": {
+        "file": "series<*,$s>[precipitation]",
+        "ffg": "table<static,*>[flash_flood_guidance]"
+      },
+      "out": {
+        "file": "table<static,$s>[precipitation,flash_flood_guidance,precipitation_exceedance_ratio]"
+      },
+      "params": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      },
+      "guidance": {
+        "report": [
+          "Per guidance duration: maximum accumulation, its end time, the guidance value and its issuance, and the ratio."
+        ],
+        "pitfalls": [
+          "A ratio of 1 or more marks guidance exceedance, not a flood; verify it against stage, discharge or reports, since false alarms are common (Clark et al. 2014)."
+        ]
+      }
+    },
+    "streamflow.flashiness": {
+      "label": "Richards-Baker flashiness index of daily streamflow",
+      "family": "flood_events",
+      "in": {
+        "file": "series<daily,$s>[discharge]"
+      },
+      "out": {
+        "file": "table<static,$s>[flashiness_index]:signatures"
+      },
+      "params": {
+        "year_start_month": {
+          "type": "integer",
+          "default": 10
+        },
+        "min_coverage": {
+          "type": "number",
+          "default": 0.9,
+          "description": "Share of days with data for a year to count as complete"
+        }
+      },
+      "assumptions": [
+        "complete"
+      ],
+      "guidance": {
+        "report": [
+          "Period, and the index per year when trends are discussed (Baker et al. 2004 report annual values)."
+        ],
+        "pitfalls": [
+          "The index depends on the time step: values from daily means are not comparable with values from hourly or instantaneous data.",
+          "Gaps join non-adjacent days into one difference; use complete years.",
+          "hydrosignatures.flashiness_index is not this index: it averages |dQ/Q| over days (0.127 against 0.295 for USGS 08165500, water years 2016-2024)."
+        ]
+      }
+    },
+    "flashflood.event_metrics": {
+      "label": "Flood-event hydrograph metrics from instantaneous discharge: rise time, rate of rise, unit peak discharge, lag to the rainfall centroid",
+      "family": "flood_events",
+      "in": {
+        "file": "series<instant,$s>[discharge]",
+        "precipitation": {
+          "type": "series<*,*>[precipitation]",
+          "optional": true
+        },
+        "site": {
+          "type": "table<static,$s>[drainage_area]:attributes",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "events<event,$s>[discharge,hydrograph_rise_time,discharge_rise_rate,unit_discharge,lag_time]"
+      },
+      "params": {
+        "delta_y": {
+          "type": "number",
+          "default": -0.5,
+          "description": "Minimum peak-to-trough difference for separate events; negative values are a fraction of the peak (hydroEvents::eventMaxima)"
+        },
+        "min_peak": {
+          "type": "number",
+          "description": "Keep events whose peak exceeds this discharge (m3 s-1), e.g. the 2-year flood or the NWS minor-flood flow"
+        },
+        "drainage_area_km2": {
+          "type": "number"
+        },
+        "rain_window_hours": {
+          "type": "number",
+          "default": 24,
+          "description": "Rainfall before the peak that enters the rainfall centroid"
+        },
+        "rise_start_fraction": {
+          "type": "number",
+          "default": 0.05,
+          "description": "The rise starts at the last time discharge is within this fraction of the trough-to-peak increase above the trough"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Inspect the rising limbs: rise time depends on where the rise is taken to start (here the last time within `rise_start_fraction` of the increase above the preceding trough)."
+        ],
+        "report": [
+          "Event definition (delta_y, min_peak), sampling interval, drainage area and its source, the lag-time definition (rainfall centroid to peak) and the rainfall source."
+        ],
+        "pitfalls": [
+          "A gap at the peak (gage lost) truncates the peak and lengthens the rise; events with gaps on the rising limb are flagged.",
+          "Unit peak discharge needs the contributing drainage area; noncontributing areas in arid or glaciated basins inflate the denominator."
+        ]
+      }
+    },
+    "flashflood.stage_exceedance": {
+      "label": "Exceedance of NWS flood categories at a gage: onset, duration above and peak for action, minor, moderate and major stage",
+      "family": "flood_events",
+      "in": {
+        "file": "series<instant,$s>[stage]",
+        "thresholds": {
+          "type": "table<static,$s>[stage]:attributes",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "events<event,$s>[stage]"
+      },
+      "params": {
+        "threshold": {
+          "type": "number",
+          "description": "Stage (m) to use when no thresholds table is given"
+        },
+        "min_separation_hours": {
+          "type": "number",
+          "default": 6
+        }
+      },
+      "guidance": {
+        "report": [
+          "Categories and stages used (m, gage datum), the time of first exceedance, and the time from first exceedance of action stage to the peak."
+        ],
+        "pitfalls": [
+          "Category stages are revised; record the date the categories were retrieved."
+        ]
+      }
+    },
+    "flashflood.reports.match": {
+      "label": "Matching of storm reports to gauged flood events by time window and distance or basin",
+      "family": "flood_events",
+      "in": {
+        "file": "events<event,$s>[discharge]",
+        "reports": "events<event,region>[storm_event_report]",
+        "area": {
+          "type": "geometry<static,region>[]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[discharge]:events"
+      },
+      "params": {
+        "window_hours": {
+          "type": "number",
+          "default": 6,
+          "description": "A report matches when it begins between this many hours before the event start and the event end"
+        },
+        "radius_km": {
+          "type": "number",
+          "default": 25,
+          "description": "Distance from the gage when no basin polygon is given"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number"
+        }
+      },
+      "guidance": {
+        "report": [
+          "Window, radius or basin, the share of events with at least one report, and the share of reports matched to no event."
+        ],
+        "pitfalls": [
+          "An unmatched gauged event is not a missed report, nor is an unmatched report a gage error: the two sample different places."
+        ]
+      }
+    },
+    "nowcast.extrapolation": {
+      "label": "Deterministic radar rainfall nowcast by motion estimation and extrapolation",
+      "family": "nowcasting",
+      "in": {
+        "path": "grid<subdaily,grid>[precipitation_rate]"
+      },
+      "out": {
+        "path": "grid<subdaily,grid>[precipitation_rate]:prediction"
+      },
+      "params": {
+        "n_leadtimes": {
+          "type": "integer",
+          "default": 12
+        },
+        "motion": {
+          "type": "string",
+          "enum": [
+            "lucaskanade",
+            "darts",
+            "proesmans",
+            "vet"
+          ],
+          "default": "lucaskanade"
+        },
+        "n_frames": {
+          "type": "integer",
+          "default": 3,
+          "description": "Past frames used to estimate the motion"
+        },
+        "threshold": {
+          "type": "number",
+          "default": 0.1,
+          "description": "Rain rate (mm h-1) below which a cell is dry"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Frames must be equally spaced; the lead-time step equals the input step."
+        ],
+        "report": [
+          "Motion method, number of frames, time step, lead times, and verification (FSS and CSI at stated thresholds and scales)."
+        ],
+        "pitfalls": [
+          "Extrapolation has no growth or decay; for convective cells skill falls within 30 to 60 minutes at scales below about 10 km (Germann and Zawadzki 2002).",
+          "Rain advected in from outside the domain is missing; nowcasts near the upwind edge are biased low."
+        ]
+      }
+    },
+    "nowcast.ensemble": {
+      "label": "Probabilistic radar rainfall nowcast (STEPS ensemble)",
+      "family": "nowcasting",
+      "in": {
+        "path": "grid<subdaily,grid>[precipitation_rate]"
+      },
+      "out": {
+        "path": "grid<subdaily,grid>[precipitation_rate]:ensemble"
+      },
+      "params": {
+        "n_leadtimes": {
+          "type": "integer",
+          "default": 12
+        },
+        "n_ens_members": {
+          "type": "integer",
+          "default": 20
+        },
+        "n_cascade_levels": {
+          "type": "integer",
+          "default": 6
+        },
+        "n_frames": {
+          "type": "integer",
+          "default": 3
+        },
+        "threshold": {
+          "type": "number",
+          "default": 0.1
+        },
+        "seed": {
+          "type": "integer",
+          "default": 24
+        }
+      },
+      "guidance": {
+        "report": [
+          "Members, cascade levels, noise and velocity-perturbation methods, seed, and probabilistic scores (CRPS, reliability) against later radar frames (`stats.probabilistic_skill`)."
+        ],
+        "pitfalls": [
+          "STEPS works on dB (log) rain rate; members are back-transformed before any accumulation."
+        ]
+      }
+    },
+    "nowcast.verification.fss": {
+      "label": "Fractions skill score of a gridded forecast against observed grids, by threshold and scale",
+      "family": "nowcasting",
+      "in": {
+        "file": "grid<$t,grid>[$v]:prediction",
+        "obs": "grid<$t,grid>[$v]"
+      },
+      "out": {
+        "file": "table<static,grid>[$v]:metrics"
+      },
+      "params": {
+        "thresholds": {
+          "type": "number[]",
+          "default": [
+            1,
+            5,
+            10
+          ]
+        },
+        "scales": {
+          "type": "integer[]",
+          "default": [
+            1,
+            5,
+            11,
+            21
+          ]
+        }
+      },
+      "guidance": {
+        "report": [
+          "FSS per lead time, threshold and scale (in cells and km), with the uniform-skill value 0.5 + f0/2, where f0 is the observed fraction above the threshold."
+        ]
+      }
+    },
+    "model.flash_flood.distributed": {
+      "label": "Distributed flash-flood simulation (CREST water balance with kinematic-wave routing, EF5)",
+      "family": "models",
+      "in": {
+        "forcing": "grid<*,grid>[precipitation]",
+        "dem": "grid<static,grid>[elevation]",
+        "fdir": "grid<static,grid>[flow_direction]",
+        "facc": "grid<static,grid>[flow_accumulation]",
+        "pet": {
+          "type": "grid<*,grid>[potential_evapotranspiration]",
+          "optional": true
+        }
+      },
+      "out": {
+        "path": "grid<subdaily,grid>[discharge,unit_discharge]:simulated",
+        "file": "series<subdaily,stations>[discharge]:simulated"
+      },
+      "params": {
+        "timestep": {
+          "type": "string",
+          "default": "10min"
+        }
+      },
+      "guidance": {
+        "pitfalls": [
+          "Operational FLASH CREST output (the MRMS FLASH_CREST products) uses a priori parameters; compare its unit discharge with gages before using magnitudes."
+        ]
+      }
+    }
+  },
+  "methods": {
+    "fetch.nwis_instantaneous": {
+      "capability": "fetch.streamflow.instantaneous",
+      "label": "USGS Water Data continuous (instantaneous) values",
+      "procedure": "Request the continuous values of the site and parameter code (00060 discharge, 00065 gage height, 00045 precipitation) for the period from the USGS Water Data OGC API; keep each value's time in UTC, its approval status and qualifiers; convert ft3 s-1 to m3 s-1, ft to m and inches to mm; leave missing values missing; optionally keep only approved values.",
+      "references": [
+        "USGS_NWIS",
+        "DeCicco2024dataRetrieval"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "dataretrieval",
+          "function": "dataretrieval.waterdata.get_continuous"
+        },
+        {
+          "runtime": "r",
+          "package": "dataRetrieval",
+          "function": "dataRetrieval::read_waterdata_continuous"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "dataretrieval (Python) versus dataRetrieval (R) for the same site, parameter and period"
+        },
+        {
+          "kind": "published",
+          "source": "USGS Water Data for the Nation site page (continuous data) for the same site and period",
+          "url": "https://waterdata.usgs.gov"
+        }
+      ]
+    },
+    "fetch.iem_asos_precip": {
+      "capability": "fetch.precipitation.hourly",
+      "label": "ASOS one-hour precipitation from the Iowa Environmental Mesonet",
+      "procedure": "Request the routine (hourly METAR) one-hour precipitation (p01i) of each ASOS station for the period from the Iowa Environmental Mesonet ASOS service in UTC; keep trace reports as 0 mm with a trace flag and missing reports as missing; convert inches to mm; time stamps are the observation times, which end each one-hour total.",
+      "references": [
+        "IEM_ASOS"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.read_csv",
+          "call": "read_csv('https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=...&data=p01i&report_type=3&tz=Etc/UTC&format=onlycomma')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "NCEI GHCNh precipitation of the same airport station (GHCNh ingests the same ASOS reports)"
+        }
+      ]
+    },
+    "fetch.ghcnh_precip": {
+      "capability": "fetch.precipitation.hourly",
+      "label": "NCEI Global Historical Climatology Network hourly (GHCNh) precipitation",
+      "procedure": "Read the station's yearly GHCNh pipe-delimited file for each year of the period; keep the precipitation element with its measurement, quality and report-type codes; where routine METAR reports (FM-15) exist, drop special reports (FM-16), whose values are running totals since the last routine report; set legacy suspect and erroneous codes (2, 3, 6, 7) and failed C-HPD codes to missing and -9999 to missing; times are UTC; values are in mm.",
+      "references": [
+        "NCEI_GHCNh"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.read_csv",
+          "call": "read_csv('https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/access/by-year/<year>/psv/GHCNh_<id>_<year>.psv', sep='|')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "IEM ASOS one-hour totals for the same airport station"
+        }
+      ]
+    },
+    "fetch.hpd_v2": {
+      "capability": "fetch.precipitation.hourly",
+      "label": "NCEI COOP Hourly Precipitation Data, version 2",
+      "procedure": "Read the station's HPD v2 file (one row per day with 24 hourly values, measurement, quality and source flags); reshape to one row per hour (HRhh is the total for hh:00 to hh+1:00 local standard time) and convert the hour-ending times to UTC with the station's UTC offset from the HPD station inventory; set -9999, multi-hour accumulations (measurement flags a, ., A) and quality flags X, N, Y, K, G, O, Z, M, D, Q, R and A to missing; keep traces as 0 mm with a flag; convert hundredths of an inch to mm.",
+      "references": [
+        "Lawrimore2020"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.read_csv",
+          "call": "read_csv('https://www.ncei.noaa.gov/data/coop-hourly-precipitation/v2/access/<station>.csv')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "HPD v2 quality-control description and station files (Lawrimore et al. 2020)",
+          "url": "https://www.ncei.noaa.gov/data/coop-hourly-precipitation/v2/doc/"
+        }
+      ]
+    },
+    "fetch.mrms_aws": {
+      "capability": "fetch.radar.grids",
+      "label": "NOAA MRMS GRIB2 products from the AWS open-data archive",
+      "procedure": "List the product's daily prefixes in the noaa-mrms-pds bucket for the period, take the files whose valid times fall in it (optionally one per step), download and decompress each GRIB2 file, decode it with GDAL, crop it to the bounding box on the native 0.01-degree grid, set the product's flag values (-3 no coverage and -999 in QPE and rates, -99 and -999 in reflectivity, -999 and -9999 in FLASH products) to missing, and write a CF NetCDF with time in UTC and the product's units.",
+      "references": [
+        "Zhang2016mrms"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "rasterio",
+          "function": "rasterio.open",
+          "call": "rasterio.open(grib2_file).read(1, window=...)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NSSL MRMS operational product tables (units, flag values, grid)",
+          "url": "https://www.nssl.noaa.gov/projects/mrms/operational/tables.php"
+        }
+      ],
+      "when": "Any CONUS sub-daily radar question from 14 October 2020 on."
+    },
+    "fetch.stage4_iem": {
+      "capability": "fetch.radar.grids",
+      "label": "NCEP Stage IV multisensor precipitation from the Iowa Environmental Mesonet archive",
+      "procedure": "For each hour (or 6-hour or 24-hour end time) of the period, download the Stage IV GRIB file from the IEM archive, decode it with GDAL on the native HRAP polar-stereographic grid, crop the rows and columns that cover the bounding box, set missing values to missing, and write a CF NetCDF with projected coordinates, cell latitudes and longitudes and times in UTC (end of each accumulation).",
+      "references": [
+        "Nelson2016stageiv",
+        "LinMitchell2005"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "rasterio",
+          "function": "rasterio.open",
+          "call": "rasterio.open('ST4.<YYYYMMDDHH>.01h.grib').read(1, window=...)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NCAR EOL Stage IV archive (dataset 21.093) for the same hours",
+          "url": "https://data.eol.ucar.edu/dataset/21.093"
+        }
+      ],
+      "when": "Before October 2020, or to compare with MRMS; the 6-hour and 24-hour totals are the RFC quality-controlled products."
+    },
+    "fetch.atlas14_pfds": {
+      "capability": "fetch.precipitation.frequency",
+      "label": "NOAA Atlas 14 point estimates from the PFDS text service",
+      "procedure": "Request the PFDS mean, lower and upper (90%) tables for the point, series basis, data type and units; parse depth (or intensity) by duration (5 minutes to 60 days) and average recurrence interval (1 to 1000 years); record the Atlas 14 volume, version and project area from the header; fail outside Atlas 14 coverage.",
+      "references": [
+        "Bonnin2011atlas14"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.DataFrame",
+          "call": "parsed rows of https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv?lat=..&lon=..&type=pf&data=depth&units=metric&series=pds"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NOAA Atlas 14 PFDS web page for the same point",
+          "url": "https://hdsc.nws.noaa.gov/pfds/"
+        }
+      ]
+    },
+    "fetch.ffg_iem_point": {
+      "capability": "fetch.flash_flood_guidance",
+      "label": "RFC flash flood guidance at a point (Iowa Environmental Mesonet API)",
+      "procedure": "Request the flash flood guidance at the point for the issuance in effect at the valid time from the IEM ffg_bypoint service, which samples the archived 5-km national FFG mosaic; return the 1-, 3-, 6-, 12- and 24-hour guidance in mm, with missing durations left missing.",
+      "references": [
+        "IEM_FFG",
+        "Clark2014ffg"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "requests",
+          "function": "requests.get",
+          "call": "get('https://mesonet.agron.iastate.edu/api/1/ffg_bypoint.json', params={'lat':..,'lon':..,'valid':..}).json()['ffg']"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "Value of the archived 5-km FFG GRIB2 mosaic (named in the response's grib_source) at the same cell, decoded with GDAL"
+        }
+      ]
+    },
+    "fetch.ffg_grid_iem": {
+      "capability": "fetch.flash_flood_guidance",
+      "label": "RFC flash flood guidance 5-km mosaic GRIB2 from the IEM archive",
+      "procedure": "For each 6-hourly issuance in the period, download the 5-km national FFG GRIB2 mosaic from the IEM archive, decode the 1-, 3- and 6-hour (and 12- and 24-hour where present) bands with GDAL, crop to the bounding box and write a CF NetCDF with issuance times in UTC.",
+      "references": [
+        "IEM_FFG",
+        "Clark2014ffg"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "rasterio",
+          "function": "rasterio.open",
+          "call": "rasterio.open('5kmffg_<YYYYMMDDHH>.grib2')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "IEM ffg_bypoint values at grid cells of the same issuance"
+        }
+      ]
+    },
+    "fetch.storm_events_ncei": {
+      "capability": "fetch.storm_reports",
+      "label": "NOAA NCEI Storm Events Database details files",
+      "procedure": "Find the latest details file of each year in the period in the NCEI Storm Events CSV directory, read it, keep records of the requested event types, state and bounding box, convert begin and end times from local standard time (CZ_TIMEZONE offset) to UTC, convert damage strings (K, M, B) to US dollars, and keep the episode and event ids, coordinates, flood cause and narratives.",
+      "references": [
+        "NCEI_StormEvents",
+        "NWS_Directive_10_1605"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.read_csv",
+          "call": "read_csv('https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/StormEvents_details-ftp_v1.0_d<year>_c<date>.csv.gz')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NCEI Storm Events Database web search for the same state, period and event type",
+          "url": "https://www.ncdc.noaa.gov/stormevents/"
+        }
+      ]
+    },
+    "fetch.nwps_flood_categories": {
+      "capability": "fetch.flood.thresholds",
+      "label": "NWS National Water Prediction Service gauge flood categories",
+      "procedure": "Request the gauge record of the NWS location id from the NWPS API; take the action, minor, moderate and major flood stages and flows; set the -9999 flag to missing; convert ft to m and ft3 s-1 to m3 s-1; keep the USGS site number and coordinates of the forecast point.",
+      "references": [
+        "NWS_NWPS"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "requests",
+          "function": "requests.get",
+          "call": "get('https://api.water.noaa.gov/nwps/v1/gauges/<lid>').json()['flood']['categories']"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NWS National Water Prediction Service gauge page for the same location",
+          "url": "https://water.noaa.gov"
+        }
+      ]
+    },
+    "zr.power_law": {
+      "capability": "radar.zr",
+      "label": "Z-R power law (Marshall-Palmer, WSR-88D convective, tropical)",
+      "procedure": "Cap reflectivity at max_dbz and set values below min_dbz to zero rain; convert dBZ to linear reflectivity Z = 10^(dBZ/10) (mm6 m-3); invert Z = aR^b to R = (Z/a)^(1/b) in mm h-1 with (a, b) = (300, 1.4) for WSR-88D convective, (200, 1.6) for Marshall-Palmer and (250, 1.2) for tropical rain, or the given coefficients; keep missing reflectivity missing.",
+      "references": [
+        "MarshallPalmer1948",
+        "Fulton1998",
+        "Rosenfeld1993",
+        "Heistermann2013wradlib"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "wradlib",
+          "function": "wradlib.zr.z_to_r",
+          "call": "z_to_r(wradlib.trafo.idecibel(dbz), a=300., b=1.4)"
+        },
+        {
+          "runtime": "python",
+          "package": "pysteps",
+          "function": "pysteps.utils.conversion.to_rainrate",
+          "call": "to_rainrate(dbz, {'unit': 'dBZ', 'transform': None, 'threshold': 5, 'zerovalue': 0}, zr_a=300., zr_b=1.4)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Closed-form inversion: 40 dBZ gives 11.53 mm h-1 for (200, 1.6), 12.24 mm h-1 for (300, 1.4) and 21.63 mm h-1 for (250, 1.2); 53 dBZ gives 103.8 mm h-1 for (300, 1.4) (the WSR-88D cap, Fulton et al. 1998)"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "wradlib.zr.z_to_r versus pysteps.utils.conversion.to_rainrate on the same reflectivity grid"
+        }
+      ]
+    },
+    "qpe.accumulate.rate_to_depth": {
+      "capability": "radar.qpe.accumulate",
+      "label": "Time-weighted accumulation of rain-rate frames",
+      "procedure": "Assign each rain-rate frame the interval from the previous frame to its own time, capped at three times the median step so long gaps are not filled; convert rate to depth as R times the interval (wradlib.trafo.r_to_depth); sum depths over fixed or sliding windows of the duration; drop windows whose valid frames cover less than min_coverage of the duration.",
+      "references": [
+        "Heistermann2013wradlib",
+        "Pulkkinen2019pysteps"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "wradlib",
+          "function": "wradlib.trafo.r_to_depth",
+          "call": "r_to_depth(rate, interval_seconds), then xarray resample(time=duration).sum()"
+        },
+        {
+          "runtime": "python",
+          "package": "pysteps",
+          "function": "pysteps.utils.dimension.aggregate_fields_time"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "MRMS RadarOnly_QPE_01H product for the same hour and grid (accumulated PrecipRate should match it closely)",
+          "url": "https://www.nssl.noaa.gov/projects/mrms/operational/tables.php"
+        }
+      ]
+    },
+    "adjust.mean_field_bias": {
+      "capability": "radar.qpe.gauge_adjustment",
+      "label": "Mean-field bias adjustment of radar rainfall",
+      "procedure": "Pair each gauge accumulation with the radar value at its location (median of the 9 nearest cells); exclude pairs below min_value; with at least min_gauges pairs, compute one bias factor for the time step, by default the inverse slope of a regression through gauge and radar values that is applied only when it is robust (slope above 0.1, r above 0.5, p below 0.01; wradlib method linregr), or the mean or median of the gauge-to-radar ratios (mfb_method); multiply the whole radar field by the factor, and leave it unadjusted otherwise. Score by leaving each gauge out in turn.",
+      "references": [
+        "Goudenhoofdt2009",
+        "Heistermann2013wradlib"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "wradlib",
+          "function": "wradlib.adjust.AdjustMFB",
+          "call": "AdjustMFB(obs_coords, raw_coords, mfb_args={'method': 'mean'})(obs, raw)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "wradlib adjust module tests",
+          "url": "https://github.com/wradlib/wradlib"
+        }
+      ],
+      "when": "Few gauges, or short accumulations where spatial ratios are noisy."
+    },
+    "adjust.spatial_idw": {
+      "capability": "radar.qpe.gauge_adjustment",
+      "label": "Spatially varying gauge adjustment (multiplicative, additive or mixed error, inverse-distance interpolation)",
+      "procedure": "At each gauge compute the radar error as a ratio (multiplicative), a difference (additive) or both (mixed error model); interpolate the errors to every radar cell by inverse-distance weighting of the nearest gauges; apply them to the radar field; with fewer than min_gauges valid pairs return the field unadjusted.",
+      "references": [
+        "Goudenhoofdt2009",
+        "Heistermann2013wradlib"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "wradlib",
+          "function": "wradlib.adjust.AdjustMultiply"
+        },
+        {
+          "runtime": "python",
+          "package": "wradlib",
+          "function": "wradlib.adjust.AdjustAdd"
+        },
+        {
+          "runtime": "python",
+          "package": "wradlib",
+          "function": "wradlib.adjust.AdjustMixed"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "wradlib adjust module tests",
+          "url": "https://github.com/wradlib/wradlib"
+        }
+      ],
+      "when": "Dense gauge networks and multi-hour accumulations."
+    },
+    "ari.atlas14_interpolation": {
+      "capability": "precip.ari.observed",
+      "label": "ARI by log-linear interpolation in the Atlas 14 depth-frequency table",
+      "procedure": "For each duration take the maximum sliding-window accumulation of the observed series in the event window at its native step; in the precipitation-frequency table for that duration, interpolate the recurrence interval linearly in log(ARI) between the tabulated depths that bracket the accumulation; report accumulations below the smallest or above the largest tabulated depth as below or above the tabulated range; the exceedance ratio is the accumulation divided by the depth at reference_ari.",
+      "references": [
+        "Bonnin2011atlas14",
+        "HermanSchumacher2018",
+        "Langbein1949"
+      ],
+      "assumptions": [
+        "stationary"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.interp",
+          "call": "exp(interp(depth, table_depths, log(table_aris)))"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "MRMS FLASH QPE average recurrence interval products (FLASH_QPE_ARI01H to ARI24H) at the same cells and times",
+          "url": "https://noaa-mrms-pds.s3.amazonaws.com/index.html"
+        }
+      ]
+    },
+    "ffg.ratio": {
+      "capability": "flashflood.ffg_exceedance",
+      "label": "Accumulation-to-guidance ratio by duration",
+      "procedure": "For each guidance duration (1, 3, 6, 12, 24 hours) take the maximum sliding-window accumulation of the observed series in the window; divide it by the guidance of the same duration; guidance durations without a value are left out; a ratio of at least 1 marks exceedance.",
+      "references": [
+        "Clark2014ffg",
+        "Gourley2017flash"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.DataFrame.rolling",
+          "call": "p.rolling('3h').sum().max() / ffg_3h"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "MRMS FLASH QPE-to-FFG ratio products (FLASH_QPE_FFG01H, 03H, 06H) at the same cells and times",
+          "url": "https://noaa-mrms-pds.s3.amazonaws.com/index.html"
+        }
+      ]
+    },
+    "flashiness.richards_baker": {
+      "capability": "streamflow.flashiness",
+      "label": "Richards-Baker flashiness index (Baker et al. 2004)",
+      "procedure": "Place daily mean discharge on a complete daily calendar; the index is the sum of absolute day-to-day changes divided by the sum of daily discharges, R-B = sum|q_i - q_(i-1)| / sum q_i, for the whole period and for each water year; differences that touch a missing day are left out rather than joining non-adjacent days, and years with less than min_coverage of days are flagged. This is the formula of TOSSH's sig_FlashinessIndex; hydrosignatures.flashiness_index computes a different quantity (the mean of |dQ/Q|).",
+      "references": [
+        "Baker2004",
+        "Gnann2021"
+      ],
+      "assumptions": [
+        "complete"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.Series.diff",
+          "call": "q.diff().abs().sum() / q.sum()"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "TOSSH sig_FlashinessIndex formula as written (sum(abs(diff(Q)),'omitnan')/sum(Q,'omitnan')) evaluated independently with numpy on the same daily series",
+          "url": "https://github.com/TOSSHtoolbox/TOSSH/blob/master/TOSSH_code/signature_functions/sig_FlashinessIndex.m"
+        }
+      ]
+    },
+    "events.hydrograph_metrics": {
+      "capability": "flashflood.event_metrics",
+      "label": "Peak-based events with rising-limb metrics (hydroEvents; Saharia et al. flashiness)",
+      "procedure": "Identify events on the instantaneous discharge as local maxima separated by troughs at least delta_y below the peak (hydroEvents::eventMaxima) and keep events whose peak exceeds min_peak; take the rising limb of each event from its preceding trough to the peak (hydroEvents::limbs); the rise starts at the last time on the limb when discharge is within rise_start_fraction (default 5%) of the trough-to-peak increase above the trough; rise time is the time from the start of the rise to the peak, the rate of rise is the discharge increase over the rise divided by the rise time, unit peak discharge is the peak divided by the drainage area, and the Saharia flashiness is the rate of rise divided by the drainage area; with rainfall, the lag time is the time from the centroid of rainfall in the rain window before the peak to the peak.",
+      "references": [
+        "WaskoGuo2022",
+        "Saharia2017",
+        "Gericke2014",
+        "Costa1987"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "hydroEvents",
+          "function": "hydroEvents::eventMaxima",
+          "call": "eventMaxima(q, delta.y = -0.5, delta.x = 1, threshold = min_peak)"
+        },
+        {
+          "runtime": "r",
+          "package": "hydroEvents",
+          "function": "hydroEvents::limbs",
+          "call": "limbs(q, dates, events, to.plot = FALSE)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Rise times and unit peak discharges of USGS flood events in the unified flash flood database (Gourley et al. 2013; Saharia et al. 2017)",
+          "url": "https://doi.org/10.1175/JHM-D-16-0082.1"
+        }
+      ]
+    },
+    "stage_exceedance.pot": {
+      "capability": "flashflood.stage_exceedance",
+      "label": "Runs of stage above each flood category (hydroEvents peaks over threshold)",
+      "procedure": "For each flood category stage (action, minor, moderate, major) find runs of instantaneous stage above it, joining runs separated by less than min_separation_hours (hydroEvents::eventPOT); for each run report the first and last time above, the duration above, and the peak stage and its time; the highest category exceeded classifies the event.",
+      "references": [
+        "WaskoGuo2022",
+        "NWS_NWPS"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "hydroEvents",
+          "function": "hydroEvents::eventPOT",
+          "call": "eventPOT(stage, threshold = flood_stage, min.diff = n_steps)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NWS NWPS historic crests and observed flood category for the same gauge",
+          "url": "https://water.noaa.gov"
+        }
+      ]
+    },
+    "reports.match.space_time": {
+      "capability": "flashflood.reports.match",
+      "label": "Space-time matching of Storm Events reports to gauged events",
+      "procedure": "Keep reports that lie inside the basin polygon, or within radius_km of the gage when no polygon is given; a report matches an event when it begins between window_hours before the event start and the event end (all times UTC); for each event list the matched reports, their count, the earliest report time and its lead or lag relative to the peak.",
+      "references": [
+        "Gourley2013",
+        "NCEI_StormEvents"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "geopandas",
+          "function": "geopandas.sjoin",
+          "call": "sjoin(reports_points, basin, predicate='within'), then time-window join with the events"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Storm Events matches of USGS events in the unified flash flood database (Gourley et al. 2013)",
+          "url": "https://doi.org/10.1175/BAMS-D-12-00198.1"
+        }
+      ]
+    },
+    "nowcast.lk_extrapolation": {
+      "capability": "nowcast.extrapolation",
+      "label": "Lucas-Kanade optical flow with semi-Lagrangian extrapolation (Lagrangian persistence)",
+      "procedure": "Transform the last n_frames rain-rate frames to dB units with a threshold; estimate the motion field by dense Lucas-Kanade optical flow (or DARTS, Proesmans, VET); advect the latest observed field along the motion field with backward semi-Lagrangian extrapolation for each lead time, keeping intensities unchanged; back-transform to mm h-1.",
+      "references": [
+        "Pulkkinen2019pysteps",
+        "GermannZawadzki2002"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pysteps",
+          "function": "pysteps.nowcasts.extrapolation.forecast",
+          "call": "forecast(precip[-1], velocity, n_leadtimes) with velocity = pysteps.motion.get_method('lucaskanade')(precip)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "pysteps tests of motion and extrapolation nowcasts (pysteps/tests)",
+          "url": "https://github.com/pySTEPS/pysteps"
+        }
+      ],
+      "when": "Baseline for any nowcast; the first 30 to 60 minutes."
+    },
+    "nowcast.sprog": {
+      "capability": "nowcast.extrapolation",
+      "label": "S-PROG: spectral prognosis with scale-dependent smoothing",
+      "procedure": "Decompose the dB-transformed rain field into a cascade of spatial scales; model each cascade level as a second-order autoregressive process in Lagrangian coordinates, so small scales lose predictability faster and are smoothed out with lead time; advect with the estimated motion field and recompose to rain rate.",
+      "references": [
+        "Seed2003",
+        "Pulkkinen2019pysteps"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pysteps",
+          "function": "pysteps.nowcasts.sprog.forecast"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "pysteps tests of S-PROG nowcasts (pysteps/tests)",
+          "url": "https://github.com/pySTEPS/pysteps"
+        }
+      ],
+      "when": "When a smooth deterministic forecast scores better than sharp extrapolation (longer lead times)."
+    },
+    "nowcast.steps": {
+      "capability": "nowcast.ensemble",
+      "label": "STEPS ensemble nowcast",
+      "procedure": "Decompose the dB-transformed rain field into a cascade of scales and model each level as an autoregressive process in Lagrangian coordinates (as S-PROG); add spatially correlated stochastic noise with the observed power spectrum to each level and perturb the motion field for each member; recompose, match the observed rain-rate distribution and wet-area fraction, and back-transform to rain rate for every member and lead time.",
+      "references": [
+        "Bowler2006steps",
+        "Seed2003",
+        "Pulkkinen2019pysteps"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pysteps",
+          "function": "pysteps.nowcasts.steps.forecast"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "pysteps tests of STEPS nowcasts (pysteps/tests)",
+          "url": "https://github.com/pySTEPS/pysteps"
+        }
+      ]
+    },
+    "fss.roberts_lean": {
+      "capability": "nowcast.verification.fss",
+      "label": "Fractions skill score (Roberts and Lean)",
+      "procedure": "Convert forecast and observed fields to binary fields at each threshold; compute the fraction of exceeding cells in square neighbourhoods of each scale; FSS = 1 - MSE(fractions) / (mean forecast fraction squared + mean observed fraction squared), from 0 (no skill) to 1; skill is useful above 0.5 + f0/2.",
+      "references": [
+        "RobertsLean2008"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pysteps",
+          "function": "pysteps.verification.spatialscores.fss",
+          "call": "fss(forecast, obs, thr, scale)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "pysteps tests of spatial verification scores (pysteps/tests/test_verification_spatialscores.py)",
+          "url": "https://github.com/pySTEPS/pysteps"
+        }
+      ]
+    },
+    "crest.ef5": {
+      "capability": "model.flash_flood.distributed",
+      "label": "CREST water balance with kinematic-wave routing in the EF5 framework",
+      "procedure": "On each grid cell partition rainfall into infiltration and excess runoff with the variable infiltration curve of the CREST model, separate fast (overland) and slow (subsurface) runoff from the soil storage, and route both downstream along the flow-direction grid with linear reservoirs or kinematic-wave routing at the model time step; discharge and unit discharge are written for every cell and at gage points.",
+      "references": [
+        "Wang2011crest",
+        "Flamig2020ef5",
+        "Gourley2017flash"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Operational FLASH CREST maximum streamflow and unit streamflow products (MRMS FLASH_CREST_MAX*) for the same times",
+          "url": "https://noaa-mrms-pds.s3.amazonaws.com/index.html"
+        }
+      ],
+      "needs": "EF5 is a C++ program built from source (https://github.com/HyDROSLab/EF5, configure and make); no package or published container image exists, so it enters by induction (register_source) once it is built."
+    }
+  },
+  "datasets": {
+    "usgs-nwis-iv-discharge": {
+      "label": "USGS instantaneous (continuous) discharge",
+      "provider": "USGS",
+      "produces": {
+        "file": "series<instant,point>[discharge]",
+        "stations": "series<instant,stations>[discharge]"
+      },
+      "scope": [
+        "site",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "USGS streamgages, United States",
+        "time": "about 2007-10 to present online (varies by site)",
+        "resolution": "5 to 60 minutes, mostly 15 minutes"
+      },
+      "access": {
+        "protocol": "ogcapi",
+        "url": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous",
+        "auth": "none"
+      },
+      "fetch": "fetch.streamflow.instantaneous",
+      "fetchParams": {
+        "parameter_code": "00060"
+      },
+      "references": [
+        "USGS_NWIS"
+      ],
+      "license": "Public domain",
+      "notes": [
+        "Times are UTC. Recent values are provisional. A USGS API key (API_USGS_PAT) raises the request limit but is not required."
+      ]
+    },
+    "usgs-nwis-iv-stage": {
+      "label": "USGS instantaneous gage height",
+      "provider": "USGS",
+      "produces": {
+        "file": "series<instant,point>[stage]"
+      },
+      "scope": [
+        "site",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "USGS streamgages, United States",
+        "time": "about 2007-10 to present online",
+        "resolution": "5 to 60 minutes"
+      },
+      "access": {
+        "protocol": "ogcapi",
+        "url": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous",
+        "auth": "none"
+      },
+      "fetch": "fetch.streamflow.instantaneous",
+      "fetchParams": {
+        "parameter_code": "00065"
+      },
+      "references": [
+        "USGS_NWIS"
+      ],
+      "license": "Public domain",
+      "notes": [
+        "Gage height is on the gage datum; NWS flood categories at the same site use the forecast point's datum."
+      ]
+    },
+    "usgs-nwis-iv-precipitation": {
+      "label": "USGS instantaneous precipitation at streamgages",
+      "provider": "USGS",
+      "produces": {
+        "file": "series<instant,point>[precipitation]"
+      },
+      "scope": [
+        "site",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "USGS gages with rain gauges (parameter 00045), United States",
+        "time": "varies by site",
+        "resolution": "5 to 15 minutes"
+      },
+      "access": {
+        "protocol": "ogcapi",
+        "url": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous",
+        "auth": "none"
+      },
+      "fetch": "fetch.streamflow.instantaneous",
+      "fetchParams": {
+        "parameter_code": "00045"
+      },
+      "references": [
+        "USGS_NWIS"
+      ],
+      "license": "Public domain",
+      "notes": [
+        "Values are interval totals (inches, converted to mm); most are unheated tipping buckets."
+      ]
+    },
+    "iem-asos-precip": {
+      "label": "ASOS one-hour precipitation (Iowa Environmental Mesonet)",
+      "provider": "Iowa Environmental Mesonet (Iowa State University), from NWS/FAA ASOS",
+      "produces": {
+        "file": "series<hourly,stations>[precipitation]"
+      },
+      "scope": [
+        "stations",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "ASOS and AWOS stations, United States and global METAR sites",
+        "time": "varies; ASOS from the 1990s",
+        "resolution": "hourly (routine METAR)"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py",
+        "auth": "none"
+      },
+      "fetch": "fetch.precipitation.hourly",
+      "fetchParams": {
+        "source": "iem_asos"
+      },
+      "references": [
+        "IEM_ASOS"
+      ],
+      "notes": [
+        "p01i is the total since the previous routine report (about HH:53); trace is reported as 0.0001 inch."
+      ]
+    },
+    "ncei-ghcnh": {
+      "label": "NCEI Global Historical Climatology Network hourly (GHCNh)",
+      "provider": "NOAA NCEI",
+      "produces": {
+        "file": "series<hourly,point>[precipitation]"
+      },
+      "scope": [
+        "stations",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global surface stations (successor of ISD)",
+        "time": "varies by station",
+        "resolution": "hourly and sub-hourly reports"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/access/by-year/",
+        "auth": "none"
+      },
+      "fetch": "fetch.precipitation.hourly",
+      "fetchParams": {
+        "source": "ghcnh"
+      },
+      "references": [
+        "NCEI_GHCNh"
+      ]
+    },
+    "ncei-hpd-v2": {
+      "label": "NCEI COOP Hourly Precipitation Data v2",
+      "provider": "NOAA NCEI",
+      "produces": {
+        "file": "series<hourly,stations>[precipitation]"
+      },
+      "scope": [
+        "stations",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "About 2000 COOP recording gauges, United States",
+        "time": "1940s to present (varies)",
+        "resolution": "hourly (15-minute values in a companion product)"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://www.ncei.noaa.gov/data/coop-hourly-precipitation/v2/access/",
+        "auth": "none"
+      },
+      "fetch": "fetch.precipitation.hourly",
+      "fetchParams": {
+        "source": "hpd"
+      },
+      "references": [
+        "Lawrimore2020"
+      ],
+      "notes": [
+        "Hours are local standard time in the files; the fetcher converts them to UTC with the inventory offset. Station files lag the present by a few months, and some stations have long gaps."
+      ]
+    },
+    "mrms-multisensor-qpe-01h-pass2": {
+      "label": "MRMS MultiSensor QPE, 1-hour, Pass 2 (gauge and model corrected)",
+      "provider": "NOAA NSSL / NCEP (NOAA Open Data Dissemination on AWS)",
+      "produces": {
+        "path": "grid<hourly,grid>[precipitation]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS (20-55 N, 130-60 W)",
+        "time": "2020-10-14 to present on AWS (MRMS v12)",
+        "resolution": "0.01 degree (about 1 km)"
+      },
+      "access": {
+        "protocol": "s3",
+        "url": "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/MultiSensor_QPE_01H_Pass2_00.00/",
+        "auth": "none"
+      },
+      "fetch": "fetch.radar.grids",
+      "fetchParams": {
+        "source": "mrms",
+        "product": "MultiSensor_QPE_01H_Pass2_00.00"
+      },
+      "references": [
+        "Zhang2016mrms"
+      ],
+      "license": "Public domain (NOAA)",
+      "notes": [
+        "Hourly files at the top of the hour, about two hours latency; 3-, 6-, 12-, 24-, 48- and 72-hour accumulations are separate products (MultiSensor_QPE_03H_Pass2_00.00, ...)."
+      ]
+    },
+    "mrms-radaronly-qpe-01h": {
+      "label": "MRMS radar-only QPE, running 1-hour total",
+      "provider": "NOAA NSSL / NCEP (NOAA Open Data Dissemination on AWS)",
+      "produces": {
+        "path": "grid<hourly,grid>[precipitation]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS (20-55 N, 130-60 W)",
+        "time": "2020-10-14 to present on AWS (MRMS v12)",
+        "resolution": "0.01 degree (about 1 km)"
+      },
+      "access": {
+        "protocol": "s3",
+        "url": "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/RadarOnly_QPE_01H_00.00/",
+        "auth": "none"
+      },
+      "fetch": "fetch.radar.grids",
+      "fetchParams": {
+        "source": "mrms",
+        "product": "RadarOnly_QPE_01H_00.00"
+      },
+      "references": [
+        "Zhang2016mrms"
+      ],
+      "license": "Public domain (NOAA)",
+      "notes": [
+        "Written every 2 minutes as a running 1-hour total; the fetcher keeps top-of-hour files unless step_minutes is set."
+      ]
+    },
+    "mrms-preciprate": {
+      "label": "MRMS instantaneous surface precipitation rate",
+      "provider": "NOAA NSSL / NCEP (NOAA Open Data Dissemination on AWS)",
+      "produces": {
+        "path": "grid<subdaily,grid>[precipitation_rate]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS (20-55 N, 130-60 W)",
+        "time": "2020-10-14 to present on AWS (MRMS v12)",
+        "resolution": "0.01 degree, every 2 minutes"
+      },
+      "access": {
+        "protocol": "s3",
+        "url": "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/PrecipRate_00.00/",
+        "auth": "none"
+      },
+      "fetch": "fetch.radar.grids",
+      "fetchParams": {
+        "source": "mrms",
+        "product": "PrecipRate_00.00"
+      },
+      "references": [
+        "Zhang2016mrms"
+      ],
+      "license": "Public domain (NOAA)",
+      "notes": [
+        "Radar-only rate (mm h-1) from the MRMS precipitation-type-dependent R(Z) and R(A) relations."
+      ]
+    },
+    "mrms-seamless-hsr": {
+      "label": "MRMS seamless hybrid-scan reflectivity",
+      "provider": "NOAA NSSL / NCEP (NOAA Open Data Dissemination on AWS)",
+      "produces": {
+        "path": "grid<subdaily,grid>[radar_reflectivity]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS (20-55 N, 130-60 W)",
+        "time": "2020-10-14 to present on AWS (MRMS v12)",
+        "resolution": "0.01 degree, every 2 minutes"
+      },
+      "access": {
+        "protocol": "s3",
+        "url": "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/SeamlessHSR_00.00/",
+        "auth": "none"
+      },
+      "fetch": "fetch.radar.grids",
+      "fetchParams": {
+        "source": "mrms",
+        "product": "SeamlessHSR_00.00"
+      },
+      "references": [
+        "Zhang2016mrms"
+      ],
+      "license": "Public domain (NOAA)",
+      "notes": [
+        "The lowest unblocked reflectivity used by MRMS QPE; MergedBaseReflectivityQC_00.50 is the quality-controlled 0.5-degree base reflectivity."
+      ]
+    },
+    "mrms-flash-qpe-ari": {
+      "label": "MRMS FLASH QPE average recurrence interval (maximum over durations)",
+      "provider": "NOAA NSSL / NCEP (NOAA Open Data Dissemination on AWS)",
+      "produces": {
+        "path": "grid<subdaily,grid>[return_period]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS (20-55 N, 130-60 W)",
+        "time": "2020-10-14 to present on AWS (MRMS v12)",
+        "resolution": "0.01 degree, every 2 minutes"
+      },
+      "access": {
+        "protocol": "s3",
+        "url": "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/FLASH_QPE_ARIMAX_00.00/",
+        "auth": "none"
+      },
+      "fetch": "fetch.radar.grids",
+      "fetchParams": {
+        "source": "mrms",
+        "product": "FLASH_QPE_ARIMAX_00.00"
+      },
+      "references": [
+        "Zhang2016mrms",
+        "Gourley2017flash"
+      ],
+      "license": "Public domain (NOAA)",
+      "notes": [
+        "ARI of radar QPE accumulations against NOAA Atlas 14, capped at 200 years; per-duration products FLASH_QPE_ARI30M_00.00 to FLASH_QPE_ARI24H_00.00."
+      ]
+    },
+    "mrms-flash-qpe-ffg-ratio": {
+      "label": "MRMS FLASH ratio of QPE to flash flood guidance (maximum over durations)",
+      "provider": "NOAA NSSL / NCEP (NOAA Open Data Dissemination on AWS)",
+      "produces": {
+        "path": "grid<subdaily,grid>[precipitation_exceedance_ratio]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS (20-55 N, 130-60 W)",
+        "time": "2020-10-14 to present on AWS (MRMS v12)",
+        "resolution": "0.01 degree, every 2 minutes"
+      },
+      "access": {
+        "protocol": "s3",
+        "url": "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/FLASH_QPE_FFGMAX_00.00/",
+        "auth": "none"
+      },
+      "fetch": "fetch.radar.grids",
+      "fetchParams": {
+        "source": "mrms",
+        "product": "FLASH_QPE_FFGMAX_00.00"
+      },
+      "references": [
+        "Zhang2016mrms",
+        "Gourley2017flash",
+        "Clark2014ffg"
+      ],
+      "license": "Public domain (NOAA)",
+      "notes": [
+        "Per-duration products FLASH_QPE_FFG01H_00.00, FLASH_QPE_FFG03H_00.00, FLASH_QPE_FFG06H_00.00."
+      ]
+    },
+    "mrms-flash-crest-unit-streamflow": {
+      "label": "MRMS FLASH CREST maximum unit streamflow (EF5/CREST)",
+      "provider": "NOAA NSSL / NCEP (NOAA Open Data Dissemination on AWS)",
+      "produces": {
+        "path": "grid<subdaily,grid>[unit_discharge]:simulated"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS (20-55 N, 130-60 W)",
+        "time": "2020-10-14 to present on AWS (MRMS v12)",
+        "resolution": "0.01 degree, every 10 minutes"
+      },
+      "access": {
+        "protocol": "s3",
+        "url": "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/FLASH_CREST_MAXUNITSTREAMFLOW_00.00/",
+        "auth": "none"
+      },
+      "fetch": "fetch.radar.grids",
+      "fetchParams": {
+        "source": "mrms",
+        "product": "FLASH_CREST_MAXUNITSTREAMFLOW_00.00"
+      },
+      "references": [
+        "Gourley2017flash",
+        "Wang2011crest",
+        "Flamig2020ef5"
+      ],
+      "license": "Public domain (NOAA)",
+      "notes": [
+        "Maximum over the preceding period of distributed CREST unit discharge (m3 s-1 km-2); FLASH_CREST_MAXSTREAMFLOW_00.00 gives discharge."
+      ]
+    },
+    "ncep-stage-iv": {
+      "label": "NCEP Stage IV multisensor precipitation (RFC mosaics)",
+      "provider": "NOAA NCEP / NWS RFCs (archives: Iowa Environmental Mesonet, NCAR EOL)",
+      "produces": {
+        "path": "grid<hourly,grid>[precipitation]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS (HRAP polar-stereographic grid)",
+        "time": "2002 to present",
+        "resolution": "about 4 km; 1-, 6- and 24-hour totals"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://mesonet.agron.iastate.edu/archive/data/",
+        "auth": "none"
+      },
+      "fetch": "fetch.radar.grids",
+      "fetchParams": {
+        "source": "stage4",
+        "product": "01h"
+      },
+      "references": [
+        "Nelson2016stageiv",
+        "LinMitchell2005"
+      ],
+      "license": "Public domain (NOAA)",
+      "notes": [
+        "IEM path YYYY/MM/DD/stage4/ST4.YYYYMMDDHH.01h.grib (also .06h, .24h); NCAR EOL dataset 21.093 holds the full archive; NOMADS pcpanl holds the last few days.",
+        "24-hour totals end at 12 UTC; times mark the end of each accumulation."
+      ]
+    },
+    "noaa-atlas14-pfds": {
+      "label": "NOAA Atlas 14 point precipitation-frequency estimates (PFDS)",
+      "provider": "NOAA NWS Hydrometeorological Design Studies Center",
+      "produces": {
+        "file": "table<static,point>[precipitation]:return_levels"
+      },
+      "scope": [
+        "lat",
+        "lon"
+      ],
+      "coverage": {
+        "space": "Atlas 14 volumes (most of the United States and territories)",
+        "time": "static (period of record of each volume)",
+        "resolution": "point, 5 minutes to 60 days, ARI 1 to 1000 years"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text_mean.csv",
+        "auth": "none"
+      },
+      "fetch": "fetch.precipitation.frequency",
+      "fetchParams": {
+        "series": "pds",
+        "units": "metric",
+        "data": "depth"
+      },
+      "references": [
+        "Bonnin2011atlas14"
+      ],
+      "license": "Public domain (NOAA)"
+    },
+    "iem-ffg-point": {
+      "label": "RFC flash flood guidance at a point (IEM ffg_bypoint)",
+      "provider": "NWS River Forecast Centers, archived by the Iowa Environmental Mesonet",
+      "produces": {
+        "file": "table<static,point>[flash_flood_guidance]"
+      },
+      "scope": [
+        "lat",
+        "lon"
+      ],
+      "coverage": {
+        "space": "CONUS",
+        "time": "2019 to present (IEM 5-km FFG archive)",
+        "resolution": "5 km, 6-hourly issuances"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://mesonet.agron.iastate.edu/api/1/ffg_bypoint.json",
+        "auth": "none"
+      },
+      "fetch": "fetch.flash_flood_guidance",
+      "references": [
+        "IEM_FFG",
+        "Clark2014ffg"
+      ]
+    },
+    "iem-ffg-grid": {
+      "label": "RFC flash flood guidance 5-km national mosaic (GRIB2, IEM archive)",
+      "provider": "NWS River Forecast Centers, archived by the Iowa Environmental Mesonet",
+      "produces": {
+        "file": "grid<subdaily,grid>[flash_flood_guidance]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "CONUS",
+        "time": "2019 to present",
+        "resolution": "5 km, 6-hourly issuances"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://mesonet.agron.iastate.edu/archive/data/",
+        "auth": "none"
+      },
+      "fetch": "fetch.flash_flood_guidance",
+      "references": [
+        "IEM_FFG"
+      ],
+      "notes": [
+        "IEM path YYYY/MM/DD/model/ffg/5kmffg_YYYYMMDDHH.grib2."
+      ]
+    },
+    "ncei-storm-events": {
+      "label": "NOAA NCEI Storm Events Database (details files)",
+      "provider": "NOAA NCEI, from NWS Storm Data",
+      "produces": {
+        "file": "events<event,region>[storm_event_report]"
+      },
+      "scope": [
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "United States and territories",
+        "time": "1950 to present (all event types, including Flash Flood, from 1996)",
+        "resolution": "event records by county or forecast zone"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/",
+        "auth": "none"
+      },
+      "fetch": "fetch.storm_reports",
+      "references": [
+        "NCEI_StormEvents",
+        "NWS_Directive_10_1605"
+      ],
+      "notes": [
+        "Files are republished when records are revised; the creation date is in the file name (_cYYYYMMDD). The latest months lag by about 75 days."
+      ]
+    },
+    "nws-nwps-gauges": {
+      "label": "NWS National Water Prediction Service gauge flood categories",
+      "provider": "NOAA NWS Office of Water Prediction",
+      "produces": {
+        "file": "table<static,point>[stage,discharge]:attributes"
+      },
+      "scope": [
+        "lid"
+      ],
+      "coverage": {
+        "space": "NWS forecast and observation points, United States",
+        "time": "current categories",
+        "resolution": "per gauge"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://api.water.noaa.gov/nwps/v1/gauges",
+        "auth": "none"
+      },
+      "fetch": "fetch.flood.thresholds",
+      "references": [
+        "NWS_NWPS"
+      ]
+    }
+  },
+  "references": {
+    "Zhang2016mrms": {
+      "doi": "10.1175/BAMS-D-14-00174.1",
+      "cite": "Zhang, J., Howard, K., Langston, C., Kaney, B., Qi, Y., Tang, L., Grams, H., Wang, Y., Cocks, S., Martinaitis, S., Arthur, A., Cooper, K., Brogden, J., & Kitzmiller, D. (2016). Multi-Radar Multi-Sensor (MRMS) quantitative precipitation estimation: Initial operating capabilities. Bulletin of the American Meteorological Society, 97(4), 621–638."
+    },
+    "Nelson2016stageiv": {
+      "doi": "10.1175/WAF-D-14-00112.1",
+      "cite": "Nelson, B. R., Prat, O. P., Seo, D.-J., & Habib, E. (2016). Assessment and implications of NCEP Stage IV quantitative precipitation estimates for product intercomparisons. Weather and Forecasting, 31(2), 371–394."
+    },
+    "LinMitchell2005": {
+      "url": "https://ams.confex.com/ams/Annual2005/techprogram/paper_83847.htm",
+      "cite": "Lin, Y., & Mitchell, K. E. (2005). The NCEP Stage II/IV hourly precipitation analyses: Development and applications. 19th Conference on Hydrology, American Meteorological Society, San Diego, CA, Paper 1.2."
+    },
+    "Heistermann2013wradlib": {
+      "doi": "10.5194/hess-17-863-2013",
+      "cite": "Heistermann, M., Jacobi, S., & Pfaff, T. (2013). Technical note: An open source library for processing weather radar data (wradlib). Hydrology and Earth System Sciences, 17(2), 863–871."
+    },
+    "Pulkkinen2019pysteps": {
+      "doi": "10.5194/gmd-12-4185-2019",
+      "cite": "Pulkkinen, S., Nerini, D., Pérez Hortal, A. A., Velasco-Forero, C., Seed, A., Germann, U., & Foresti, L. (2019). Pysteps: An open-source Python library for probabilistic precipitation nowcasting (v1.0). Geoscientific Model Development, 12(10), 4185–4219."
+    },
+    "Bowler2006steps": {
+      "doi": "10.1256/qj.04.100",
+      "cite": "Bowler, N. E., Pierce, C. E., & Seed, A. W. (2006). STEPS: A probabilistic precipitation forecasting scheme which merges an extrapolation nowcast with downscaled NWP. Quarterly Journal of the Royal Meteorological Society, 132(620), 2127–2155."
+    },
+    "Seed2003": {
+      "doi": "10.1175/1520-0450(2003)042<0381:ADASSA>2.0.CO;2",
+      "cite": "Seed, A. W. (2003). A dynamic and spatial scaling approach to advection forecasting. Journal of Applied Meteorology, 42(3), 381–388."
+    },
+    "GermannZawadzki2002": {
+      "doi": "10.1175/1520-0493(2002)130<2859:SDOTPO>2.0.CO;2",
+      "cite": "Germann, U., & Zawadzki, I. (2002). Scale-dependence of the predictability of precipitation from continental radar images. Part I: Description of the methodology. Monthly Weather Review, 130(12), 2859–2873."
+    },
+    "RobertsLean2008": {
+      "doi": "10.1175/2007MWR2123.1",
+      "cite": "Roberts, N. M., & Lean, H. W. (2008). Scale-selective verification of rainfall accumulations from high-resolution forecasts of convective events. Monthly Weather Review, 136(1), 78–97."
+    },
+    "MarshallPalmer1948": {
+      "doi": "10.1175/1520-0469(1948)005<0165:TDORWS>2.0.CO;2",
+      "cite": "Marshall, J. S., & Palmer, W. M. K. (1948). The distribution of raindrops with size. Journal of Meteorology, 5(4), 165–166."
+    },
+    "Fulton1998": {
+      "doi": "10.1175/1520-0434(1998)013<0377:TWRA>2.0.CO;2",
+      "cite": "Fulton, R. A., Breidenbach, J. P., Seo, D.-J., Miller, D. A., & O'Bannon, T. (1998). The WSR-88D rainfall algorithm. Weather and Forecasting, 13(2), 377–395."
+    },
+    "Rosenfeld1993": {
+      "doi": "10.1175/1520-0450(1993)032<0050:GPMRBR>2.0.CO;2",
+      "cite": "Rosenfeld, D., Wolff, D. B., & Atlas, D. (1993). General probability-matched relations between radar reflectivity and rain rate. Journal of Applied Meteorology, 32(1), 50–72."
+    },
+    "Goudenhoofdt2009": {
+      "doi": "10.5194/hess-13-195-2009",
+      "cite": "Goudenhoofdt, E., & Delobbe, L. (2009). Evaluation of radar-gauge merging methods for quantitative precipitation estimates. Hydrology and Earth System Sciences, 13(2), 195–203."
+    },
+    "Baker2004": {
+      "doi": "10.1111/j.1752-1688.2004.tb01046.x",
+      "cite": "Baker, D. B., Richards, R. P., Loftus, T. T., & Kramer, J. W. (2004). A new flashiness index: Characteristics and applications to midwestern rivers and streams. Journal of the American Water Resources Association, 40(2), 503–522."
+    },
+    "Saharia2017": {
+      "doi": "10.1175/JHM-D-16-0082.1",
+      "cite": "Saharia, M., Kirstetter, P.-E., Vergara, H., Gourley, J. J., Hong, Y., & Giroud, M. (2017). Mapping flash flood severity in the United States. Journal of Hydrometeorology, 18(2), 397–411."
+    },
+    "Gourley2013": {
+      "doi": "10.1175/BAMS-D-12-00198.1",
+      "cite": "Gourley, J. J., Hong, Y., Flamig, Z. L., Arthur, A., Clark, R., Calianno, M., Ruin, I., Ortel, T., Wieczorek, M. E., Kirstetter, P.-E., Clark, E., & Krajewski, W. F. (2013). A unified flash flood database across the United States. Bulletin of the American Meteorological Society, 94(6), 799–805."
+    },
+    "Gourley2017flash": {
+      "doi": "10.1175/BAMS-D-15-00247.1",
+      "cite": "Gourley, J. J., Flamig, Z. L., Vergara, H., Kirstetter, P.-E., Clark, R. A., Argyle, E., Arthur, A., Martinaitis, S., Terti, G., Erlingis, J. M., Hong, Y., & Howard, K. W. (2017). The FLASH project: Improving the tools for flash flood monitoring and prediction across the United States. Bulletin of the American Meteorological Society, 98(2), 361–372."
+    },
+    "Wang2011crest": {
+      "doi": "10.1080/02626667.2010.543087",
+      "cite": "Wang, J., Hong, Y., Li, L., Gourley, J. J., Khan, S. I., Yilmaz, K. K., Adler, R. F., Policelli, F. S., Habib, S., Irwin, D., Limaye, A. S., Korme, T., & Okello, L. (2011). The coupled routing and excess storage (CREST) distributed hydrological model. Hydrological Sciences Journal, 56(1), 84–98."
+    },
+    "Flamig2020ef5": {
+      "doi": "10.5194/gmd-13-4943-2020",
+      "cite": "Flamig, Z. L., Vergara, H., & Gourley, J. J. (2020). The Ensemble Framework For Flash Flood Forecasting (EF5) v1.2: Description and case study. Geoscientific Model Development, 13(10), 4943–4958."
+    },
+    "Clark2014ffg": {
+      "doi": "10.1175/WAF-D-12-00124.1",
+      "cite": "Clark, R. A., Gourley, J. J., Flamig, Z. L., Hong, Y., & Clark, E. (2014). CONUS-wide evaluation of National Weather Service flash flood guidance products. Weather and Forecasting, 29(2), 377–392."
+    },
+    "HermanSchumacher2018": {
+      "doi": "10.1175/JHM-D-18-0092.1",
+      "cite": "Herman, G. R., & Schumacher, R. S. (2018). Flash flood verification: Pondering precipitation proxies. Journal of Hydrometeorology, 19(11), 1753–1776."
+    },
+    "Langbein1949": {
+      "doi": "10.1029/TR030i006p00879",
+      "cite": "Langbein, W. B. (1949). Annual floods and the partial-duration flood series. Eos, Transactions American Geophysical Union, 30(6), 879–881."
+    },
+    "Costa1987": {
+      "doi": "10.1016/0022-1694(87)90102-8",
+      "cite": "Costa, J. E. (1987). Hydraulics and basin morphometry of the largest flash floods in the conterminous United States. Journal of Hydrology, 93(3–4), 313–338."
+    },
+    "Gericke2014": {
+      "doi": "10.1080/02626667.2013.866712",
+      "cite": "Gericke, O. J., & Smithers, J. C. (2014). Review of methods used to estimate catchment response time for the purpose of peak discharge estimation. Hydrological Sciences Journal, 59(11), 1935–1971."
+    },
+    "Lawrimore2020": {
+      "doi": "10.1175/JHM-D-19-0300.1",
+      "cite": "Lawrimore, J. H., Wuertz, D., Wilson, A., Stevens, S., Menne, M., Korzeniewski, B., Palecki, M. A., Leeper, R. D., & Trunk, T. (2020). Quality control and processing of cooperative observer program hourly precipitation data. Journal of Hydrometeorology, 21(8), 1811–1825."
+    },
+    "IEM_ASOS": {
+      "url": "https://mesonet.agron.iastate.edu/request/download.phtml",
+      "cite": "Iowa Environmental Mesonet. (n.d.). ASOS-AWOS-METAR data download. Iowa State University. Retrieved November 11, 2026."
+    },
+    "IEM_FFG": {
+      "url": "https://mesonet.agron.iastate.edu/api/1/docs",
+      "cite": "Iowa Environmental Mesonet. (n.d.). IEM API v1: Flash flood guidance by point (ffg_bypoint) and 5-km FFG archive. Iowa State University. Retrieved November 11, 2026."
+    },
+    "NCEI_GHCNh": {
+      "url": "https://www.ncei.noaa.gov/products/global-historical-climatology-network-hourly",
+      "cite": "NOAA National Centers for Environmental Information. (n.d.). Global Historical Climatology Network hourly (GHCNh). Retrieved November 11, 2026."
+    },
+    "NCEI_StormEvents": {
+      "url": "https://www.ncdc.noaa.gov/stormevents/",
+      "cite": "NOAA National Centers for Environmental Information. (n.d.). Storm Events Database. Retrieved November 11, 2026."
+    },
+    "NWS_Directive_10_1605": {
+      "url": "https://www.weather.gov/media/directives/010_pdfs/pd01016005curr.pdf",
+      "cite": "National Weather Service. (2021, July 26). Storm data preparation (National Weather Service Instruction 10-1605). NOAA National Weather Service."
+    },
+    "NWS_NWPS": {
+      "url": "https://api.water.noaa.gov/nwps/v1/docs/",
+      "cite": "NOAA National Weather Service. (n.d.). National Water Prediction Service API v1. Retrieved November 11, 2026."
+    }
+  },
+  "familyGuidance": {
+    "data": [
+      "Keep every sub-daily series in UTC and say so; convert local standard times (Storm Events, HPD) at the fetch, never later.",
+      "Name the product, version and pass of every radar grid (MRMS v12 MultiSensor Pass2, Stage IV 6-hour), and whether it ingests gauges that are later used for evaluation."
+    ],
+    "radar": [
+      "Evaluate radar rainfall against gauges with `eval.product.continuous` and `eval.product.categorical` on pairs from `transform.point_extract`, at the accumulation the study uses (1 to 24 hours), on gauges not used for adjustment.",
+      "Basin-average QPE is `transform.domain_mean` with `fractional_overlap` weights for basins of fewer than about 10 radar cells.",
+      "Report the reflectivity product, Z-R relation, cap, accumulation rule and any gauge adjustment, so the QPE can be rebuilt."
+    ],
+    "exceedance": [
+      "Compare like with like: sliding-window maxima at the native step against PDS (ARI) or AMS (AEP) Atlas 14 tables, point against point.",
+      "Report ARIs and guidance ratios per duration, with the duration of the maximum; the MRMS FLASH ARI and FFG-ratio grids are a published check."
+    ],
+    "flood_events": [
+      "Use instantaneous discharge for event metrics; daily means smooth flash-flood peaks away. The annual peak file holds the official peak when the record breaks at the crest.",
+      "State the event definition, sampling interval, drainage area and the source of rainfall for lag times.",
+      "Storm reports and gauges sample different places; report matching rates both ways."
+    ],
+    "nowcasting": [
+      "Verify nowcasts against later radar frames that were not used to make them, at several thresholds and neighbourhood scales (FSS), and against the persistence baseline (`nowcast.lk_extrapolation`)."
+    ],
+    "models": [
+      "CREST/EF5 is not yet runnable in HydroClaw; the MRMS FLASH CREST products are the operational output and can be fetched as data."
+    ]
+  }
+}

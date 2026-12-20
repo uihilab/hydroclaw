@@ -1,0 +1,18 @@
+{
+ "meta": {
+  "commit": "352bcb4",
+  "graphOrPlannerModified": false,
+  "plannerSha": "e2047995efaea3cb",
+  "capabilities": 333,
+  "datasets": 130,
+  "infra": {
+   "earthdata": false,
+   "cds": false
+  },
+  "node": "v22.19.0",
+  "host": "Intel(R) Core(TM) Ultra 7 268V"
+ },
+ "goals": 333,
+ "identical": 333,
+ "diffs": []
+}

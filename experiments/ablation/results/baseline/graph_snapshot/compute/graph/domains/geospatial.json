@@ -1,0 +1,1105 @@
+{
+  "$comment": "Geospatial: DEM conditioning and terrain analysis (flow direction and accumulation, streams, HAND, slope, curvature, TWI, hypsometry), DEM-based watershed delineation from pour points (NLDI-based delineation is geo.basin.delineate in the hydrology domain), land-cover summaries, remote-sensing indices, surface-water extent, MODIS snow-cover fraction, raster compositing, reprojection and STAC search and loading. Grid-to-point, grid-to-area means, regridding and continuous zonal statistics are glue (transform.point_extract, transform.domain_mean, transform.regrid, geo.zonal_stats) and are not repeated here.",
+  "domain": "geospatial",
+  "label": "Geospatial: terrain, land cover, remote sensing, STAC",
+  "families": {
+    "geo_fetch": "Elevation, land cover, hydrography and imagery sources",
+    "stac": "STAC catalogue search and loading",
+    "dem": "DEM conditioning and flow routing",
+    "terrain": "Terrain attributes (HAND, slope, curvature, wetness index)",
+    "basin_geometry": "DEM-based watersheds, hypsometry and morphometry",
+    "landcover": "Land-cover summaries and change",
+    "rs_index": "Spectral indices from surface reflectance",
+    "rs_products": "Cloud masking, surface-water extent, snow-cover fraction, gap filling, compositing",
+    "geoprocessing": "Reprojection, mosaicking and clipping"
+  },
+  "variables": {
+    "hand": { "label": "Height above nearest drainage", "units": "m" },
+    "twi": { "label": "Topographic wetness index ln(a / tan beta)", "units": "1", "aliases": ["topographic_wetness_index"] },
+    "aspect": { "label": "Terrain aspect (direction of steepest descent, clockwise from north)", "units": "degree" },
+    "curvature": { "label": "Terrain curvature (total, profile or plan)", "units": "m-1" },
+    "stream_network": { "label": "Stream cells (1) versus non-stream cells (0)", "units": "1" },
+    "stream_order": { "label": "Stream order (Strahler) or magnitude (Shreve)", "units": "1" },
+    "surface_reflectance": { "label": "Surface reflectance by band (band coordinate)", "units": "1", "cf": "surface_bidirectional_reflectance" },
+    "ndwi": { "label": "Normalized difference water index (McFeeters; green and NIR)", "units": "1" },
+    "mndwi": { "label": "Modified normalized difference water index (Xu; green and SWIR1)", "units": "1" },
+    "ndsi": { "label": "Normalized difference snow index (green and SWIR1)", "units": "1" },
+    "spectral_index": { "label": "A named spectral index from the Awesome Spectral Indices catalogue (attribute 'index')", "units": "1" },
+    "surface_water_extent": { "label": "Open surface water (1) versus not water (0)", "units": "1" },
+    "surface_water_occurrence": { "label": "Frequency with which a cell was observed as water", "units": "%" },
+    "land_cover_fraction": { "label": "Fraction of an area in a land-cover class (column 'class')", "units": "1" }
+  },
+  "assumptions": {},
+  "capabilities": {
+    "fetch.geo.dem": {
+      "label": "Digital elevation model for an area (USGS 3DEP)",
+      "family": "geo_fetch",
+      "in": {},
+      "out": { "path": "grid<static,grid>[elevation]" },
+      "params": { "bbox": { "type": "number[]" }, "geometry": { "type": "string", "description": "GeoJSON polygon" }, "resolution": { "type": "number", "default": 30, "description": "metres" }, "crs": { "type": "string", "default": "EPSG:5070" } }
+    },
+    "fetch.geo.landcover": {
+      "label": "National Land Cover Database land cover for an area",
+      "family": "geo_fetch",
+      "in": {},
+      "out": { "path": "grid<static,grid>[land_cover]" },
+      "params": { "bbox": { "type": "number[]" }, "geometry": { "type": "string" }, "year": { "type": "integer", "default": 2021 }, "resolution": { "type": "number", "default": 30 } }
+    },
+    "fetch.geo.hydrography": {
+      "label": "Hydrography vectors: NHDPlus HR flowlines and catchments, WBD hydrologic units",
+      "family": "geo_fetch",
+      "in": {},
+      "out": { "file": "geometry<static,region>[]" },
+      "params": { "layer": { "type": "string", "enum": ["flowline", "catchment", "waterbody", "huc2", "huc4", "huc6", "huc8", "huc10", "huc12"] }, "bbox": { "type": "number[]" }, "huc": { "type": "string" } }
+    },
+    "fetch.geo.stac": {
+      "label": "Search a STAC catalogue and load matching assets as a datacube (Planetary Computer by default)",
+      "family": "geo_fetch",
+      "in": {},
+      "out": { "path": "grid<*,grid>[$v]" },
+      "params": {
+        "catalog": { "type": "string", "default": "https://planetarycomputer.microsoft.com/api/stac/v1" },
+        "collection": { "type": "string" },
+        "bbox": { "type": "number[]" },
+        "datetime": { "type": "string", "description": "ISO 8601 interval, e.g. 2020-01-01/2020-12-31" },
+        "assets": { "type": "string[]" },
+        "query": { "type": "object", "description": "STAC query, e.g. {'eo:cloud_cover': {'lt': 20}}" },
+        "resolution": { "type": "number" },
+        "crs": { "type": "string" }
+      }
+    },
+    "fetch.geo.earthdata": {
+      "label": "NASA Earthdata granules by short name (CMR search and download)",
+      "family": "geo_fetch",
+      "in": {},
+      "out": { "path": "grid<*,grid>[$v]" },
+      "params": { "short_name": { "type": "string" }, "version": { "type": "string" }, "bbox": { "type": "number[]" }, "start": { "type": "string" }, "end": { "type": "string" } }
+    },
+    "stac.search": {
+      "label": "STAC item search (collection, area, time, property filters)",
+      "family": "stac",
+      "in": {},
+      "out": { "file": "geometry<instant,region>[]" },
+      "params": { "catalog": { "type": "string", "default": "https://planetarycomputer.microsoft.com/api/stac/v1" }, "collection": { "type": "string" }, "bbox": { "type": "number[]" }, "datetime": { "type": "string" }, "query": { "type": "object" }, "max_items": { "type": "integer" } }
+    },
+    "stac.load": {
+      "label": "Load STAC items into an xarray datacube on a common grid",
+      "family": "stac",
+      "in": { "file": "geometry<instant,region>[]" },
+      "out": { "path": "grid<instant,grid>[$v]" },
+      "params": { "assets": { "type": "string[]" }, "resolution": { "type": "number" }, "crs": { "type": "string" }, "bbox": { "type": "number[]" }, "chunks": { "type": "object" } }
+    },
+    "geo.dem.condition": {
+      "label": "Hydrologic conditioning of a DEM (depression filling or breaching, flat resolution)",
+      "family": "dem",
+      "in": { "path": "grid<static,grid>[elevation]" },
+      "out": { "path": "grid<static,grid>[elevation]" },
+      "params": { "fix_flats": { "type": "boolean", "default": true }, "max_breach_dist": { "type": "integer", "description": "Cells, for least-cost breaching" } }
+    },
+    "geo.flow.direction": {
+      "label": "Flow direction grid from a conditioned DEM",
+      "family": "dem",
+      "in": { "path": "grid<static,grid>[elevation]" },
+      "out": { "path": "grid<static,grid>[flow_direction]" },
+      "params": { "esri_pointer": { "type": "boolean", "default": false } }
+    },
+    "geo.flow.accumulation": {
+      "label": "Flow accumulation (upslope cells or specific contributing area)",
+      "family": "dem",
+      "in": { "path": "grid<static,grid>[elevation]", "fdir": { "type": "grid<static,grid>[flow_direction]", "optional": true } },
+      "out": { "path": "grid<static,grid>[flow_accumulation]" },
+      "params": { "out_type": { "type": "string", "enum": ["cells", "catchment_area", "specific_contributing_area"], "default": "cells" } }
+    },
+    "geo.streams.extract": {
+      "label": "Stream network from a flow-accumulation threshold (raster and vector)",
+      "family": "dem",
+      "in": { "path": "grid<static,grid>[flow_accumulation]", "fdir": { "type": "grid<static,grid>[flow_direction]", "optional": true } },
+      "out": { "path": "grid<static,grid>[stream_network]:mask", "lines": "geometry<static,region>[]" },
+      "params": { "threshold": { "type": "number", "description": "Minimum contributing area (cells) to start a channel" } }
+    },
+    "geo.streams.order": {
+      "label": "Stream order of a raster stream network",
+      "family": "dem",
+      "in": { "path": "grid<static,grid>[stream_network]:mask", "fdir": "grid<static,grid>[flow_direction]" },
+      "out": { "path": "grid<static,grid>[stream_order]" }
+    },
+    "geo.terrain.hand": {
+      "label": "Height above nearest drainage (HAND)",
+      "family": "terrain",
+      "in": { "path": "grid<static,grid>[elevation]", "streams": "grid<static,grid>[stream_network]:mask", "fdir": { "type": "grid<static,grid>[flow_direction]", "optional": true } },
+      "out": { "path": "grid<static,grid>[hand]" },
+      "guidance": {
+        "checks": [
+          "Use the stream network from `geo.streams.extract` and record its threshold."
+        ]
+      }
+    },
+    "geo.terrain.slope": {
+      "label": "Slope and aspect from a DEM",
+      "family": "terrain",
+      "in": { "path": "grid<static,grid>[elevation]" },
+      "out": { "path": "grid<static,grid>[slope,aspect]" },
+      "params": { "units": { "type": "string", "enum": ["degrees", "percent", "radians"], "default": "degrees" } }
+    },
+    "geo.terrain.curvature": {
+      "label": "Terrain curvature (total, profile and plan)",
+      "family": "terrain",
+      "in": { "path": "grid<static,grid>[elevation]" },
+      "out": { "path": "grid<static,grid>[curvature]" },
+      "params": { "kind": { "type": "string", "enum": ["total", "profile", "plan"], "default": "total" } }
+    },
+    "geo.terrain.twi": {
+      "label": "Topographic wetness index",
+      "family": "terrain",
+      "in": { "path": "grid<static,grid>[flow_accumulation]", "slope": "grid<static,grid>[slope]" },
+      "out": { "path": "grid<static,grid>[twi]" }
+    },
+    "geo.basin.delineate.dem": {
+      "label": "Watershed polygons upstream of pour points from a flow-direction grid",
+      "family": "basin_geometry",
+      "in": { "path": "grid<static,grid>[flow_direction]", "outlets": { "type": "geometry<static,stations>[]", "optional": true }, "streams": { "type": "grid<static,grid>[stream_network]:mask", "optional": true } },
+      "out": { "file": "geometry<static,basin>[]" },
+      "params": { "outlet": { "type": "number[]", "description": "[lon, lat] of a single pour point when no outlets geometry is connected" },"snap_distance": { "type": "number", "description": "Maximum snapping distance of outlets to the stream network (map units)" } },
+      "guidance": {
+        "checks": [
+          "`snap_distance` is in map units: delineate on a DEM in a projected CRS in metres, not degrees."
+        ],
+        "report": [
+          "DEM product and resolution, outlet coordinates, and drainage area."
+        ],
+        "pitfalls": [
+          "D8 delineation fails on low-relief coastal plains and in areas with ditches or levees; for gages there prefer NLDI basins (`geo.basin.delineate`) and inspect the polygon on a map (`figure.map`)."
+        ]
+      }
+    },
+    "geo.basin.hypsometry": {
+      "label": "Hypsometric curve and integral of areas",
+      "family": "basin_geometry",
+      "in": { "path": "grid<static,grid>[elevation]", "zones": "geometry<static,$s>[]" },
+      "out": { "file": "table<static,$s>[elevation]:quantiles" }
+    },
+    "geo.basin.morphometry": {
+      "label": "Basin morphometry: area, perimeter, relief, shape ratios, drainage density, Horton ratios",
+      "family": "basin_geometry",
+      "in": {
+        "file": "geometry<static,$s>[]",
+        "streams": {
+          "type": "grid<static,grid>[stream_network]:mask",
+          "optional": true
+        },
+        "dem": {
+          "type": "grid<static,grid>[elevation]",
+          "optional": true
+        },
+        "fdir": {
+          "type": "grid<static,grid>[flow_direction]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,$s>[drainage_area,elevation,slope]:attributes"
+      }
+    },
+    "geo.landcover.summary": {
+      "label": "Land-cover class fractions within polygons",
+      "family": "landcover",
+      "in": { "path": "grid<static,grid>[land_cover]", "zones": "geometry<static,$s>[]" },
+      "out": { "file": "table<static,$s>[land_cover_fraction]:attributes" },
+      "params": { "groups": { "type": "object", "description": "Optional mapping of classes to groups (e.g. NLCD 21-24 to 'developed')" } },
+      "guidance": {
+        "report": [
+          "Product and year, class grouping and fractions per polygon."
+        ]
+      }
+    },
+    "geo.landcover.change": {
+      "label": "Land-cover transition matrix between two dates",
+      "family": "landcover",
+      "in": { "path": "grid<static,grid>[land_cover]", "other": "grid<static,grid>[land_cover]", "zones": { "type": "geometry<static,region>[]", "optional": true } },
+      "out": { "file": "table<static,region>[land_cover]:counts" }
+    },
+    "rs.cloud_mask": {
+      "label": "Mask clouds, cloud shadow, snow and fill from quality bands",
+      "family": "rs_products",
+      "in": { "path": "grid<$t,grid>[surface_reflectance]" },
+      "out": { "path": "grid<$t,grid>[surface_reflectance]:flagged" },
+      "params": { "mask": { "type": "string[]", "default": ["cloud", "shadow", "cirrus", "fill"] }, "dilate_px": { "type": "integer", "default": 0 } }
+    },
+    "rs.index.ndvi": {
+      "label": "Normalized difference vegetation index",
+      "family": "rs_index",
+      "in": { "path": "grid<$t,grid>[surface_reflectance]" },
+      "out": { "path": "grid<$t,grid>[ndvi]:index" }
+    },
+    "rs.index.ndwi": {
+      "label": "Normalized difference water index (McFeeters)",
+      "family": "rs_index",
+      "in": { "path": "grid<$t,grid>[surface_reflectance]" },
+      "out": { "path": "grid<$t,grid>[ndwi]:index" }
+    },
+    "rs.index.mndwi": {
+      "label": "Modified normalized difference water index (Xu)",
+      "family": "rs_index",
+      "in": { "path": "grid<$t,grid>[surface_reflectance]" },
+      "out": { "path": "grid<$t,grid>[mndwi]:index" }
+    },
+    "rs.index.ndsi": {
+      "label": "Normalized difference snow index",
+      "family": "rs_index",
+      "in": { "path": "grid<$t,grid>[surface_reflectance]" },
+      "out": { "path": "grid<$t,grid>[ndsi]:index" }
+    },
+    "rs.index.spectral": {
+      "label": "Any named spectral index (EVI, SAVI, NBR, AWEI, ...)",
+      "family": "rs_index",
+      "in": { "path": "grid<$t,grid>[surface_reflectance]" },
+      "out": { "path": "grid<$t,grid>[spectral_index]:index" },
+      "params": { "index": { "type": "string", "description": "Index name in the Awesome Spectral Indices catalogue, e.g. EVI, NBR, AWEInsh" } }
+    },
+    "rs.water.extent": {
+      "label": "Surface-water mask from a water index",
+      "family": "rs_products",
+      "in": { "path": "grid<$t,grid>[$v]:index" },
+      "out": { "path": "grid<$t,grid>[surface_water_extent]:mask" },
+      "params": { "threshold": { "type": "number", "default": 0 } },
+      "guidance": {
+        "report": [
+          "Water threshold and how it was chosen."
+        ],
+        "pitfalls": [
+          "A fixed water threshold fails over turbid water, shadows and snow; inspect the mask on a map (`figure.map`)."
+        ]
+      }
+    },
+    "rs.snow.cover_fraction": {
+      "label": "Fractional snow-covered area from NDSI",
+      "family": "rs_products",
+      "in": { "path": "grid<$t,grid>[ndsi]" },
+      "out": { "path": "grid<$t,grid>[snow_cover_fraction]" },
+      "params": { "ndsi_threshold": { "type": "number", "default": 0.4 } },
+      "guidance": {
+        "report": [
+          "Snow threshold and how it was chosen."
+        ],
+        "pitfalls": [
+          "NDSI and MNDWI use the same bands, so water bodies look like snow; mask water before snow mapping."
+        ]
+      }
+    },
+    "rs.gapfill.cloud": {
+      "label": "Fill cloud gaps in a daily raster series (temporal and combined-sensor filters)",
+      "family": "rs_products",
+      "in": { "path": "grid<daily,grid>[$v]", "other": { "type": "grid<daily,grid>[$v]", "optional": true } },
+      "out": { "path": "grid<daily,grid>[$v]:filled" },
+      "params": { "max_gap_days": { "type": "integer", "default": 2 } }
+    },
+    "rs.composite": {
+      "label": "Temporal composite of a raster time series (median, maximum value, mean, geometric median)",
+      "family": "rs_products",
+      "in": { "path": "grid<!static,grid>[$v]" },
+      "out": { "path": "grid<{period},grid>[$v]" },
+      "params": { "period": { "type": "string", "enum": ["monthly", "seasonal", "annual", "static"], "default": "monthly" }, "stat": { "type": "string", "enum": ["median", "max", "mean", "geomedian"], "default": "median" } },
+      "guidance": {
+        "report": [
+          "Composite period and statistic."
+        ]
+      }
+    },
+    "geo.reproject.raster": {
+      "label": "Reproject (warp) a raster to another coordinate reference system",
+      "family": "geoprocessing",
+      "in": { "path": "grid<$t,grid>[$v]" },
+      "out": { "path": "grid<$t,grid>[$v]" },
+      "params": { "crs": { "type": "string" }, "resolution": { "type": "number" }, "resampling": { "type": "string", "enum": ["nearest", "bilinear", "cubic", "average", "mode"], "default": "nearest" } }
+    },
+    "geo.reproject.vector": {
+      "label": "Reproject vector geometries to another coordinate reference system",
+      "family": "geoprocessing",
+      "in": { "file": "geometry<static,$s>[]" },
+      "out": { "file": "geometry<static,$s>[]" },
+      "params": { "crs": { "type": "string" } }
+    },
+    "geo.raster.mosaic_clip": {
+      "label": "Mosaic raster tiles and clip to a polygon",
+      "family": "geoprocessing",
+      "in": { "path": "grid<$t,grid>[$v]", "geometry": { "type": "geometry<static,*>[]", "optional": true } },
+      "out": { "path": "grid<$t,grid>[$v]" },
+      "params": { "all_touched": { "type": "boolean", "default": false } },
+      "guidance": {
+        "pitfalls": [
+          "Longitudes in 0–360 and descending latitude axes break bbox clipping; normalise them before clipping.",
+          "Cell-centre masks drop cells that straddle the boundary; `all_touched: true` includes them and biases small basins the other way."
+        ]
+      }
+    }
+  },
+  "methods": {
+    "geo.fetch.3dep": {
+      "capability": "fetch.geo.dem", "label": "USGS 3DEP elevation service",
+      "procedure": "Request the 3DEP seamless DEM for the area at the requested resolution from the 3DEP elevation service, mosaicked and reprojected to the target CRS; elevations are metres above NAVD88.",
+      "references": ["Chegini2021", "USGS_3DEP"],
+      "implementations": [
+        { "runtime": "python", "package": "py3dep", "function": "py3dep.get_dem", "call": "get_dem(geometry, resolution=30, crs=5070)" },
+        { "runtime": "r", "package": "elevatr", "function": "elevatr::get_elev_raster" }
+      ],
+      "validation": []
+    },
+    "geo.fetch.nlcd": {
+      "capability": "fetch.geo.landcover", "label": "NLCD via MRLC web services",
+      "procedure": "Request the NLCD land-cover raster for the area and year from the MRLC services and keep the class codes.",
+      "references": ["Chegini2021", "Homer2020"],
+      "implementations": [
+        { "runtime": "python", "package": "pygeohydro", "function": "pygeohydro.nlcd_bygeom", "call": "nlcd_bygeom(gdf, resolution=30, years={'cover': [2021]})" },
+        { "runtime": "r", "package": "FedData", "function": "FedData::get_nlcd" }
+      ],
+      "validation": []
+    },
+    "geo.fetch.nhd_wbd": {
+      "capability": "fetch.geo.hydrography", "label": "NHDPlus HR and WBD web services",
+      "procedure": "Query the NHDPlus High Resolution or Watershed Boundary Dataset map services by area or HUC and return the layer as GeoJSON.",
+      "references": ["Chegini2021", "Moore2019nhdhr", "WBD2013"],
+      "implementations": [
+        { "runtime": "python", "package": "pynhd", "function": "pynhd.NHDPlusHR", "call": "NHDPlusHR('flowline').bygeom(geom)" },
+        { "runtime": "python", "package": "pygeohydro", "function": "pygeohydro.WBD", "call": "WBD('huc8').bygeom(geom)" },
+        { "runtime": "r", "package": "nhdplusTools", "function": "nhdplusTools::get_huc" },
+        { "runtime": "r", "package": "nhdplusTools", "function": "nhdplusTools::get_nhdplushr" }
+      ],
+      "validation": []
+    },
+    "geo.fetch.stac_odc": {
+      "capability": "fetch.geo.stac", "label": "STAC search and load (pystac-client with odc-stac or stackstac)",
+      "procedure": "Search the catalogue for items of the collection intersecting the area and time with the property filters; sign asset URLs for the Planetary Computer; load the selected assets into a datacube on a common grid and CRS.",
+      "references": ["STAC", "PlanetaryComputer"],
+      "implementations": [
+        { "runtime": "python", "package": "odc-stac", "import": "odc.stac", "function": "odc.stac.load", "call": "odc.stac.load(pystac_client.Client.open(url, modifier=planetary_computer.sign_inplace).search(collections=[c], bbox=b, datetime=t).items(), bands=assets, resolution=r)" },
+        { "runtime": "python", "package": "stackstac", "function": "stackstac.stack" },
+        { "runtime": "r", "package": "rsi", "function": "rsi::get_stac_data" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "odc-stac versus stackstac on the same items" }]
+    },
+    "geo.fetch.earthaccess": {
+      "capability": "fetch.geo.earthdata", "label": "NASA CMR search and download with earthaccess",
+      "procedure": "Authenticate with Earthdata Login credentials already configured on the machine; search CMR by short name, version, area and time; download the granules and read the requested science dataset.",
+      "references": ["earthaccess"],
+      "implementations": [
+        { "runtime": "python", "package": "earthaccess", "function": "earthaccess.search_data", "call": "earthaccess.download(earthaccess.search_data(short_name='MOD10A1', version='61', bounding_box=b, temporal=(t0, t1)), path)" }
+      ],
+      "validation": []
+    },
+    "geo.stac.search_pystac": {
+      "capability": "stac.search", "label": "STAC API item search",
+      "procedure": "Open the STAC API, run an item search with collection, bbox, datetime and query filters, and return the matching items as a GeoJSON feature collection.",
+      "references": ["STAC"],
+      "implementations": [
+        { "runtime": "python", "package": "pystac-client", "function": "pystac_client.Client.search" },
+        { "runtime": "r", "package": "rstac", "function": "rstac::stac_search" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "pystac-client versus rstac item counts for the same query" }]
+    },
+    "geo.stac.load_odc": {
+      "capability": "stac.load", "label": "Load STAC items into a datacube",
+      "procedure": "Sign asset URLs when the catalogue requires it; read the selected assets of every item onto one grid (CRS, resolution, bounds) with lazy chunks; items on the same date are fused.",
+      "references": ["STAC", "PlanetaryComputer"],
+      "implementations": [
+        { "runtime": "python", "package": "odc-stac", "function": "odc.stac.load" },
+        { "runtime": "python", "package": "stackstac", "function": "stackstac.stack" },
+        { "runtime": "python", "package": "planetary-computer", "function": "planetary_computer.sign_inplace" },
+        { "runtime": "r", "package": "rstac", "function": "rstac::items_sign", "call": "items_sign(items, sign_planetary_computer())" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "odc-stac versus stackstac" }]
+    },
+    "geo.dem.fill_priority_flood": {
+      "capability": "geo.dem.condition", "label": "Priority-flood depression filling",
+      "procedure": "Seed a priority queue with edge cells; repeatedly pop the lowest cell and raise each unvisited neighbour to at least its elevation (optionally plus a small epsilon so flats drain), so that every cell has a monotone path to the edge.",
+      "references": ["Barnes2014"],
+      "implementations": [
+        { "runtime": "python", "package": "richdem", "function": "richdem.FillDepressions", "call": "FillDepressions(dem, epsilon=True)" },
+        { "runtime": "python", "package": "pysheds", "function": "pysheds.grid.Grid.fill_depressions" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.fill_depressions" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_fill_depressions" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "richdem versus pysheds versus WhiteboxTools filled DEMs on a 3DEP tile" }],
+      "when": "Default DEM conditioning: fill depressions unless roads or culverts dam flow."
+    },
+    "geo.dem.fill_wang_liu": {
+      "capability": "geo.dem.condition", "label": "Wang and Liu spill-elevation depression filling",
+      "procedure": "Process cells in order of spill elevation from the DEM edge inward with a priority queue, raising each depression cell to its spill elevation.",
+      "references": ["WangLiu2006"],
+      "implementations": [
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.fill_depressions_wang_and_liu" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_fill_depressions_wang_and_liu" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "Wang-Liu versus priority-flood filled surfaces (identical without epsilon)" }]
+    },
+    "geo.dem.breach_least_cost": {
+      "capability": "geo.dem.condition", "label": "Least-cost depression breaching",
+      "procedure": "For each depression, carve a least-cost channel (cost from elevation lowering) to a lower cell within a maximum distance; depressions that cannot be breached within the limits are filled.",
+      "references": ["Lindsay2016breach"],
+      "implementations": [
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.breach_depressions_least_cost" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_breach_depressions_least_cost" }
+      ],
+      "validation": [],
+      "when": "Where roads or culverts dam flow in the DEM."
+    },
+    "geo.fdir.d8": {
+      "capability": "geo.flow.direction", "label": "D8 single-flow direction",
+      "procedure": "Assign each cell to the one of its eight neighbours with the steepest downward slope (elevation drop over distance, diagonal distance sqrt 2); flats are resolved beforehand.",
+      "references": ["OCallaghanMark1984"],
+      "implementations": [
+        { "runtime": "python", "package": "pysheds", "function": "pysheds.grid.Grid.flowdir" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.d8_pointer" },
+        { "runtime": "r", "package": "terra", "function": "terra::flowDir" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_d8_pointer" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "pysheds versus WhiteboxTools D8 pointers (after mapping direction codes)" }],
+      "when": "For basin delineation."
+    },
+    "geo.fdir.dinf": {
+      "capability": "geo.flow.direction", "label": "D-infinity flow direction",
+      "procedure": "Fit planes to the eight triangular facets around each cell and take the steepest downslope facet direction as a continuous angle; flow is later split between the two neighbours bracketing that angle.",
+      "references": ["Tarboton1997"],
+      "implementations": [
+        { "runtime": "python", "package": "pysheds", "function": "pysheds.grid.Grid.flowdir", "call": "grid.flowdir(dem, routing='dinf')" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.d_inf_pointer" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "pysheds versus WhiteboxTools D-infinity angles" }],
+      "when": "For flow dispersion on hillslopes."
+    },
+    "geo.facc.d8": {
+      "capability": "geo.flow.accumulation", "label": "D8 flow accumulation",
+      "procedure": "Route each cell's area to its single D8 downslope neighbour in topological order and count (or sum the area of) all upslope cells.",
+      "references": ["OCallaghanMark1984"],
+      "implementations": [
+        { "runtime": "python", "package": "pysheds", "function": "pysheds.grid.Grid.accumulation" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.d8_flow_accumulation" },
+        { "runtime": "python", "package": "richdem", "function": "richdem.FlowAccumulation", "call": "FlowAccumulation(dem, method='D8')" },
+        { "runtime": "r", "package": "terra", "function": "terra::flowAccumulation" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "pysheds versus WhiteboxTools versus richdem D8 accumulation" }]
+    },
+    "geo.facc.dinf": {
+      "capability": "geo.flow.accumulation", "label": "D-infinity flow accumulation",
+      "procedure": "Split each cell's accumulated area between the two downslope neighbours bracketing its D-infinity angle in proportion to angular proximity and accumulate in topological order.",
+      "references": ["Tarboton1997"],
+      "implementations": [
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.d_inf_flow_accumulation" },
+        { "runtime": "python", "package": "richdem", "function": "richdem.FlowAccumulation", "call": "FlowAccumulation(dem, method='Dinf')" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_d_inf_flow_accumulation" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "WhiteboxTools versus richdem D-infinity accumulation" }]
+    },
+    "geo.facc.mfd": {
+      "capability": "geo.flow.accumulation", "label": "Multiple-flow-direction (FD8) accumulation",
+      "procedure": "Distribute each cell's accumulated area to all downslope neighbours in proportion to slope raised to an exponent (Freeman: 1.1; Quinn: slope times contour length) and accumulate in topological order.",
+      "references": ["Freeman1991", "Quinn1991"],
+      "implementations": [
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.fd8_flow_accumulation" },
+        { "runtime": "python", "package": "richdem", "function": "richdem.FlowAccumulation", "call": "FlowAccumulation(dem, method='Freeman', exponent=1.1)" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_fd8_flow_accumulation" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "WhiteboxTools FD8 versus richdem Freeman accumulation" }]
+    },
+    "geo.streams.threshold": {
+      "capability": "geo.streams.extract", "label": "Contributing-area threshold stream extraction",
+      "procedure": "Mark as channel every cell whose flow accumulation exceeds the threshold; trace channel cells along D8 directions into links and convert them to polylines.",
+      "references": ["OCallaghanMark1984"],
+      "implementations": [
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.extract_streams" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.raster_streams_to_vector" },
+        { "runtime": "python", "package": "pysheds", "function": "pysheds.grid.Grid.extract_river_network" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_extract_streams" }
+      ],
+      "validation": [{ "kind": "published", "source": "Comparison of extracted channels with NHDPlus HR flowlines for the same area", "url": "https://doi.org/10.3133/ofr20191096" }]
+    },
+    "geo.order.strahler": {
+      "capability": "geo.streams.order", "label": "Strahler stream order",
+      "procedure": "Assign order 1 to headwater links; where two links of equal order join, the downstream link takes order plus one, otherwise the higher order continues.",
+      "references": ["Strahler1957"],
+      "implementations": [
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.strahler_stream_order" },
+        { "runtime": "python", "package": "pysheds", "function": "pysheds.grid.Grid.stream_order" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_strahler_stream_order" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "WhiteboxTools versus pysheds Strahler order" }]
+    },
+    "geo.order.shreve": {
+      "capability": "geo.streams.order", "label": "Shreve stream magnitude",
+      "procedure": "Assign magnitude 1 to headwater links; downstream links take the sum of the magnitudes of the links joining.",
+      "references": ["Shreve1966"],
+      "implementations": [
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.shreve_stream_magnitude" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_shreve_stream_magnitude" }
+      ],
+      "validation": []
+    },
+    "geo.hand.flowpath": {
+      "capability": "geo.terrain.hand", "label": "HAND along D8 flow paths",
+      "procedure": "Follow each cell's D8 flow path downslope to the first stream cell and subtract that stream cell's elevation from the cell's elevation.",
+      "references": ["Renno2008", "Nobre2011"],
+      "implementations": [
+        { "runtime": "python", "package": "pysheds", "function": "pysheds.grid.Grid.compute_hand" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.elevation_above_stream" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_elevation_above_stream" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "pysheds compute_hand versus WhiteboxTools ElevationAboveStream" }]
+    },
+    "geo.slope.horn": {
+      "capability": "geo.terrain.slope", "label": "Horn third-order finite-difference slope and aspect",
+      "procedure": "Estimate the east-west and north-south elevation gradients from the 3 x 3 neighbourhood with weights 1-2-1 (Horn); slope is the arctangent of the gradient magnitude and aspect its direction clockwise from north.",
+      "references": ["Horn1981"],
+      "implementations": [
+        { "runtime": "python", "package": "richdem", "function": "richdem.TerrainAttribute", "call": "TerrainAttribute(dem, attrib='slope_degrees')" },
+        { "runtime": "python", "package": "xarray-spatial", "function": "xrspatial.slope" },
+        { "runtime": "python", "package": "xarray-spatial", "function": "xrspatial.aspect" },
+        { "runtime": "r", "package": "terra", "function": "terra::terrain", "call": "terrain(dem, v=c('slope','aspect'), neighbors=8, unit='degrees')" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "richdem versus xarray-spatial versus terra (all Horn)" }]
+    },
+    "geo.curvature.zevenbergen_thorne": {
+      "capability": "geo.terrain.curvature", "label": "Zevenbergen-Thorne curvature",
+      "procedure": "Fit a partial quartic surface to the 3 x 3 neighbourhood and compute total, profile (along slope) and plan (across slope) curvature from its second derivatives.",
+      "references": ["ZevenbergenThorne1987"],
+      "implementations": [
+        { "runtime": "python", "package": "richdem", "function": "richdem.TerrainAttribute", "call": "TerrainAttribute(dem, attrib='curvature')" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.profile_curvature" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.plan_curvature" },
+        { "runtime": "python", "package": "xarray-spatial", "function": "xrspatial.curvature" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "richdem versus WhiteboxTools curvature" }]
+    },
+    "geo.twi.beven_kirkby": {
+      "capability": "geo.terrain.twi", "label": "Topographic wetness index ln(a / tan beta)",
+      "procedure": "Convert flow accumulation to specific contributing area a (upslope area per unit contour width) and compute ln(a / tan beta) with local slope beta, setting a minimum slope to avoid division by zero; multiple-flow-direction accumulation is recommended.",
+      "references": ["BevenKirkby1979", "Sorensen2006"],
+      "implementations": [
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.wetness_index" },
+        { "runtime": "r", "package": "whitebox", "function": "whitebox::wbt_wetness_index" }
+      ],
+      "validation": [{ "kind": "published", "source": "Sorensen et al. (2006) comparison of TWI formulations against field observations" }]
+    },
+    "geo.watershed.d8": {
+      "capability": "geo.basin.delineate.dem", "label": "D8 watershed from snapped pour points",
+      "procedure": "Snap each outlet to the cell of highest flow accumulation (or nearest stream cell) within the snapping distance; label all cells whose D8 path drains to it; polygonize the labelled cells.",
+      "references": ["Jenson1991", "OCallaghanMark1984"],
+      "implementations": [
+        { "runtime": "python", "package": "pysheds", "function": "pysheds.grid.Grid.catchment" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.watershed" },
+        { "runtime": "python", "package": "whitebox", "function": "whitebox.WhiteboxTools.jenson_snap_pour_points" },
+        { "runtime": "r", "package": "terra", "function": "terra::watershed" }
+      ],
+      "validation": [{ "kind": "published", "source": "USGS NLDI basin boundaries and reported drainage areas for gaged outlets (geo.basin.delineate)" }]
+    },
+    "geo.hypsometry.strahler": {
+      "capability": "geo.basin.hypsometry",
+      "label": "Hypsometric curve and integral",
+      "procedure": "Within each polygon, compute the cumulative fraction of area above each relative elevation (h/H against a/A); the hypsometric integral is the area under that curve, equal to the elevation-relief ratio (mean - min) / (max - min) (Pike and Wilson 1971).",
+      "references": [
+        "Strahler1952"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "rasterio",
+          "function": "rasterio.mask.mask"
+        },
+        {
+          "runtime": "python",
+          "package": "whitebox",
+          "function": "whitebox.WhiteboxTools.hypsometric_analysis"
+        },
+        {
+          "runtime": "r",
+          "package": "whitebox",
+          "function": "whitebox::wbt_hypsometric_analysis"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "elevation-relief ratio versus the trapezoidal area under the hypsometric curve"
+        }
+      ]
+    },
+    "geo.morph.horton_strahler": {
+      "capability": "geo.basin.morphometry",
+      "label": "Horton-Strahler basin morphometry",
+      "procedure": "From the basin polygon, D8 pointer, stream raster and DEM on a projected grid: area, perimeter, basin length (longest dimension of the basin), relief and relief ratio (relief / length), form factor (A/L^2), circularity ratio (4 pi A / P^2) and elongation ratio (2 sqrt(A/pi) / L); Strahler order of the stream cells; number of streams of each order (order-u cells whose D8 downstream cell is of another order) and their lengths along D8 steps; drainage density (total stream length / A), stream frequency (number of streams / A), and Horton bifurcation and length ratios as means over successive orders.",
+      "references": [
+        "Horton1945",
+        "Strahler1957"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pysheds",
+          "function": "pysheds.grid.Grid.stream_order"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Basin area against the USGS published drainage area of the gage; Horton bifurcation ratios of 3-5 for natural networks (Strahler 1957)"
+        }
+      ]
+    },
+    "geo.lc.fraction_exact": {
+      "capability": "geo.landcover.summary", "label": "Class fractions by exact cell-coverage weighting",
+      "procedure": "For each polygon, weight every cell by the fraction of its area inside the polygon and sum the weights per land-cover class; divide by the total to obtain class fractions.",
+      "references": [],
+      "implementations": [
+        { "runtime": "r", "package": "exactextractr", "function": "exactextractr::exact_extract", "call": "exact_extract(lc, polys, 'frac')" },
+        { "runtime": "python", "package": "rasterstats", "function": "rasterstats.zonal_stats", "call": "zonal_stats(polys, lc_path, categorical=True)" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "exactextractr (fractional cells) versus rasterstats (cell centres)" }],
+      "when": "Polygons with partial cells at basin edges."
+    },
+    "geo.lc.cover_statistics": {
+      "capability": "geo.landcover.summary", "label": "NLCD class and category percentages",
+      "procedure": "Count NLCD cells per class within the area and report class and NLCD category (water, developed, forest, ...) percentages.",
+      "references": ["Homer2020", "Chegini2021"],
+      "implementations": [
+        { "runtime": "python", "package": "pygeohydro", "function": "pygeohydro.cover_statistics" }
+      ],
+      "validation": [],
+      "when": "NLCD class and category shares."
+    },
+    "geo.lcc.transition_matrix": {
+      "capability": "geo.landcover.change", "label": "Cross-tabulation transition matrix",
+      "procedure": "Cross-tabulate class codes of the two co-registered maps cell by cell to get the transition matrix; report gross gains, losses, persistence and net change per class.",
+      "references": ["Pontius2004"],
+      "implementations": [
+        { "runtime": "r", "package": "terra", "function": "terra::crosstab" },
+        { "runtime": "python", "package": "pandas", "function": "pandas.crosstab" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "terra::crosstab versus pandas.crosstab" }]
+    },
+    "geo.cloud.landsat_qa": {
+      "capability": "rs.cloud_mask", "label": "Landsat Collection 2 QA_PIXEL bit mask (CFMask)",
+      "procedure": "Decode the QA_PIXEL bits (fill, dilated cloud, cirrus, cloud, cloud shadow, snow) produced by CFMask and set reflectance to missing where any requested condition is set.",
+      "references": ["ZhuWoodcock2012", "Crawford2023"],
+      "implementations": [
+        { "runtime": "r", "package": "rsi", "function": "rsi::landsat_mask_function" },
+        { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.where", "call": "refl.where((qa & 0b11111) == 0)" }
+      ],
+      "validation": [],
+      "when": "Landsat Collection 2 (CFMask bits)."
+    },
+    "geo.cloud.s2_scl": {
+      "capability": "rs.cloud_mask", "label": "Sentinel-2 scene classification (SCL) mask",
+      "procedure": "Set reflectance to missing where the Sen2Cor scene classification is no data, saturated, cloud shadow, cloud (medium or high probability), thin cirrus or snow, as requested.",
+      "references": ["MainKnorn2017"],
+      "implementations": [
+        { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.where", "call": "refl.where(~scl.isin([0, 1, 3, 8, 9, 10]))" }
+      ],
+      "validation": [],
+      "when": "Sentinel-2 L2A (Sen2Cor classes)."
+    },
+    "geo.index.ndvi": {
+      "capability": "rs.index.ndvi", "label": "NDVI = (NIR - Red) / (NIR + Red)",
+      "procedure": "Compute (NIR - Red) / (NIR + Red) from surface reflectance, with reflectance scale and offset applied first and invalid pixels left missing.",
+      "references": ["Rouse1974", "Tucker1979", "Montero2023"],
+      "implementations": [
+        { "runtime": "python", "package": "spyndex", "function": "spyndex.computeIndex", "call": "computeIndex('NDVI', params={'N': nir, 'R': red})" },
+        { "runtime": "r", "package": "rsi", "function": "rsi::calculate_indices" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "spyndex versus rsi (both use the Awesome Spectral Indices formulas); MODIS MOD13Q1 NDVI as a published product" }]
+    },
+    "geo.index.ndwi": {
+      "capability": "rs.index.ndwi", "label": "NDWI = (Green - NIR) / (Green + NIR)",
+      "procedure": "Compute (Green - NIR) / (Green + NIR) from surface reflectance; open water is positive.",
+      "references": ["McFeeters1996", "Montero2023"],
+      "implementations": [
+        { "runtime": "python", "package": "spyndex", "function": "spyndex.computeIndex", "call": "computeIndex('NDWI', params={'G': green, 'N': nir})" },
+        { "runtime": "r", "package": "rsi", "function": "rsi::calculate_indices" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "spyndex versus rsi" }]
+    },
+    "geo.index.mndwi": {
+      "capability": "rs.index.mndwi", "label": "MNDWI = (Green - SWIR1) / (Green + SWIR1)",
+      "procedure": "Compute (Green - SWIR1) / (Green + SWIR1) from surface reflectance, resampling SWIR1 to the green band's grid when resolutions differ; suppresses built-up noise relative to NDWI.",
+      "references": ["Xu2006", "Montero2023"],
+      "implementations": [
+        { "runtime": "python", "package": "spyndex", "function": "spyndex.computeIndex", "call": "computeIndex('MNDWI', params={'G': green, 'S1': swir1})" },
+        { "runtime": "r", "package": "rsi", "function": "rsi::calculate_indices" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "spyndex versus rsi" }]
+    },
+    "geo.index.ndsi": {
+      "capability": "rs.index.ndsi", "label": "NDSI = (Green - SWIR1) / (Green + SWIR1)",
+      "procedure": "Compute (Green - SWIR1) / (Green + SWIR1) from surface reflectance; snow is bright in green and dark in SWIR.",
+      "references": ["Hall1995", "Montero2023"],
+      "implementations": [
+        { "runtime": "python", "package": "spyndex", "function": "spyndex.computeIndex", "call": "computeIndex('NDSI', params={'G': green, 'S1': swir1})" },
+        { "runtime": "r", "package": "rsi", "function": "rsi::calculate_indices" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "spyndex versus rsi" }]
+    },
+    "geo.index.asi": {
+      "capability": "rs.index.spectral", "label": "Awesome Spectral Indices catalogue formula",
+      "procedure": "Look up the index formula and required bands and constants in the Awesome Spectral Indices catalogue and evaluate it on the surface-reflectance bands.",
+      "references": ["Montero2023"],
+      "implementations": [
+        { "runtime": "python", "package": "spyndex", "function": "spyndex.computeIndex" },
+        { "runtime": "r", "package": "rsi", "function": "rsi::calculate_indices" }
+      ],
+      "validation": [{ "kind": "package_tests", "source": "spyndex test suite", "url": "https://github.com/awesome-spectral-indices/spyndex" }],
+      "when": "Any other catalogue index, e.g. EVI, SAVI, NBR."
+    },
+    "geo.index.awei": {
+      "capability": "rs.index.spectral", "label": "Automated water extraction index (AWEInsh, AWEIsh)",
+      "procedure": "Compute AWEInsh = 4 (Green - SWIR1) - (0.25 NIR + 2.75 SWIR2), or the shadow variant AWEIsh, from surface reflectance.",
+      "references": ["Feyisa2014", "Montero2023"],
+      "implementations": [
+        { "runtime": "python", "package": "spyndex", "function": "spyndex.computeIndex", "call": "computeIndex('AWEInsh', params={...})" },
+        { "runtime": "r", "package": "rsi", "function": "rsi::calculate_indices" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "spyndex versus rsi" }],
+      "when": "Water with shadows (AWEIsh)."
+    },
+    "geo.water.fixed_threshold": {
+      "capability": "rs.water.extent", "label": "Fixed water-index threshold",
+      "procedure": "Classify pixels with water index above the threshold (0 for NDWI and MNDWI) as water; cloud-masked pixels stay missing.",
+      "references": ["McFeeters1996", "Xu2006"],
+      "implementations": [
+        { "runtime": "python", "package": "xarray", "function": "xarray.where", "call": "xr.where(idx > 0, 1, 0).where(idx.notnull())" }
+      ],
+      "validation": [{ "kind": "published", "source": "JRC Global Surface Water monthly water classification for the same scenes", "url": "https://global-surface-water.appspot.com/" }],
+      "when": "Default threshold of 0 for NDWI and MNDWI."
+    },
+    "geo.water.otsu": {
+      "capability": "rs.water.extent", "label": "Otsu adaptive threshold on a water index",
+      "procedure": "Choose the threshold that maximizes the between-class variance of the water-index histogram (computed per scene, optionally on a buffer around expected water edges) and classify pixels above it as water.",
+      "references": ["Otsu1979", "Donchyts2016"],
+      "implementations": [
+        { "runtime": "python", "package": "scikit-image", "function": "skimage.filters.threshold_otsu" }
+      ],
+      "validation": [{ "kind": "published", "source": "JRC Global Surface Water classification", "url": "https://global-surface-water.appspot.com/" }],
+      "when": "Per scene, when the index histogram is bimodal."
+    },
+    "geo.water.dswe": {
+      "capability": "rs.water.extent", "label": "Dynamic Surface Water Extent (DSWE) decision rules",
+      "procedure": "Apply the DSWE threshold tests on MNDWI, MBSRV, MBSRN, AWEsh and reflectance bands, combine the test outcomes into a code, and map codes to open water, moderate- and partial-confidence water and not water.",
+      "references": ["Jones2019dswe"],
+      "implementations": [],
+      "validation": []
+    },
+    "geo.fsc.salomonson_appel": {
+      "capability": "rs.snow.cover_fraction", "label": "Fractional snow cover from NDSI (Salomonson and Appel)",
+      "procedure": "Compute fractional snow cover as -0.01 + 1.45 NDSI, clipped to 0-1 (the MODIS Collection 5 FSC relation).",
+      "references": ["SalomonsonAppel2004"],
+      "implementations": [
+        { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.clip", "call": "(-0.01 + 1.45 * ndsi).clip(0, 1)" }
+      ],
+      "validation": [{ "kind": "published", "source": "Salomonson and Appel (2004) regression against Landsat-derived snow fraction" }],
+      "when": "Fractional snow cover from NDSI."
+    },
+    "geo.fsc.binary_ndsi": {
+      "capability": "rs.snow.cover_fraction", "label": "Binary snow map by NDSI threshold",
+      "procedure": "Classify pixels with NDSI at or above the threshold (0.4 in the original MODIS algorithm) as snow-covered (1) and others as snow-free (0).",
+      "references": ["Hall1995", "HallRiggs2007"],
+      "implementations": [
+        { "runtime": "python", "package": "xarray", "function": "xarray.where", "call": "xr.where(ndsi >= 0.4, 1.0, 0.0).where(ndsi.notnull())" }
+      ],
+      "validation": [],
+      "when": "Snow or no snow at NDSI 0.4."
+    },
+    "geo.gapfill.temporal": {
+      "capability": "rs.gapfill.cloud", "label": "Terra-Aqua combination and adjacent-day temporal filter",
+      "procedure": "Fill cloudy pixels of one sensor with the other sensor's same-day observation, then with the nearest clear observation within the maximum number of days before or after.",
+      "references": ["Parajka2008", "Gafurov2009"],
+      "implementations": [
+        { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.combine_first" },
+        { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.interpolate_na", "call": "interpolate_na('time', method='nearest', max_gap=pd.Timedelta(days=2))" }
+      ],
+      "validation": [{ "kind": "published", "source": "Accuracy of filtered MODIS snow maps against station snow depth in Parajka and Bloeschl (2008)" }],
+      "when": "Daily MODIS snow: Terra and Aqua, then adjacent days."
+    },
+    "geo.gapfill.spatial_snowline": {
+      "capability": "rs.gapfill.cloud", "label": "Spatial and snow-line filters (Gafurov and Bardossy)",
+      "procedure": "After temporal filtering, classify remaining cloudy pixels from their cloud-free neighbours and from the regional snow-line elevation (pixels above the snow line are snow, below the land line are land).",
+      "references": ["Gafurov2009"],
+      "implementations": [],
+      "validation": []
+    },
+    "geo.composite.median": {
+      "capability": "rs.composite", "label": "Per-pixel median composite",
+      "procedure": "Group observations into the target periods and take the per-pixel, per-band median of the cloud-masked values.",
+      "references": [],
+      "implementations": [
+        { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.resample", "call": "da.resample(time='1MS').median()" },
+        { "runtime": "r", "package": "terra", "function": "terra::tapp", "call": "tapp(x, index='months', fun='median')" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "xarray resample versus terra::tapp" }],
+      "when": "Reflectance composites."
+    },
+    "geo.composite.max_value": {
+      "capability": "rs.composite", "label": "Maximum-value composite",
+      "procedure": "Within each period, keep for each pixel the observation with the highest index value (e.g. NDVI), which suppresses residual cloud and atmospheric effects.",
+      "references": ["Holben1986"],
+      "implementations": [
+        { "runtime": "python", "package": "xarray", "function": "xarray.DataArray.resample", "call": "da.resample(time='16D').max()" },
+        { "runtime": "r", "package": "terra", "function": "terra::tapp", "call": "tapp(x, index, fun='max')" }
+      ],
+      "validation": [{ "kind": "published", "source": "MODIS MOD13Q1 16-day composited NDVI" }],
+      "when": "NDVI composites that suppress residual cloud."
+    },
+    "geo.composite.geomedian": {
+      "capability": "rs.composite", "label": "Geometric-median (geomedian) composite",
+      "procedure": "For each pixel and period, compute the multivariate geometric median of all band vectors, which keeps band relationships consistent and is robust to outliers.",
+      "references": ["Roberts2017"],
+      "implementations": [],
+      "validation": []
+    },
+    "geo.reproject.warp": {
+      "capability": "geo.reproject.raster", "label": "GDAL warp reprojection",
+      "procedure": "Transform the raster's grid to the target CRS with PROJ, choose the output resolution and extent, and resample values (nearest for categorical data such as land cover, bilinear or average for continuous data).",
+      "references": ["Snyder1987"],
+      "implementations": [
+        { "runtime": "python", "package": "rioxarray", "function": "rioxarray.raster_array.RasterArray.reproject", "call": "da.rio.reproject('EPSG:5070', resolution=30, resampling=Resampling.nearest)" },
+        { "runtime": "python", "package": "rasterio", "function": "rasterio.warp.reproject" },
+        { "runtime": "r", "package": "terra", "function": "terra::project" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "rioxarray versus terra::project (both GDAL warp)" }]
+    },
+    "geo.reproject.proj": {
+      "capability": "geo.reproject.vector", "label": "PROJ coordinate transformation of geometries",
+      "procedure": "Transform every vertex from the source to the target CRS with PROJ, using the best available datum transformation.",
+      "references": ["Snyder1987"],
+      "implementations": [
+        { "runtime": "python", "package": "geopandas", "function": "geopandas.GeoDataFrame.to_crs" },
+        { "runtime": "r", "package": "sf", "function": "sf::st_transform" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "geopandas versus sf (both PROJ)" }]
+    },
+    "geo.mosaic_clip.gdal": {
+      "capability": "geo.raster.mosaic_clip", "label": "Mosaic tiles and clip to a polygon",
+      "procedure": "Merge tiles onto one grid (first valid value wins in overlaps), then set cells outside the polygon to missing and crop to its bounds.",
+      "references": [],
+      "implementations": [
+        { "runtime": "python", "package": "rioxarray", "function": "rioxarray.merge.merge_arrays" },
+        { "runtime": "python", "package": "rioxarray", "function": "rioxarray.raster_array.RasterArray.clip" },
+        { "runtime": "r", "package": "terra", "function": "terra::mosaic" },
+        { "runtime": "r", "package": "terra", "function": "terra::mask" }
+      ],
+      "validation": [{ "kind": "cross_implementation", "source": "rioxarray versus terra" }]
+    }
+  },
+  "datasets": {
+    "usgs-3dep-dem": {
+      "label": "USGS 3D Elevation Program seamless DEM (1/3 arc-second, about 10 m; 1 m where lidar exists)",
+      "provider": "USGS",
+      "produces": { "dem": "grid<static,grid>[elevation]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "United States and territories", "time": "static (compiled from 1990s-present sources)", "resolution": "1 m to 1 arc-second" },
+      "access": { "protocol": "arcgis_image_service", "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer", "auth": "none" },
+      "fetch": "fetch.geo.dem",
+      "references": ["USGS_3DEP"],
+      "license": "Public domain",
+      "notes": [
+        "Elevations over rivers and lakes are the water surface at acquisition, not the channel bed."
+      ]
+    },
+    "copernicus-dem-glo30": {
+      "label": "Copernicus DEM GLO-30 (global 30 m digital surface model)",
+      "provider": "ESA / Copernicus (via Microsoft Planetary Computer)",
+      "produces": { "dem": "grid<static,grid>[elevation]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "Global land", "time": "static (TanDEM-X 2011-2015)", "resolution": "1 arc-second (about 30 m)" },
+      "access": { "protocol": "stac", "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/cop-dem-glo-30", "auth": "none" },
+      "fetch": "fetch.geo.stac",
+      "fetchParams": { "collection": "cop-dem-glo-30", "assets": ["data"] },
+      "references": ["CopernicusDEM"],
+      "license": "Copernicus DEM licence (free, with attribution)",
+      "notes": [
+        "Elevations over rivers and lakes are the water surface at acquisition, not the channel bed.",
+        "A surface model including canopy and buildings: HAND and TWI on it are biased in forests and cities; prefer `usgs-3dep-dem` in the United States."
+      ]
+    },
+    "nlcd-landcover": {
+      "label": "National Land Cover Database land cover",
+      "provider": "USGS / Multi-Resolution Land Characteristics Consortium",
+      "produces": { "landcover": "grid<static,grid>[land_cover]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "Conterminous United States", "time": "2001-2021 epochs", "resolution": "30 m" },
+      "access": { "protocol": "wms", "url": "https://www.mrlc.gov/geoserver/ows", "auth": "none" },
+      "fetch": "fetch.geo.landcover",
+      "references": ["Homer2020"],
+      "license": "Public domain"
+    },
+    "esa-worldcover": {
+      "label": "ESA WorldCover 10 m global land cover",
+      "provider": "ESA (via Microsoft Planetary Computer)",
+      "produces": { "landcover": "grid<static,grid>[land_cover]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "Global land", "time": "2020 and 2021", "resolution": "10 m" },
+      "access": { "protocol": "stac", "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/esa-worldcover", "auth": "none" },
+      "fetch": "fetch.geo.stac",
+      "fetchParams": { "collection": "esa-worldcover", "assets": ["map"] },
+      "references": ["Zanaga2022"],
+      "license": "CC BY 4.0",
+      "notes": [
+        "The 2020 and 2021 maps come from different algorithm versions; differences between them are not land-cover change."
+      ]
+    },
+    "nhdplus-hr": {
+      "label": "NHDPlus High Resolution flowlines, catchments and waterbodies",
+      "provider": "USGS",
+      "produces": { "hydrography": "geometry<static,region>[]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "United States", "time": "static", "resolution": "1:24,000 or better" },
+      "access": { "protocol": "arcgis_map_service", "url": "https://hydro.nationalmap.gov/arcgis/rest/services/NHDPlus_HR/MapServer", "auth": "none" },
+      "fetch": "fetch.geo.hydrography",
+      "fetchParams": { "layer": "flowline" },
+      "references": ["Moore2019nhdhr"],
+      "license": "Public domain"
+    },
+    "wbd-huc": {
+      "label": "Watershed Boundary Dataset hydrologic units (HUC-2 to HUC-12)",
+      "provider": "USGS and USDA-NRCS",
+      "produces": { "hucs": "geometry<static,region>[]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "United States", "time": "static" },
+      "access": { "protocol": "arcgis_map_service", "url": "https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer", "auth": "none" },
+      "fetch": "fetch.geo.hydrography",
+      "fetchParams": { "layer": "huc12" },
+      "references": ["WBD2013"],
+      "license": "Public domain"
+    },
+    "landsat-c2-l2": {
+      "label": "Landsat Collection 2 Level-2 surface reflectance (Landsat 4-9)",
+      "provider": "USGS (via Microsoft Planetary Computer)",
+      "produces": { "reflectance": "grid<instant,grid>[surface_reflectance]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "Global land", "time": "1982-present", "resolution": "30 m, 16-day revisit per satellite" },
+      "access": { "protocol": "stac", "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2", "auth": "none" },
+      "fetch": "fetch.geo.stac",
+      "fetchParams": { "collection": "landsat-c2-l2", "assets": ["blue", "green", "red", "nir08", "swir16", "swir22", "qa_pixel"] },
+      "references": ["Crawford2023", "PlanetaryComputer"],
+      "license": "Public domain",
+      "notes": [
+        "Apply the scale and offset before any index: reflectance = DN × 0.0000275 − 0.2; check the item metadata.",
+        "Landsat 7 images after May 2003 have scan-line gaps (SLC-off); composite or exclude them."
+      ]
+    },
+    "sentinel-2-l2a": {
+      "label": "Sentinel-2 Level-2A surface reflectance",
+      "provider": "ESA Copernicus (via Microsoft Planetary Computer)",
+      "produces": { "reflectance": "grid<instant,grid>[surface_reflectance]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "Global land and coastal waters", "time": "2015-present", "resolution": "10-60 m, 5-day revisit" },
+      "access": { "protocol": "stac", "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/sentinel-2-l2a", "auth": "none" },
+      "fetch": "fetch.geo.stac",
+      "fetchParams": { "collection": "sentinel-2-l2a", "assets": ["B02", "B03", "B04", "B08", "B11", "B12", "SCL"] },
+      "references": ["Drusch2012", "PlanetaryComputer"],
+      "license": "Copernicus Sentinel data terms (free and open)",
+      "notes": [
+        "From processing baseline 04.00 the reflectance carries a −1000 offset; apply it before any index and check the item metadata.",
+        "SWIR bands are at 20 m and visible and NIR bands at 10 m; state the common resolution chosen when loading."
+      ]
+    },
+    "modis-mod10a1-snow": {
+      "label": "MODIS/Terra Snow Cover Daily L3 Global 500 m (MOD10A1, version 6.1), NDSI snow cover",
+      "provider": "NASA NSIDC DAAC",
+      "produces": { "ndsi": "grid<daily,grid>[ndsi]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "Global", "time": "2000-present", "resolution": "500 m daily" },
+      "access": { "protocol": "cmr", "url": "https://nsidc.org/data/mod10a1/versions/61", "auth": "earthdata" },
+      "fetch": "fetch.geo.earthdata",
+      "fetchParams": { "short_name": "MOD10A1", "version": "61" },
+      "references": ["HallRiggs2021mod10a1", "earthaccess"],
+      "license": "NASA open data",
+      "notes": [
+        "NDSI snow cover runs from 0 to 100 with flag codes above 100; scale to 0–1 and mask flags before `rs.snow.cover_fraction`."
+      ]
+    },
+    "modis-mod13q1-ndvi": {
+      "label": "MODIS/Terra Vegetation Indices 16-day 250 m (MOD13Q1, version 6.1)",
+      "provider": "NASA LP DAAC (via Microsoft Planetary Computer)",
+      "produces": { "ndvi": "grid<instant,grid>[ndvi]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "Global land", "time": "2000-present", "resolution": "250 m, 16-day composites" },
+      "access": { "protocol": "stac", "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/modis-13Q1-061", "auth": "none" },
+      "fetch": "fetch.geo.stac",
+      "fetchParams": { "collection": "modis-13Q1-061", "assets": ["250m_16_days_NDVI"] },
+      "references": ["Huete2002", "PlanetaryComputer"],
+      "license": "NASA open data"
+    },
+    "jrc-global-surface-water": {
+      "label": "JRC Global Surface Water occurrence (1984-2021)",
+      "provider": "European Commission JRC / Google (via Microsoft Planetary Computer)",
+      "produces": { "occurrence": "grid<static,grid>[surface_water_occurrence]" },
+      "scope": ["bbox"],
+      "coverage": { "space": "Global", "time": "1984-2021 summary", "resolution": "30 m" },
+      "access": { "protocol": "stac", "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/jrc-gsw", "auth": "none" },
+      "fetch": "fetch.geo.stac",
+      "fetchParams": { "collection": "jrc-gsw", "assets": ["occurrence"] },
+      "references": ["Pekel2016"],
+      "license": "Copernicus programme terms (free, with attribution)"
+    }
+  },
+  "references": {
+    "USGS_3DEP": { "url": "https://www.usgs.gov/3d-elevation-program", "cite": "U.S. Geological Survey. (2024). 3D Elevation Program (3DEP). https://www.usgs.gov/3d-elevation-program" },
+    "CopernicusDEM": { "url": "https://planetarycomputer.microsoft.com/dataset/cop-dem-glo-30", "cite": "European Space Agency & Airbus. (2022). Copernicus DEM GLO-30 (Copernicus Digital Elevation Model, 30 m). Copernicus Programme." },
+    "Chegini2021": { "doi": "10.21105/joss.03175", "cite": "Chegini, T., Li, H.-Y., & Leung, L. R. (2021). HyRiver: Hydroclimate data retriever. Journal of Open Source Software, 6(66), 3175." },
+    "Homer2020": { "doi": "10.1016/j.isprsjprs.2020.02.019", "cite": "Homer, C., Dewitz, J., Jin, S., Xian, G., Costello, C., Danielson, P., Gass, L., Funk, M., Wickham, J., Stehman, S., Auch, R., & Riitters, K. (2020). Conterminous United States land cover change patterns 2001-2016 from the 2016 National Land Cover Database. ISPRS Journal of Photogrammetry and Remote Sensing, 162, 184-199." },
+    "Zanaga2022": { "url": "https://esa-worldcover.org/", "cite": "Zanaga, D., Van De Kerchove, R., Daems, D., De Keersmaecker, W., Brockmann, C., Kirches, G., et al. (2022). ESA WorldCover 10 m 2021 v200. Zenodo." },
+    "Moore2019nhdhr": { "doi": "10.3133/ofr20191096", "cite": "Moore, R. B., McKay, L. D., Rea, A. H., Bondelid, T. R., Price, C. V., Dewald, T. G., & Johnston, C. M. (2019). User's guide for the National Hydrography Dataset Plus (NHDPlus) High Resolution. U.S. Geological Survey Open-File Report 2019-1096." },
+    "WBD2013": { "doi": "10.3133/tm11A3", "cite": "U.S. Geological Survey & U.S. Department of Agriculture, Natural Resources Conservation Service. (2013). Federal standards and procedures for the National Watershed Boundary Dataset (WBD) (4th ed.). U.S. Geological Survey Techniques and Methods, book 11, chap. A3." },
+    "STAC": { "url": "https://stacspec.org/", "cite": "STAC Contributors. (2024). SpatioTemporal Asset Catalog (STAC) specification. https://stacspec.org/" },
+    "PlanetaryComputer": { "url": "https://planetarycomputer.microsoft.com/", "cite": "Microsoft Open Source, McFarland, M., Emanuele, R., Morris, D., & Augspurger, T. (2022). microsoft/PlanetaryComputer: October 2022. Zenodo." },
+    "earthaccess": { "url": "https://github.com/nsidc/earthaccess", "cite": "Barrett, A., Battisto, C., Bourbeau, J., Fisher, M., Kaufman, D., Lopez, L., et al. (2024). earthaccess: Python library to search, download or stream NASA Earth science data. NSIDC." },
+    "Crawford2023": { "doi": "10.1016/j.srs.2023.100103", "cite": "Crawford, C. J., Roy, D. P., Arab, S., Barnes, C., Vermote, E., Hulley, G., et al. (2023). The 50-year Landsat collection 2 archive. Science of Remote Sensing, 8, 100103." },
+    "Drusch2012": { "doi": "10.1016/j.rse.2011.11.026", "cite": "Drusch, M., Del Bello, U., Carlier, S., Colin, O., Fernandez, V., Gascon, F., et al. (2012). Sentinel-2: ESA's optical high-resolution mission for GMES operational services. Remote Sensing of Environment, 120, 25-36." },
+    "HallRiggs2021mod10a1": { "url": "https://nsidc.org/data/mod10a1/versions/61", "cite": "Hall, D. K., & Riggs, G. A. (2021). MODIS/Terra Snow Cover Daily L3 Global 500m SIN Grid, Version 61. NASA National Snow and Ice Data Center Distributed Active Archive Center." },
+    "Pekel2016": { "doi": "10.1038/nature20584", "cite": "Pekel, J.-F., Cottam, A., Gorelick, N., & Belward, A. S. (2016). High-resolution mapping of global surface water and its long-term changes. Nature, 540(7633), 418-422." },
+    "Barnes2014": { "doi": "10.1016/j.cageo.2013.04.024", "cite": "Barnes, R., Lehman, C., & Mulla, D. (2014). Priority-flood: An optimal depression-filling and watershed-labeling algorithm for digital elevation models. Computers & Geosciences, 62, 117-127." },
+    "WangLiu2006": { "doi": "10.1080/13658810500433453", "cite": "Wang, L., & Liu, H. (2006). An efficient method for identifying and filling surface depressions in digital elevation models for hydrologic analysis and modelling. International Journal of Geographical Information Science, 20(2), 193-213." },
+    "Lindsay2016breach": { "doi": "10.1002/hyp.10648", "cite": "Lindsay, J. B. (2016). Efficient hybrid breaching-filling sink removal methods for flow path enforcement in digital elevation models. Hydrological Processes, 30(6), 846-857." },
+    "OCallaghanMark1984": { "doi": "10.1016/S0734-189X(84)80011-0", "cite": "O'Callaghan, J. F., & Mark, D. M. (1984). The extraction of drainage networks from digital elevation data. Computer Vision, Graphics, and Image Processing, 28(3), 323-344." },
+    "Tarboton1997": { "doi": "10.1029/96WR03137", "cite": "Tarboton, D. G. (1997). A new method for the determination of flow directions and upslope areas in grid digital elevation models. Water Resources Research, 33(2), 309-319." },
+    "Freeman1991": { "doi": "10.1016/0098-3004(91)90048-I", "cite": "Freeman, T. G. (1991). Calculating catchment area with divergent flow based on a regular grid. Computers & Geosciences, 17(3), 413-422." },
+    "Quinn1991": { "doi": "10.1002/hyp.3360050106", "cite": "Quinn, P., Beven, K., Chevallier, P., & Planchon, O. (1991). The prediction of hillslope flow paths for distributed hydrological modelling using digital terrain models. Hydrological Processes, 5(1), 59-79." },
+    "Jenson1991": { "doi": "10.1002/hyp.3360050104", "cite": "Jenson, S. K. (1991). Applications of hydrologic information automatically extracted from digital elevation models. Hydrological Processes, 5(1), 31-44." },
+    "Strahler1957": { "doi": "10.1029/TR038i006p00913", "cite": "Strahler, A. N. (1957). Quantitative analysis of watershed geomorphology. Transactions, American Geophysical Union, 38(6), 913-920." },
+    "Strahler1952": { "doi": "10.1130/0016-7606(1952)63[1117:HAAOET]2.0.CO;2", "cite": "Strahler, A. N. (1952). Hypsometric (area-altitude) analysis of erosional topography. Geological Society of America Bulletin, 63(11), 1117-1142." },
+    "Horton1945": { "doi": "10.1130/0016-7606(1945)56[275:EDOSAT]2.0.CO;2", "cite": "Horton, R. E. (1945). Erosional development of streams and their drainage basins; hydrophysical approach to quantitative morphology. Geological Society of America Bulletin, 56(3), 275-370." },
+    "Shreve1966": { "doi": "10.1086/627137", "cite": "Shreve, R. L. (1966). Statistical law of stream numbers. The Journal of Geology, 74(1), 17-37." },
+    "Renno2008": { "doi": "10.1016/j.rse.2008.03.018", "cite": "Renno, C. D., Nobre, A. D., Cuartas, L. A., Soares, J. V., Hodnett, M. G., Tomasella, J., & Waterloo, M. J. (2008). HAND, a new terrain descriptor using SRTM-DEM: Mapping terra-firme rainforest environments in Amazonia. Remote Sensing of Environment, 112(9), 3469-3481." },
+    "Nobre2011": { "doi": "10.1016/j.jhydrol.2011.03.051", "cite": "Nobre, A. D., Cuartas, L. A., Hodnett, M., Renno, C. D., Rodrigues, G., Silveira, A., Waterloo, M., & Saleska, S. (2011). Height Above the Nearest Drainage - a hydrologically relevant new terrain model. Journal of Hydrology, 404(1-2), 13-29." },
+    "Horn1981": { "doi": "10.1109/PROC.1981.11918", "cite": "Horn, B. K. P. (1981). Hill shading and the reflectance map. Proceedings of the IEEE, 69(1), 14-47." },
+    "ZevenbergenThorne1987": { "doi": "10.1002/esp.3290120107", "cite": "Zevenbergen, L. W., & Thorne, C. R. (1987). Quantitative analysis of land surface topography. Earth Surface Processes and Landforms, 12(1), 47-56." },
+    "BevenKirkby1979": { "doi": "10.1080/02626667909491834", "cite": "Beven, K. J., & Kirkby, M. J. (1979). A physically based, variable contributing area model of basin hydrology. Hydrological Sciences Bulletin, 24(1), 43-69." },
+    "Sorensen2006": { "doi": "10.5194/hess-10-101-2006", "cite": "Sorensen, R., Zinko, U., & Seibert, J. (2006). On the calculation of the topographic wetness index: evaluation of different methods based on field observations. Hydrology and Earth System Sciences, 10(1), 101-112." },
+    "Pontius2004": { "doi": "10.1016/j.agee.2003.09.008", "cite": "Pontius, R. G., Jr., Shusas, E., & McEachern, M. (2004). Detecting important categorical land changes while accounting for persistence. Agriculture, Ecosystems & Environment, 101(2-3), 251-268." },
+    "ZhuWoodcock2012": { "doi": "10.1016/j.rse.2011.10.028", "cite": "Zhu, Z., & Woodcock, C. E. (2012). Object-based cloud and cloud shadow detection in Landsat imagery. Remote Sensing of Environment, 118, 83-94." },
+    "MainKnorn2017": { "doi": "10.1117/12.2278218", "cite": "Main-Knorn, M., Pflug, B., Louis, J., Debaecker, V., Mueller-Wilm, U., & Gascon, F. (2017). Sen2Cor for Sentinel-2. Proceedings of SPIE 10427, Image and Signal Processing for Remote Sensing XXIII, 1042704." },
+    "Rouse1974": { "url": "https://ntrs.nasa.gov/citations/19740022614", "cite": "Rouse, J. W., Haas, R. H., Schell, J. A., & Deering, D. W. (1974). Monitoring vegetation systems in the Great Plains with ERTS. Third Earth Resources Technology Satellite-1 Symposium, NASA SP-351, 309-317." },
+    "Tucker1979": { "doi": "10.1016/0034-4257(79)90013-0", "cite": "Tucker, C. J. (1979). Red and photographic infrared linear combinations for monitoring vegetation. Remote Sensing of Environment, 8(2), 127-150." },
+    "McFeeters1996": { "doi": "10.1080/01431169608948714", "cite": "McFeeters, S. K. (1996). The use of the Normalized Difference Water Index (NDWI) in the delineation of open water features. International Journal of Remote Sensing, 17(7), 1425-1432." },
+    "Xu2006": { "doi": "10.1080/01431160600589179", "cite": "Xu, H. (2006). Modification of normalised difference water index (NDWI) to enhance open water features in remotely sensed imagery. International Journal of Remote Sensing, 27(14), 3025-3033." },
+    "Hall1995": { "doi": "10.1016/0034-4257(95)00137-P", "cite": "Hall, D. K., Riggs, G. A., & Salomonson, V. V. (1995). Development of methods for mapping global snow cover using moderate resolution imaging spectroradiometer data. Remote Sensing of Environment, 54(2), 127-140." },
+    "HallRiggs2007": { "doi": "10.1002/hyp.6715", "cite": "Hall, D. K., & Riggs, G. A. (2007). Accuracy assessment of the MODIS snow products. Hydrological Processes, 21(12), 1534-1547." },
+    "Huete2002": { "doi": "10.1016/S0034-4257(02)00096-2", "cite": "Huete, A., Didan, K., Miura, T., Rodriguez, E. P., Gao, X., & Ferreira, L. G. (2002). Overview of the radiometric and biophysical performance of the MODIS vegetation indices. Remote Sensing of Environment, 83(1-2), 195-213." },
+    "Montero2023": { "doi": "10.1038/s41597-023-02096-0", "cite": "Montero, D., Aybar, C., Mahecha, M. D., Martinuzzi, F., Sochting, M., & Wieneke, S. (2023). A standardized catalogue of spectral indices to advance the use of remote sensing in Earth system research. Scientific Data, 10, 197." },
+    "Feyisa2014": { "doi": "10.1016/j.rse.2013.08.029", "cite": "Feyisa, G. L., Meilby, H., Fensholt, R., & Proud, S. R. (2014). Automated Water Extraction Index: A new technique for surface water mapping using Landsat imagery. Remote Sensing of Environment, 140, 23-35." },
+    "Otsu1979": { "doi": "10.1109/TSMC.1979.4310076", "cite": "Otsu, N. (1979). A threshold selection method from gray-level histograms. IEEE Transactions on Systems, Man, and Cybernetics, 9(1), 62-66." },
+    "Donchyts2016": { "doi": "10.3390/rs8050386", "cite": "Donchyts, G., Schellekens, J., Winsemius, H., Eisemann, E., & van de Giesen, N. (2016). A 30 m resolution surface water mask including estimation of positional and thematic differences using Landsat 8, SRTM and OpenStreetMap: A case study in the Murray-Darling Basin, Australia. Remote Sensing, 8(5), 386." },
+    "Jones2019dswe": { "doi": "10.3390/rs11040374", "cite": "Jones, J. W. (2019). Improved automated detection of subpixel-scale inundation - Revised Dynamic Surface Water Extent (DSWE) partial surface water tests. Remote Sensing, 11(4), 374." },
+    "SalomonsonAppel2004": { "doi": "10.1016/j.rse.2003.10.016", "cite": "Salomonson, V. V., & Appel, I. (2004). Estimating fractional snow cover from MODIS using the normalized difference snow index. Remote Sensing of Environment, 89(3), 351-360." },
+    "Parajka2008": { "doi": "10.1029/2007WR006204", "cite": "Parajka, J., & Bloeschl, G. (2008). Spatio-temporal combination of MODIS images - potential for snow cover mapping. Water Resources Research, 44(3), W03406." },
+    "Gafurov2009": { "doi": "10.5194/hess-13-1361-2009", "cite": "Gafurov, A., & Bardossy, A. (2009). Cloud removal methodology from MODIS snow cover product. Hydrology and Earth System Sciences, 13(7), 1361-1373." },
+    "Holben1986": { "doi": "10.1080/01431168608948945", "cite": "Holben, B. N. (1986). Characteristics of maximum-value composite images from temporal AVHRR data. International Journal of Remote Sensing, 7(11), 1417-1434." },
+    "Roberts2017": { "doi": "10.1109/TGRS.2017.2723896", "cite": "Roberts, D., Mueller, N., & McIntyre, A. (2017). High-dimensional pixel composites from Earth observation time series. IEEE Transactions on Geoscience and Remote Sensing, 55(11), 6254-6264." },
+    "Snyder1987": { "doi": "10.3133/pp1395", "cite": "Snyder, J. P. (1987). Map projections: A working manual. U.S. Geological Survey Professional Paper 1395." }
+  },
+  "familyGuidance": {
+    "rs_products": [
+      "Report for every image product: collection, dates, cloud filter, mask flags, scale and offset, grid resolution and CRS, clear observations per pixel, and the index formula and bands.",
+      "Mixing sensors (Landsat 5/7 with 8/9, Landsat with Sentinel-2) shifts index values; check consistency on overlapping dates before trend work."
+    ],
+    "dem": [
+      "Terrain: report DEM product and resolution, conditioning, flow algorithm and stream threshold."
+    ]
+  }
+}

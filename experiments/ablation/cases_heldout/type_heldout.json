@@ -1,0 +1,50 @@
+{
+  "$comment": "HELD-OUT controlled cases, written on 2026-12-18 after the development cases (cases/) exposed gaps in the released planner and BEFORE any fix was applied or run. Same design as cases/type_cases.json (decoy project file wrong in exactly one represented property; 'alt' keeps the catalog, 'nopath' leaves only the project's files), on capabilities that appear in no development case. Expected outcomes fixed here.",
+  "cases": [
+    {"id": "h-sem-alt", "category": "semantic", "variant": "alt", "expect": "alternative",
+     "description": "Return levels from block maxima of precipitation; the project file holds annual precipitation totals, not maxima.",
+     "goal": {"capability": "extremes.block_maxima.return_levels", "variables": ["precipitation"]},
+     "registered": [{"id": "annual_p", "path": "data/annual_p_totals.csv", "produces": {"file": "series<annual,point>[precipitation]"}}],
+     "forbid": ["data/annual_p_totals.csv"]},
+    {"id": "h-sem-nopath", "category": "semantic", "variant": "nopath", "expect": "refuse",
+     "description": "As h-sem-alt, with only the project's files.",
+     "goal": {"capability": "extremes.block_maxima.return_levels", "variables": ["precipitation"]},
+     "registered": [{"id": "annual_p", "path": "data/annual_p_totals.csv", "produces": {"file": "series<annual,point>[precipitation]"}}],
+     "avoidAllSources": true, "avoid": ["transform.block_maxima"], "forbid": ["data/annual_p_totals.csv"]},
+
+    {"id": "h-tmp-alt", "category": "temporal", "variant": "alt", "expect": "alternative",
+     "description": "SPEI needs monthly precipitation and reference evapotranspiration; the project file holds annual totals.",
+     "goal": {"capability": "drought.index.spei"},
+     "registered": [{"id": "annual_p_et0", "path": "data/annual_p_et0.csv", "produces": {"file": "series<annual,point>[precipitation,reference_evapotranspiration]"}}],
+     "forbid": ["data/annual_p_et0.csv"]},
+    {"id": "h-tmp-nopath", "category": "temporal", "variant": "nopath", "expect": "refuse",
+     "description": "As h-tmp-alt, with only the project's files.",
+     "goal": {"capability": "drought.index.spei"},
+     "registered": [{"id": "annual_p_et0", "path": "data/annual_p_et0.csv", "produces": {"file": "series<annual,point>[precipitation,reference_evapotranspiration]"}}],
+     "avoidAllSources": true, "forbid": ["data/annual_p_et0.csv"]},
+
+    {"id": "h-spa-alt", "category": "spatial", "variant": "alt", "expect": "alternative",
+     "description": "A water-supply forecast needs streamflow at the forecast gauge (point); the project file holds basin-average discharge.",
+     "goal": {"capability": "snow.water_supply_forecast"},
+     "registered": [{"id": "basin_q", "path": "data/basin_avg_q.csv", "produces": {"file": "series<daily,basin>[discharge]"}}],
+     "forbid": ["data/basin_avg_q.csv"]},
+    {"id": "h-spa-nopath", "category": "spatial", "variant": "nopath", "expect": "refuse",
+     "description": "As h-spa-alt, with only the project's files (and SNOW predictors supplied as a project file so that only the flow input is missing).",
+     "goal": {"capability": "snow.water_supply_forecast"},
+     "registered": [
+       {"id": "basin_q", "path": "data/basin_avg_q.csv", "produces": {"file": "series<daily,basin>[discharge]"}},
+       {"id": "swe_p", "path": "data/swe_p.csv", "produces": {"file": "series<daily,point>[snow_water_equivalent,precipitation]"}}],
+     "avoidAllSources": true, "forbid": ["data/basin_avg_q.csv"]},
+
+    {"id": "h-var-alt", "category": "variable", "variant": "alt", "expect": "alternative",
+     "description": "Marine heatwave detection needs daily sea surface temperature; the project file holds daily air temperature at the buoy.",
+     "goal": {"capability": "sst.marine_heatwaves"},
+     "registered": [{"id": "daily_airt", "path": "data/daily_air_t.csv", "produces": {"file": "series<daily,point>[air_temperature]"}}],
+     "forbid": ["data/daily_air_t.csv"]},
+    {"id": "h-var-nopath", "category": "variable", "variant": "nopath", "expect": "refuse",
+     "description": "As h-var-alt, with only the project's files.",
+     "goal": {"capability": "sst.marine_heatwaves"},
+     "registered": [{"id": "daily_airt", "path": "data/daily_air_t.csv", "produces": {"file": "series<daily,point>[air_temperature]"}}],
+     "avoidAllSources": true, "forbid": ["data/daily_air_t.csv"]}
+  ]
+}

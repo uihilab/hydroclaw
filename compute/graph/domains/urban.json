@@ -1583,6 +1583,7 @@
         "space": "Bellinge suburb of Odense, Denmark (combined and separate sewers, 9 outfalls)",
         "time": "Rain-gage file June 2010 - August 2021; model period as set in [OPTIONS]"
       },
+      "extent": { "bbox": [10.28, 55.31, 10.37, 55.36], "start": 2010, "end": 2021 },
       "access": {
         "protocol": "download",
         "url": "https://doi.org/10.11583/DTU.12513428.v2",
@@ -1609,6 +1610,7 @@
         "space": "Example development sites of the SWMM Applications Manual (site drainage, detention, LID, water quality, combined sewers)",
         "time": "Design storms and continuous rainfall shipped with each example"
       },
+      "extent": { "boxes": [], "note": "Hypothetical example sites: they serve no real study area unless preferred." },
       "access": {
         "protocol": "download",
         "url": "https://www.epa.gov/sites/default/files/2014-05/epaswmm5_apps_manual.zip",

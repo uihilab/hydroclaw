@@ -2451,6 +2451,7 @@
         "time": "late 1970s-present",
         "resolution": "daily (hourly available)"
       },
+      "extent": { "bbox": [-124.0, 35.0, -117.5, 42.0] },
       "access": {
         "protocol": "rest",
         "url": "https://cdec.water.ca.gov/dynamicapp/req/JSONDataServlet?Stations=TNY&SensorNums=3&dur_code=D&Start=2023-04-01&End=2023-04-02",
@@ -2590,6 +2591,7 @@
         "space": "All RGI 6.0 glaciers",
         "time": "2000-2020 (and 5- and 10-year sub-periods)"
       },
+      "extent": { "bbox": [-180, -90, 180, 90], "start": 2000, "end": 2020 },
       "access": {
         "protocol": "https",
         "url": "https://cluster.klima.uni-bremen.de/~oggm/geodetic_ref_mb/",

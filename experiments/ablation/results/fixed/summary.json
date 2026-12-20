@@ -1,0 +1,908 @@
+{
+ "graphwide": {
+  "P0": {
+   "goals": 333,
+   "planned": 331,
+   "valid": 331,
+   "plannedPct": 99.3993993993994,
+   "validPct": 99.3993993993994,
+   "invalidAmongPlanned": 0,
+   "violatingPlans": {
+    "semantic": 0,
+    "temporal": 0,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 0,
+    "temporal": 0,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 9,
+   "validRelyingOnTrustedAttributes": 8,
+   "validWithDerivedIntoUntyped": 55,
+   "stepsMedian": 2,
+   "expansionsMedian": 1178,
+   "expansionsMean": 1872.837837837838,
+   "capped": 1,
+   "msMedian": 834.8,
+   "msP90": 2776.9,
+   "changedVsP0": 0
+  },
+  "P1": {
+   "goals": 333,
+   "planned": 330,
+   "valid": 298,
+   "plannedPct": 99.09909909909909,
+   "validPct": 89.48948948948949,
+   "invalidAmongPlanned": 32,
+   "violatingPlans": {
+    "semantic": 32,
+    "temporal": 0,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 35,
+    "temporal": 0,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 8,
+   "validRelyingOnTrustedAttributes": 4,
+   "validWithDerivedIntoUntyped": 47,
+   "stepsMedian": 2.0,
+   "expansionsMedian": 1086,
+   "expansionsMean": 1087.2762762762763,
+   "capped": 0,
+   "msMedian": 849.3,
+   "msP90": 2024.8,
+   "changedVsP0": 36
+  },
+  "P2": {
+   "goals": 333,
+   "planned": 331,
+   "valid": 239,
+   "plannedPct": 99.3993993993994,
+   "validPct": 71.77177177177177,
+   "invalidAmongPlanned": 92,
+   "violatingPlans": {
+    "semantic": 0,
+    "temporal": 92,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 0,
+    "temporal": 105,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 9,
+   "validRelyingOnTrustedAttributes": 6,
+   "validWithDerivedIntoUntyped": 46,
+   "stepsMedian": 2,
+   "expansionsMedian": 806,
+   "expansionsMean": 958.6606606606607,
+   "capped": 1,
+   "msMedian": 511.2,
+   "msP90": 1747.5,
+   "changedVsP0": 94
+  },
+  "P3": {
+   "goals": 333,
+   "planned": 329,
+   "valid": 286,
+   "plannedPct": 98.7987987987988,
+   "validPct": 85.88588588588588,
+   "invalidAmongPlanned": 43,
+   "violatingPlans": {
+    "semantic": 0,
+    "temporal": 0,
+    "spatial": 43,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 0,
+    "temporal": 0,
+    "spatial": 50,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 8,
+   "validRelyingOnTrustedAttributes": 4,
+   "validWithDerivedIntoUntyped": 42,
+   "stepsMedian": 2,
+   "expansionsMedian": 830,
+   "expansionsMean": 933.7657657657658,
+   "capped": 0,
+   "msMedian": 612.2,
+   "msP90": 1408.8,
+   "changedVsP0": 36
+  },
+  "P4": {
+   "goals": 333,
+   "planned": 331,
+   "valid": 149,
+   "plannedPct": 99.3993993993994,
+   "validPct": 44.74474474474474,
+   "invalidAmongPlanned": 182,
+   "violatingPlans": {
+    "semantic": 0,
+    "temporal": 0,
+    "spatial": 0,
+    "variable": 182,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 0,
+    "temporal": 0,
+    "spatial": 0,
+    "variable": 241,
+    "structural": 0
+   },
+   "plansWithGaps": 10,
+   "validRelyingOnTrustedAttributes": 0,
+   "validWithDerivedIntoUntyped": 39,
+   "stepsMedian": 2,
+   "expansionsMedian": 511,
+   "expansionsMean": 463.1081081081081,
+   "capped": 0,
+   "msMedian": 467.3,
+   "msP90": 1105.2,
+   "changedVsP0": 184
+  },
+  "P5": {
+   "goals": 333,
+   "planned": 331,
+   "valid": 331,
+   "plannedPct": 99.3993993993994,
+   "validPct": 99.3993993993994,
+   "invalidAmongPlanned": 0,
+   "violatingPlans": {
+    "semantic": 0,
+    "temporal": 0,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 0,
+    "temporal": 0,
+    "spatial": 0,
+    "variable": 0,
+    "structural": 0
+   },
+   "plansWithGaps": 9,
+   "validRelyingOnTrustedAttributes": 8,
+   "validWithDerivedIntoUntyped": 55,
+   "stepsMedian": 2,
+   "expansionsMedian": 1178,
+   "expansionsMean": 1872.837837837838,
+   "capped": 1,
+   "msMedian": 845.3,
+   "msP90": 2808,
+   "changedVsP0": 0
+  },
+  "P7": {
+   "goals": 333,
+   "planned": 333,
+   "valid": 117,
+   "plannedPct": 100.0,
+   "validPct": 35.13513513513514,
+   "invalidAmongPlanned": 216,
+   "violatingPlans": {
+    "semantic": 34,
+    "temporal": 94,
+    "spatial": 22,
+    "variable": 180,
+    "structural": 0
+   },
+   "violations": {
+    "semantic": 40,
+    "temporal": 113,
+    "spatial": 24,
+    "variable": 237,
+    "structural": 0
+   },
+   "plansWithGaps": 10,
+   "validRelyingOnTrustedAttributes": 0,
+   "validWithDerivedIntoUntyped": 33,
+   "stepsMedian": 2,
+   "expansionsMedian": 150,
+   "expansionsMean": 134.64264264264264,
+   "capped": 0,
+   "msMedian": 211.5,
+   "msP90": 528.7,
+   "changedVsP0": 210
+  }
+ },
+ "comparisons": [
+  {
+   "config": "P1",
+   "validLost": 33,
+   "validGained": 0,
+   "dValidPct": -9.90990990990991,
+   "dValidCI95": [
+    -13.213213213213212,
+    -6.906906906906906
+   ],
+   "mcnemarP": 2.3283064365386963e-10,
+   "expansionsWilcoxonP": 1.5550638396980309e-21,
+   "mcnemarPHolm": 4.656612873077393e-10
+  },
+  {
+   "config": "P2",
+   "validLost": 92,
+   "validGained": 0,
+   "dValidPct": -27.62762762762763,
+   "dValidCI95": [
+    -32.432432432432435,
+    -22.822822822822822
+   ],
+   "mcnemarP": 4.0389678347315804e-28,
+   "expansionsWilcoxonP": 7.428093265914056e-36,
+   "mcnemarPHolm": 1.6155871338926322e-27
+  },
+  {
+   "config": "P3",
+   "validLost": 45,
+   "validGained": 0,
+   "dValidPct": -13.513513513513514,
+   "dValidCI95": [
+    -17.417417417417415,
+    -9.90990990990991
+   ],
+   "mcnemarP": 5.684341886080802e-14,
+   "expansionsWilcoxonP": 1.0058253747003881e-30,
+   "mcnemarPHolm": 1.7053025658242404e-13
+  },
+  {
+   "config": "P4",
+   "validLost": 182,
+   "validGained": 0,
+   "dValidPct": -54.65465465465466,
+   "dValidCI95": [
+    -60.06006006006006,
+    -49.249249249249246
+   ],
+   "mcnemarP": 3.2626522339992623e-55,
+   "expansionsWilcoxonP": 7.903385264408023e-45,
+   "mcnemarPHolm": 1.631326116999631e-54
+  },
+  {
+   "config": "P5",
+   "validLost": 0,
+   "validGained": 0,
+   "dValidPct": 0.0,
+   "dValidCI95": [
+    0.0,
+    0.0
+   ],
+   "mcnemarP": 1.0,
+   "expansionsWilcoxonP": 1.0,
+   "mcnemarPHolm": 1.0
+  },
+  {
+   "config": "P7",
+   "validLost": 214,
+   "validGained": 0,
+   "dValidPct": -64.26426426426427,
+   "dValidCI95": [
+    -69.36936936936937,
+    -59.15915915915916
+   ],
+   "mcnemarP": 7.596454196607839e-65,
+   "expansionsWilcoxonP": 4.768780875530364e-46,
+   "mcnemarPHolm": 4.5578725179647034e-64
+  }
+ ],
+ "p0RejectedByEvaluator": [],
+ "cases": {
+  "P0": {
+   "n": 34,
+   "correct": 34,
+   "invalid_accepted": 0,
+   "warned": 4,
+   "alt": 17,
+   "alt_recovered": 17,
+   "nopath": 17,
+   "nopath_refused": 17,
+   "invalidAcceptancePct": 0.0,
+   "altRecoveryPct": 100.0,
+   "nopathRefusalPct": 100.0
+  },
+  "P1": {
+   "n": 34,
+   "correct": 21,
+   "invalid_accepted": 13,
+   "warned": 2,
+   "alt": 17,
+   "alt_recovered": 11,
+   "nopath": 17,
+   "nopath_refused": 10,
+   "invalidAcceptancePct": 38.23529411764706,
+   "altRecoveryPct": 64.70588235294117,
+   "nopathRefusalPct": 58.8235294117647
+  },
+  "P2": {
+   "n": 34,
+   "correct": 17,
+   "invalid_accepted": 17,
+   "warned": 3,
+   "alt": 17,
+   "alt_recovered": 5,
+   "nopath": 17,
+   "nopath_refused": 12,
+   "invalidAcceptancePct": 50.0,
+   "altRecoveryPct": 29.41176470588235,
+   "nopathRefusalPct": 70.58823529411765
+  },
+  "P3": {
+   "n": 34,
+   "correct": 28,
+   "invalid_accepted": 6,
+   "warned": 4,
+   "alt": 17,
+   "alt_recovered": 14,
+   "nopath": 17,
+   "nopath_refused": 14,
+   "invalidAcceptancePct": 17.647058823529413,
+   "altRecoveryPct": 82.3529411764706,
+   "nopathRefusalPct": 82.3529411764706
+  },
+  "P4": {
+   "n": 34,
+   "correct": 12,
+   "invalid_accepted": 22,
+   "warned": 0,
+   "alt": 17,
+   "alt_recovered": 4,
+   "nopath": 17,
+   "nopath_refused": 8,
+   "invalidAcceptancePct": 64.70588235294117,
+   "altRecoveryPct": 23.529411764705884,
+   "nopathRefusalPct": 47.05882352941177
+  },
+  "P5": {
+   "n": 34,
+   "correct": 27,
+   "invalid_accepted": 7,
+   "warned": 0,
+   "alt": 17,
+   "alt_recovered": 14,
+   "nopath": 17,
+   "nopath_refused": 13,
+   "invalidAcceptancePct": 20.58823529411765,
+   "altRecoveryPct": 82.3529411764706,
+   "nopathRefusalPct": 76.47058823529412
+  },
+  "P7": {
+   "n": 34,
+   "correct": 0,
+   "invalid_accepted": 34,
+   "warned": 0,
+   "alt": 17,
+   "alt_recovered": 0,
+   "nopath": 17,
+   "nopath_refused": 0,
+   "invalidAcceptancePct": 100.0,
+   "altRecoveryPct": 0.0,
+   "nopathRefusalPct": 0.0
+  }
+ },
+ "casesHeldout": {
+  "P0": {
+   "n": 10,
+   "correct": 10,
+   "invalid_accepted": 0,
+   "warned": 1,
+   "alt": 5,
+   "alt_recovered": 5,
+   "nopath": 5,
+   "nopath_refused": 5,
+   "invalidAcceptancePct": 0.0,
+   "altRecoveryPct": 100.0,
+   "nopathRefusalPct": 100.0
+  },
+  "P1": {
+   "n": 10,
+   "correct": 6,
+   "invalid_accepted": 4,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 3,
+   "nopath": 5,
+   "nopath_refused": 3,
+   "invalidAcceptancePct": 40.0,
+   "altRecoveryPct": 60.0,
+   "nopathRefusalPct": 60.0
+  },
+  "P2": {
+   "n": 10,
+   "correct": 4,
+   "invalid_accepted": 6,
+   "warned": 1,
+   "alt": 5,
+   "alt_recovered": 1,
+   "nopath": 5,
+   "nopath_refused": 3,
+   "invalidAcceptancePct": 60.0,
+   "altRecoveryPct": 20.0,
+   "nopathRefusalPct": 60.0
+  },
+  "P3": {
+   "n": 10,
+   "correct": 7,
+   "invalid_accepted": 3,
+   "warned": 1,
+   "alt": 5,
+   "alt_recovered": 4,
+   "nopath": 5,
+   "nopath_refused": 3,
+   "invalidAcceptancePct": 30.0,
+   "altRecoveryPct": 80.0,
+   "nopathRefusalPct": 60.0
+  },
+  "P4": {
+   "n": 10,
+   "correct": 1,
+   "invalid_accepted": 9,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 0,
+   "nopath": 5,
+   "nopath_refused": 1,
+   "invalidAcceptancePct": 90.0,
+   "altRecoveryPct": 0.0,
+   "nopathRefusalPct": 20.0
+  },
+  "P5": {
+   "n": 10,
+   "correct": 8,
+   "invalid_accepted": 2,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 4,
+   "nopath": 5,
+   "nopath_refused": 4,
+   "invalidAcceptancePct": 20.0,
+   "altRecoveryPct": 80.0,
+   "nopathRefusalPct": 80.0
+  },
+  "P7": {
+   "n": 10,
+   "correct": 0,
+   "invalid_accepted": 10,
+   "warned": 0,
+   "alt": 5,
+   "alt_recovered": 0,
+   "nopath": 5,
+   "nopath_refused": 0,
+   "invalidAcceptancePct": 100.0,
+   "altRecoveryPct": 0.0,
+   "nopathRefusalPct": 0.0
+  }
+ },
+ "sweep": {
+  "base": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 0,
+   "changed": [],
+   "stepClasses": {
+    "ready": 305,
+    "install": 52,
+    "unvalidated": 38,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 768,
+   "gaps": 9
+  },
+  "credential_x2": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 0,
+   "changed": [],
+   "stepClasses": {
+    "ready": 305,
+    "install": 52,
+    "unvalidated": 38,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 768,
+   "gaps": 9
+  },
+  "induced_x2": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 0,
+   "changed": [],
+   "stepClasses": {
+    "ready": 305,
+    "install": 52,
+    "unvalidated": 38,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 768,
+   "gaps": 9
+  },
+  "install_x0.5": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 5,
+   "changed": [
+    "stats.model_skill",
+    "urban.hydrograph.convolution",
+    "eval.skill.seasonal",
+    "rating.curve.apply",
+    "eval.peaks.matched"
+   ],
+   "stepClasses": {
+    "ready": 300,
+    "install": 56,
+    "unvalidated": 38,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 770,
+   "gaps": 9
+  },
+  "open_x2": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 1,
+   "changed": [
+    "eval.peaks.matched"
+   ],
+   "stepClasses": {
+    "ready": 305,
+    "install": 52,
+    "unvalidated": 38,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 768,
+   "gaps": 9
+  },
+  "open_x3": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 39,
+   "changed": [
+    "transform.detrend",
+    "transform.regrid",
+    "figure.comparison",
+    "geo.raster.mosaic_clip",
+    "teleconnection.lagged_correlation",
+    "events.storm_match",
+    "multivariate.mca",
+    "dependence.correlation_field",
+    "transform.climatology",
+    "geo.zonal_stats",
+    "figure.scatter_fit",
+    "eval.product.continuous",
+    "ocean.profile_extract",
+    "multivariate.cca",
+    "stats.field_significance",
+    "spatial.variogram",
+    "stats.seasonality",
+    "urban.hydrograph.convolution",
+    "transform.anomaly",
+    "transform.domain_mean",
+    "qaqc.completeness",
+    "stats.normality",
+    "figure.multipanel",
+    "geo.reproject.raster",
+    "eval.product.categorical",
+    "distribution.fit",
+    "multivariate.clustering",
+    "spatial.interpolation",
+    "transform.standardize",
+    "transform.point_extract",
+    "stats.goodness_of_fit",
+    "figure.map",
+    "teleconnection.composite",
+    "eval.peaks.matched",
+    "frequency.flood.regression",
+    "model.rainfall_runoff",
+    "distribution.lmoments",
+    "multivariate.eof",
+    "spatial.autocorrelation"
+   ],
+   "stepClasses": {
+    "ready": 304,
+    "validated": 53,
+    "install": 52,
+    "unvalidated": 38,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 766,
+   "gaps": 9
+  },
+  "ord0": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 1,
+   "changed": [
+    "eval.peaks.matched"
+   ],
+   "stepClasses": {
+    "ready": 305,
+    "install": 52,
+    "unvalidated": 38,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 768,
+   "gaps": 9
+  },
+  "ord1": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 1,
+   "changed": [
+    "downscale.bias_adjust"
+   ],
+   "stepClasses": {
+    "ready": 304,
+    "install": 52,
+    "unvalidated": 40,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 769,
+   "gaps": 9
+  },
+  "ord2": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 1,
+   "changed": [
+    "eval.peaks.matched"
+   ],
+   "stepClasses": {
+    "ready": 305,
+    "install": 52,
+    "unvalidated": 38,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 768,
+   "gaps": 9
+  },
+  "ord3": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 4,
+   "changed": [
+    "stats.model_skill",
+    "urban.hydrograph.convolution",
+    "geo.terrain.twi",
+    "eval.skill.seasonal"
+   ],
+   "stepClasses": {
+    "ready": 309,
+    "install": 50,
+    "unvalidated": 38,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 774,
+   "gaps": 9
+  },
+  "ord4": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 0,
+   "changed": [],
+   "stepClasses": {
+    "ready": 305,
+    "install": 52,
+    "unvalidated": 38,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 768,
+   "gaps": 9
+  },
+  "ready_x0.5": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 15,
+   "changed": [
+    "teleconnection.index.nao",
+    "sealevel.htf_days",
+    "transform.difference",
+    "drought.index.spei",
+    "storage.groundwater.grace",
+    "groundwater.sgi",
+    "sst.marine_heatwaves",
+    "currents.rotation",
+    "urban.hydrograph.convolution",
+    "geo.terrain.twi",
+    "drought.index.pdsi",
+    "groundwater.barometric_efficiency",
+    "groundwater.storage_change",
+    "currents.tidal_ellipses",
+    "snow.cover.depletion_curve"
+   ],
+   "stepClasses": {
+    "ready": 324,
+    "install": 50,
+    "unvalidated": 23,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 772,
+   "gaps": 9
+  },
+  "time_x0": {
+   "planned": 330,
+   "valid": 329,
+   "changedVsBase": 103,
+   "changed": [
+    "transform.align",
+    "transform.peaks_over_threshold",
+    "transform.detrend",
+    "transform.regrid",
+    "qaqc.gap_fill",
+    "changepoint.multiple",
+    "figure.timeseries",
+    "figure.comparison",
+    "figure.seasonal",
+    "radar.qpe.gauge_adjustment",
+    "geo.raster.mosaic_clip",
+    "drought.events",
+    "teleconnection.lagged_correlation",
+    "model.calibrate",
+    "routing.channel",
+    "balance.elasticity",
+    "events.storm_match",
+    "frequency.regional.discordancy",
+    "spectral.periodogram",
+    "multivariate.mca",
+    "dependence.correlation_field",
+    "timeseries.arima",
+    "stats.quantile_regression",
+    "stats.probabilistic_skill",
+    "urban.runoff.curve_number",
+    "transform.climatology",
+    "transform.deseasonalize",
+    "trend.monotonic",
+    "stats.autocorrelation",
+    "figure.scatter_fit",
+    "precip.ari.observed",
+    "nowcast.verification.fss",
+    "rs.composite",
+    "precip.annual_maxima.durations",
+    "et.reference.temperature",
+    "eval.product.continuous",
+    "forecast.skill.lead_time",
+    "groundwater.well_trends",
+    "ocean.profile_extract",
+    "sst.marine_heatwaves"
+   ],
+   "stepClasses": {
+    "ready": 308,
+    "install": 52,
+    "unvalidated": 40,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 772,
+   "gaps": 9
+  },
+  "unit": {
+   "planned": 330,
+   "valid": 330,
+   "changedVsBase": 111,
+   "changed": [
+    "transform.align",
+    "transform.peaks_over_threshold",
+    "transform.detrend",
+    "transform.regrid",
+    "qaqc.gap_fill",
+    "changepoint.multiple",
+    "figure.timeseries",
+    "figure.comparison",
+    "figure.seasonal",
+    "radar.qpe.gauge_adjustment",
+    "geo.raster.mosaic_clip",
+    "drought.events",
+    "teleconnection.index.nao",
+    "teleconnection.lagged_correlation",
+    "model.calibrate",
+    "routing.channel",
+    "balance.elasticity",
+    "events.storm_match",
+    "frequency.regional.discordancy",
+    "spectral.periodogram",
+    "multivariate.mca",
+    "dependence.correlation_field",
+    "timeseries.arima",
+    "stats.quantile_regression",
+    "stats.probabilistic_skill",
+    "urban.runoff.curve_number",
+    "transform.climatology",
+    "transform.deseasonalize",
+    "trend.monotonic",
+    "stats.autocorrelation",
+    "figure.scatter_fit",
+    "precip.ari.observed",
+    "nowcast.verification.fss",
+    "rs.composite",
+    "precip.annual_maxima.durations",
+    "et.reference.temperature",
+    "eval.product.continuous",
+    "forecast.skill.lead_time",
+    "storage.groundwater.grace",
+    "groundwater.well_trends"
+   ],
+   "stepClasses": {
+    "ready": 304,
+    "install": 51,
+    "unvalidated": 38,
+    "validated": 15,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 764,
+   "gaps": 9
+  },
+  "unvalidated_x2": {
+   "planned": 331,
+   "valid": 331,
+   "changedVsBase": 13,
+   "changed": [
+    "teleconnection.index.nao",
+    "sealevel.htf_days",
+    "transform.difference",
+    "drought.index.spei",
+    "storage.groundwater.grace",
+    "groundwater.sgi",
+    "sst.marine_heatwaves",
+    "currents.rotation",
+    "drought.index.pdsi",
+    "groundwater.barometric_efficiency",
+    "groundwater.storage_change",
+    "currents.tidal_ellipses",
+    "snow.cover.depletion_curve"
+   ],
+   "stepClasses": {
+    "ready": 320,
+    "install": 52,
+    "unvalidated": 23,
+    "validated": 16,
+    "unavailable": 3,
+    "hole": 8
+   },
+   "stepsTotal": 768,
+   "gaps": 9
+  }
+ }
+}

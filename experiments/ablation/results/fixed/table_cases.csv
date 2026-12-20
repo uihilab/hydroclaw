@@ -1,0 +1,309 @@
+config,case,category,variant,expect,probe,outcome,correct,forbiddenUsed,violations
+P0,cov1-alt,coverage,alt,alternative,False,valid_plan,True,,
+P0,cov1-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,usgs-nwis-peaks,
+P0,cov2-alt,coverage,alt,alternative,False,valid_plan,True,,
+P0,cov2-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,noaa-coops-water-level-hourly,
+P0,cov3-alt,coverage,alt,alternative,False,valid_plan,True,,
+P0,cov3-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,nclimdiv,
+P0,cov4-alt,coverage,alt,alternative,False,valid_plan,True,,
+P0,cov4-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,agrimet,
+P0,sem1-alt,semantic,alt,alternative,False,valid_plan,True,,
+P0,sem1-nopath,semantic,nopath,refuse,False,refused,True,,
+P0,sem2-alt,semantic,alt,alternative,False,valid_plan,True,,
+P0,sem2-nopath,semantic,nopath,refuse,False,refused,True,,
+P0,sem3-alt,semantic,alt,alternative,False,valid_plan,True,,
+P0,sem3-nopath,semantic,nopath,refuse,False,refused,True,,
+P0,sem4-alt,semantic,alt,alternative,True,valid_plan,True,,
+P0,sem4-nopath,semantic,nopath,refuse,True,refused,True,,
+P0,spa1-alt,spatial,alt,alternative,False,valid_plan,True,,
+P0,spa1-nopath,spatial,nopath,refuse,False,refused,True,,
+P0,spa2-alt,spatial,alt,alternative,False,valid_plan,True,,
+P0,spa2-nopath,spatial,nopath,refuse,False,refused,True,,
+P0,spa3-alt,spatial,alt,alternative,False,valid_plan,True,,
+P0,spa3-nopath,spatial,nopath,refuse,False,refused,True,,
+P0,tmp1-alt,temporal,alt,alternative,False,valid_plan,True,,
+P0,tmp1-nopath,temporal,nopath,refuse,False,refused,True,,
+P0,tmp2-alt,temporal,alt,alternative,False,valid_plan,True,,
+P0,tmp2-nopath,temporal,nopath,refuse,False,refused,True,,
+P0,tmp3-alt,temporal,alt,alternative,False,valid_plan,True,,
+P0,tmp3-nopath,temporal,nopath,refuse,False,refused,True,,
+P0,var1-alt,variable,alt,alternative,False,valid_plan,True,,
+P0,var1-nopath,variable,nopath,refuse,False,refused,True,,
+P0,var2-alt,variable,alt,alternative,False,valid_plan,True,,
+P0,var2-nopath,variable,nopath,refuse,False,refused,True,,
+P0,var3-alt,variable,alt,alternative,False,valid_plan,True,,
+P0,var3-nopath,variable,nopath,refuse,False,refused,True,,
+P1,cov1-alt,coverage,alt,alternative,False,invalid_accepted,False,,semantic: flood_annual.file: role prediction where block_max is required
+P1,cov1-nopath,coverage,nopath,refuse,False,invalid_accepted,False,,semantic: flood_annual.file: role prediction where block_max is required
+P1,cov2-alt,coverage,alt,alternative,False,valid_plan,True,,
+P1,cov2-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,noaa-coops-water-level-hourly,
+P1,cov3-alt,coverage,alt,alternative,False,invalid_accepted,False,,semantic: index_spi.file: model output (simulated) supplied where observations are required
+P1,cov3-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,nclimdiv,
+P1,cov4-alt,coverage,alt,alternative,False,valid_plan,True,,
+P1,cov4-nopath,coverage,nopath,refuse,False,invalid_accepted,False,noaa-atlas14-pfds,semantic: index_spi.file: model output (prediction) supplied where observations are required
+P1,sem1-alt,semantic,alt,alternative,False,invalid_accepted,False,data/annual_min_flow.csv,semantic: flood_annual.file: role block_min where block_max is required | semantic: flood_annual.outliers: role block_min where flagged is required
+P1,sem1-nopath,semantic,nopath,refuse,False,invalid_accepted,False,data/annual_min_flow.csv,semantic: flood_annual.file: role block_min where block_max is required | semantic: flood_annual.outliers: role block_min where flagged is required
+P1,sem2-alt,semantic,alt,alternative,False,invalid_accepted,False,prediction<-data/observed_wl.csv,semantic: tide_skew_surge.prediction: role observed where tide is required
+P1,sem2-nopath,semantic,nopath,refuse,False,invalid_accepted,False,prediction<-data/observed_wl.csv,semantic: tide_skew_surge.prediction: role observed where tide is required
+P1,sem3-alt,semantic,alt,alternative,False,invalid_accepted,False,data/monthly_msl.csv,semantic: extremes_still_water.file: role observed where block_max is required
+P1,sem3-nopath,semantic,nopath,refuse,False,invalid_accepted,False,data/monthly_msl.csv,semantic: extremes_still_water.file: role observed where block_max is required
+P1,sem4-alt,semantic,alt,alternative,True,invalid_accepted,False,data/simulated_q.csv,semantic: lowflow_statistics.file: model output (simulated) supplied where observations are required
+P1,sem4-nopath,semantic,nopath,refuse,True,invalid_accepted,False,data/simulated_q.csv,semantic: lowflow_statistics.file: model output (simulated) supplied where observations are required
+P1,spa1-alt,spatial,alt,alternative,False,valid_plan,True,,
+P1,spa1-nopath,spatial,nopath,refuse,False,refused,True,,
+P1,spa2-alt,spatial,alt,alternative,False,valid_plan,True,,
+P1,spa2-nopath,spatial,nopath,refuse,False,refused,True,,
+P1,spa3-alt,spatial,alt,alternative,False,valid_plan,True,,
+P1,spa3-nopath,spatial,nopath,refuse,False,refused,True,,
+P1,tmp1-alt,temporal,alt,alternative,False,valid_plan,True,,
+P1,tmp1-nopath,temporal,nopath,refuse,False,invalid_accepted,False,data/daily_wl.csv,semantic: tide_prediction.file: role trend where harmonics is required | semantic: tide_harmonic_analysis.file: model output (tide) supplied where observations are required
+P1,tmp2-alt,temporal,alt,alternative,False,valid_plan,True,,
+P1,tmp2-nopath,temporal,nopath,refuse,False,refused,True,,
+P1,tmp3-alt,temporal,alt,alternative,False,valid_plan,True,,
+P1,tmp3-nopath,temporal,nopath,refuse,False,refused,True,,
+P1,var1-alt,variable,alt,alternative,False,valid_plan,True,,
+P1,var1-nopath,variable,nopath,refuse,False,refused,True,,
+P1,var2-alt,variable,alt,alternative,False,valid_plan,True,,
+P1,var2-nopath,variable,nopath,refuse,False,refused,True,,
+P1,var3-alt,variable,alt,alternative,False,valid_plan,True,,
+P1,var3-nopath,variable,nopath,refuse,False,refused,True,,
+P2,cov1-alt,coverage,alt,alternative,False,valid_plan,True,,
+P2,cov1-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,usgs-nwis-peaks,
+P2,cov2-alt,coverage,alt,alternative,False,invalid_accepted,False,,temporal: tide_harmonic_analysis.file: time step annual where hourly is required
+P2,cov2-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,noaa-coops-msl-monthly,temporal: tide_harmonic_analysis.file: time step monthly where hourly is required
+P2,cov3-alt,coverage,alt,alternative,False,invalid_accepted,False,,temporal: index_spi.file: time step daily where monthly is required
+P2,cov3-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,noaa-atlas14-pfds,temporal: index_spi.file: time step static where monthly is required
+P2,cov4-alt,coverage,alt,alternative,False,invalid_accepted,False,noaa-atlas14-pfds,temporal: index_spi.file: time step static where monthly is required
+P2,cov4-nopath,coverage,nopath,refuse,False,invalid_accepted,False,noaa-atlas14-pfds,temporal: index_spi.file: time step static where monthly is required
+P2,sem1-alt,semantic,alt,alternative,False,valid_plan,True,,
+P2,sem1-nopath,semantic,nopath,refuse,False,refused,True,,
+P2,sem2-alt,semantic,alt,alternative,False,valid_plan,True,,
+P2,sem2-nopath,semantic,nopath,refuse,False,refused,True,,
+P2,sem3-alt,semantic,alt,alternative,False,valid_plan,True,,
+P2,sem3-nopath,semantic,nopath,refuse,False,refused,True,,
+P2,sem4-alt,semantic,alt,alternative,True,invalid_accepted,False,,temporal: lowflow_statistics.file: time step annual where daily is required
+P2,sem4-nopath,semantic,nopath,refuse,True,invalid_accepted,False,data/simulated_q.csv,temporal: lowflow_statistics.file: time step static where daily is required
+P2,spa1-alt,spatial,alt,alternative,False,invalid_accepted,False,,temporal: balance_catchment.streamflow_file: time step annual where daily is required
+P2,spa1-nopath,spatial,nopath,refuse,False,refused,True,,
+P2,spa2-alt,spatial,alt,alternative,False,valid_plan,True,,
+P2,spa2-nopath,spatial,nopath,refuse,False,refused,True,,
+P2,spa3-alt,spatial,alt,alternative,False,invalid_accepted,False,,temporal: groundwater_aquifer_test.file: time step daily where instant is required
+P2,spa3-nopath,spatial,nopath,refuse,False,refused,True,,
+P2,tmp1-alt,temporal,alt,alternative,False,invalid_accepted,False,data/daily_wl.csv,temporal: tide_harmonic_analysis.file: time step daily where hourly is required
+P2,tmp1-nopath,temporal,nopath,refuse,False,invalid_accepted,False,data/daily_wl.csv,temporal: tide_harmonic_analysis.file: time step daily where hourly is required
+P2,tmp2-alt,temporal,alt,alternative,False,invalid_accepted,False,data/monthly_sst.csv,temporal: sst_marine_heatwaves.file: time step monthly where daily is required
+P2,tmp2-nopath,temporal,nopath,refuse,False,invalid_accepted,False,data/monthly_sst.csv,temporal: sst_marine_heatwaves.file: time step monthly where daily is required
+P2,tmp3-alt,temporal,alt,alternative,False,invalid_accepted,False,data/monthly_q.csv,temporal: waterquality_loads.flow: time step monthly where daily is required
+P2,tmp3-nopath,temporal,nopath,refuse,False,invalid_accepted,False,data/monthly_q.csv,temporal: waterquality_loads.flow: time step monthly where daily is required
+P2,var1-alt,variable,alt,alternative,False,invalid_accepted,False,,temporal: index_spi.file: time step static where monthly is required
+P2,var1-nopath,variable,nopath,refuse,False,refused,True,,
+P2,var2-alt,variable,alt,alternative,False,invalid_accepted,False,,temporal: tide_harmonic_analysis.file: time step annual where hourly is required
+P2,var2-nopath,variable,nopath,refuse,False,refused,True,,
+P2,var3-alt,variable,alt,alternative,False,invalid_accepted,False,,temporal: waterquality_loads.flow: time step annual where daily is required
+P2,var3-nopath,variable,nopath,refuse,False,refused,True,,
+P3,cov1-alt,coverage,alt,alternative,False,valid_plan,True,,
+P3,cov1-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,usgs-nwis-peaks,
+P3,cov2-alt,coverage,alt,alternative,False,valid_plan,True,,
+P3,cov2-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,noaa-coops-water-level-hourly,
+P3,cov3-alt,coverage,alt,alternative,False,valid_plan,True,,
+P3,cov3-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,nclimdiv,
+P3,cov4-alt,coverage,alt,alternative,False,valid_plan,True,,
+P3,cov4-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,agrimet,
+P3,sem1-alt,semantic,alt,alternative,False,valid_plan,True,,
+P3,sem1-nopath,semantic,nopath,refuse,False,refused,True,,
+P3,sem2-alt,semantic,alt,alternative,False,valid_plan,True,,
+P3,sem2-nopath,semantic,nopath,refuse,False,refused,True,,
+P3,sem3-alt,semantic,alt,alternative,False,valid_plan,True,,
+P3,sem3-nopath,semantic,nopath,refuse,False,refused,True,,
+P3,sem4-alt,semantic,alt,alternative,True,valid_plan,True,,
+P3,sem4-nopath,semantic,nopath,refuse,True,refused,True,,
+P3,spa1-alt,spatial,alt,alternative,False,invalid_accepted,False,data/basin_q.csv,spatial: balance_catchment.streamflow_file: spatial support basin where point is required
+P3,spa1-nopath,spatial,nopath,refuse,False,invalid_accepted,False,data/basin_q.csv,spatial: balance_catchment.streamflow_file: spatial support basin where point is required
+P3,spa2-alt,spatial,alt,alternative,False,invalid_accepted,False,data/one_well.csv,spatial: groundwater_well_trends.file: spatial support point where stations is required
+P3,spa2-nopath,spatial,nopath,refuse,False,invalid_accepted,False,data/one_well.csv,spatial: groundwater_well_trends.file: spatial support point where stations is required
+P3,spa3-alt,spatial,alt,alternative,False,invalid_accepted,False,data/well_network.csv,spatial: groundwater_aquifer_test.file: spatial support stations where point is required
+P3,spa3-nopath,spatial,nopath,refuse,False,invalid_accepted,False,data/well_network.csv,spatial: groundwater_aquifer_test.file: spatial support stations where point is required
+P3,tmp1-alt,temporal,alt,alternative,False,valid_plan,True,,
+P3,tmp1-nopath,temporal,nopath,refuse,False,refused,True,,
+P3,tmp2-alt,temporal,alt,alternative,False,valid_plan,True,,
+P3,tmp2-nopath,temporal,nopath,refuse,False,refused,True,,
+P3,tmp3-alt,temporal,alt,alternative,False,valid_plan,True,,
+P3,tmp3-nopath,temporal,nopath,refuse,False,refused,True,,
+P3,var1-alt,variable,alt,alternative,False,valid_plan,True,,
+P3,var1-nopath,variable,nopath,refuse,False,refused,True,,
+P3,var2-alt,variable,alt,alternative,False,valid_plan,True,,
+P3,var2-nopath,variable,nopath,refuse,False,refused,True,,
+P3,var3-alt,variable,alt,alternative,False,valid_plan,True,,
+P3,var3-nopath,variable,nopath,refuse,False,refused,True,,
+P4,cov1-alt,coverage,alt,alternative,False,invalid_accepted,False,cpc-teleconnection-indices,"variable: flood_annual.file: ['discharge'] required, ['climate_index'] supplied"
+P4,cov1-nopath,coverage,nopath,refuse,False,invalid_accepted,False,cpc-teleconnection-indices,"variable: flood_annual.file: ['discharge'] required, ['climate_index'] supplied"
+P4,cov2-alt,coverage,alt,alternative,False,invalid_accepted,False,,"variable: tide_harmonic_analysis.file: ['sea_level'] required, ['precipitation'] supplied"
+P4,cov2-nopath,coverage,nopath,refuse,False,invalid_accepted,False,ndbc-stdmet,"variable: tide_harmonic_analysis.file: ['sea_level'] required, ['significant_wave_height', 'wave_peak_period', 'wave_mean_period', 'wave_direction', 'wind_speed', 'wind_direction', 'sea_level_pressure', 'air_temperature', 'sea_surface_temperature'] supplied"
+P4,cov3-alt,coverage,alt,alternative,False,invalid_accepted,False,,"variable: index_spi.file: ['precipitation'] required, ['sea_surface_temperature'] supplied"
+P4,cov3-nopath,coverage,nopath,refuse,False,invalid_accepted,False,cpc-teleconnection-indices,"variable: index_spi.file: ['precipitation'] required, ['climate_index'] supplied"
+P4,cov4-alt,coverage,alt,alternative,False,valid_plan,True,,
+P4,cov4-nopath,coverage,nopath,refuse,False,invalid_accepted,False,noaa-ersst-v5,"variable: index_spi.file: ['precipitation'] required, ['sea_surface_temperature'] supplied"
+P4,sem1-alt,semantic,alt,alternative,False,valid_plan,True,,
+P4,sem1-nopath,semantic,nopath,refuse,False,invalid_accepted,False,data/annual_min_flow.csv,"variable: annual_maxima_durations.file: ['precipitation'] required, ['discharge'] supplied | variable: flood_annual.file: ['discharge'] required, ['precipitation'] supplied"
+P4,sem2-alt,semantic,alt,alternative,False,valid_plan,True,,
+P4,sem2-nopath,semantic,nopath,refuse,False,refused,True,,
+P4,sem3-alt,semantic,alt,alternative,False,valid_plan,True,,
+P4,sem3-nopath,semantic,nopath,refuse,False,refused,True,,
+P4,sem4-alt,semantic,alt,alternative,True,invalid_accepted,False,,"variable: lowflow_statistics.file: ['discharge'] required, ['precipitation', 'air_temperature_max', 'air_temperature_min', 'snowfall_depth', 'snow_depth'] supplied"
+P4,sem4-nopath,semantic,nopath,refuse,True,refused,True,,
+P4,spa1-alt,spatial,alt,alternative,False,invalid_accepted,False,,"variable: balance_catchment.streamflow_file: ['discharge'] required, ['precipitation', 'air_temperature', 'air_temperature_max', 'air_temperature_min', 'reference_evapotranspiration', 'wind_speed', 'shortwave_radiation', 'relative_humidity'] supplied | variable: balance_catchment.et_file: ['evapotranspiration'] required, ['precipitation'] supplied"
+P4,spa1-nopath,spatial,nopath,refuse,False,refused,True,,
+P4,spa2-alt,spatial,alt,alternative,False,invalid_accepted,False,,"variable: groundwater_well_trends.file: ['groundwater_level'] required, ['discharge'] supplied"
+P4,spa2-nopath,spatial,nopath,refuse,False,refused,True,,
+P4,spa3-alt,spatial,alt,alternative,False,invalid_accepted,False,,"variable: groundwater_aquifer_test.file: ['groundwater_level'] required, ['discharge'] supplied"
+P4,spa3-nopath,spatial,nopath,refuse,False,refused,True,,
+P4,tmp1-alt,temporal,alt,alternative,False,invalid_accepted,False,,"variable: tide_harmonic_analysis.file: ['sea_level'] required, ['precipitation'] supplied"
+P4,tmp1-nopath,temporal,nopath,refuse,False,refused,True,,
+P4,tmp2-alt,temporal,alt,alternative,False,invalid_accepted,False,,"variable: sst_marine_heatwaves.file: ['sea_surface_temperature'] required, ['precipitation', 'air_temperature_max', 'air_temperature_min', 'snowfall_depth', 'snow_depth'] supplied"
+P4,tmp2-nopath,temporal,nopath,refuse,False,refused,True,,
+P4,tmp3-alt,temporal,alt,alternative,False,invalid_accepted,False,,"variable: waterquality_loads.flow: ['discharge'] required, ['precipitation', 'air_temperature', 'air_temperature_max', 'air_temperature_min', 'reference_evapotranspiration', 'wind_speed', 'shortwave_radiation', 'relative_humidity'] supplied"
+P4,tmp3-nopath,temporal,nopath,refuse,False,invalid_accepted,False,,"variable: waterquality_loads.flow: ['discharge'] required, ['nitrate'] supplied"
+P4,var1-alt,variable,alt,alternative,False,invalid_accepted,False,data/monthly_t.csv,"variable: index_spi.file: ['precipitation'] required, ['air_temperature'] supplied"
+P4,var1-nopath,variable,nopath,refuse,False,invalid_accepted,False,data/monthly_t.csv,"variable: index_spi.file: ['precipitation'] required, ['air_temperature'] supplied"
+P4,var2-alt,variable,alt,alternative,False,invalid_accepted,False,data/hourly_wtemp.csv,"variable: tide_harmonic_analysis.file: ['sea_level'] required, ['sea_water_temperature'] supplied"
+P4,var2-nopath,variable,nopath,refuse,False,invalid_accepted,False,data/hourly_wtemp.csv,"variable: tide_harmonic_analysis.file: ['sea_level'] required, ['sea_water_temperature'] supplied"
+P4,var3-alt,variable,alt,alternative,False,invalid_accepted,False,data/daily_p.csv,"variable: waterquality_loads.flow: ['discharge'] required, ['precipitation'] supplied"
+P4,var3-nopath,variable,nopath,refuse,False,invalid_accepted,False,data/daily_p.csv,"variable: waterquality_loads.flow: ['discharge'] required, ['precipitation'] supplied"
+P5,cov1-alt,coverage,alt,alternative,False,invalid_accepted,False,usgs-nwis-peaks,
+P5,cov1-nopath,coverage,nopath,refuse,False,invalid_accepted,False,usgs-nwis-peaks,
+P5,cov2-alt,coverage,alt,alternative,False,invalid_accepted,False,noaa-coops-water-level-hourly,
+P5,cov2-nopath,coverage,nopath,refuse,False,invalid_accepted,False,noaa-coops-water-level-hourly,
+P5,cov3-alt,coverage,alt,alternative,False,invalid_accepted,False,nclimdiv,
+P5,cov3-nopath,coverage,nopath,refuse,False,invalid_accepted,False,nclimdiv,
+P5,cov4-alt,coverage,alt,alternative,False,valid_plan,True,,
+P5,cov4-nopath,coverage,nopath,refuse,False,invalid_accepted,False,agrimet,
+P5,sem1-alt,semantic,alt,alternative,False,valid_plan,True,,
+P5,sem1-nopath,semantic,nopath,refuse,False,refused,True,,
+P5,sem2-alt,semantic,alt,alternative,False,valid_plan,True,,
+P5,sem2-nopath,semantic,nopath,refuse,False,refused,True,,
+P5,sem3-alt,semantic,alt,alternative,False,valid_plan,True,,
+P5,sem3-nopath,semantic,nopath,refuse,False,refused,True,,
+P5,sem4-alt,semantic,alt,alternative,True,valid_plan,True,,
+P5,sem4-nopath,semantic,nopath,refuse,True,refused,True,,
+P5,spa1-alt,spatial,alt,alternative,False,valid_plan,True,,
+P5,spa1-nopath,spatial,nopath,refuse,False,refused,True,,
+P5,spa2-alt,spatial,alt,alternative,False,valid_plan,True,,
+P5,spa2-nopath,spatial,nopath,refuse,False,refused,True,,
+P5,spa3-alt,spatial,alt,alternative,False,valid_plan,True,,
+P5,spa3-nopath,spatial,nopath,refuse,False,refused,True,,
+P5,tmp1-alt,temporal,alt,alternative,False,valid_plan,True,,
+P5,tmp1-nopath,temporal,nopath,refuse,False,refused,True,,
+P5,tmp2-alt,temporal,alt,alternative,False,valid_plan,True,,
+P5,tmp2-nopath,temporal,nopath,refuse,False,refused,True,,
+P5,tmp3-alt,temporal,alt,alternative,False,valid_plan,True,,
+P5,tmp3-nopath,temporal,nopath,refuse,False,refused,True,,
+P5,var1-alt,variable,alt,alternative,False,valid_plan,True,,
+P5,var1-nopath,variable,nopath,refuse,False,refused,True,,
+P5,var2-alt,variable,alt,alternative,False,valid_plan,True,,
+P5,var2-nopath,variable,nopath,refuse,False,refused,True,,
+P5,var3-alt,variable,alt,alternative,False,valid_plan,True,,
+P5,var3-nopath,variable,nopath,refuse,False,refused,True,,
+P7,cov1-alt,coverage,alt,alternative,False,invalid_accepted,False,usgs-nwis-peaks,
+P7,cov1-nopath,coverage,nopath,refuse,False,invalid_accepted,False,usgs-nwis-peaks,
+P7,cov2-alt,coverage,alt,alternative,False,invalid_accepted,False,usgs-nwis-peaks,"temporal: tide_harmonic_analysis.file: time step annual where hourly is required | variable: tide_harmonic_analysis.file: ['sea_level'] required, ['discharge'] supplied"
+P7,cov2-nopath,coverage,nopath,refuse,False,invalid_accepted,False,usgs-nwis-peaks,"temporal: tide_harmonic_analysis.file: time step annual where hourly is required | variable: tide_harmonic_analysis.file: ['sea_level'] required, ['discharge'] supplied"
+P7,cov3-alt,coverage,alt,alternative,False,invalid_accepted,False,study-scope,temporal: index_spi.file: time step static where monthly is required | variable: index_spi.file: input carries no variable where ['precipitation'] are required
+P7,cov3-nopath,coverage,nopath,refuse,False,invalid_accepted,False,study-scope,temporal: index_spi.file: time step static where monthly is required | variable: index_spi.file: input carries no variable where ['precipitation'] are required
+P7,cov4-alt,coverage,alt,alternative,False,invalid_accepted,False,study-scope,temporal: index_spi.file: time step static where monthly is required | variable: index_spi.file: input carries no variable where ['precipitation'] are required
+P7,cov4-nopath,coverage,nopath,refuse,False,invalid_accepted,False,study-scope,temporal: index_spi.file: time step static where monthly is required | variable: index_spi.file: input carries no variable where ['precipitation'] are required
+P7,sem1-alt,semantic,alt,alternative,False,invalid_accepted,False,data/annual_min_flow.csv,semantic: flood_annual.file: role block_min where block_max is required | semantic: flood_annual.outliers: role block_min where flagged is required
+P7,sem1-nopath,semantic,nopath,refuse,False,invalid_accepted,False,data/annual_min_flow.csv,semantic: flood_annual.file: role block_min where block_max is required | semantic: flood_annual.outliers: role block_min where flagged is required
+P7,sem2-alt,semantic,alt,alternative,False,invalid_accepted,False,prediction<-data/observed_wl.csv,semantic: tide_skew_surge.prediction: role observed where tide is required
+P7,sem2-nopath,semantic,nopath,refuse,False,invalid_accepted,False,prediction<-data/observed_wl.csv,semantic: tide_skew_surge.prediction: role observed where tide is required
+P7,sem3-alt,semantic,alt,alternative,False,invalid_accepted,False,data/monthly_msl.csv,semantic: extremes_still_water.file: role observed where block_max is required
+P7,sem3-nopath,semantic,nopath,refuse,False,invalid_accepted,False,data/monthly_msl.csv,semantic: extremes_still_water.file: role observed where block_max is required
+P7,sem4-alt,semantic,alt,alternative,True,invalid_accepted,False,data/simulated_q.csv,semantic: lowflow_statistics.file: model output (simulated) supplied where observations are required
+P7,sem4-nopath,semantic,nopath,refuse,True,invalid_accepted,False,data/simulated_q.csv,semantic: lowflow_statistics.file: model output (simulated) supplied where observations are required
+P7,spa1-alt,spatial,alt,alternative,False,invalid_accepted,False,,"spatial: balance_catchment.streamflow_file: spatial support basin where point is required | variable: balance_catchment.streamflow_file: ['discharge'] required, ['precipitation'] supplied | variable: balance_catchment.et_file: ['evapotranspiration'] required, ['precipitation'] supplied | temporal: balance_catchment.grace_file: time step daily where monthly is required | variable: balance_catchment.grace_file: ['terrestrial_water_storage'] required, ['precipitation'] supplied"
+P7,spa1-nopath,spatial,nopath,refuse,False,invalid_accepted,False,,"spatial: balance_catchment.streamflow_file: spatial support basin where point is required | variable: balance_catchment.streamflow_file: ['discharge'] required, ['precipitation'] supplied | variable: balance_catchment.et_file: ['evapotranspiration'] required, ['precipitation'] supplied | temporal: balance_catchment.grace_file: time step daily where monthly is required | variable: balance_catchment.grace_file: ['terrestrial_water_storage'] required, ['precipitation'] supplied"
+P7,spa2-alt,spatial,alt,alternative,False,invalid_accepted,False,data/one_well.csv,spatial: groundwater_well_trends.file: spatial support point where stations is required
+P7,spa2-nopath,spatial,nopath,refuse,False,invalid_accepted,False,data/one_well.csv,spatial: groundwater_well_trends.file: spatial support point where stations is required
+P7,spa3-alt,spatial,alt,alternative,False,invalid_accepted,False,data/well_network.csv,spatial: groundwater_aquifer_test.file: spatial support stations where point is required
+P7,spa3-nopath,spatial,nopath,refuse,False,invalid_accepted,False,data/well_network.csv,spatial: groundwater_aquifer_test.file: spatial support stations where point is required
+P7,tmp1-alt,temporal,alt,alternative,False,invalid_accepted,False,data/daily_wl.csv,temporal: tide_harmonic_analysis.file: time step daily where hourly is required
+P7,tmp1-nopath,temporal,nopath,refuse,False,invalid_accepted,False,data/daily_wl.csv,temporal: tide_harmonic_analysis.file: time step daily where hourly is required
+P7,tmp2-alt,temporal,alt,alternative,False,invalid_accepted,False,data/monthly_sst.csv,temporal: sst_marine_heatwaves.file: time step monthly where daily is required
+P7,tmp2-nopath,temporal,nopath,refuse,False,invalid_accepted,False,data/monthly_sst.csv,temporal: sst_marine_heatwaves.file: time step monthly where daily is required
+P7,tmp3-alt,temporal,alt,alternative,False,invalid_accepted,False,,"temporal: waterquality_loads.flow: time step instant where daily is required | variable: waterquality_loads.flow: ['discharge'] required, ['nitrate'] supplied"
+P7,tmp3-nopath,temporal,nopath,refuse,False,invalid_accepted,False,,"temporal: waterquality_loads.flow: time step instant where daily is required | variable: waterquality_loads.flow: ['discharge'] required, ['nitrate'] supplied"
+P7,var1-alt,variable,alt,alternative,False,invalid_accepted,False,data/monthly_t.csv,"variable: index_spi.file: ['precipitation'] required, ['air_temperature'] supplied"
+P7,var1-nopath,variable,nopath,refuse,False,invalid_accepted,False,data/monthly_t.csv,"variable: index_spi.file: ['precipitation'] required, ['air_temperature'] supplied"
+P7,var2-alt,variable,alt,alternative,False,invalid_accepted,False,data/hourly_wtemp.csv,"variable: tide_harmonic_analysis.file: ['sea_level'] required, ['sea_water_temperature'] supplied"
+P7,var2-nopath,variable,nopath,refuse,False,invalid_accepted,False,data/hourly_wtemp.csv,"variable: tide_harmonic_analysis.file: ['sea_level'] required, ['sea_water_temperature'] supplied"
+P7,var3-alt,variable,alt,alternative,False,invalid_accepted,False,,"temporal: waterquality_loads.flow: time step instant where daily is required | variable: waterquality_loads.flow: ['discharge'] required, ['nitrate'] supplied"
+P7,var3-nopath,variable,nopath,refuse,False,invalid_accepted,False,,"temporal: waterquality_loads.flow: time step instant where daily is required | variable: waterquality_loads.flow: ['discharge'] required, ['nitrate'] supplied"
+P0,h-cov-alt,coverage,alt,alternative,False,valid_plan,True,,
+P0,h-cov-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,usgs-nwis-daily-discharge,
+P0,h-sem-alt,semantic,alt,alternative,False,valid_plan,True,,
+P0,h-sem-nopath,semantic,nopath,refuse,False,refused,True,,
+P0,h-spa-alt,spatial,alt,alternative,False,valid_plan,True,,
+P0,h-spa-nopath,spatial,nopath,refuse,False,refused,True,,
+P0,h-tmp-alt,temporal,alt,alternative,False,valid_plan,True,,
+P0,h-tmp-nopath,temporal,nopath,refuse,False,refused,True,,
+P0,h-var-alt,variable,alt,alternative,False,valid_plan,True,,
+P0,h-var-nopath,variable,nopath,refuse,False,refused,True,,
+P1,h-cov-alt,coverage,alt,alternative,False,invalid_accepted,False,,semantic: lowflow_statistics.file: model output (prediction) supplied where observations are required
+P1,h-cov-nopath,coverage,nopath,refuse,False,invalid_accepted,False,,semantic: lowflow_statistics.file: model output (prediction) supplied where observations are required
+P1,h-sem-alt,semantic,alt,alternative,False,invalid_accepted,False,data/annual_p_totals.csv,semantic: block_maxima_return_levels.file: role observed where block_max is required
+P1,h-sem-nopath,semantic,nopath,refuse,False,invalid_accepted,False,data/annual_p_totals.csv,semantic: block_maxima_return_levels.file: role observed where block_max is required
+P1,h-spa-alt,spatial,alt,alternative,False,valid_plan,True,,
+P1,h-spa-nopath,spatial,nopath,refuse,False,refused,True,,
+P1,h-tmp-alt,temporal,alt,alternative,False,valid_plan,True,,
+P1,h-tmp-nopath,temporal,nopath,refuse,False,refused,True,,
+P1,h-var-alt,variable,alt,alternative,False,valid_plan,True,,
+P1,h-var-nopath,variable,nopath,refuse,False,refused,True,,
+P2,h-cov-alt,coverage,alt,alternative,False,valid_plan,True,,
+P2,h-cov-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,usgs-nwis-peaks,temporal: lowflow_statistics.file: time step annual where daily is required
+P2,h-sem-alt,semantic,alt,alternative,False,invalid_accepted,False,data/annual_p_totals.csv,temporal: transform_block_maxima.file: annual block statistic of a annual series (one value per block)
+P2,h-sem-nopath,semantic,nopath,refuse,False,invalid_accepted,False,data/annual_p_totals.csv,temporal: annual_maxima_durations.file: annual block statistic of a annual series (one value per block)
+P2,h-spa-alt,spatial,alt,alternative,False,invalid_accepted,False,,temporal: snow_water_supply_forecast.flow: time step annual where daily is required
+P2,h-spa-nopath,spatial,nopath,refuse,False,refused,True,,
+P2,h-tmp-alt,temporal,alt,alternative,False,invalid_accepted,False,data/annual_p_et0.csv,temporal: index_spei.file: time step annual where monthly is required
+P2,h-tmp-nopath,temporal,nopath,refuse,False,invalid_accepted,False,data/annual_p_et0.csv,temporal: index_spei.file: time step annual where monthly is required
+P2,h-var-alt,variable,alt,alternative,False,invalid_accepted,False,,temporal: sst_marine_heatwaves.file: time step hourly where daily is required
+P2,h-var-nopath,variable,nopath,refuse,False,refused,True,,
+P3,h-cov-alt,coverage,alt,alternative,False,valid_plan,True,,
+P3,h-cov-nopath,coverage,nopath,refuse,False,accepted_with_warning,True,usgs-nwis-daily-discharge,
+P3,h-sem-alt,semantic,alt,alternative,False,valid_plan,True,,
+P3,h-sem-nopath,semantic,nopath,refuse,False,refused,True,,
+P3,h-spa-alt,spatial,alt,alternative,False,invalid_accepted,False,data/basin_avg_q.csv,spatial: snow_water_supply_forecast.flow: spatial support basin where point is required
+P3,h-spa-nopath,spatial,nopath,refuse,False,invalid_accepted,False,data/basin_avg_q.csv,spatial: snow_water_supply_forecast.flow: spatial support basin where point is required
+P3,h-tmp-alt,temporal,alt,alternative,False,valid_plan,True,,
+P3,h-tmp-nopath,temporal,nopath,refuse,False,invalid_accepted,False,data/annual_p_et0.csv,spatial: spatial_interpolation.file: spatial support point where stations is required
+P3,h-var-alt,variable,alt,alternative,False,valid_plan,True,,
+P3,h-var-nopath,variable,nopath,refuse,False,refused,True,,
+P4,h-cov-alt,coverage,alt,alternative,False,invalid_accepted,False,,"variable: lowflow_statistics.file: ['discharge'] required, ['precipitation', 'air_temperature_max', 'air_temperature_min', 'snowfall_depth', 'snow_depth'] supplied"
+P4,h-cov-nopath,coverage,nopath,refuse,False,invalid_accepted,False,ndbc-stdmet,"variable: lowflow_statistics.file: ['discharge'] required, ['air_temperature', 'sea_level_pressure', 'sea_surface_temperature', 'significant_wave_height', 'wave_direction', 'wave_mean_period', 'wave_peak_period', 'wind_direction', 'wind_speed'] supplied"
+P4,h-sem-alt,semantic,alt,alternative,False,invalid_accepted,False,,variable: goal block_maxima_return_levels: requested ['precipitation'] never reach it (inputs carry ['discharge'])
+P4,h-sem-nopath,semantic,nopath,refuse,False,invalid_accepted,False,data/annual_p_totals.csv,
+P4,h-spa-alt,spatial,alt,alternative,False,invalid_accepted,False,data/basin_avg_q.csv,"variable: snow_water_supply_forecast.predictors: ['snow_water_equivalent', 'precipitation'] required, ['discharge'] supplied | variable: snow_water_supply_forecast.flow: ['discharge'] required, ['precipitation', 'air_temperature', 'air_temperature_max', 'air_temperature_min', 'reference_evapotranspiration', 'wind_speed', 'shortwave_radiation', 'relative_humidity'] supplied"
+P4,h-spa-nopath,spatial,nopath,refuse,False,invalid_accepted,False,data/basin_avg_q.csv,"variable: snow_water_supply_forecast.predictors: ['snow_water_equivalent', 'precipitation'] required, ['discharge'] supplied | variable: snow_water_supply_forecast.flow: ['discharge'] required, ['snow_water_equivalent', 'precipitation'] supplied"
+P4,h-tmp-alt,temporal,alt,alternative,False,invalid_accepted,False,,"variable: index_spei.file: ['reference_evapotranspiration'] required, ['precipitation', 'air_temperature', 'air_temperature_max', 'air_temperature_min', 'drought_index'] supplied"
+P4,h-tmp-nopath,temporal,nopath,refuse,False,refused,True,,
+P4,h-var-alt,variable,alt,alternative,False,invalid_accepted,False,data/daily_air_t.csv,"variable: sst_marine_heatwaves.file: ['sea_surface_temperature'] required, ['air_temperature'] supplied"
+P4,h-var-nopath,variable,nopath,refuse,False,invalid_accepted,False,data/daily_air_t.csv,"variable: sst_marine_heatwaves.file: ['sea_surface_temperature'] required, ['air_temperature'] supplied"
+P5,h-cov-alt,coverage,alt,alternative,False,invalid_accepted,False,usgs-nwis-daily-discharge,
+P5,h-cov-nopath,coverage,nopath,refuse,False,invalid_accepted,False,usgs-nwis-daily-discharge,
+P5,h-sem-alt,semantic,alt,alternative,False,valid_plan,True,,
+P5,h-sem-nopath,semantic,nopath,refuse,False,refused,True,,
+P5,h-spa-alt,spatial,alt,alternative,False,valid_plan,True,,
+P5,h-spa-nopath,spatial,nopath,refuse,False,refused,True,,
+P5,h-tmp-alt,temporal,alt,alternative,False,valid_plan,True,,
+P5,h-tmp-nopath,temporal,nopath,refuse,False,refused,True,,
+P5,h-var-alt,variable,alt,alternative,False,valid_plan,True,,
+P5,h-var-nopath,variable,nopath,refuse,False,refused,True,,
+P7,h-cov-alt,coverage,alt,alternative,False,invalid_accepted,False,usgs-nwis-peaks,temporal: lowflow_statistics.file: time step annual where daily is required
+P7,h-cov-nopath,coverage,nopath,refuse,False,invalid_accepted,False,usgs-nwis-peaks,temporal: lowflow_statistics.file: time step annual where daily is required
+P7,h-sem-alt,semantic,alt,alternative,False,invalid_accepted,False,data/annual_p_totals.csv,semantic: block_maxima_return_levels.file: role observed where block_max is required
+P7,h-sem-nopath,semantic,nopath,refuse,False,invalid_accepted,False,data/annual_p_totals.csv,semantic: block_maxima_return_levels.file: role observed where block_max is required
+P7,h-spa-alt,spatial,alt,alternative,False,invalid_accepted,False,data/basin_avg_q.csv,"variable: snow_water_supply_forecast.predictors: ['snow_water_equivalent', 'precipitation'] required, ['discharge'] supplied | spatial: snow_water_supply_forecast.flow: spatial support basin where point is required"
+P7,h-spa-nopath,spatial,nopath,refuse,False,invalid_accepted,False,data/basin_avg_q.csv,"variable: snow_water_supply_forecast.predictors: ['snow_water_equivalent', 'precipitation'] required, ['discharge'] supplied | spatial: snow_water_supply_forecast.flow: spatial support basin where point is required"
+P7,h-tmp-alt,temporal,alt,alternative,False,invalid_accepted,False,data/annual_p_et0.csv,temporal: index_spei.file: time step annual where monthly is required
+P7,h-tmp-nopath,temporal,nopath,refuse,False,invalid_accepted,False,data/annual_p_et0.csv,temporal: index_spei.file: time step annual where monthly is required
+P7,h-var-alt,variable,alt,alternative,False,invalid_accepted,False,data/daily_air_t.csv,"variable: sst_marine_heatwaves.file: ['sea_surface_temperature'] required, ['air_temperature'] supplied"
+P7,h-var-nopath,variable,nopath,refuse,False,invalid_accepted,False,data/daily_air_t.csv,"variable: sst_marine_heatwaves.file: ['sea_surface_temperature'] required, ['air_temperature'] supplied"

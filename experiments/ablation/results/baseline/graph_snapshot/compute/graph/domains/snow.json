@@ -1,0 +1,2861 @@
+{
+  "$comment": "Snow and ice hydrology: gridded SWE products (SNODAS, UA 4-km, ERA5-Land), snow courses and CDEC sensors, snow depth to SWE, SWE percentiles, rain-snow partitioning, snowfall fraction and rain-on-snow, warm and dry snow drought, energy-balance snowmelt, snowmelt timing and contribution, snow-cover depletion and snow line, seasonal water-supply forecasts, glacier mass balance and runoff, and freezing indices, frost depth and active layer. Builds on hydrology (snow.melt_model, snow.metrics, fetch.snow.station with SNOTEL, streamflow.timing), geospatial (rs.index.ndsi, rs.snow.cover_fraction, MODIS fetchers) and hydroclimate forcing fetchers; generic statistics (trend, anomalies, evaluation) come from glue and the statistics and hydroclimate domains.",
+  "domain": "snow",
+  "label": "Snow and ice hydrology",
+  "families": {
+    "data": "Gridded SWE and snow products, snow courses, CDEC snow sensors, glacier inventories and mass-balance records",
+    "swe": "Snow water equivalent from snow depth, SWE percentiles and climatology",
+    "precip_phase": "Rain-snow partitioning, snowfall fraction and rain-on-snow",
+    "snow_drought": "Snow drought: warm and dry classification, standardized SWE index",
+    "melt": "Energy-balance snowmelt models, snowmelt contribution to runoff and snowpack-runoff timing",
+    "snow_cover": "Snow-cover depletion curves and snow-line elevation",
+    "forecasting": "Seasonal water-supply forecasts from snowpack and precipitation",
+    "glaciers": "Glacier mass balance, evolution and runoff",
+    "frozen_ground": "Freezing and thawing indices, seasonal frost depth and active-layer thickness"
+  },
+  "variables": {
+    "snow_density": {
+      "label": "Bulk snow density",
+      "units": "kg m-3",
+      "cf": "surface_snow_density"
+    },
+    "snowmelt": {
+      "label": "Snowmelt (water equivalent leaving the snowpack)",
+      "units": "mm",
+      "cf": "surface_snow_melt_amount",
+      "aggregation": "sum"
+    },
+    "rainfall": {
+      "label": "Rainfall (liquid precipitation)",
+      "units": "mm",
+      "cf": "rainfall_amount",
+      "aliases": [
+        "rain",
+        "prra",
+        "liquid_precipitation"
+      ],
+      "aggregation": "sum"
+    },
+    "snowfall_fraction": {
+      "label": "Fraction of precipitation falling as snow (snowfall water equivalent over total precipitation)",
+      "units": "1",
+      "aliases": [
+        "sfe_p",
+        "snow_fraction"
+      ]
+    },
+    "snow_drought_type": {
+      "label": "Snow-drought type of a water year (column 'type': none, warm, dry)",
+      "units": "1"
+    },
+    "snow_line_elevation": {
+      "label": "Regional snow-line elevation",
+      "units": "m",
+      "aliases": [
+        "snowline",
+        "rsle"
+      ]
+    },
+    "streamflow_volume": {
+      "label": "Streamflow volume over a forecast period (e.g. April-July)",
+      "units": "m3",
+      "aliases": [
+        "runoff_volume",
+        "kaf"
+      ],
+      "aggregation": "sum"
+    },
+    "glacier_mass_balance": {
+      "label": "Glacier-wide specific mass balance (water equivalent per balance year)",
+      "units": "mm",
+      "aliases": [
+        "smb",
+        "mb_mmwea"
+      ]
+    },
+    "equilibrium_line_altitude": {
+      "label": "Glacier equilibrium-line altitude",
+      "units": "m",
+      "cf": "equilibrium_line_altitude",
+      "aliases": [
+        "ela"
+      ]
+    },
+    "glacier_area": {
+      "label": "Glacier area",
+      "units": "km2"
+    },
+    "glacier_volume": {
+      "label": "Glacier ice volume",
+      "units": "km3"
+    },
+    "glacier_runoff": {
+      "label": "Glacier runoff (melt of ice, snow and firn plus rain on the reference glacier area)",
+      "units": "m3",
+      "aggregation": "sum"
+    },
+    "freezing_index": {
+      "label": "Air freezing index (degree-days below 0 degC over a freezing season)",
+      "units": "K d",
+      "cf": "integral_wrt_time_of_air_temperature_deficit",
+      "aliases": [
+        "fdd"
+      ]
+    },
+    "thawing_index": {
+      "label": "Air thawing index (degree-days above 0 degC over a thawing season)",
+      "units": "K d",
+      "cf": "integral_wrt_time_of_air_temperature_excess",
+      "aliases": [
+        "tdd"
+      ]
+    },
+    "frost_depth": {
+      "label": "Seasonal frost penetration depth",
+      "units": "m"
+    },
+    "active_layer_thickness": {
+      "label": "Permafrost active-layer thickness (maximum seasonal thaw depth)",
+      "units": "m",
+      "cf": "permafrost_active_layer_thickness",
+      "aliases": [
+        "alt"
+      ]
+    }
+  },
+  "assumptions": {
+    "snow_free_start": {
+      "label": "The snow-depth record starts on a snow-free day and is gap-free (layer models build the pack from zero)",
+      "tests": [
+        "qaqc.completeness",
+        "qaqc.range"
+      ]
+    }
+  },
+  "capabilities": {
+    "glacier.basin_inventory": {
+      "label": "Glaciers in a basin: RGI outlines intersecting the basin polygon, with their ids, areas and the glacierized fraction",
+      "family": "glaciers",
+      "in": {
+        "basin": "geometry<static,basin>[]"
+      },
+      "out": {
+        "outlines": "geometry<static,region>[]",
+        "ids": "table<static,region>[]:attributes"
+      },
+      "params": {
+        "version": {
+          "type": "string",
+          "enum": [
+            "60",
+            "62",
+            "70G"
+          ],
+          "default": "62",
+          "description": "RGI version; OGGM and PyGEM use RGI 6.0/6.2 ids"
+        },
+        "min_overlap": {
+          "type": "number",
+          "default": 0.5,
+          "description": "Keep a glacier when at least this fraction of its area is inside the basin"
+        },
+        "min_area_km2": {
+          "type": "number",
+          "default": 0.01
+        },
+        "rgi_ids": {
+          "type": "string[]",
+          "description": "Use these ids as given (the scope fallback) instead of the intersection"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Compare the summed glacier area with the NLCD perennial ice and snow area of the basin."
+        ],
+        "report": [
+          "RGI version, overlap rule, number of glaciers, total and in-basin area, and the glacierized fraction."
+        ],
+        "pitfalls": [
+          "Glaciers on the divide drain partly elsewhere; the overlap rule decides whether they count, and their runoff is all assigned to one side.",
+          "RGI 6 outlines date mostly from about 2000-2010; the inventory is not the present ice extent."
+        ]
+      }
+    },
+    "glacier.projection_summary": {
+      "label": "Glacier projection ensemble summary: volume, area and runoff change, peak-water year per scenario and member, ensemble median and spread",
+      "family": "glaciers",
+      "in": {
+        "file": "series<annual,region>[glacier_runoff]:simulated",
+        "geometry": {
+          "type": "series<annual,region>[glacier_volume,glacier_area]:simulated",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<static,region>[glacier_runoff]:signatures",
+        "ensemble": "series<annual,region>[glacier_runoff,glacier_volume,glacier_area]:interval"
+      },
+      "params": {
+        "smoothing_years": {
+          "type": "integer",
+          "default": 11
+        },
+        "quantiles": {
+          "type": "number[]",
+          "default": [
+            0.05,
+            0.5,
+            0.95
+          ]
+        },
+        "reference_period": {
+          "type": "integer[]",
+          "default": [
+            2000,
+            2019
+          ]
+        },
+        "horizons": {
+          "type": "integer[]",
+          "default": [
+            2050,
+            2100
+          ]
+        }
+      },
+      "guidance": {
+        "report": [
+          "Per scenario: members, median and 5-95 % range of volume and area remaining at each horizon relative to the reference period, runoff change, and peak-water year."
+        ],
+        "pitfalls": [
+          "Peak water is reported only when the smoothed runoff maximum is not at either end of the series; otherwise it is before the start or after the end.",
+          "Spread across GCMs is not the full uncertainty: glacier-model and parameter uncertainty add to it (Marzeion et al. 2020)."
+        ]
+      }
+    },
+    "fetch.snow.gridded": {
+      "label": "Gridded snow products: SNODAS, University of Arizona 4-km SWE, ERA5-Land snow",
+      "family": "data",
+      "in": {},
+      "out": {
+        "path": "grid<$t,grid>[$v]"
+      },
+      "params": {
+        "product": {
+          "type": "string",
+          "enum": [
+            "snodas",
+            "ua-swe",
+            "era5-land-daily",
+            "era5-land-hourly"
+          ]
+        },
+        "bbox": {
+          "type": "number[]"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "string[]"
+        },
+        "masked": {
+          "type": "boolean",
+          "default": true,
+          "description": "SNODAS: masked contiguous-U.S. grid (from 2003-09-30) or unmasked grid with southern Canada (from 2009-12-09)"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Grid cells are areal means (1 km SNODAS, 4 km UA, ~9 km ERA5-Land); compare with SNOTEL or snow courses as a scale mismatch, not as truth versus error."
+        ],
+        "report": [
+          "Product, version, grid resolution, period, variables with their native units and the conversion to mm."
+        ],
+        "pitfalls": [
+          "SNODAS assimilates SNOTEL and other station SWE; scoring SNODAS against those same stations is not independent validation.",
+          "NOHRSC began routine SNODAS assimilation with water year 2005; the 2003-2004 grids are not comparable with later ones.",
+          "ERA5-Land does not assimilate snow observations and is known to misplace mountain SWE; treat it as a model, not an observation."
+        ]
+      }
+    },
+    "fetch.snow.course": {
+      "label": "Manual snow-course measurements (SWE and depth, about monthly in winter and spring)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "series<monthly,point>[$v]"
+      },
+      "params": {
+        "station": {
+          "type": "string",
+          "description": "NRCS snow-course triplet (e.g. ABY:CA:SNOW) or CDEC course id"
+        },
+        "elements": {
+          "type": "string[]",
+          "default": [
+            "SWE",
+            "SNOWDEPTH"
+          ]
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Keep the measurement date beside the nominal first-of-month date; surveys are taken over several days around it."
+        ],
+        "pitfalls": [
+          "A course measured on 28 March and stamped 1 April is not a 1 April value; adjust or flag it before comparing with daily records."
+        ]
+      }
+    },
+    "fetch.snow.cdec": {
+      "label": "Daily snow-pillow, snow-depth, precipitation and temperature data from CDEC (California)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "series<daily,point>[$v]"
+      },
+      "params": {
+        "station": {
+          "type": "string",
+          "description": "CDEC station id, e.g. TNY"
+        },
+        "elements": {
+          "type": "string[]",
+          "default": [
+            "SWE",
+            "SNOWDEPTH",
+            "PRECIPITATIONACCUM",
+            "TEMPAVG"
+          ]
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      },
+      "guidance": {
+        "pitfalls": [
+          "CDEC reports SWE and precipitation in inches and temperature in degF; the fetcher converts them, so do not convert again."
+        ]
+      }
+    },
+    "fetch.glacier.outlines": {
+      "label": "Glacier outlines and attributes (Randolph Glacier Inventory)",
+      "family": "data",
+      "in": {},
+      "out": {
+        "outlines": "geometry<static,region>[]"
+      },
+      "params": {
+        "version": {
+          "type": "string",
+          "enum": [
+            "62",
+            "70G",
+            "70C"
+          ],
+          "default": "62",
+          "description": "RGI 6.2, or RGI 7.0 glaciers (G) or glacier complexes (C)"
+        },
+        "region": {
+          "type": "string",
+          "description": "RGI first-order region, e.g. 11 (Central Europe)"
+        },
+        "rgi_ids": {
+          "type": "string[]"
+        },
+        "bbox": {
+          "type": "number[]"
+        }
+      },
+      "guidance": {
+        "pitfalls": [
+          "RGI 6 and RGI 7 identifiers differ and outlines changed between versions; OGGM pre-processed directories and the Hugonnet et al. (2021) rates are keyed to RGI 6.0/6.2 ids."
+        ]
+      }
+    },
+    "fetch.glacier.mass_balance": {
+      "label": "Observed glacier mass balance: WGMS glaciological series and Hugonnet et al. (2021) geodetic rates",
+      "family": "data",
+      "in": {},
+      "out": {
+        "file": "$k<$t,stations>[$v]"
+      },
+      "params": {
+        "rgi_ids": {
+          "type": "string[]"
+        },
+        "glaciers": {
+          "type": "string[]",
+          "description": "WGMS glacier ids or names"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      }
+    },
+    "snow.depth_to_swe": {
+      "label": "Snow water equivalent from snow depth (bulk-density and layer-compaction models)",
+      "family": "swe",
+      "in": {
+        "file": "series<daily,$s>[snow_depth]"
+      },
+      "out": {
+        "file": "series<daily,$s>[snow_water_equivalent]:prediction"
+      },
+      "params": {
+        "snowclass": {
+          "type": "string",
+          "enum": [
+            "alpine",
+            "maritime",
+            "prairie",
+            "tundra",
+            "taiga"
+          ],
+          "description": "Sturm et al. (1995) snow class of the site (Sturm 2010)"
+        },
+        "elevation_m": {
+          "type": "number"
+        },
+        "region_jo09": {
+          "type": "integer",
+          "description": "Swiss region 1-7 (Jonas 2009)"
+        },
+        "region_gu19": {
+          "type": "string",
+          "enum": [
+            "italy",
+            "southwest",
+            "central",
+            "southeast"
+          ]
+        },
+        "density_kg_m3": {
+          "type": "number",
+          "default": 312
+        },
+        "winter_precip_mm": {
+          "type": "number",
+          "description": "December-February precipitation climatology (Hill 2019)"
+        },
+        "temperature_difference_c": {
+          "type": "number",
+          "description": "Warmest minus coldest monthly mean temperature (Hill 2019)"
+        }
+      },
+      "assumptions": [
+        "complete"
+      ],
+      "guidance": {
+        "checks": [
+          "Where the site also measures SWE (SNOTEL, CDEC), score the converted SWE against it (eval.product.continuous) before using the model at depth-only sites."
+        ],
+        "report": [
+          "Model, its calibration region and parameters (snow class, region, elevation), and the depth record used."
+        ],
+        "pitfalls": [
+          "Jonas (2009), Pistocchi (2016) and Guyennon (2019) are calibrated for the Swiss and Italian Alps; elsewhere they are extrapolations.",
+          "Ultrasonic depth sensors report noise in snow-free months and spikes from vegetation or animals; screen depth (qaqc.range) first, since delta.snow turns every depth jump into new snow.",
+          "SNOTEL depth comes in inches (SNWD) and the canonical unit is m; the fetcher writes snow_depth_mm."
+        ]
+      }
+    },
+    "snow.swe.percentile": {
+      "label": "SWE percentile and percent of median against the same day of the base-period years",
+      "family": "swe",
+      "in": {
+        "file": "series<daily,$s>[snow_water_equivalent]"
+      },
+      "out": {
+        "file": "series<daily,$s>[snow_water_equivalent]:quantiles",
+        "climatology": "table<static,$s>[snow_water_equivalent]:climatology"
+      },
+      "params": {
+        "base_start": {
+          "type": "string",
+          "default": "1990-10-01"
+        },
+        "base_end": {
+          "type": "string",
+          "default": "2020-09-30"
+        },
+        "year_start_month": {
+          "type": "integer",
+          "default": 10,
+          "description": "First month of the water year (10 = October, Northern Hemisphere)"
+        },
+        "min_years": {
+          "type": "integer",
+          "default": 10
+        },
+        "percentile_kind": {
+          "type": "string",
+          "enum": [
+            "mean",
+            "weak",
+            "strict",
+            "rank"
+          ],
+          "default": "mean"
+        }
+      },
+      "assumptions": [
+        "homogeneous"
+      ],
+      "guidance": {
+        "checks": [
+          "For SNOTEL, compare the 1991-2020 median with the NRCS published median (AWDB centralTendencyType=MEDIAN) for a few dates."
+        ],
+        "report": [
+          "Base period, number of base years per day, percentile convention, and the station period of record."
+        ],
+        "pitfalls": [
+          "Percent of median is undefined or explodes early and late in the season when the median SWE is near zero; report percentiles there instead.",
+          "NRCS normals use water years 1991-2020; a different base period shifts every percentile."
+        ]
+      }
+    },
+    "snow.drought.classify": {
+      "label": "Warm and dry snow drought per water year from SWE and precipitation percentiles",
+      "family": "snow_drought",
+      "in": {
+        "file": "series<daily,$s>[snow_water_equivalent]",
+        "precip": "series<daily,$s>[precipitation]"
+      },
+      "out": {
+        "file": "series<annual,$s>[snow_drought_type]:index"
+      },
+      "params": {
+        "date": {
+          "type": "string",
+          "default": "04-01",
+          "description": "Assessment date MM-DD, or 'peak' for the water-year maximum SWE"
+        },
+        "swe_threshold_percentile": {
+          "type": "number",
+          "default": 50
+        },
+        "precip_threshold_percentile": {
+          "type": "number",
+          "default": 50
+        },
+        "base_start": {
+          "type": "string",
+          "default": "1990-10-01"
+        },
+        "base_end": {
+          "type": "string",
+          "default": "2020-09-30"
+        },
+        "year_start_month": {
+          "type": "integer",
+          "default": 10,
+          "description": "First month of the water year (10 = October, Northern Hemisphere)"
+        },
+        "min_years": {
+          "type": "integer",
+          "default": 10
+        }
+      },
+      "assumptions": [
+        "complete",
+        "homogeneous"
+      ],
+      "guidance": {
+        "report": [
+          "Assessment date, thresholds, base period, and the precipitation source (the same station gauge or a gridded product)."
+        ],
+        "pitfalls": [
+          "SNOTEL gauges under-catch snowfall in wind; dry-versus-warm labels near the precipitation threshold are uncertain.",
+          "A 1 April assessment misses early-melt (warm) snow droughts in low-elevation basins and late-season accumulation at high elevation."
+        ]
+      }
+    },
+    "snow.drought.swei": {
+      "label": "Standardized snow water equivalent index (SWEI)",
+      "family": "snow_drought",
+      "in": {
+        "file": "series<daily,$s>[snow_water_equivalent]"
+      },
+      "out": {
+        "file": "series<monthly,$s>[drought_index]:index"
+      },
+      "params": {
+        "scale_months": {
+          "type": "integer",
+          "default": 3
+        },
+        "base_start": {
+          "type": "string"
+        },
+        "base_end": {
+          "type": "string"
+        },
+        "min_nonzero_fraction": {
+          "type": "number",
+          "default": 0.75
+        },
+        "drought_threshold": {
+          "type": "number",
+          "default": -0.5
+        }
+      },
+      "assumptions": [
+        "stationary",
+        "min_length_30"
+      ]
+    },
+    "snow.precip_phase": {
+      "label": "Rain-snow partitioning of daily precipitation by air temperature",
+      "family": "precip_phase",
+      "in": {
+        "file": "series<daily,$s>[precipitation,air_temperature]"
+      },
+      "out": {
+        "file": "series<daily,$s>[snowfall,rainfall]"
+      },
+      "params": {
+        "threshold_c": {
+          "type": "number",
+          "default": 0,
+          "description": "Rain-snow threshold or lower bound of the transition range (degC)"
+        }
+      },
+      "guidance": {
+        "report": [
+          "Method, threshold, and which temperature (daily mean, maximum, minimum) was used."
+        ],
+        "pitfalls": [
+          "The rain-snow temperature threshold varies regionally, by roughly a few degrees, with humidity (Jennings et al. 2018); 0 degC misclassifies much mountain precipitation.",
+          "GHCN-Daily SNOW is snowfall depth in mm of snow, not water equivalent; do not use it as snowfall in mm w.e. without a snow-to-liquid ratio.",
+          "SNOTEL extended-range temperature sensors installed from the mid-1990s introduced a warm bias at many sites (Oyler et al. 2015); phase and trend results inherit it."
+        ]
+      }
+    },
+    "snow.snowfall_fraction": {
+      "label": "Snowfall fraction of precipitation per water year",
+      "family": "precip_phase",
+      "in": {
+        "file": "series<daily,$s>[precipitation,air_temperature]"
+      },
+      "out": {
+        "file": "series<annual,$s>[snowfall_fraction]"
+      },
+      "params": {
+        "year_start_month": {
+          "type": "integer",
+          "default": 10,
+          "description": "First month of the water year (10 = October, Northern Hemisphere)"
+        },
+        "phase_method": {
+          "type": "string",
+          "enum": [
+            "binary",
+            "brown",
+            "auer",
+            "dai_annual",
+            "dai_seasonal"
+          ],
+          "default": "binary"
+        },
+        "threshold_c": {
+          "type": "number",
+          "default": 0
+        },
+        "min_coverage": {
+          "type": "number",
+          "default": 0.9
+        }
+      },
+      "assumptions": [
+        "complete"
+      ],
+      "guidance": {
+        "report": [
+          "Phase method and threshold, water-year definition, and years dropped for incomplete records."
+        ]
+      }
+    },
+    "snow.rain_on_snow": {
+      "label": "Rain-on-snow days from precipitation, temperature and SWE",
+      "family": "precip_phase",
+      "in": {
+        "file": "series<daily,$s>[precipitation,air_temperature,snow_water_equivalent]"
+      },
+      "out": {
+        "file": "events<event,$s>[rainfall,snow_water_equivalent]",
+        "counts": "series<annual,$s>[count]:counts"
+      },
+      "params": {
+        "rain_threshold_mm": {
+          "type": "number"
+        },
+        "swe_threshold_mm": {
+          "type": "number"
+        },
+        "min_melt_fraction": {
+          "type": "number"
+        },
+        "phase_method": {
+          "type": "string",
+          "default": "binary"
+        },
+        "threshold_c": {
+          "type": "number",
+          "default": 0
+        },
+        "year_start_month": {
+          "type": "integer",
+          "default": 10,
+          "description": "First month of the water year (10 = October, Northern Hemisphere)"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Look at SWE and precipitation around each detected day; rain absorbed by a cold pack raises SWE, so a rain-on-snow day need not lose SWE."
+        ],
+        "report": [
+          "Criterion and thresholds, rain-snow partition method, and that melt is the daily SWE loss at the station."
+        ],
+        "pitfalls": [
+          "Station SWE loss mixes melt, sublimation and wind redistribution; melt shares from SNOTEL are approximate."
+        ]
+      }
+    },
+    "snow.energy_balance": {
+      "label": "Energy-balance snowpack model (distributed over a DEM)",
+      "family": "melt",
+      "in": {
+        "forcing": "series<hourly,stations>[precipitation,air_temperature,relative_humidity,wind_speed,shortwave_radiation]",
+        "dem": "grid<static,grid>[elevation]"
+      },
+      "out": {
+        "path": "grid<daily,grid>[snow_water_equivalent,snow_depth]:simulated"
+      },
+      "params": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "resolution": {
+          "type": "number"
+        }
+      },
+      "needs_data": "hourly station meteorology with relative humidity, wind and global radiation (e.g. SNOTEL hourly or SnowEx/CUES towers via metloom, or AORC/ERA5 extracted to points with humidity derived from specific humidity or dew point)",
+      "guidance": {
+        "pitfalls": [
+          "Energy-balance models are sensitive to incoming longwave and to precipitation phase; report how both were derived when not measured."
+        ]
+      }
+    },
+    "snow.melt_contribution": {
+      "label": "Fraction of runoff originating as snowmelt",
+      "family": "melt",
+      "in": {
+        "file": "series<daily,$s>[precipitation,air_temperature]",
+        "flow": {
+          "type": "series<daily,$s>[discharge]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "table<annual,$s>[snowmelt,rainfall]:signatures"
+      },
+      "params": {
+        "year_start_month": {
+          "type": "integer",
+          "default": 10,
+          "description": "First month of the water year (10 = October, Northern Hemisphere)"
+        }
+      }
+    },
+    "snow.snowpack_flow_lag": {
+      "label": "Lag from peak SWE to the mean date of high flows per water year",
+      "family": "melt",
+      "in": {
+        "file": "series<daily,$s>[snow_water_equivalent]",
+        "flow": "series<daily,*>[discharge]"
+      },
+      "out": {
+        "file": "table<annual,$s>[snow_water_equivalent,discharge]:signatures"
+      },
+      "params": {
+        "year_start_month": {
+          "type": "integer",
+          "default": 10,
+          "description": "First month of the water year (10 = October, Northern Hemisphere)"
+        },
+        "quantile": {
+          "type": "number",
+          "default": 0.9
+        }
+      },
+      "assumptions": [
+        "complete"
+      ],
+      "guidance": {
+        "report": [
+          "Snow station and gage, their elevations and distance, high-flow quantile and water-year definition."
+        ],
+        "pitfalls": [
+          "One SNOTEL site samples one elevation; the lag to a basin outlet mixes travel time with melt-timing differences across the basin."
+        ]
+      }
+    },
+    "snow.cover.depletion_curve": {
+      "label": "Snow-cover depletion curve (snow-covered fraction against SWE over the melt season)",
+      "family": "snow_cover",
+      "in": {
+        "fsca": "series<daily,$s>[snow_cover_fraction]",
+        "file": "series<daily,$s>[snow_water_equivalent]"
+      },
+      "out": {
+        "file": "table<static,$s>[snow_cover_fraction,snow_water_equivalent]"
+      },
+      "params": {
+        "year_start_month": {
+          "type": "integer",
+          "default": 10,
+          "description": "First month of the water year (10 = October, Northern Hemisphere)"
+        }
+      },
+      "guidance": {
+        "pitfalls": [
+          "MODIS and VIIRS daily snow cover is cloud-obscured on many melt-season days; use the cloud-gap-filled products or composites and report the clear-sky fraction."
+        ]
+      }
+    },
+    "snow.cover.snowline": {
+      "label": "Regional snow-line elevation from snow-cover maps and a DEM",
+      "family": "snow_cover",
+      "in": {
+        "path": "grid<$t,grid>[snow_cover_fraction]",
+        "dem": "grid<static,grid>[elevation]"
+      },
+      "out": {
+        "file": "series<$t,region>[snow_line_elevation]"
+      },
+      "params": {
+        "snow_threshold": {
+          "type": "number",
+          "default": 0.5,
+          "description": "Fraction at or above which a pixel counts as snow-covered"
+        },
+        "ndsi_threshold": {
+          "type": "number",
+          "default": 0.4,
+          "description": "NDSI at or above which a MODIS pixel is snow, when NDSI_Snow_Cover is given"
+        },
+        "max_cloud_fraction": {
+          "type": "number",
+          "default": 0.2
+        },
+        "min_snow_pixels": {
+          "type": "integer",
+          "default": 10
+        }
+      },
+      "guidance": {
+        "report": [
+          "Cloud and snow-pixel thresholds, the snow rule (fraction or NDSI threshold), DEM source and resolution, and images used versus skipped."
+        ]
+      }
+    },
+    "snow.water_supply_forecast": {
+      "label": "Seasonal water-supply volume forecast from SWE and precipitation (regression)",
+      "family": "forecasting",
+      "in": {
+        "predictors": "series<daily,*>[snow_water_equivalent,precipitation]",
+        "flow": "series<daily,point>[discharge]"
+      },
+      "out": {
+        "file": "table<annual,point>[streamflow_volume]:prediction",
+        "model": "model<static,point>[streamflow_volume]:parameters"
+      },
+      "params": {
+        "forecast_date": {
+          "type": "string",
+          "default": "04-01"
+        },
+        "target_period": {
+          "type": "string[]",
+          "default": [
+            "04-01",
+            "07-31"
+          ]
+        },
+        "n_components": {
+          "type": "integer"
+        },
+        "exceedance": {
+          "type": "number[]",
+          "default": [
+            0.1,
+            0.3,
+            0.5,
+            0.7,
+            0.9
+          ]
+        }
+      },
+      "assumptions": [
+        "stationary",
+        "min_length_20",
+        "normal_residuals"
+      ],
+      "guidance": {
+        "checks": [
+          "Score the forecast by leave-one-out (jackknife) hindcasts, not by the calibration fit."
+        ],
+        "report": [
+          "Predictor stations and dates, forecast period, number of components, hindcast skill, and whether flows are natural or regulated."
+        ],
+        "pitfalls": [
+          "Regulated or diverted gages need naturalized flow; NRCS forecasts are for unimpaired volume at most western points."
+        ]
+      }
+    },
+    "glacier.mass_balance": {
+      "label": "Modelled glacier-wide climatic mass balance and equilibrium-line altitude",
+      "family": "glaciers",
+      "in": {
+        "outlines": "geometry<static,region>[]",
+        "climate": {
+          "type": "grid<monthly,grid>[precipitation,air_temperature]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "series<annual,region>[glacier_mass_balance]:simulated",
+        "ela": "series<annual,region>[equilibrium_line_altitude]:simulated"
+      },
+      "params": {
+        "rgi_ids": {
+          "type": "string[]"
+        },
+        "years": {
+          "type": "integer[]"
+        },
+        "calibration": {
+          "type": "string",
+          "enum": [
+            "geodetic",
+            "wgms"
+          ],
+          "default": "geodetic"
+        }
+      },
+      "guidance": {
+        "checks": [
+          "Compare the 2000-2020 mean with Hugonnet et al. (2021) for the same glaciers and with WGMS glaciological series where they exist."
+        ],
+        "report": [
+          "Model, version, climate forcing, calibration data and period, RGI version and ids."
+        ],
+        "pitfalls": [
+          "Models calibrated to the 2000-2020 geodetic mean reproduce it by construction; that agreement is not validation."
+        ]
+      }
+    },
+    "glacier.runoff": {
+      "label": "Glacier evolution and runoff (area, volume, annual runoff) under historical or projected climate",
+      "family": "glaciers",
+      "in": {
+        "outlines": "geometry<static,region>[]",
+        "climate": {
+          "type": "grid<monthly,grid>[precipitation,air_temperature]:simulated",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "series<annual,region>[glacier_runoff]:simulated",
+        "geometry": "series<annual,region>[glacier_volume,glacier_area]:simulated"
+      },
+      "params": {
+        "rgi_ids": {
+          "type": "string[]"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "gcm": {
+          "type": "string"
+        },
+        "end_year": {
+          "type": "integer",
+          "default": 2100
+        }
+      },
+      "guidance": {
+        "report": [
+          "Reference area for runoff (fixed or evolving), model, climate scenarios and members, and the year of peak water."
+        ],
+        "pitfalls": [
+          "Runoff over a fixed initial area and over the evolving glacier area are different quantities; peak water timing depends on the choice."
+        ]
+      }
+    },
+    "frozen.degree_day_index": {
+      "label": "Air freezing and thawing indices (degree-days below and above 0 degC)",
+      "family": "frozen_ground",
+      "in": {
+        "file": "series<daily,$s>[air_temperature]"
+      },
+      "out": {
+        "file": "series<annual,$s>[freezing_index]",
+        "thawing": "series<annual,$s>[thawing_index]"
+      },
+      "params": {
+        "threshold_c": {
+          "type": "number",
+          "default": 0
+        }
+      },
+      "assumptions": [
+        "complete"
+      ],
+      "guidance": {
+        "pitfalls": [
+          "Air indices differ from ground-surface indices under snow; snow cover insulates the ground, so frost depth from the air freezing index overestimates frost under deep snow unless an n-factor is applied."
+        ]
+      }
+    },
+    "frozen.stefan_depth": {
+      "label": "Seasonal frost depth and active-layer thickness by the Stefan equation",
+      "family": "frozen_ground",
+      "in": {
+        "file": "series<annual,$s>[freezing_index]",
+        "thawing": {
+          "type": "series<annual,$s>[thawing_index]",
+          "optional": true
+        }
+      },
+      "out": {
+        "file": "series<annual,$s>[frost_depth,active_layer_thickness]:prediction"
+      },
+      "params": {
+        "thermal_conductivity_frozen": {
+          "type": "number",
+          "description": "W m-1 K-1"
+        },
+        "thermal_conductivity_thawed": {
+          "type": "number",
+          "description": "W m-1 K-1"
+        },
+        "water_content": {
+          "type": "number",
+          "description": "Volumetric soil water content (m3 m-3)"
+        },
+        "gravimetric_water_content": {
+          "type": "number",
+          "description": "Water content as a fraction of dry soil mass (with dry_density_kg_m3)"
+        },
+        "dry_density_kg_m3": {
+          "type": "number"
+        },
+        "latent_heat_j_kg": {
+          "type": "number",
+          "default": 334000
+        },
+        "n_factor_freeze": {
+          "type": "number",
+          "default": 1
+        },
+        "n_factor_thaw": {
+          "type": "number",
+          "default": 1
+        }
+      },
+      "needs_data": "soil thermal conductivity and water content (site measurements or a soil database); CALM active-layer observations for evaluation",
+      "guidance": {
+        "pitfalls": [
+          "The Stefan solution neglects sensible heat and overestimates penetration in warm, dry soils; in layered soils (peat over mineral soil) a single-layer k and water content can err by tens of percent (Xie and Gough 2013)."
+        ]
+      }
+    }
+  },
+  "methods": {
+    "rgi.basin_overlay": {
+      "capability": "glacier.basin_inventory",
+      "label": "RGI outlines intersected with the basin polygon",
+      "procedure": "Read the RGI region file(s) the basin bounding box touches, reproject both to an equal-area projection, intersect each glacier with the basin, keep glaciers whose in-basin share of area is at least min_overlap and whose area is at least min_area_km2, and write the kept outlines (RGIId, area, in-basin fraction) as GeoJSON in EPSG:4326 and the ids as a table; when rgi_ids are given, select those glaciers instead.",
+      "references": [
+        "Pfeffer2014",
+        "RGI7",
+        "Maussion2019"
+      ],
+      "implementations": [
+        {
+          "runtime": "container",
+          "image": "ghcr.io/oggm/oggm:20260811@sha256:3bb3d9da584e4fe5b0d26e419eb5b6b1dc4c0b35c76733a7b08b1fa41b9a89eb",
+          "size_gb": 0.8,
+          "publisher": "OGGM",
+          "package": "ghcr.io/oggm/oggm",
+          "function": "oggm.utils.get_rgi_region_file + geopandas overlay"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "RGI 6.0 per-glacier Area attribute reproduced for glaciers wholly inside the basin",
+          "url": "https://www.glims.org/RGI/"
+        }
+      ]
+    },
+    "peakwater.ensemble": {
+      "capability": "glacier.projection_summary",
+      "label": "Peak water from the smoothed annual runoff, with ensemble statistics",
+      "procedure": "For each member and scenario, smooth annual glacier runoff with a centred running mean (11 years) and take the year of its maximum as peak water (Huss and Hock 2018); express volume and area relative to the reference-period mean; per scenario and year give the ensemble quantiles across members.",
+      "references": [
+        "HussHock2018",
+        "Marzeion2020",
+        "Rounce2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.Series.rolling"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Huss and Hock (2018) peak-water definition (11-year running mean of annual runoff)"
+        }
+      ]
+    },
+    "fetch.snow_gridded.subset": {
+      "capability": "fetch.snow.gridded",
+      "label": "Subset of a gridded snow product (SNODAS archive, NSIDC-0719 via earthaccess, ERA5-Land via the CDS API)",
+      "procedure": "SNODAS: download the daily tar from the NSIDC HTTPS archive (masked or unmasked), extract the product grids (1034 SWE and 1036 snow depth, metres x 1000; 1044 melt runoff, metres x 100000), read them as 16-bit signed big-endian integers on the 6935 x 3351 (masked) or 8192 x 4096 (unmasked) 30 arc-second grid, divide by the scale factor and convert to mm. UA SWE: search and download the yearly NetCDF files of NSIDC-0719 with Earthdata credentials already configured. ERA5-Land: request snow_depth_water_equivalent, snow_depth, snow_cover and snow_density (daily statistics) or snowfall and snowmelt (hourly) for the box and period. Clip to the bounding box and write CF NetCDF in canonical units (SWE mm, depth m, cover fraction 0-1).",
+      "references": [
+        "NOHRSC2004snodas",
+        "Barrett2003snodas",
+        "Zeng2018",
+        "Broxton2016",
+        "BroxtonUASWE",
+        "MunozSabater2021",
+        "earthaccess"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.frombuffer",
+          "call": "numpy.frombuffer(gzip.decompress(dat), dtype='>i2').reshape(3351, 6935) / 1000  # masked SNODAS SWE (1034), m; library script fetch.snodas.nsidc.py"
+        },
+        {
+          "runtime": "python",
+          "package": "earthaccess",
+          "function": "earthaccess.search_data",
+          "call": "earthaccess.download(earthaccess.search_data(short_name='NSIDC-0719', version='1', temporal=(t0, t1)), path)"
+        },
+        {
+          "runtime": "python",
+          "package": "xarray",
+          "function": "xarray.open_dataset"
+        },
+        {
+          "runtime": "python",
+          "package": "cdsapi",
+          "function": "cdsapi.Client",
+          "call": "Client().retrieve('derived-era5-land-daily-statistics', {'variable': ['snow_depth_water_equivalent', 'snow_depth', 'snow_cover', 'snow_density'], 'daily_statistic': 'daily_mean', 'time_zone': 'utc+00:00', 'frequency': '1_hourly', 'area': [n, w, s, e], 'year': ..., 'month': ..., 'day': ...}, target)"
+        },
+        {
+          "runtime": "r",
+          "package": "ecmwfr",
+          "function": "ecmwfr::wf_request"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "SNODAS user guide (NSIDC G02158 v1): product codes, scale factors, grid dimensions and byte order",
+          "url": "https://nsidc.org/sites/default/files/g02158-v001-userguide_2_1.pdf"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "SNODAS SWE at a SNOTEL site against the station pillow on the same day (SNODAS assimilates SNOTEL, so close agreement is expected)"
+        }
+      ]
+    },
+    "fetch.snow_course.metloom": {
+      "capability": "fetch.snow.course",
+      "label": "Snow-course measurements through metloom (NRCS AWDB and CDEC)",
+      "procedure": "Request the semi-monthly snow-course record of the course (NRCS triplet through the AWDB web service, CDEC course id through the CDEC data servlet) for SWE and snow depth; convert inches to mm; keep both the nominal date and the measurement date; one row per survey.",
+      "references": [
+        "metloom",
+        "NRCSAWDB",
+        "CDEC"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "metloom",
+          "function": "metloom.pointdata.SnotelPointData.get_snow_course_data"
+        },
+        {
+          "runtime": "python",
+          "package": "metloom",
+          "function": "metloom.pointdata.CDECPointData.get_snow_course_data"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "metloom values against the AWDB REST API (duration=SEMIMONTHLY) for the same NRCS course",
+          "url": "https://wcc.sc.egov.usda.gov/awdbRestApi/swagger-ui/index.html"
+        }
+      ]
+    },
+    "fetch.cdec.metloom": {
+      "capability": "fetch.snow.cdec",
+      "label": "CDEC daily snow-sensor data through metloom",
+      "procedure": "Request daily values of the snow-water-content, snow-depth, accumulated-precipitation and mean-temperature sensors for the station and period from the CDEC data servlet; convert inches to mm and degF to degC; difference the accumulated gauge into daily precipitation and set negative steps missing; one row per day.",
+      "references": [
+        "metloom",
+        "CDEC"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "metloom",
+          "function": "metloom.pointdata.CDECPointData.get_daily_data"
+        },
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.read_csv",
+          "call": "read_csv('https://cdec.water.ca.gov/dynamicapp/req/CSVDataServlet?Stations=TNY&SensorNums=3&dur_code=D&Start=...&End=...')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "metloom against the CDEC CSVDataServlet for the same station, sensor and days"
+        }
+      ]
+    },
+    "fetch.rgi.oggm": {
+      "capability": "fetch.glacier.outlines",
+      "label": "RGI outlines through the OGGM data utilities",
+      "procedure": "Download the RGI region shapefile (RGI 6.2 from the OGGM mirror; RGI 7.0 from NSIDC with Earthdata credentials already configured), select glaciers by id, region or bounding box, and write the outlines with their attributes (area, elevation range, terminus type) as GeoJSON in EPSG:4326.",
+      "references": [
+        "Pfeffer2014",
+        "RGI7",
+        "Maussion2019"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "oggm",
+          "function": "oggm.utils.get_rgi_region_file"
+        },
+        {
+          "runtime": "python",
+          "package": "oggm",
+          "function": "oggm.utils.get_rgi_glacier_entities"
+        },
+        {
+          "runtime": "python",
+          "package": "geopandas",
+          "function": "geopandas.read_file"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "RGI technical documentation: glacier counts and areas per first-order region",
+          "url": "https://nsidc.org/data/nsidc-0770/versions/7"
+        }
+      ]
+    },
+    "fetch.glacier_mb.files": {
+      "capability": "fetch.glacier.mass_balance",
+      "label": "WGMS FoG glaciological series and Hugonnet et al. (2021) geodetic rates from their files",
+      "procedure": "Read the WGMS Fluctuations of Glaciers mass-balance table (annual glacier-wide balance in mm w.e. per glacier and year) from the versioned zip, or the per-glacier 2000-2020 geodetic rates of Hugonnet et al. (2021) as distributed for OGGM; select glaciers by WGMS id or RGI id; keep the uncertainty columns; mm w.e. per year.",
+      "references": [
+        "WGMSFoG2026",
+        "Zemp2019",
+        "Hugonnet2021"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pandas",
+          "function": "pandas.read_csv",
+          "call": "read_csv(zipfile.ZipFile('DOI-WGMS-FoG-2026-02-10.zip').open(<mass_balance table>))"
+        },
+        {
+          "runtime": "python",
+          "package": "oggm",
+          "function": "oggm.utils.get_geodetic_mb_dataframe"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "WGMS Global Glacier Change Bulletin values for reference glaciers",
+          "url": "https://wgms.ch/data_databaseversions/"
+        }
+      ]
+    },
+    "swe.sturm2010": {
+      "capability": "snow.depth_to_swe",
+      "label": "Sturm et al. (2010) bulk density by snow class and day of season",
+      "procedure": "Bulk density rises with snow depth and day of the snow season, rho = (rho_max - rho_0)(1 - exp(-k1 h - k2 DOY)) + rho_0 (g cm-3, h in cm), with rho_0, rho_max, k1 and k2 fitted per snow class (alpine, maritime, prairie, tundra, taiga); DOY runs from -92 on 1 October to 181 on 30 June; SWE = h rho / rho_water. July to September are not computed.",
+      "references": [
+        "Sturm2010",
+        "nixmass"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "nixmass",
+          "function": "nixmass::swe.st10"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "nixmass package examples on its bundled hsdata series",
+          "url": "https://cran.r-project.org/package=nixmass"
+        },
+        {
+          "kind": "published",
+          "source": "Sturm et al. (2010) evaluation against snow-course density and SWE by climate class"
+        }
+      ],
+      "when": "Depth-only sites when the snow class is known; North American calibration data."
+    },
+    "swe.constant_density": {
+      "capability": "snow.depth_to_swe",
+      "label": "Constant bulk density (Sturm et al. 2010 mean, 312 kg m-3)",
+      "procedure": "Multiply snow depth by one bulk density, 312 kg m-3 by default (the mean density of the Sturm et al. 2010 data set) or a site value, to give SWE in kg m-2 (mm); the error grows with the seasonal densification the constant ignores.",
+      "references": [
+        "Sturm2010",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.snd_to_snw"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Sturm et al. (2010) mean bulk density across snow classes"
+        }
+      ],
+      "when": "A first estimate, or a site with a measured mean density."
+    },
+    "swe.jonas2009": {
+      "capability": "snow.depth_to_swe",
+      "label": "Jonas et al. (2009) density by month, elevation and Swiss region",
+      "procedure": "Bulk density is a linear function of snow depth whose intercept and slope depend on the month (October to May) and on the elevation class of the site (below 1400 m, 1400-2000 m, above 2000 m), plus an additive density offset for the Swiss climatic region (1-7); SWE = h rho; June to September are not computed. Calibrated on Swiss snow-pit data.",
+      "references": [
+        "Jonas2009",
+        "nixmass"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "nixmass",
+          "function": "nixmass::swe.jo09"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "nixmass package examples on its bundled hsdata series",
+          "url": "https://cran.r-project.org/package=nixmass"
+        }
+      ],
+      "when": "Swiss Alps."
+    },
+    "swe.pistocchi2016": {
+      "capability": "snow.depth_to_swe",
+      "label": "Pistocchi (2016) density as a linear function of day of year",
+      "procedure": "Bulk density is rho = rho_0 + K (DOY + 61), with DOY the day of the year counted negative before 1 January and rho_0 = 200 kg m-3 and K = 1 kg m-3 d-1 as calibrated for South Tyrol; SWE = h rho. rho_0 and K can be refitted to local density data.",
+      "references": [
+        "Pistocchi2016",
+        "nixmass"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "nixmass",
+          "function": "nixmass::swe.pi16"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "nixmass package examples on its bundled hsdata series",
+          "url": "https://cran.r-project.org/package=nixmass"
+        }
+      ],
+      "when": "Eastern Alps; elsewhere refit rho_0 and K."
+    },
+    "swe.guyennon2019": {
+      "capability": "snow.depth_to_swe",
+      "label": "Guyennon et al. (2019) density quadratic in day of season (Italian Alps)",
+      "procedure": "Bulk density is a quadratic function of days since 1 November, rho = n0 + n1 DOY + n2 DOY^2, with coefficients for the whole Italian Alps or its south-western, central and south-eastern sectors (or refitted ones); SWE = h rho / rho_water.",
+      "references": [
+        "Guyennon2019",
+        "nixmass"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "nixmass",
+          "function": "nixmass::swe.gu19"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "nixmass package examples on its bundled hsdata series",
+          "url": "https://cran.r-project.org/package=nixmass"
+        }
+      ],
+      "when": "Italian Alps."
+    },
+    "swe.delta_snow": {
+      "capability": "snow.depth_to_swe",
+      "label": "Delta-snow layer model (Winkler et al. 2021) from daily depth changes",
+      "procedure": "Build the snowpack as layers from daily snow-depth changes: an increase beyond the uncertainty bound adds a new layer at fresh-snow density; each layer compacts as a viscous fluid under its overburden (Sturm and Holmgren 1998); a decrease larger than modelled compaction is attributed to melt and removes mass from the top. SWE is the sum of layer masses. Needs a gap-free daily record starting snow-free.",
+      "references": [
+        "Winkler2021",
+        "SturmHolmgren1998",
+        "nixmass"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "nixmass",
+          "function": "nixmass::swe.delta.snow"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "nixmass package examples on its bundled hsdata series",
+          "url": "https://cran.r-project.org/package=nixmass"
+        },
+        {
+          "kind": "published",
+          "source": "Winkler et al. (2021) evaluation against SWE observations at Alpine stations"
+        }
+      ],
+      "assumptions": [
+        "snow_free_start"
+      ],
+      "when": "Daily depth records anywhere; needs no climate class."
+    },
+    "swe.hs2swe": {
+      "capability": "snow.depth_to_swe",
+      "label": "HS2SWE new-snow and densification model (Magnusson et al. 2025)",
+      "procedure": "Detect new snowfall from daily depth increases above an accumulation threshold and add it at a new-snow density; densify the pack with a viscous compaction law with temperature and density-dependent coefficients up to a maximum density; reduce SWE when depth falls faster than compaction explains. Needs a gap-free daily record starting snow-free.",
+      "references": [
+        "Magnusson2025",
+        "nixmass"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "nixmass",
+          "function": "nixmass::hs2swe"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "nixmass package examples on its bundled hsdata series",
+          "url": "https://cran.r-project.org/package=nixmass"
+        }
+      ],
+      "assumptions": [
+        "snow_free_start"
+      ]
+    },
+    "swe.hill2019": {
+      "capability": "snow.depth_to_swe",
+      "label": "Hill et al. (2019) regression on depth, winter precipitation, continentality and day of water year",
+      "procedure": "SWE (mm) blends an accumulation and an ablation power law, SWE = A h^a1 PPTWT^a2 TD^a3 DOY^a4 x 0.5[1 - tanh(0.01(DOY - 180))] + B h^b1 PPTWT^b2 TD^b3 DOY^b4 x 0.5[1 + tanh(0.01(DOY - 180))], where h is depth (mm), PPTWT the December-February precipitation normal (mm), TD the warmest-minus-coldest monthly mean temperature normal (degC), both from the ClimateNA 1981-2010 grids at the site (nearest cell), and DOY the day of water year with 1 October = 1; the published coefficients are (A, a1..a4) = (0.0533, 0.9480, 0.1701, -0.1314, 0.2922) and (B, b1..b4) = (0.0481, 1.0395, 0.1699, -0.0461, 0.1804).",
+      "references": [
+        "Hill2019"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.tanh",
+          "call": "HydroClaw library script snow.hill2019.py (the published regression; climate normals from the authors' grids)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "the authors' calculator (communitysnowobs/snowdensity: dfhill_swe_calculator.m and the Depth2SWE.py regression) for the same depth, date and climate normals",
+          "url": "https://github.com/communitysnowobs/snowdensity"
+        },
+        {
+          "kind": "published",
+          "source": "Hill et al. (2019): bias under 2 mm and RMSE under 60 mm against North American SWE observations"
+        }
+      ],
+      "when": "North America (30-72 N), depth-only sites."
+    },
+    "swe.percentile_by_day": {
+      "capability": "snow.swe.percentile",
+      "label": "Percentile rank and percent of median by calendar day of the base period",
+      "procedure": "For each day, collect SWE on the same calendar day (29 February compared with 28 February) in every water year of the base period (1991-2020 by default, as in NRCS normals); the percentile is the rank of the day value among them (scipy percentileofscore) and percent of median is 100 times the value over the base-period median; days with fewer base years than the minimum are left empty.",
+      "references": [
+        "NRCSNEH622",
+        "Serreze1999"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.percentileofscore"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NRCS 1991-2020 daily SWE median per SNOTEL station (AWDB REST data endpoint, centralTendencyType=MEDIAN)",
+          "url": "https://wcc.sc.egov.usda.gov/awdbRestApi/swagger-ui/index.html"
+        }
+      ]
+    },
+    "snow_drought.warm_dry": {
+      "capability": "snow.drought.classify",
+      "label": "Warm or dry snow drought from SWE and water-year-to-date precipitation percentiles",
+      "procedure": "For each water year take SWE on the assessment date (1 April by default, or the water-year peak) and precipitation accumulated from the start of the water year to that date; rank both among the base-period years; a year with SWE below the SWE threshold percentile is a snow drought, classed warm when its precipitation is at or above the precipitation threshold percentile and dry when below (Harpold et al. 2017; Hatchett and McEvoy 2018 define warm snow drought as near- or above-average precipitation with below-average SWE, and dry snow drought as both below average). The thresholds are parameters and are reported.",
+      "references": [
+        "Harpold2017",
+        "HatchettMcEvoy2018",
+        "Dierauer2019"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.percentileofscore"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NRCS 1 April SWE and water-year-to-date precipitation percent of median for the same station (AWDB REST, centralTendencyType=MEDIAN)"
+        }
+      ]
+    },
+    "swei.huning2020": {
+      "capability": "snow.drought.swei",
+      "label": "Standardized SWE index (Huning and AghaKouchak 2020)",
+      "procedure": "Integrate daily SWE to monthly totals and sum three consecutive months (A(m) = SWE(m-2) + SWE(m-1) + SWE(m)); within each calendar month rank the years and assign the Gringorten plotting position p = (i - 0.44)/(N + 0.12); SWEI is the inverse standard normal of p. Calendar months whose 3-month integral is nonzero in fewer than 75 % of years are left near normal. Zeros, which the paper perturbs at random below the smallest nonzero value, take the mid-rank of the tied zero block (the expected rank under that perturbation). SWEI <= -0.5 marks drier-than-normal (D0-D4) conditions.",
+      "references": [
+        "HuningAghaKouchak2020"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "scipy",
+          "function": "scipy.stats.rankdata",
+          "call": "HydroClaw library script snow.swei.py; scipy.stats.norm.ppf for the inverse normal"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "Gringorten positions from scipy.stats.mstats.plotting_positions (alpha = beta = 0.44) against the rank formula, months without ties"
+        },
+        {
+          "kind": "published",
+          "source": "Huning and AghaKouchak (2020) SWEI hot spots and drought characteristics from global reanalysis SWE"
+        }
+      ]
+    },
+    "phase.binary": {
+      "capability": "snow.precip_phase",
+      "label": "Single temperature threshold",
+      "procedure": "All precipitation on a day whose temperature is below the threshold (0 degC by default) is snow and all other precipitation is rain; the threshold should be set for the region, since the temperature at which rain and snow are equally likely varies across the Northern Hemisphere (Jennings et al. 2018).",
+      "references": [
+        "Jennings2018",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.snowfall_approximation",
+          "call": "snowfall_approximation(pr, tas, thresh='0 degC', method='binary')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim test suite (snowfall_approximation and rain_approximation tests)",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "phase.linear_range": {
+      "capability": "snow.precip_phase",
+      "label": "Linear transition over 2 degC above the threshold",
+      "procedure": "The snow fraction of daily precipitation falls linearly from 1 at the threshold temperature to 0 at 2 degC above it (the CLASS land-surface scheme formulation in xclim); rain is the remainder of the precipitation.",
+      "references": [
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.snowfall_approximation",
+          "call": "snowfall_approximation(pr, tas, thresh='0 degC', method='brown')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim test suite (snowfall_approximation and rain_approximation tests)",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "phase.auer": {
+      "capability": "snow.precip_phase",
+      "label": "Auer (1974) relation between temperature and snow fraction",
+      "procedure": "The snow fraction falls from 1 to 0 as a sixth-degree polynomial of temperature over 6 degC above the threshold, a fit to the Auer (1974) observations of precipitation phase against surface temperature as used in the CLASS scheme; rain is the remainder.",
+      "references": [
+        "Auer1974",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.snowfall_approximation",
+          "call": "snowfall_approximation(pr, tas, thresh='0 degC', method='auer')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim test suite (snowfall_approximation and rain_approximation tests)",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "phase.dai2008": {
+      "capability": "snow.precip_phase",
+      "label": "Dai (2008) hyperbolic-tangent snow frequency curve",
+      "procedure": "The snow fraction is a hyperbolic tangent function of surface air temperature with coefficients fitted to land (or ocean) synoptic reports, annually or per season; the remaining fraction after snow and rain is sleet, so snow and rain need not sum to the total.",
+      "references": [
+        "Dai2008",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.snowfall_approximation",
+          "call": "snowfall_approximation(pr, tas, method='dai_annual')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim test suite (snowfall_approximation and rain_approximation tests)",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "snowfall_fraction.partition_sum": {
+      "capability": "snow.snowfall_fraction",
+      "label": "Snowfall over total precipitation per water year",
+      "procedure": "Partition daily precipitation into snow and rain with the chosen phase method, sum both over each water year, and divide snowfall water equivalent by total precipitation (Knowles et al. 2006 ratio SFE/P); years whose precipitation and temperature records cover less than the minimum fraction of days are left empty.",
+      "references": [
+        "Knowles2006",
+        "Li2017",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.snowfall_approximation"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "xclim.compute.liquid_precip_ratio (binary method) over the same water years"
+        }
+      ]
+    },
+    "ros.musselman2018": {
+      "capability": "snow.rain_on_snow",
+      "label": "Rain-on-snow with flood potential: at least 10 mm of rain on at least 10 mm SWE (Musselman et al. 2018)",
+      "procedure": "Partition daily precipitation into rain and snow by temperature; a rain-on-snow day with flood potential has rainfall of at least 10 mm onto a snowpack holding at least 10 mm SWE on the previous day, with snowmelt making up at least 20 % of rain plus snowmelt; at a station snowmelt is the daily SWE loss. Days are counted per water year and listed with rain, SWE and SWE loss.",
+      "references": [
+        "Musselman2018",
+        "Freudiger2014",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.rain_approximation"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Musselman et al. (2018) event thresholds (rain, antecedent SWE, snowmelt share) applied to station SWE and precipitation"
+        }
+      ],
+      "when": "Heavier events than Freudiger et al. (2014); flood-relevant ROS in western North America."
+    },
+    "ros.freudiger2014": {
+      "capability": "snow.rain_on_snow",
+      "label": "Rain-on-snow with flood-generation potential (Freudiger et al. 2014)",
+      "procedure": "A rain-on-snow day has at least 3 mm of rain on a snowpack of at least 10 mm SWE, and its snowmelt makes up at least 20 % of rain plus snowmelt; at a station, snowmelt is taken as the daily SWE loss (previous day minus today, floored at zero), so rain retained in a cold pack counts as no melt.",
+      "references": [
+        "Freudiger2014",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.rain_approximation"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Freudiger et al. (2014) thresholds, set from the January 2011 Central European flood and earlier events"
+        }
+      ]
+    },
+    "swe.metrics_xclim": {
+      "capability": "snow.metrics",
+      "label": "Water-year snowpack metrics with xclim snow indicators",
+      "procedure": "For each water year (dated by its last day) report peak SWE, its date and day of water year, the melt-out date (first day after the peak with SWE at or below the snow-free threshold) and day of water year, and the mean melt rate from peak to melt-out (SWE lost over the days between the two dates); xclim adds the snow-season start and end (first day of a run of at least 14 days with SWE at or above 4 kg m-2, and of an equal run below it), season length and the largest 3-day SWE loss. Years with less than the minimum coverage are left empty.",
+      "references": [
+        "Bourgault2023",
+        "TrujilloMolotch2014"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.snw_max"
+        },
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.snw_season_length"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "peak SWE and peak date against a direct pandas water-year maximum on the same SNOTEL record"
+        }
+      ]
+    },
+    "eb.openamundsen": {
+      "capability": "snow.energy_balance",
+      "label": "openAMUNDSEN multilayer energy-balance snow model",
+      "procedure": "Interpolate station meteorology to the DEM grid with elevation lapse rates, compute topographic radiation (shading, sky view), partition precipitation by wet-bulb temperature, and solve the snowpack energy and mass balance (radiation, turbulent fluxes, ground heat, liquid water, refreezing, compaction) in a multilayer snow scheme at each cell and time step.",
+      "references": [
+        "Strasser2024"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "openamundsen",
+          "function": "openamundsen.OpenAmundsen",
+          "call": "oa = openamundsen.OpenAmundsen(openamundsen.read_config(path)); oa.initialize(); oa.run()"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Strasser et al. (2024) evaluation against station SWE and snow-cover maps in the Rofental (Austria)"
+        }
+      ]
+    },
+    "eb.isnobal": {
+      "capability": "snow.energy_balance",
+      "label": "iSnobal two-layer energy-balance model (Marks et al. 1999)",
+      "procedure": "Solve a two-layer (surface active layer and lower layer) snowpack energy balance on each grid cell: net radiation, sensible and latent heat by bulk transfer with stability correction, ground heat and advected heat of precipitation; melt occurs when a layer reaches 0 degC with positive energy, and liquid water above the holding capacity drains as runoff.",
+      "references": [
+        "Marks1999"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Marks et al. (1999) application in the Reynolds Creek Experimental Watershed"
+        }
+      ]
+    },
+    "melt_fraction.li2017": {
+      "capability": "snow.melt_contribution",
+      "label": "Snowmelt-derived runoff fraction by snowmelt tracking in a hydrologic model (Li et al. 2017)",
+      "procedure": "Force a hydrologic model and tag water entering the soil as snowmelt or rain; track the tagged fractions through soil storage to runoff, and report each year the share of total runoff that originated as snowmelt alongside the share of precipitation falling as snow.",
+      "references": [
+        "Li2017"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Li et al. (2017) western U.S. estimate: 53 % of runoff from snowmelt with 37 % of precipitation as snow"
+        }
+      ],
+      "gap": "Not implementable from station or gage data alone: the tracking algorithm runs inside the VIC model (mixing of tagged water in the soil layers) and needs a calibrated model run; a fill needs a hydrologic model with tracer bookkeeping."
+    },
+    "lag.xclim": {
+      "capability": "snow.snowpack_flow_lag",
+      "label": "Days between peak SWE and the circular mean date of high flows (xclim)",
+      "procedure": "For each water year find the day of maximum SWE and the circular mean date of the days with flow above the chosen quantile (0.9) of that year; the lag is the number of days between them, negative when high flows come first; short lags (about 50 days or less) indicate a nival regime.",
+      "references": [
+        "Bourgault2023",
+        "Burn2010"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.compute.lag_snowpack_flow_peaks"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim test suite (lag_snowpack_flow_peaks)",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "sdc.luce_tarboton2004": {
+      "capability": "snow.cover.depletion_curve",
+      "label": "Depletion curve of snow-covered fraction against relative SWE (Luce and Tarboton 2004)",
+      "procedure": "Over each melt season pair the snow-covered area fraction with the area-mean SWE divided by its seasonal maximum; fit the dimensionless depletion curve, whose shape follows the coefficient of variation of the snow distribution, and report the curve points and fitted parameters for use as a subgrid parameterization.",
+      "references": [
+        "LuceTarboton2004",
+        "Liston2004"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Luce and Tarboton (2004) observed depletion curves at Reynolds Mountain East, which change little between years"
+        }
+      ],
+      "gap": "Left a hole: the papers (paywalled, no open copy found) define the normalizing SWE (and its reset after new snow) and the parametric curve family that is fitted; implementing either from the abstracts would be guessing. It also needs area-mean SWE (e.g. SNODAS over the basin), not a station."
+    },
+    "snowline.krajci2014": {
+      "capability": "snow.cover.snowline",
+      "label": "Regional snow-line elevation (Krajci et al. 2014)",
+      "procedure": "For each snow map, the regional snow-line elevation is the elevation that minimizes the number of snow-covered pixels below it plus the number of snow-free land pixels above it (ties averaged); images whose cloud fraction exceeds a maximum or that hold fewer than a minimum number of snow pixels are skipped. The paper thresholds both, and its values are parameters here (defaults 0.2 and 10 pixels).",
+      "references": [
+        "Krajci2014",
+        "Riggs2017"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.searchsorted",
+          "call": "HydroClaw library script snow.snowline_rsle.py (cumulative counts over sorted elevations)"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "vectorized cumulative-count minimum against a brute-force count over every candidate elevation on the same image"
+        },
+        {
+          "kind": "published",
+          "source": "Krajci et al. (2014) RSLE from MODIS for the upper Vah basin, evaluated against snow depth and snow courses"
+        }
+      ]
+    },
+    "wsf.pcr_garen1992": {
+      "capability": "snow.water_supply_forecast",
+      "label": "Principal-components regression of seasonal volume on SWE and precipitation (NRCS, Garen 1992)",
+      "procedure": "On the forecast date, take SWE and water-year-to-date precipitation at the predictor stations for every year; standardize them, compute principal components, and regress the target-period streamflow volume on the leading components, choosing predictors and the number of components by jackknife (leave-one-out) standard error; issue the median forecast with exceedance quantiles from the jackknife residual distribution.",
+      "references": [
+        "Garen1992",
+        "Pagano2009",
+        "MevikWehrens2007"
+      ],
+      "implementations": [
+        {
+          "runtime": "r",
+          "package": "pls",
+          "function": "pls::pcr",
+          "call": "pcr(volume ~ ., ncomp = k, data = predictors, scale = TRUE, validation = 'LOO')"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "NRCS official seasonal volume forecasts for the same forecast point (AWDB REST forecasts endpoint)",
+          "url": "https://wcc.sc.egov.usda.gov/awdbRestApi/swagger-ui/index.html"
+        },
+        {
+          "kind": "cross_implementation",
+          "source": "pls::pcr fitted and leave-one-out values against scikit-learn StandardScaler + PCA + LinearRegression on the same predictors"
+        }
+      ]
+    },
+    "wsf.m4": {
+      "capability": "snow.water_supply_forecast",
+      "label": "NRCS M4 machine-learning metasystem (Fleming and Goodbody 2019)",
+      "procedure": "Build an ensemble of regression models (principal-components regression, random forests, Monotone artificial neural networks, support vector machines and others) on the same SWE and precipitation predictors, select inputs by genetic algorithm, and combine the members into a probabilistic forecast whose skill is scored by leave-one-out hindcasts.",
+      "references": [
+        "FlemingGoodbody2019"
+      ],
+      "implementations": [],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "Fleming and Goodbody (2019) hindcast skill at western U.S. forecast points"
+        }
+      ]
+    },
+    "glacier_mb.oggm": {
+      "capability": "glacier.mass_balance",
+      "label": "OGGM monthly temperature-index mass balance calibrated to geodetic rates",
+      "procedure": "On each glacier flowline, monthly mass balance is precipitation times a correction factor falling as solid below a temperature threshold, minus a melt factor times temperature above the melt threshold, with temperature lapsed to each elevation; the melt factor, precipitation factor and temperature bias are calibrated so that the 2000-2020 mean matches the Hugonnet et al. (2021) geodetic rate; glacier-wide annual balance and the equilibrium-line altitude are computed on the fixed geometry.",
+      "references": [
+        "Maussion2019",
+        "Hugonnet2021"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "oggm",
+          "function": "oggm.tasks.mb_calibration_from_geodetic_mb"
+        },
+        {
+          "runtime": "python",
+          "package": "oggm",
+          "function": "oggm.tasks.fixed_geometry_mass_balance"
+        },
+        {
+          "runtime": "python",
+          "package": "oggm",
+          "function": "oggm.tasks.compute_ela"
+        },
+        {
+          "runtime": "container",
+          "package": "ghcr.io/oggm/oggm",
+          "function": "oggm.tasks.mb_calibration_from_geodetic_mb, fixed_geometry_mass_balance, compute_ela (OGGM 1.6.4)",
+          "image": "ghcr.io/oggm/oggm:20260811@sha256:3bb3d9da584e4fe5b0d26e419eb5b6b1dc4c0b35c76733a7b08b1fa41b9a89eb",
+          "size_gb": 0.83,
+          "publisher": "OGGM"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "published",
+          "source": "WGMS glaciological series of reference glaciers (independent of the geodetic calibration)",
+          "url": "https://wgms.ch/data_databaseversions/"
+        }
+      ],
+      "guidance": {
+        "pitfalls": [
+          "OGGM runs on Linux and macOS only; on Windows the container implementation runs it. The container needs the network: OGGM downloads its pre-processed glacier directories (v1.6, 2025.6 release), the geodetic and temperature-bias tables and, for projections, ISIMIP3b GCM data from cluster.klima.uni-bremen.de.",
+          "Recalibration with the informed three-step scheme reproduces the parameters shipped with the pre-processed directories; the 2000-2020 mean then equals the geodetic rate by construction."
+        ]
+      }
+    },
+    "glacier_mb.pygem": {
+      "capability": "glacier.mass_balance",
+      "label": "PyGEM mass balance with Bayesian calibration",
+      "procedure": "Compute monthly accumulation, melt of snow, firn and ice by degree-day factors, refreezing and frontal ablation along elevation bins; calibrate the precipitation factor, temperature bias and degree-day factor of snow per glacier against the geodetic mass balance by Markov chain Monte Carlo, giving an ensemble of parameter sets and mass-balance series with uncertainty.",
+      "references": [
+        "Rounce2020",
+        "Rounce2023",
+        "Hugonnet2021"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pygem",
+          "function": "pygem.massbalance.PyGEMMassBalance"
+        },
+        {
+          "runtime": "container",
+          "package": "ghcr.io/pygem-community/pygem",
+          "function": "run_calibration (pygem.bin.run.run_calibration)",
+          "image": "ghcr.io/pygem-community/pygem:latest@sha256:6f5a6f18a034e23e968d0e7ce06cc1a772b4e9556578c864ea683f9c76638124",
+          "size_gb": 6.2,
+          "publisher": "PyGEM-Community"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "PyGEM against OGGM annual balance for the same glaciers and forcing"
+        }
+      ]
+    },
+    "glacier_runoff.oggm": {
+      "capability": "glacier.runoff",
+      "label": "OGGM flowline glacier evolution with hydrological output",
+      "procedure": "Start from the dynamically spun-up glacier state of the pre-processed directories and run the calibrated mass balance with the flowline ice-dynamics model under historical (W5E5) or projected (ISIMIP3b GCM) monthly climate; record annual volume and area and, over a fixed reference area, the components of runoff (ice, snow and firn melt, liquid precipitation on and off glacier); peak water is the year of maximum smoothed total runoff.",
+      "references": [
+        "Maussion2019",
+        "HussHock2018"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "oggm",
+          "function": "oggm.tasks.run_with_hydro"
+        },
+        {
+          "runtime": "container",
+          "package": "ghcr.io/oggm/oggm",
+          "function": "oggm.tasks.run_with_hydro over run_from_climate_data (OGGM 1.6.4)",
+          "image": "ghcr.io/oggm/oggm:20260811@sha256:3bb3d9da584e4fe5b0d26e419eb5b6b1dc4c0b35c76733a7b08b1fa41b9a89eb",
+          "size_gb": 0.83,
+          "publisher": "OGGM"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "OGGM against PyGEM projections for the same glaciers and climate (Rounce et al. 2023 used both)"
+        }
+      ],
+      "guidance": {
+        "pitfalls": [
+          "OGGM runs on Linux and macOS only; on Windows the container implementation runs it. The container needs the network: OGGM downloads its pre-processed glacier directories (v1.6, 2025.6 release), the geodetic and temperature-bias tables and, for projections, ISIMIP3b GCM data from cluster.klima.uni-bremen.de.",
+          "Projections use ISIMIP3b GCM data, which are bias-adjusted to W5E5 (the calibration climate), so OGGM applies no further bias correction and its calibration-climate check is switched off for them."
+        ]
+      }
+    },
+    "glacier_runoff.pygem": {
+      "capability": "glacier.runoff",
+      "label": "PyGEM glacier evolution and runoff projections",
+      "procedure": "Run the calibrated PyGEM mass balance with mass redistribution curves or OGGM flowline dynamics under bias-adjusted GCM climate for each parameter set; report annual mass, area and runoff with the ensemble spread.",
+      "references": [
+        "Rounce2023",
+        "Rounce2020"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "pygem",
+          "function": "pygem.bin.run.run_simulation.main",
+          "call": "run_simulation -rgi_glac_number ... -gcm_name ... -scenario ..."
+        },
+        {
+          "runtime": "container",
+          "package": "ghcr.io/pygem-community/pygem",
+          "function": "run_simulation (pygem.bin.run.run_simulation)",
+          "image": "ghcr.io/pygem-community/pygem:latest@sha256:6f5a6f18a034e23e968d0e7ce06cc1a772b4e9556578c864ea683f9c76638124",
+          "size_gb": 6.2,
+          "publisher": "PyGEM-Community"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "cross_implementation",
+          "source": "PyGEM against OGGM projections for the same glaciers and climate"
+        }
+      ]
+    },
+    "fi.xclim": {
+      "capability": "frozen.degree_day_index",
+      "label": "Freezing and thawing degree-day sums (xclim)",
+      "procedure": "The freezing index is the sum over a July-June freezing season of 0 degC (or the threshold) minus daily mean air temperature on days below it; the thawing index is the calendar-year sum of daily mean temperature above the threshold; a season with any missing day is left empty.",
+      "references": [
+        "Frauenfeld2004",
+        "Nelson1997",
+        "Bourgault2023"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.freezing_degree_days"
+        },
+        {
+          "runtime": "python",
+          "package": "xclim",
+          "function": "xclim.indicators.atmos.thawing_degree_days"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "package_tests",
+          "source": "xclim test suite (freezing and thawing degree days)",
+          "url": "https://github.com/Ouranosinc/xclim"
+        }
+      ]
+    },
+    "stefan.depth": {
+      "capability": "frozen.stefan_depth",
+      "label": "Stefan solution for frost and thaw penetration",
+      "procedure": "Penetration depth x = sqrt(2 k n I / Q_L), with I the air freezing (or thawing) index in K s (K d x 86400), n the n-factor relating surface to air index, k the thermal conductivity of the frozen (or thawed) soil, and Q_L the volumetric latent heat of the soil water, L w rho_d with L = 3.34e5 J kg-1, w the gravimetric water content and rho_d the dry bulk density (Xie and Gough 2013, Eq. 1), or L rho_w theta for volumetric water content; applied to the thawing index it estimates active-layer thickness.",
+      "references": [
+        "Nelson1997",
+        "Riseborough2008",
+        "Frauenfeld2004",
+        "XieGough2013"
+      ],
+      "implementations": [
+        {
+          "runtime": "python",
+          "package": "numpy",
+          "function": "numpy.sqrt",
+          "call": "HydroClaw library script frozen.stefan.py"
+        }
+      ],
+      "validation": [
+        {
+          "kind": "check_values",
+          "source": "Xie and Gough (2013) Eq. 1 with their Table 1 case 1 (homogeneous silt: k 1.57 W m-1 K-1, gravimetric water 0.30, dry density 1300 kg m-3, L 3.35e5 J kg-1) and thawing index 1230 degC d: thaw depth 1.60 m by the equation"
+        }
+      ]
+    }
+  },
+  "datasets": {
+    "snodas-daily": {
+      "label": "SNODAS daily snow model and assimilation grids (SWE, snow depth, melt)",
+      "provider": "NOAA NOHRSC, distributed by NSIDC (G02158)",
+      "produces": {
+        "path": "grid<daily,grid>[snow_water_equivalent,snow_depth,snowmelt]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Contiguous United States (masked); with southern Canada (unmasked)",
+        "time": "2003-09-30-present (masked), 2009-12-09-present (unmasked)",
+        "resolution": "30 arc-second (about 1 km), daily (SWE and depth at 06 UTC)"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://noaadata.apps.nsidc.org/NOAA/G02158/",
+        "auth": "none"
+      },
+      "fetch": "fetch.snow.gridded",
+      "fetchParams": {
+        "product": "snodas"
+      },
+      "references": [
+        "NOHRSC2004snodas",
+        "Barrett2003snodas"
+      ],
+      "license": "Public domain (U.S. Government)",
+      "notes": [
+        "Integers in the files are scaled: SWE and depth are metres x 1000, melt runoff (1044) metres x 100000.",
+        "Routine assimilation began with water year 2005; files for some days are missing (G02158_missing_files.txt).",
+        "SNODAS assimilates SNOTEL and airborne SWE, so it is not independent of those stations."
+      ]
+    },
+    "ua-swe-4km": {
+      "label": "University of Arizona daily 4-km SWE and snow depth (NSIDC-0719)",
+      "provider": "University of Arizona, distributed by NASA NSIDC DAAC",
+      "produces": {
+        "path": "grid<daily,grid>[snow_water_equivalent,snow_depth]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Contiguous United States",
+        "time": "1981-10-01-2023-09-30",
+        "resolution": "4 km, daily"
+      },
+      "access": {
+        "protocol": "cmr",
+        "url": "https://nsidc.org/data/nsidc-0719/versions/1",
+        "auth": "earthdata"
+      },
+      "fetch": "fetch.snow.gridded",
+      "fetchParams": {
+        "product": "ua-swe",
+        "short_name": "NSIDC-0719",
+        "version": "1"
+      },
+      "references": [
+        "BroxtonUASWE",
+        "Zeng2018",
+        "Broxton2016"
+      ],
+      "license": "NASA open data",
+      "notes": [
+        "Built from SNOTEL and COOP station SWE and depth interpolated with PRISM climate; stations used in it are not independent checks.",
+        "Needs Earthdata Login credentials already configured (~/.netrc or EARTHDATA_USERNAME/PASSWORD); HydroClaw never asks for or enters them."
+      ]
+    },
+    "era5-land-daily-snow": {
+      "label": "ERA5-Land daily snow statistics (SWE, depth, cover, density)",
+      "provider": "ECMWF Copernicus Climate Change Service",
+      "produces": {
+        "path": "grid<daily,grid>[snow_water_equivalent,snow_depth,snow_cover_fraction,snow_density]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global land",
+        "time": "1950-present",
+        "resolution": "0.1 degree (about 9 km), daily mean/max/min of hourly values"
+      },
+      "access": {
+        "protocol": "cds-api",
+        "url": "https://cds.climate.copernicus.eu/datasets/derived-era5-land-daily-statistics",
+        "auth": "cds"
+      },
+      "fetch": "fetch.snow.gridded",
+      "fetchParams": {
+        "product": "era5-land-daily",
+        "dataset": "derived-era5-land-daily-statistics"
+      },
+      "references": [
+        "MunozSabater2021"
+      ],
+      "license": "Copernicus licence (free, with attribution)",
+      "notes": [
+        "Native units: snow_depth_water_equivalent m of water (x 1000 for mm), snow_depth m, snow_cover % (divide by 100), snow_density kg m-3.",
+        "Needs a CDS key in ~/.cdsapirc and the licence accepted on the CDS website; HydroClaw never asks for or enters keys.",
+        "ERA5-Land assimilates no snow observations."
+      ]
+    },
+    "era5-land-hourly-snow": {
+      "label": "ERA5-Land hourly snow variables (SWE, depth, cover, snowfall, snowmelt)",
+      "provider": "ECMWF Copernicus Climate Change Service",
+      "produces": {
+        "path": "grid<hourly,grid>[snow_water_equivalent,snow_depth,snow_cover_fraction,snow_density,snowfall,snowmelt]"
+      },
+      "scope": [
+        "bbox",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "Global land",
+        "time": "1950-present",
+        "resolution": "0.1 degree, hourly"
+      },
+      "access": {
+        "protocol": "cds-api",
+        "url": "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land",
+        "auth": "cds"
+      },
+      "fetch": "fetch.snow.gridded",
+      "fetchParams": {
+        "product": "era5-land-hourly",
+        "dataset": "reanalysis-era5-land"
+      },
+      "references": [
+        "MunozSabater2021"
+      ],
+      "license": "Copernicus licence (free, with attribution)",
+      "notes": [
+        "snowfall and snowmelt are accumulated from 00 UTC through the day (m of water equivalent); the 00 UTC value is the previous day total, so difference within the day for hourly amounts.",
+        "Needs a CDS key in ~/.cdsapirc; HydroClaw never asks for or enters keys."
+      ]
+    },
+    "modis-mod10a1-pc": {
+      "label": "MODIS/Terra daily snow cover (MOD10A1 v6.1) on the Planetary Computer, NDSI snow cover",
+      "provider": "NASA NSIDC DAAC (via Microsoft Planetary Computer)",
+      "produces": {
+        "ndsi": "grid<daily,grid>[ndsi]"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "Global",
+        "time": "2000-02-24-present",
+        "resolution": "500 m daily (sinusoidal grid)"
+      },
+      "access": {
+        "protocol": "stac",
+        "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/modis-10A1-061",
+        "auth": "none"
+      },
+      "fetch": "fetch.geo.stac",
+      "fetchParams": {
+        "collection": "modis-10A1-061",
+        "assets": [
+          "NDSI_Snow_Cover"
+        ]
+      },
+      "references": [
+        "HallRiggs2021mod10a1",
+        "Riggs2017",
+        "PlanetaryComputer"
+      ],
+      "license": "NASA open data",
+      "notes": [
+        "NDSI_Snow_Cover is NDSI x 100 (0-100); values above 100 are flags (cloud, night, water, fill) and must be masked before rs.snow.cover_fraction.",
+        "An open route to the same product as modis-mod10a1-snow (which needs Earthdata Login)."
+      ]
+    },
+    "modis-mod10a1f-cgf": {
+      "label": "MODIS/Terra cloud-gap-filled daily snow cover (MOD10A1F v6.1)",
+      "provider": "NASA NSIDC DAAC",
+      "produces": {
+        "ndsi": "grid<daily,grid>[ndsi]"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "Global",
+        "time": "2000-02-24-present",
+        "resolution": "500 m daily"
+      },
+      "access": {
+        "protocol": "cmr",
+        "url": "https://nsidc.org/data/mod10a1f/versions/61",
+        "auth": "earthdata"
+      },
+      "fetch": "fetch.geo.earthdata",
+      "fetchParams": {
+        "short_name": "MOD10A1F",
+        "version": "61"
+      },
+      "references": [
+        "Riggs2017",
+        "earthaccess"
+      ],
+      "license": "NASA open data",
+      "notes": [
+        "Cloud-obscured pixels carry the last clear-sky observation; the cloud-persistence count says how old each value is."
+      ]
+    },
+    "viirs-vnp10a1f": {
+      "label": "VIIRS/NPP cloud-gap-filled daily snow cover (VNP10A1F v2)",
+      "provider": "NASA NSIDC DAAC",
+      "produces": {
+        "ndsi": "grid<daily,grid>[ndsi]"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "Global",
+        "time": "2012-01-19-present",
+        "resolution": "375 m daily"
+      },
+      "access": {
+        "protocol": "cmr",
+        "url": "https://nsidc.org/data/vnp10a1f/versions/2",
+        "auth": "earthdata"
+      },
+      "fetch": "fetch.geo.earthdata",
+      "fetchParams": {
+        "short_name": "VNP10A1F",
+        "version": "2"
+      },
+      "references": [
+        "Riggs2017",
+        "earthaccess"
+      ],
+      "license": "NASA open data",
+      "notes": [
+        "Continues the MODIS record as Terra and Aqua drift; MODIS and VIIRS NDSI are not identical, so mark the sensor change in long series."
+      ]
+    },
+    "nrcs-snow-courses": {
+      "label": "NRCS manual snow courses (SWE and depth)",
+      "provider": "USDA NRCS National Water and Climate Center",
+      "produces": {
+        "file": "series<monthly,point>[snow_water_equivalent,snow_depth]"
+      },
+      "scope": [
+        "station"
+      ],
+      "coverage": {
+        "space": "About 1,000 active courses, western U.S. and Alaska",
+        "time": "early 1900s-present (first-of-month, Jan-Jun)",
+        "resolution": "semi-monthly to monthly"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data",
+        "auth": "none"
+      },
+      "fetch": "fetch.snow.course",
+      "fetchParams": {
+        "network": "SNOW"
+      },
+      "references": [
+        "NRCSAWDB"
+      ],
+      "license": "Public domain (U.S. Government)",
+      "notes": [
+        "Station triplets end in :SNOW (e.g. ABY:CA:SNOW); values are inches in the service and mm after the fetcher."
+      ]
+    },
+    "cdec-snow-sensors": {
+      "label": "CDEC daily snow pillows, snow depth, precipitation and temperature (California)",
+      "provider": "California Department of Water Resources (CDEC)",
+      "produces": {
+        "file": "series<daily,point>[snow_water_equivalent,snow_depth,precipitation,air_temperature]"
+      },
+      "scope": [
+        "station",
+        "start",
+        "end"
+      ],
+      "coverage": {
+        "space": "About 130 snow-sensor sites, Sierra Nevada, Cascades and Trinity Alps",
+        "time": "late 1970s-present",
+        "resolution": "daily (hourly available)"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://cdec.water.ca.gov/dynamicapp/req/JSONDataServlet?Stations=TNY&SensorNums=3&dur_code=D&Start=2023-04-01&End=2023-04-02",
+        "auth": "none"
+      },
+      "fetch": "fetch.snow.cdec",
+      "references": [
+        "CDEC"
+      ],
+      "license": "Public (California DWR)",
+      "notes": [
+        "Sensor 3 is raw snow water content and 82 its revised value; prefer 82 where it exists.",
+        "Units in the service: inches and degF."
+      ]
+    },
+    "cdec-snow-courses": {
+      "label": "CDEC manual snow courses (California Cooperative Snow Surveys)",
+      "provider": "California Department of Water Resources (CDEC)",
+      "produces": {
+        "file": "series<monthly,point>[snow_water_equivalent,snow_depth]"
+      },
+      "scope": [
+        "station"
+      ],
+      "coverage": {
+        "space": "About 260 courses, California",
+        "time": "1910s-present (Feb-May surveys)",
+        "resolution": "monthly"
+      },
+      "access": {
+        "protocol": "rest",
+        "url": "https://cdec.water.ca.gov/snow/",
+        "auth": "none"
+      },
+      "fetch": "fetch.snow.course",
+      "references": [
+        "CDEC"
+      ],
+      "license": "Public (California DWR)"
+    },
+    "rgi-v62": {
+      "label": "Randolph Glacier Inventory 6.2 outlines (OGGM mirror)",
+      "provider": "GLIMS / RGI Consortium, mirrored by OGGM",
+      "produces": {
+        "outlines": "geometry<static,region>[]"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "Global glaciers outside the ice sheets (about 215,000)",
+        "time": "static (outlines around 2000)"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://cluster.klima.uni-bremen.de/~oggm/rgi/",
+        "auth": "none"
+      },
+      "fetch": "fetch.glacier.outlines",
+      "fetchParams": {
+        "version": "62"
+      },
+      "references": [
+        "Pfeffer2014"
+      ],
+      "license": "CC BY 4.0",
+      "notes": [
+        "The id system of OGGM pre-processed glacier directories and of the Hugonnet et al. (2021) rates."
+      ]
+    },
+    "rgi-v70": {
+      "label": "Randolph Glacier Inventory 7.0 (glaciers and glacier complexes)",
+      "provider": "RGI 7.0 Consortium, NASA NSIDC DAAC (NSIDC-0770)",
+      "produces": {
+        "outlines": "geometry<static,region>[]"
+      },
+      "scope": [
+        "bbox"
+      ],
+      "coverage": {
+        "space": "Global glaciers outside the ice sheets",
+        "time": "static (target date 2000)"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://nsidc.org/data/nsidc-0770/versions/7",
+        "auth": "earthdata"
+      },
+      "fetch": "fetch.glacier.outlines",
+      "fetchParams": {
+        "version": "70G"
+      },
+      "references": [
+        "RGI7"
+      ],
+      "license": "CC BY 4.0"
+    },
+    "wgms-fog": {
+      "label": "WGMS Fluctuations of Glaciers: glaciological mass balance series",
+      "provider": "World Glacier Monitoring Service",
+      "produces": {
+        "file": "series<annual,stations>[glacier_mass_balance]"
+      },
+      "scope": [
+        "sites"
+      ],
+      "coverage": {
+        "space": "Several hundred monitored glaciers worldwide",
+        "time": "1890s-present (most series after 1950)",
+        "resolution": "annual (some seasonal)"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://wgms.ch/downloads/DOI-WGMS-FoG-2026-02-10.zip",
+        "auth": "none"
+      },
+      "fetch": "fetch.glacier.mass_balance",
+      "references": [
+        "WGMSFoG2026",
+        "Zemp2019"
+      ],
+      "license": "Open with citation (WGMS terms of use)",
+      "notes": [
+        "Cite the database version DOI; the glaciological method has systematic errors that geodetic surveys correct, so long series may be calibrated."
+      ]
+    },
+    "hugonnet2021-geodetic-mb": {
+      "label": "Per-glacier geodetic mass-balance rates 2000-2020 (Hugonnet et al. 2021)",
+      "provider": "Hugonnet et al. (2021), distributed for OGGM",
+      "produces": {
+        "file": "table<static,stations>[glacier_mass_balance]"
+      },
+      "scope": [
+        "sites"
+      ],
+      "coverage": {
+        "space": "All RGI 6.0 glaciers",
+        "time": "2000-2020 (and 5- and 10-year sub-periods)"
+      },
+      "access": {
+        "protocol": "https",
+        "url": "https://cluster.klima.uni-bremen.de/~oggm/geodetic_ref_mb/",
+        "auth": "none"
+      },
+      "fetch": "fetch.glacier.mass_balance",
+      "references": [
+        "Hugonnet2021"
+      ],
+      "license": "CC BY 4.0",
+      "notes": [
+        "Rates are m w.e. per year with uncertainties; multiply by 1000 for mm w.e.",
+        "Keyed to RGI 6.0 ids."
+      ]
+    }
+  },
+  "references": {
+    "Marzeion2020": {
+      "doi": "10.1029/2019EF001470",
+      "cite": "Marzeion, B., Hock, R., Anderson, B., et al. (2020). Partitioning the uncertainty of ensemble projections of global glacier mass change. Earth's Future, 8(7), e2019EF001470."
+    },
+    "Sturm2010": {
+      "doi": "10.1175/2010JHM1202.1",
+      "cite": "Sturm, M., Taras, B., Liston, G. E., Derksen, C., Jonas, T., & Lea, J. (2010). Estimating snow water equivalent using snow depth data and climate classes. Journal of Hydrometeorology, 11(6), 1380–1394."
+    },
+    "Hill2019": {
+      "doi": "10.5194/tc-13-1767-2019",
+      "cite": "Hill, D. F., Burakowski, E. A., Crumley, R. L., Keon, J., Hu, J. M., Arendt, A. A., Wikstrom Jones, K., & Wolken, G. J. (2019). Converting snow depth to snow water equivalent using climatological variables. The Cryosphere, 13(7), 1767–1784."
+    },
+    "Jonas2009": {
+      "doi": "10.1016/j.jhydrol.2009.09.021",
+      "cite": "Jonas, T., Marty, C., & Magnusson, J. (2009). Estimating the snow water equivalent from snow depth measurements in the Swiss Alps. Journal of Hydrology, 378(1–2), 161–167."
+    },
+    "Pistocchi2016": {
+      "doi": "10.1016/j.ejrh.2016.03.004",
+      "cite": "Pistocchi, A. (2016). Simple estimation of snow density in an Alpine region. Journal of Hydrology: Regional Studies, 6, 82–89."
+    },
+    "Guyennon2019": {
+      "doi": "10.1016/j.coldregions.2019.102859",
+      "cite": "Guyennon, N., Valt, M., Salerno, F., Petrangeli, A. B., & Romano, E. (2019). Estimating the snow water equivalent from snow depth measurements in the Italian Alps. Cold Regions Science and Technology, 167, 102859."
+    },
+    "Winkler2021": {
+      "doi": "10.5194/hess-25-1165-2021",
+      "cite": "Winkler, M., Schellander, H., & Gruber, S. (2021). Snow water equivalents exclusively from snow depths and their temporal changes: The Δsnow model. Hydrology and Earth System Sciences, 25(3), 1165–1187."
+    },
+    "Magnusson2025": {
+      "doi": "10.1016/j.coldregions.2025.104435",
+      "cite": "Magnusson, J., Cluzet, B., Quéno, L., Mott, R., Oberrauch, M., Mazzotti, G., Marty, C., & Jonas, T. (2025). Evaluating methods to estimate the water equivalent of new snow from daily snow depth recordings. Cold Regions Science and Technology, 233, 104435."
+    },
+    "SturmHolmgren1998": {
+      "doi": "10.3189/1998AoG26-1-125-130",
+      "cite": "Sturm, M., & Holmgren, J. (1998). Differences in compaction behavior of three climate classes of snow. Annals of Glaciology, 26, 125–130."
+    },
+    "Dai2008": {
+      "doi": "10.1029/2008GL033295",
+      "cite": "Dai, A. (2008). Temperature and pressure dependence of the rain-snow phase transition over land and ocean. Geophysical Research Letters, 35(12), L12802."
+    },
+    "Jennings2018": {
+      "doi": "10.1038/s41467-018-03629-7",
+      "cite": "Jennings, K. S., Winchell, T. S., Livneh, B., & Molotch, N. P. (2018). Spatial variation of the rain–snow temperature threshold across the Northern Hemisphere. Nature Communications, 9(1), 1148."
+    },
+    "Auer1974": {
+      "doi": "10.1080/00431672.1974.9931684",
+      "cite": "Auer, A. H. (1974). The rain versus snow threshold temperatures. Weatherwise, 27(2), 67."
+    },
+    "Knowles2006": {
+      "doi": "10.1175/JCLI3850.1",
+      "cite": "Knowles, N., Dettinger, M. D., & Cayan, D. R. (2006). Trends in snowfall versus rainfall in the western United States. Journal of Climate, 19(18), 4545–4559."
+    },
+    "Harpold2017": {
+      "doi": "10.1029/2017EO068775",
+      "cite": "Harpold, A., Dettinger, M., & Rajagopal, S. (2017). Defining snow drought and why it matters. Eos, 98."
+    },
+    "HatchettMcEvoy2018": {
+      "doi": "10.1175/EI-D-17-0027.1",
+      "cite": "Hatchett, B. J., & McEvoy, D. J. (2018). Exploring the origins of snow drought in the northern Sierra Nevada, California. Earth Interactions, 22(2), 1–13."
+    },
+    "Dierauer2019": {
+      "doi": "10.1029/2018WR023229",
+      "cite": "Dierauer, J. R., Allen, D. M., & Whitfield, P. H. (2019). Snow drought risk and susceptibility in the western United States and southwestern Canada. Water Resources Research, 55(4), 3076–3091."
+    },
+    "HuningAghaKouchak2020": {
+      "doi": "10.1073/pnas.1915921117",
+      "cite": "Huning, L. S., & AghaKouchak, A. (2020). Global snow drought hot spots and characteristics. Proceedings of the National Academy of Sciences, 117(33), 19753–19759."
+    },
+    "Musselman2018": {
+      "doi": "10.1038/s41558-018-0236-4",
+      "cite": "Musselman, K. N., Lehner, F., Ikeda, K., Clark, M. P., Prein, A. F., Liu, C., Barlage, M., & Rasmussen, R. (2018). Projected increases and shifts in rain-on-snow flood risk over western North America. Nature Climate Change, 8(9), 808–812."
+    },
+    "Freudiger2014": {
+      "doi": "10.5194/hess-18-2695-2014",
+      "cite": "Freudiger, D., Kohn, I., Stahl, K., & Weiler, M. (2014). Large-scale analysis of changing frequencies of rain-on-snow events with flood-generation potential. Hydrology and Earth System Sciences, 18(7), 2695–2709."
+    },
+    "Li2017": {
+      "doi": "10.1002/2017GL073551",
+      "cite": "Li, D., Wrzesien, M. L., Durand, M., Adam, J., & Lettenmaier, D. P. (2017). How much runoff originates as snow in the western United States, and how will that change in the future? Geophysical Research Letters, 44(12), 6163–6172."
+    },
+    "Burn2010": {
+      "doi": "10.1002/hyp.7625",
+      "cite": "Burn, D. H., Sharif, M., & Zhang, K. (2010). Detection of trends in hydrological extremes for Canadian watersheds. Hydrological Processes, 24(13), 1781–1790."
+    },
+    "Garen1992": {
+      "doi": "10.1061/(ASCE)0733-9496(1992)118:6(654)",
+      "cite": "Garen, D. C. (1992). Improved techniques in regression-based streamflow volume forecasting. Journal of Water Resources Planning and Management, 118(6), 654–670."
+    },
+    "Pagano2009": {
+      "doi": "10.1111/j.1752-1688.2009.00321.x",
+      "cite": "Pagano, T. C., Garen, D. C., Perkins, T. R., & Pasteris, P. A. (2009). Daily updating of operational statistical seasonal water supply forecasts for the western U.S. Journal of the American Water Resources Association, 45(3), 767–778."
+    },
+    "FlemingGoodbody2019": {
+      "doi": "10.1109/ACCESS.2019.2936989",
+      "cite": "Fleming, S. W., & Goodbody, A. G. (2019). A machine learning metasystem for robust probabilistic nonlinear regression-based forecasting of seasonal water availability in the US West. IEEE Access, 7, 119943–119964."
+    },
+    "MevikWehrens2007": {
+      "doi": "10.18637/jss.v018.i02",
+      "cite": "Mevik, B.-H., & Wehrens, R. (2007). The pls package: Principal component and partial least squares regression in R. Journal of Statistical Software, 18(2), 1–23."
+    },
+    "Zeng2018": {
+      "doi": "10.1029/2018GL079621",
+      "cite": "Zeng, X., Broxton, P., & Dawson, N. (2018). Snowpack change from 1982 to 2016 over conterminous United States. Geophysical Research Letters, 45(23), 12940–12947."
+    },
+    "Broxton2016": {
+      "doi": "10.1175/JHM-D-16-0056.1",
+      "cite": "Broxton, P. D., Zeng, X., & Dawson, N. (2016). Why do global reanalyses and land data assimilation products underestimate snow water equivalent? Journal of Hydrometeorology, 17(11), 2743–2761."
+    },
+    "MunozSabater2021": {
+      "doi": "10.5194/essd-13-4349-2021",
+      "cite": "Muñoz-Sabater, J., Dutra, E., Agustí-Panareda, A., Albergel, C., Arduini, G., Balsamo, G., Boussetta, S., Choulga, M., Harrigan, S., Hersbach, H., Martens, B., Miralles, D. G., Piles, M., Rodríguez-Fernández, N. J., Zsoter, E., Buontempo, C., & Thépaut, J.-N. (2021). ERA5-Land: A state-of-the-art global reanalysis dataset for land applications. Earth System Science Data, 13(9), 4349–4383."
+    },
+    "Pfeffer2014": {
+      "doi": "10.3189/2014JoG13J176",
+      "cite": "Pfeffer, W. T., Arendt, A. A., Bliss, A., Bolch, T., Cogley, J. G., Gardner, A. S., Hagen, J.-O., Hock, R., Kaser, G., Kienholz, C., Miles, E. S., Moholdt, G., Mölg, N., Paul, F., Radić, V., Rastner, P., Raup, B. H., Rich, J., Sharp, M. J., & the Randolph Consortium. (2014). The Randolph Glacier Inventory: A globally complete inventory of glaciers. Journal of Glaciology, 60(221), 537–552."
+    },
+    "Maussion2019": {
+      "doi": "10.5194/gmd-12-909-2019",
+      "cite": "Maussion, F., Butenko, A., Champollion, N., Dusch, M., Eis, J., Fourteau, K., Gregor, P., Jarosch, A. H., Landmann, J., Oesterle, F., Recinos, B., Rothenpieler, T., Vlug, A., Wild, C. T., & Marzeion, B. (2019). The Open Global Glacier Model (OGGM) v1.1. Geoscientific Model Development, 12(3), 909–931."
+    },
+    "Rounce2020": {
+      "doi": "10.3389/feart.2019.00331",
+      "cite": "Rounce, D. R., Hock, R., & Shean, D. E. (2020). Glacier mass change in High Mountain Asia through 2100 using the open-source Python Glacier Evolution Model (PyGEM). Frontiers in Earth Science, 7, 331."
+    },
+    "Rounce2023": {
+      "doi": "10.1126/science.abo1324",
+      "cite": "Rounce, D. R., Hock, R., Maussion, F., Hugonnet, R., Kochtitzky, W., Huss, M., Berthier, E., Brinkerhoff, D., Compagno, L., Copland, L., Farinotti, D., Menounos, B., & McNabb, R. W. (2023). Global glacier change in the 21st century: Every increase in temperature matters. Science, 379(6627), 78–83."
+    },
+    "Hugonnet2021": {
+      "doi": "10.1038/s41586-021-03436-z",
+      "cite": "Hugonnet, R., McNabb, R., Berthier, E., Menounos, B., Nuth, C., Girod, L., Farinotti, D., Huss, M., Dussaillant, I., Brun, F., & Kääb, A. (2021). Accelerated global glacier mass loss in the early twenty-first century. Nature, 592(7856), 726–731."
+    },
+    "HussHock2018": {
+      "doi": "10.1038/s41558-017-0049-x",
+      "cite": "Huss, M., & Hock, R. (2018). Global-scale hydrological response to future glacier mass loss. Nature Climate Change, 8(2), 135–140."
+    },
+    "Zemp2019": {
+      "doi": "10.1038/s41586-019-1071-0",
+      "cite": "Zemp, M., Huss, M., Thibert, E., Eckert, N., McNabb, R., Huber, J., Barandun, M., Machguth, H., Nussbaumer, S. U., Gärtner-Roer, I., Thomson, L., Paul, F., Maussion, F., Kutuzov, S., & Cogley, J. G. (2019). Global glacier mass changes and their contributions to sea-level rise from 1961 to 2016. Nature, 568(7752), 382–386."
+    },
+    "Nelson1997": {
+      "doi": "10.2307/1551985",
+      "cite": "Nelson, F. E., Shiklomanov, N. I., Mueller, G. R., Hinkel, K. M., Walker, D. A., & Bockheim, J. G. (1997). Estimating active-layer thickness over a large region: Kuparuk River basin, Alaska, U.S.A. Arctic and Alpine Research, 29(4), 367–378."
+    },
+    "Riseborough2008": {
+      "doi": "10.1002/ppp.615",
+      "cite": "Riseborough, D., Shiklomanov, N., Etzelmüller, B., Gruber, S., & Marchenko, S. (2008). Recent advances in permafrost modelling. Permafrost and Periglacial Processes, 19(2), 137–156."
+    },
+    "Frauenfeld2004": {
+      "doi": "10.1029/2003JD004245",
+      "cite": "Frauenfeld, O. W., Zhang, T., Barry, R. G., & Gilichinsky, D. (2004). Interdecadal changes in seasonal freeze and thaw depths in Russia. Journal of Geophysical Research: Atmospheres, 109(D5), D05101."
+    },
+    "XieGough2013": {
+      "doi": "10.1002/ppp.1770",
+      "cite": "Xie, C., & Gough, W. A. (2013). A simple thaw-freeze algorithm for a multi-layered soil using the Stefan equation. Permafrost and Periglacial Processes, 24(3), 252–260."
+    },
+    "Riggs2017": {
+      "doi": "10.5194/essd-9-765-2017",
+      "cite": "Riggs, G. A., Hall, D. K., & Román, M. O. (2017). Overview of NASA's MODIS and Visible Infrared Imaging Radiometer Suite (VIIRS) snow-cover Earth System Data Records. Earth System Science Data, 9(2), 765–777."
+    },
+    "Krajci2014": {
+      "doi": "10.1016/j.jhydrol.2014.08.064",
+      "cite": "Krajčí, P., Holko, L., Perdigão, R. A. P., & Parajka, J. (2014). Estimation of regional snowline elevation (RSLE) from MODIS images for seasonally snow covered mountain basins. Journal of Hydrology, 519, 1769–1778."
+    },
+    "LuceTarboton2004": {
+      "doi": "10.1002/hyp.1420",
+      "cite": "Luce, C. H., & Tarboton, D. G. (2004). The application of depletion curves for parameterization of subgrid variability of snow. Hydrological Processes, 18(8), 1409–1422."
+    },
+    "Liston2004": {
+      "doi": "10.1175/1520-0442(2004)017<1381:RSSCHI>2.0.CO;2",
+      "cite": "Liston, G. E. (2004). Representing subgrid snow cover heterogeneities in regional and global models. Journal of Climate, 17(6), 1381–1397."
+    },
+    "Oyler2015": {
+      "doi": "10.1002/2014GL062803",
+      "cite": "Oyler, J. W., Dobrowski, S. Z., Ballantyne, A. P., Klene, A. E., & Running, S. W. (2015). Artificial amplification of warming trends across the mountains of the western United States. Geophysical Research Letters, 42(1), 153–161."
+    },
+    "Strasser2024": {
+      "doi": "10.5194/gmd-17-6775-2024",
+      "cite": "Strasser, U., Warscher, M., Rottler, E., & Hanzer, F. (2024). openAMUNDSEN v1.0: An open-source snow-hydrological model for mountain regions. Geoscientific Model Development, 17(17), 6775–6797."
+    },
+    "Marks1999": {
+      "doi": "10.1002/(SICI)1099-1085(199909)13:12/13<1935::AID-HYP868>3.0.CO;2-C",
+      "cite": "Marks, D., Domingo, J., Susong, D., Link, T., & Garen, D. (1999). A spatially distributed energy balance snowmelt model for application in mountain basins. Hydrological Processes, 13(12–13), 1935–1959."
+    },
+    "NOHRSC2004snodas": {
+      "url": "https://doi.org/10.7265/N5TB14TC",
+      "cite": "National Operational Hydrologic Remote Sensing Center. (2004). Snow Data Assimilation System (SNODAS) data products at NSIDC (Version 1) [Data set]. NSIDC: National Snow and Ice Data Center. https://doi.org/10.7265/N5TB14TC"
+    },
+    "Barrett2003snodas": {
+      "url": "https://nsidc.org/sites/default/files/nsidc_special_report_11.pdf",
+      "cite": "Barrett, A. P. (2003). National Operational Hydrologic Remote Sensing Center Snow Data Assimilation System (SNODAS) products at NSIDC (NSIDC Special Report 11). National Snow and Ice Data Center."
+    },
+    "BroxtonUASWE": {
+      "url": "https://doi.org/10.5067/0GGPB220EX6A",
+      "cite": "Broxton, P., Zeng, X., & Dawson, N. (2019). Daily 4 km gridded SWE and snow depth from assimilated in-situ and modeled data over the conterminous US (NSIDC-0719, Version 1) [Data set]. NASA National Snow and Ice Data Center Distributed Active Archive Center. https://doi.org/10.5067/0GGPB220EX6A"
+    },
+    "RGI7": {
+      "url": "https://doi.org/10.5067/F6JMOVY5NAVZ",
+      "cite": "RGI 7.0 Consortium. (2023). Randolph Glacier Inventory - A dataset of global glacier outlines (NSIDC-0770, Version 7) [Data set]. NASA National Snow and Ice Data Center Distributed Active Archive Center. https://doi.org/10.5067/F6JMOVY5NAVZ"
+    },
+    "WGMSFoG2026": {
+      "url": "https://doi.org/10.5904/wgms-fog-2026-02-10",
+      "cite": "WGMS. (2026). Fluctuations of Glaciers (FoG) Database [Data set]. World Glacier Monitoring Service, Zurich, Switzerland. https://doi.org/10.5904/wgms-fog-2026-02-10"
+    },
+    "NRCSNEH622": {
+      "url": "https://www.nrcs.usda.gov/resources/data-and-reports/publications-of-the-national-water-and-climate-center",
+      "cite": "USDA Natural Resources Conservation Service. National Engineering Handbook, Part 622: Snow survey and water supply forecasting. National Water and Climate Center."
+    },
+    "NRCSAWDB": {
+      "url": "https://wcc.sc.egov.usda.gov/awdbRestApi/swagger-ui/index.html",
+      "cite": "USDA Natural Resources Conservation Service. Air and Water Database (AWDB) REST web service. National Water and Climate Center."
+    },
+    "CDEC": {
+      "url": "https://cdec.water.ca.gov/snow/",
+      "cite": "California Department of Water Resources. California Data Exchange Center (CDEC): Snow surveys and snow sensors."
+    },
+    "metloom": {
+      "url": "https://github.com/M3Works/metloom",
+      "cite": "M3 Works. metloom: Location-specific meteorology and snow data from public networks (Python package)."
+    },
+    "nixmass": {
+      "url": "https://cran.r-project.org/package=nixmass",
+      "cite": "Winkler, M., Schellander, H., & Gruber, S. nixmass: SWE estimation from snow depth series (R package)."
+    }
+  },
+  "familyGuidance": {
+    "swe": [
+      "SWE is in mm (kg m-2); SNOTEL and CDEC report inches, and the fetchers convert. Do not convert twice.",
+      "Water years run 1 October-30 September in the Northern Hemisphere and are named by the year they end (WY2024 = Oct 2023-Sep 2024); set year_start_month for other conventions.",
+      "SNOTEL pillows under-read or over-read during bridging, ice layers and early melt; check suspicious plateaus or spikes against snow depth and nearby sites before computing metrics.",
+      "Station SWE is a point; gridded SWE is an areal mean. Report comparisons between them as representativeness, not error.",
+      "For every station report the triplet or id, elevation, period of record, missing days and the base period used."
+    ],
+    "precip_phase": [
+      "SNOTEL precipitation comes from an accumulating storage gauge; daily values are differences that can be negative or zero from evaporation, noise or resets, and wind under-catch of snowfall is large at exposed sites.",
+      "State the temperature used for partitioning (daily mean versus hourly) and the threshold; results change with both."
+    ],
+    "snow_drought": [
+      "Report the definitions (assessment date, percentile thresholds, base period); snow drought counts are not comparable across studies that change them."
+    ],
+    "glaciers": [
+      "OGGM runs on Linux and macOS only (not Windows); on Windows use WSL or the OGGM container image.",
+      "Name the RGI version for every glacier id; RGI 6 and 7 ids differ."
+    ],
+    "frozen_ground": [
+      "Freezing index seasons run July-June so a winter is not split across two calendar years; name the season by its two years."
+    ],
+    "data": [
+      "Datasets marked earthdata or cds need credentials the user has already configured; HydroClaw never asks for or enters them. If they are missing, say so and stop."
+    ]
+  }
+}
