@@ -181,4 +181,4 @@ This repository contains components under the GNU General Public License v3.0 (G
 HydroClaw's web interface began as a fork of [Dr. Claw](https://github.com/OpenLAIR/dr-claw) and [Claude Code UI](https://github.com/siteboon/claudecodeui); see [NOTICE](NOTICE). The app uses libraries from the [HydroSuite Framework](https://github.com/uihilab/HydroSuite) and public research code, together with [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/), [Leaflet](https://leafletjs.com/) with [OpenFreeMap](https://openfreemap.org/) tiles, and [CodeMirror](https://codemirror.net/).
 
 ## References
-Erazo Ramirez, Carlos & Demir, Ibrahim. (2026) HydroClaw: A Method Hypergraph for Reproducible Hydrological Research with Language-Model Agents. In Development.
+Erazo Ramirez, Carlos & Demir, Ibrahim. (2026) HydroClaw: A Method Hypergraph for Reproducible Hydrological Research with Language-Model Agents. EarthArxiv Preprint. https://doi.org/10.31223/X5NV7K
