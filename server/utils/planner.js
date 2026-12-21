@@ -467,7 +467,7 @@ export async function findData(projectPath, { variables, query, question, includ
     const c = coverageFor(d, scope, A);
     const auth = d.access?.auth || 'none';
     const key = CREDENTIAL[auth];
-    const modelled = typesOf(d).some((t) => t.role === 'simulated' || t.role === 'prediction');
+    const modelled = typesOf(d).some((t) => t.role === 'simulated' || t.role === 'prediction' || t.role === 'tide');
     return {
       id: d.id, label: d.label, provider: d.provider,
       types: typesOf(d).filter((t) => !vars || t.vars.some((v) => vars.includes(v))).map(formatType),

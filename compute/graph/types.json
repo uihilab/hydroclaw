@@ -37,6 +37,7 @@
     "changepoints": "Detected change points with test statistics.",
     "harmonics": "Constituent amplitudes and phases.",
     "prediction": "Values predicted or reconstructed from a model.",
+    "tide": "Astronomical tide predicted from harmonic constituents (not a statistical or process-model forecast).",
     "residual": "Observed minus predicted.",
     "spectrum": "Power or wavelet spectrum.",
     "eofs": "Spatial modes (empirical orthogonal functions) with explained variance.",

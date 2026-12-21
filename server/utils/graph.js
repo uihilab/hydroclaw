@@ -22,7 +22,7 @@ export const CORE_GRAPH_DIR = path.join(__dirname, '..', '..', 'compute', 'graph
 export const USER_GRAPH_DIR = path.join(os.homedir(), '.hydroclaw', 'graph');
 const BIB = path.join(__dirname, '..', '..', 'compute', 'references.bib');
 const MAX_DEPTH = 8;
-const MAX_EXPANSIONS = 4000;
+const MAX_EXPANSIONS = 16000;
 
 // ── Loading ──────────────────────────────────────────────────────────────────
 
@@ -285,7 +285,9 @@ const PREFER = 5;
 // on a combination, and how many ranked producers of a goal are kept to find them.
 const LOOKAHEAD = 3;
 const RANKED = 12;
-const MODELLED = new Set(['simulated', 'prediction']);
+const MODELLED = new Set(['simulated', 'prediction', 'tide']);
+// Block statistics summarize several values per block: their input must be finer than the block.
+const BLOCK_STATS = new Set(['block_max', 'block_min']);
 
 /**
  * Plan steps that produce one goal, or several (`goals`) as one hypergraph in
@@ -332,7 +334,9 @@ export function planGoal({ graph, capability, type, variables = [], space, param
     const out = [];
     for (const r of registered) {
       for (const [port, sig] of Object.entries(r.produces || {})) {
-        if (matchPort(goal, parseType(sig, A))) out.push({ kind: 'registered', id: r.id, port, path: r.path, cost: DATASET_COST.registered });
+        // A project file obeys the same rules as catalog data: no model output or masks for data.
+        const t = parseType(sig, A);
+        if (asData(goal, t) && !isMask(goal, t) && matchPort(goal, t)) out.push({ kind: 'registered', id: r.id, port, path: r.path, cost: DATASET_COST.registered });
       }
     }
     for (const ds of datasets) {
@@ -344,7 +348,9 @@ export function planGoal({ graph, capability, type, variables = [], space, param
     for (const cap of caps) {
       for (const [port, spec] of Object.entries(cap.out || {})) {
         const t = parseType(spec, A);
-        if ((isSource(cap) && !asData(goal, t)) || isMask(goal, t)) continue;
+        // Model output (simulated, predicted) answers a goal that names no role from no producer,
+        // source or model run alike: a goal without a role asks for data.
+        if (!asData(goal, t) || isMask(goal, t)) continue;
         // A vertical profile answers only a request for one, not an open kind ($k).
         if (t?.kind === 'profile' && (goal.kind == null || goal.kind === '*' || isVar(goal.kind))) continue;
         let b = matchPort(goal, t);
@@ -388,11 +394,17 @@ export function planGoal({ graph, capability, type, variables = [], space, param
     // have to be disaggregated, which none of them does.
     const outType = parseType(cap.out?.[primaryOut(cap)], A);
     const timeParam = outType && isParam(outType.time) ? outType.time.slice(1, -1) : null;
-    const targetTime = timeParam ? b.params?.[timeParam] : null;
+    // A time step left unset runs with its declared default, so the plan reasons about that step.
+    const timeDefault = timeParam ? cap.params?.[timeParam]?.default : undefined;
+    if (timeParam && isOpen(b.params?.[timeParam]) && timeDefault != null) b = { ...b, params: { ...b.params, [timeParam]: timeDefault } };
+    const blockStat = BLOCK_STATS.has(outType?.role);
+    const targetTime = timeParam ? b.params?.[timeParam] : blockStat && outType && !isOpen(outType.time) ? outType.time : null;
     const tooCoarse = (t) => {
+      // A value without a time axis (a change signal, a fitted parameter) has no steps to aggregate.
+      if (t === 'static') return true;
       const have = TIME_ORDER.indexOf(t);
       const want = TIME_ORDER.indexOf(targetTime);
-      return have >= 0 && want >= 0 && have > want;
+      return have >= 0 && want >= 0 && (blockStat ? have >= want : have > want);
     };
     // Beside a model-output input, an input with no role is the observations it is
     // compared with or corrected against (bias adjustment, evaluation), never model output.

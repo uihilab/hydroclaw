@@ -122,7 +122,7 @@
         }
       },
       "out": {
-        "file": "series<{interval},$s>[sea_level]:prediction"
+        "file": "series<{interval},$s>[sea_level]:tide"
       },
       "params": {
         "interval": {
@@ -211,7 +211,7 @@
       "family": "tides",
       "in": {
         "file": "series<hourly,$s>[sea_level]",
-        "prediction": "series<hourly,$s>[sea_level]:prediction"
+        "prediction": "series<hourly,$s>[sea_level]:tide"
       },
       "out": {
         "file": "series<event,$s>[skew_surge,tidal_prediction]"
@@ -392,7 +392,7 @@
       "label": "Extreme sea levels by joint probability of tide and surge",
       "family": "sealevel",
       "in": {
-        "file": "series<hourly,$s>[sea_level]:prediction",
+        "file": "series<hourly,$s>[sea_level]:tide",
         "residual": {
           "type": "series<hourly,$s>[sea_level]:residual",
           "optional": true
@@ -3076,7 +3076,7 @@
       "label": "NOAA CO-OPS tide predictions",
       "provider": "NOAA CO-OPS",
       "produces": {
-        "prediction": "series<hourly,point>[sea_level]:prediction"
+        "prediction": "series<hourly,point>[sea_level]:tide"
       },
       "scope": [
         "station",
